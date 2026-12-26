@@ -1,0 +1,191 @@
+# Thornkeep: Age of Embers
+
+**Thornkeep: Age of Embers** is a dark-fantasy native Windows idle RPG **inspired by Melvor Idle**, built with **Electron 35**, **React 18**, **Vite 6**, **Zustand 5**, and **TypeScript**.
+
+It blends classic interlocking idle-skill progression with original dark-fantasy worldbuilding, bespoke painted art for every monster and boss, isolated equipment loadouts, active risk-reward mechanics, and streamlined quality-of-life automation — with **no runes, no mastery-pool bloat, and no pay-to-win mechanics**.
+
+---
+
+## Download & Play (Windows — No Install Needed)
+
+1. Go to the [latest release](https://github.com/typicalfix/thornkeep/releases/latest) or use the direct download: **[`Thornkeep-Age-of-Embers-Portable.exe`](https://github.com/typicalfix/thornkeep/releases/latest/download/Thornkeep-Age-of-Embers-Portable.exe)**.
+2. Double-click **`Thornkeep-Age-of-Embers-Portable.exe`** to play — no installer, Node.js, or internet connection required.
+3. Progress saves automatically (with `.bak` backup recovery) to `%APPDATA%\thornkeep-age-of-embers\saves\`.
+
+---
+
+## Why Windows SmartScreen Shows a Warning (and Why It's Safe)
+
+When you download and run **`Thornkeep-Age-of-Embers-Portable.exe`**, Windows Defender SmartScreen may display *"Windows protected your PC"*.
+
+### Why this happens
+- SmartScreen automatically flags **any newly released `.exe` downloaded from the internet** that isn't signed with a paid **Authenticode / EV code-signing certificate** (which costs hundreds of dollars per year for independent hobby projects).
+- Microsoft tracks reputation per file hash, so every new unsigned indie release starts with zero reputation until signed or widely downloaded.
+
+### Why this download is safe
+- **100% open source:** Every single line of game code, Electron shell logic, and packaging configuration is publicly auditable right here in this repository.
+- **Fully offline:** The game has **zero telemetry, zero ads, zero analytics, and zero external network requests**. All save data stays locally on your machine in `%APPDATA%\thornkeep-age-of-embers\saves\`.
+- **Verify the file hash (v1.1.0):** Run this in PowerShell to confirm your download matches the official release asset:
+  ```powershell
+  Get-FileHash .\Thornkeep-Age-of-Embers-Portable.exe -Algorithm SHA256
+  ```
+  Expected SHA-256:
+  ```text
+  05905d57ebb6e36222bea73dab79e1854431da59230208304c81b97713cbdc36
+  ```
+- **Or build it yourself:** You can inspect the code and run directly from source using `npm install && npm start`, or build your own executable with `npm run package:portable`.
+
+### How to launch past SmartScreen
+- Click **More info** → **Run anyway**, *or* right-click the `.exe` → **Properties** → check **Unblock** → **OK**.
+
+---
+
+## Screenshots
+
+| Live Combat & Loot Box | Bank Vault, Auto-Tag Tabs & Loadouts |
+| :---: | :---: |
+| ![Combat Arena](docs/screenshots/combat.png) | ![Bank and Equipment Sets](docs/screenshots/bank.png) |
+| *Live combat against Obsidian Drake with Battle Overdrive, `SAFE` Auto-Heal indicator, companion pet, Monster Loot Box, Inventory & Adventure Feed.* | *Custom auto-collect Bank tabs, `∞ Eternal` & `Shiny` gear, active 4-piece set bonus, and isolated Equipment Set editing.* |
+
+| Mythic Two-Phase World Bosses | Shadow Trials (Wayfaring) & Skilling Auto-Heal |
+| :---: | :---: |
+| ![Mythic World Bosses](docs/screenshots/bosses.png) | ![Wayfaring Shadow Trials](docs/screenshots/skilling.png) |
+| *9 two-phase World Bosses with bespoke painted sprites, unique drop banners, and Phase 2 enrage mechanics.* | *Risk/reward stances (`Safe` / `Balanced` / `Reckless`), live level passives, and unified Auto-Heal survival bar.* |
+
+| Realm Overview & Action Alerts | Classless 10-Portrait Character Creator |
+| :---: | :---: |
+| ![Overview Dashboard](docs/screenshots/overview.png) | ![Character Creator](docs/screenshots/character-creator.png) |
+| *Track active battles, ready Cultivating plots, unopened chests, Bounty contracts, and Instant Contracts at a glance.* | *Pick any of 10 painted hero portraits with zero class stat bias — every hero starts on equal footing.* |
+
+---
+
+## Detailed Game Overview
+
+### 21 Interlocking Skills
+
+Every skill shows its **live scaling passives** at the top of its screen, culminates in a **Lv 100 Master Perk**, and awards a matching **Master Mantle** cape (plus the **Thornkeep Sovereign Mantle** once all 21 skills reach Lv 100).
+
+- **Combat (8):** *Attack*, *Strength*, *Fortitude*, *Ranged*, *Magic* (no runes required!), *Vitality*, *Devotion* (Sacred Vows fueled by bones & active combat use), and *Bounty* (monster contracts, Bounty Marks, and the Bounty Hall).
+- **Gathering (6):** *Forestry*, *Mining*, *Fishing*, *Hunting* (with Hunting Trophies store), *Cultivating* (parallel background farming that grows during any other activity or offline), and *Larceny* (pickpockets, market stalls, and vaults with stealth scaling from Wayfaring).
+- **Artisan (6):** *Kindling* (Global XP Bonfires), *Smithing* (1-ore → 1-bar smelting across 11 single-ore metals: Copper, Iron, Silverite, Cobalt, Malachite, Emerald, Aetherite, Crimsonite, Obsidian, Voidstone, and Celestial), *Cooking*, *Bowcraft*, *Crafting* (Ranged armor, Magic robes, staves, and tiered jewelry), and *Alchemy* (charged combat & skilling draughts).
+- **Support (1):** *Wayfaring* (Shadow Trials parkour with `Safe` / `Balanced` / `Reckless` stances, Quick Dash, combo streaks, and 5 permanent realm-wide passive bonuses per level).
+
+### Tactical Combat & Unified Auto-Heal
+
+- **Strict Combat Triangle:** Melee > Ranged > Magic > Melee, awarding accuracy, damage, and damage-reduction advantages/disadvantages.
+- **Equipment Sets (#1 / #2 / #3):** Your active loadout directly determines your combat style. Editing inactive sets in the **Bank** never interrupts what you're actively fighting with. Unlock the *Tactical Loadout Signet* in the Bounty Hall to auto-switch sets to counter each enemy's weakness.
+- **Battle Surge → Battle Overdrive & Style Specials:** Combat charges Battle Surge into a high-tempo **Battle Overdrive** frenzy (boosted attack speed, damage, crit, and lifesteal). Each combat style fires a distinct Special Attack automatically when Auto-Special is enabled.
+- **Auto-Heal Everywhere:** A single unified **Auto-Heal** system and live `SAFE / RISKY / LETHAL` calculator protect you across **Combat**, **Larceny**, and **Wayfaring**, pulling food from both Inventory and Bank — with peaceful out-of-combat HP regen and safe knockout retreats (no gear loss).
+- **Devotion & Auto-Bury:** Tripled Devotion pool cap, 1.3× bone restore, Devotion XP from active Sacred Vows in combat, and the *Bonekeeper's Urn* upgrade to auto-bury looted bones right in battle.
+
+### World Content, Dungeons & Rebirth Endgame
+
+- **6 Combat Zones & 43 Bespoke Monsters:** Whispering Woods, Sunken Bone Crypts, Ashen Citadel, Dreadspire Ridge, Shattered Void, and Astral Sanctum — every monster has its own painted sprite and dedicated drop table.
+- **✨ Shiny Monsters:** Rare glowing variants with higher HP/damage that drop `3×` Gold, `2.25×` XP, `2.5×` Drop Rate, `3×` Shiny/Eternal gear odds, and `+2` bonus loot rolls.
+- **6 Zone-Cycling Endless Dungeons:** Climb infinite scaled floors with floor-10 guardians, persistent checkpoints, auto-exit targets, and milestone caches.
+- **9 Two-Phase World Bosses:** Including 3 apex sovereigns (*Kaelor*, *Veyla*, *Thalor*) dropping ultra-rare 5-piece Melee, Ranged, and Magic sets.
+- **Altar of Rebirth:** Ascend once all 21 skills hit Lv 100 and eligible quests are claimed. Earn Rebirth Shards (scaling with levels, quests, bosses, dungeons, kills, and Collection Log discovery) for a **16-node Talent Tree** and permanent Ascension Milestones — while preserving Pets, Appearance, Great Houses (up to Rank 20), Hunting Store, QoL Upgrades, Achievements, Bank Tabs, and **∞ Eternal Gear**.
+
+### Inventory, Bank, The Forge & Rare Gear Chase
+
+- **32-Slot Stackable Inventory & Live Adventure Feed:** Tracks kills, drops, level-ups, and Collection Log entries directly above your bag (plus a full searchable Adventure Log page).
+- **Monster Loot Box:** Dedicated drop tray under the enemy with Auto-Loot Magnet routing (`Loot Box` / `→ Inv` / `→ Bank`) and loot-box chest auto-opening.
+- **Traditional Drag-and-Drop Bank:** Custom player tabs with **18 Auto-Collect Item Tags** (`Melee`, `Ranged`, `Magic`, `Hybrid`, `Accessories`, `Tools`, `Metals`, `Crafting Mat`, `Logs`, `Bones`, `Raw Fish`, `Seeds & Herbs`, `Food`, `Potions`, `Chests`, `Unique`, `Shiny`, `Eternal`), Placeholders, and sorting by Rarity, Tag/Style, Req Lv, Slot, Value, Type, Qty, or Name.
+- **The Forge:** Refine any gear up to **+20** (`+100%` base stats and `+4%` DR).
+- **Three Rare Gear Tiers:**
+  - **★ Unique Drops:** Monster-exclusive relics with special combat effects that act as **Wildcard Set Pieces** (never break set bonuses).
+  - **✨ Shiny Gear:** `+20%` stats, full set-bonus compatibility.
+  - **∞ Eternal Artifacts:** Ultra-rare prismatic tier with **`+40%` stats, faster weapons, `6×` value**, set-bonus compatibility, and **permanent Rebirth carry-over (including Forge refinement)**.
+
+### Customization & Quality of Life
+
+- **10-Portrait Classless Character Creator:** Switch portraits anytime from the Bank.
+- **Collection Log:** 10 permanent stacking milestone buffs as you discover items, monsters, bosses, and pets (undiscovered pets remain hidden as `???`).
+- **6 UI Themes & Live UI Scaling:** Switch between *Thornkeep Gold*, *Emberforge*, *Frostveil*, *Verdant Grove*, *Astral Abyss*, and *Chronicle Light* with `85%–140%` live scaling.
+- **Offline Simulation:** Simulates up to 24h (expandable to 72h) of skilling, cultivating, and combat while closed.
+- **Interactive Gameplay Guide (`G`):** Built-in 10-step early-game roadmap and mechanics reference, plus horizontal Pinned Favorites bar and keyboard shortcuts (`H`, `G`, `C`, `B`, `F`, `M`, `S`).
+
+---
+
+## Tech Stack
+
+- **Desktop:** Electron 35 (system tray, atomic JSON saves with `.bak` recovery, custom Windows icon & PE metadata)
+- **UI:** React 18, TypeScript 5.7, Vite 6, Lucide Icons
+- **State:** Zustand 5
+- **Tests:** Vitest 3
+
+---
+
+## Installation & Running from Source
+
+### Prerequisites
+
+- **OS:** Windows 10/11 (native desktop build & packaging), or macOS/Linux for renderer dev mode
+- **Node.js:** 18+ (20+ recommended)
+- **Git**
+
+### Quick Start (Run Locally)
+
+```bash
+git clone https://github.com/typicalfix/thornkeep.git
+cd thornkeep
+npm install
+npm start
+```
+
+`npm start` builds the renderer and Electron main process, then launches the desktop game window.
+
+### Development Mode (Renderer with HMR)
+
+```bash
+npm run dev:renderer
+```
+
+### Build Standalone Windows `.exe`
+
+Single-file portable executable (download-and-play):
+
+```bash
+npm run package:portable
+```
+
+Outputs `release/Thornkeep-Age-of-Embers-Portable.exe`.
+
+Unpacked folder build (for local launcher use):
+
+```bash
+npm run package:win
+```
+
+Outputs `release/Thornkeep - Age of Embers-win32-x64/Thornkeep - Age of Embers.exe` (launchable via **`Launch Thornkeep.bat`**).
+
+### Typecheck & Tests
+
+```bash
+npm run typecheck      # Type-check renderer and Electron main/preload
+npm test               # Run Vitest unit tests
+```
+
+### Save Files
+
+- **Desktop (Electron):** Stored atomically with automatic `.bak` recovery in `%APPDATA%\thornkeep-age-of-embers\saves\`.
+- **Browser / Dev Mode:** Stored in `localStorage` (`thornkeep_save_slot_1..3`).
+
+---
+
+## Scripts
+
+```bash
+npm run dev:renderer     # Start Vite renderer dev server
+npm run typecheck        # Type-check renderer and Electron main/preload
+npm test                 # Run Vitest unit tests
+npm run build            # Install sprites (if SPRITE_SOURCE_DIR is set), build renderer & Electron
+npm run package:portable # Build single-file portable Windows exe under release/
+npm run package:win      # Build unpacked Windows executable under release/
+```
+
+---
+
+## Acknowledgments
+
+Inspired by **Melvor Idle** and classic dark-fantasy RPG progression systems. All game assets, code, and systems in Thornkeep: Age of Embers are standalone and open source.

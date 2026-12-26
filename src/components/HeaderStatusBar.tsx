@@ -1,0 +1,251 @@
+import React from 'react';
+import { Flame, Heart, Home, Shield, Sparkles, Square, Zap } from 'lucide-react';
+import { ACTIONS_BY_ID } from '../data/actions';
+import { MONSTERS } from '../data/combat';
+import { ITEMS } from '../data/items';
+import { SKILLS } from '../data/skills';
+import { formatDuration, formatNumber } from '../data/xp';
+import { useGameStore } from '../engine/gameStore';
+import { computeModifiers } from '../engine/modifiers';
+import type { ViewId } from '../types/game';
+import { Sprite } from './Sprite';
+import { Tooltip } from './Tooltip';
+
+export const HeaderStatusBar: React.FC = () => {
+  const { state, stopActivity, manualEat, setView } = useGameStore();
+  const mods = computeModifiers(state);
+
+  let taskLabel = 'Idle — choose a skill or hunt';
+  let taskSprite = 'app_icon';
+  let taskPct = 0;
+  let activeViewTarget: ViewId = 'home';
+
+  if (state.activeTask) {
+    const t = state.activeTask;
+    taskSprite = `skill_${t.skillId}`;
+    activeViewTarget = t.skillId;
+    if (t.skillId === 'agility') {
+      taskLabel = 'Wayfaring Trials Running';
+      taskPct = 50;
+    } else {
+      const act = ACTIONS_BY_ID[t.actionId];
+      taskLabel = `${SKILLS[t.skillId].name}: ${act?.name ?? 'Training'}`;
+      taskPct = act ? (t.progressMs / Math.max(450, act.baseIntervalMs * mods.intervalMult(t.skillId))) * 100 : 0;
+    }
+  } else if (state.activeCombat) {
+    const m = MONSTERS[state.activeCombat.monsterId];
+    activeViewTarget =
+      state.activeCombat.mode === 'dungeon' ? 'dungeons' : state.activeCombat.mode === 'boss' ? 'bosses' : 'combat';
+    taskLabel = state.activeCombat.mode === 'dungeon'
+      ? `Dungeon Floor ${state.activeCombat.dungeonFloor}: ${m?.name ?? 'Foe'}`
+      : `Fighting ${m?.name ?? 'Monster'}`;
+    taskSprite = m?.spriteKey ?? 'skill_attack';
+    taskPct = (state.activeCombat.enemyHp / Math.max(1, state.activeCombat.enemyMaxHp)) * 100;
+  }
+
+  const equippedFood = state.equippedFoodId ? ITEMS[state.equippedFoodId] : null;
+  const foodQty = state.equippedFoodId
+    ? (state.bank[state.equippedFoodId] ?? 0) + (state.inventory?.[state.equippedFoodId] ?? 0)
+    : 0;
+
+  return (
+    <div className="status-bar">
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 260, flex: '1 1 280px' }}>
+        <button type="button" className="btn btn-sm" onClick={() => setView('home')} title="Realm Overview (H)">
+          <Home size={16} />
+        </button>
+        <div
+          style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 0, cursor: 'pointer' }}
+          onClick={() => setView(activeViewTarget)}
+          title="Jump to active task"
+        >
+          <Sprite spriteKey={taskSprite} size={36} />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+              <span style={{ fontWeight: 600, fontSize: 12.5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {taskLabel}
+              </span>
+              <span className="tabular" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                Total Lv {state.metaTotalLevel} · Cb {state.metaCombatLevel}
+              </span>
+            </div>
+            <div className="bar-track" style={{ height: 6, marginTop: 3 }}>
+              <div
+                className="bar-fill"
+                style={{
+                  width: `${Math.max(0, Math.min(100, taskPct))}%`,
+                  background: state.activeCombat
+                    ? 'linear-gradient(90deg, #cf4455, #e67653)'
+                    : 'linear-gradient(90deg, #d4a84f, #f2cc76)',
+                }}
+              />
+            </div>
+          </div>
+        </div>
+        {(state.activeTask || state.activeCombat) && (
+          <button type="button" className="btn btn-sm" onClick={stopActivity} title="Stop current activity">
+            <Square size={11} />
+          </button>
+        )}
+      </div>
+
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <Tooltip
+          title={equippedFood ? `HP & Auto-Heal (${equippedFood.name})` : 'Vitality (No Food Equipped)'}
+          accent="#f28b97"
+          lines={[
+            `Current HP: ${state.currentHp} / ${mods.maxHp}`,
+            equippedFood
+              ? `Equipped Food: ${equippedFood.name} (×${foodQty}) · Heals ${Math.floor((equippedFood.healAmount ?? 0) * mods.foodHealingMult)} HP`
+              : 'Equip cooked food from Bank or Inventory to stay safe.',
+            state.autoEatEnabled
+              ? `Auto-Heal: ON (eats below ${Math.round(mods.autoEatThresholdPct * 100)}% HP)`
+              : 'Auto-Heal: OFF',
+          ]}
+          footer="Click to eat 1 food manually."
+        >
+          <button
+            type="button"
+            className="status-chip"
+            onClick={manualEat}
+            style={{ cursor: 'pointer', color: '#f28b97' }}
+          >
+            <Heart size={13} />
+            <span className="tabular">{state.currentHp}/{mods.maxHp}</span>
+            {equippedFood && (
+              <span className="tabular" style={{ color: 'var(--text-dim)', fontSize: 11 }}>
+                ({foodQty})
+              </span>
+            )}
+          </button>
+        </Tooltip>
+
+        <Tooltip
+          title="Damage Reduction (DR)"
+          accent="#6fa8dc"
+          lines={[
+            `Incoming damage is reduced by ${mods.damageReduction.toFixed(0)}%.`,
+            'Raised by armor, shields, set bonuses, refinement, and Iron Golemling pet.',
+          ]}
+        >
+          <div className="status-chip" style={{ cursor: 'help' }}>
+            <Shield size={13} color="#6fa8dc" />
+            <span className="tabular">{mods.damageReduction.toFixed(0)}% DR</span>
+          </div>
+        </Tooltip>
+
+        {state.frenzyRemainingMs > 0 && (
+          <Tooltip
+            title="Golden Frenzy Surge"
+            subtitle={`Active for ${formatDuration(state.frenzyRemainingMs)}`}
+            accent="#f6d37f"
+            lines={[
+              '+125% Action & Attack Speed (-56% interval)',
+              '+75% Double Loot Chance',
+              '+45% Global XP & +35% All Combat Damage',
+              '2× Shiny Gear Drop Chance!',
+            ]}
+            footer="Base 42s burst (30% shorter, much stronger) — extendable up to 1m45s."
+          >
+            <div
+              className="status-chip"
+              style={{ borderColor: 'rgba(242,204,118,0.8)', color: '#f6d37f', background: 'rgba(212,168,79,0.16)', cursor: 'help' }}
+            >
+              <Zap size={13} />
+              <span className="tabular">Frenzy {formatDuration(state.frenzyRemainingMs)}</span>
+            </div>
+          </Tooltip>
+        )}
+
+        {state.activeBlessing && state.activeBlessing.remainingMs > 0 && (
+          <Tooltip
+            title={state.activeBlessing.name}
+            subtitle={`Shrine Blessing · ${formatDuration(state.activeBlessing.remainingMs)} left`}
+            accent="#d4b8ff"
+            lines={[state.activeBlessing.label]}
+            footer="Random shrine blessings appear occasionally while skilling or battling."
+          >
+            <div
+              className="status-chip"
+              style={{ borderColor: 'rgba(149,100,237,0.75)', color: '#d4b8ff', background: 'rgba(149,100,237,0.15)', cursor: 'help' }}
+            >
+              <Sparkles size={13} />
+              <span className="tabular">{state.activeBlessing.name.replace(' Shrine', '')} {formatDuration(state.activeBlessing.remainingMs)}</span>
+            </div>
+          </Tooltip>
+        )}
+
+        {state.bonfireRemainingMs > 0 && (
+          <Tooltip
+            title="Kindling Bonfire"
+            subtitle={`${formatDuration(state.bonfireRemainingMs)} remaining`}
+            accent="#f5a15a"
+            lines={[`+${state.bonfireBonusPct}% Global XP to all skills and combat.`, 'Click to jump to Kindling to stoke a higher-tier fire.']}
+          >
+            <div
+              className="status-chip"
+              style={{ borderColor: 'rgba(240,124,46,0.5)', color: '#f5a15a', cursor: 'pointer' }}
+              onClick={() => setView('firemaking')}
+            >
+              <Flame size={13} />
+              <span className="tabular">+{state.bonfireBonusPct}% XP ({formatDuration(state.bonfireRemainingMs)})</span>
+            </div>
+          </Tooltip>
+        )}
+
+        <Tooltip
+          title="Gold Coins"
+          accent="var(--gold-bright)"
+          lines={[
+            `Total in Treasury: ${state.gold.toLocaleString()}g`,
+            `Global Gold Multiplier: ${(mods.goldMult * 100).toFixed(0)}%`,
+            'Used for QoL upgrades, Forge refinement, shop gear, and faction bounties.',
+          ]}
+        >
+          <div className="status-chip" style={{ color: 'var(--gold-bright)', cursor: 'help' }}>
+            <Sprite spriteKey="item_gold" size={20} />
+            <span className="tabular">{formatNumber(state.gold)}</span>
+          </div>
+        </Tooltip>
+
+        {state.slayerCoins > 0 && (
+          <Tooltip
+            title="Bounty Marks"
+            accent="#e089b4"
+            lines={[
+              `Balance: ${state.slayerCoins.toLocaleString()} BM`,
+              `Bounty Mark Multiplier: ${(mods.slayerCoinsMult * 100).toFixed(0)}%`,
+              'Earned from Bounty contracts & quests. Spend in the Bounty Hall for upgrades & gear.',
+            ]}
+          >
+            <div className="status-chip" style={{ color: '#e089b4', cursor: 'help' }}>
+              <Sprite spriteKey="skill_slayer" size={19} />
+              <span className="tabular">{formatNumber(state.slayerCoins)}</span>
+            </div>
+          </Tooltip>
+        )}
+
+        {(state.rebirthCount > 0 || state.rebirthShards > 0) && (
+          <Tooltip
+            title="Rebirth Shards"
+            accent="#c4a4fa"
+            lines={[
+              `Shards: ${state.rebirthShards.toLocaleString()} · Rebirth Tier: R${state.rebirthCount}`,
+              'Permanent prestige currency spent in the Ascension Talent Tree.',
+              'Click to jump to the Altar of Rebirth.',
+            ]}
+          >
+            <div
+              className="status-chip"
+              style={{ color: '#c4a4fa', cursor: 'pointer' }}
+              onClick={() => setView('rebirth')}
+            >
+              <Sparkles size={13} />
+              <span className="tabular">{state.rebirthShards}</span>
+            </div>
+          </Tooltip>
+        )}
+      </div>
+    </div>
+  );
+};

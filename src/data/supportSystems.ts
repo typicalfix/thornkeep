@@ -1,0 +1,93 @@
+import type {
+  ObstacleDef,
+  PrayerDef,
+  SlayerShopItemDef,
+  SlayerTierDef,
+} from '../types/game';
+
+// ============ AGILITY (6 Obstacle Slots, 3 choices each) ============
+export const AGILITY_OBSTACLES: ObstacleDef[] = [
+  // Slot 0
+  { id: 'ag_0_a', slotIndex: 0, name: 'Mossy Cargo Net', description: 'Quick warm-up across damp timber.', levelReq: 1, xp: 24, intervalMs: 2400, costGold: 150, positiveLabel: '+5% Global Gold', modifiers: { goldPct: 5 } },
+  { id: 'ag_0_b', slotIndex: 0, name: 'Log Balance Beam', description: 'Steady footing sharpens focus.', levelReq: 5, xp: 34, intervalMs: 2500, costGold: 300, positiveLabel: '+3% Global XP', modifiers: { globalXpPct: 3 } },
+  { id: 'ag_0_c', slotIndex: 0, name: 'Briar Vault', description: 'Fast sprint that bruises careless runners.', levelReq: 10, xp: 45, intervalMs: 2600, costGold: 600, positiveLabel: '-4% Skilling Interval', negativeLabel: '-20 Max HP', modifiers: { intervalReductionPct: 4, maxHpFlat: -20 } },
+
+  // Slot 1
+  { id: 'ag_1_a', slotIndex: 1, name: 'Crypt Rope Swing', description: 'Momentum fuels combat prowess.', levelReq: 15, xp: 58, intervalMs: 2800, costGold: 900, positiveLabel: '+5% Melee Damage & +30 Max HP', modifiers: { meleeDamagePct: 5, maxHpFlat: 30 } },
+  { id: 'ag_1_b', slotIndex: 1, name: 'Stepping Stones', description: 'Refined rhythm for artisan skills.', levelReq: 18, xp: 66, intervalMs: 2900, costGold: 1200, positiveLabel: '+5% Preservation & +4% Fishing XP', modifiers: { preservationPct: 5, skillXpPct: { fishing: 4 } } },
+  { id: 'ag_1_c', slotIndex: 1, name: 'Thorn Tunnel', description: 'Brutal crawl yielding rich spoils.', levelReq: 22, xp: 78, intervalMs: 3000, costGold: 1500, positiveLabel: '+8% Double Loot', negativeLabel: '-2% DR', modifiers: { doublingPct: 8, damageReductionPct: -2 } },
+
+  // Slot 2
+  { id: 'ag_2_a', slotIndex: 2, name: 'Iron Wall Climb', description: 'Hardens shoulders against heavy blows.', levelReq: 30, xp: 105, intervalMs: 3200, costGold: 2800, positiveLabel: '+4% Damage Reduction & +60 Max HP', modifiers: { damageReductionPct: 4, maxHpFlat: 60 } },
+  { id: 'ag_2_b', slotIndex: 2, name: 'Shadow Zipline', description: 'High-speed traversal.', levelReq: 35, xp: 128, intervalMs: 3300, costGold: 3600, positiveLabel: '+6% Attack Speed & +6% Ranged Dmg', modifiers: { attackSpeedPct: 6, rangedDamagePct: 6 } },
+  { id: 'ag_2_c', slotIndex: 2, name: 'Alchemist Tightrope', description: 'Delicate poise saves precious herbs.', levelReq: 38, xp: 142, intervalMs: 3400, costGold: 4200, positiveLabel: '+6% Preservation & +6% Farm Yield', modifiers: { preservationPct: 6, farmYieldPct: 6 } },
+
+  // Slot 3
+  { id: 'ag_3_a', slotIndex: 3, name: 'Ashen Lava Leap', description: 'Searing trial for bold warriors.', levelReq: 48, xp: 195, intervalMs: 3600, costGold: 8500, positiveLabel: '+8% All Damage & +4% Crit Chance', negativeLabel: '-2% Food Healing', modifiers: { damagePct: 8, critChancePct: 4, foodHealingPct: -2 } },
+  { id: 'ag_3_b', slotIndex: 3, name: 'Arcane Gap Vault', description: 'Bend leylines beneath your boots.', levelReq: 52, xp: 225, intervalMs: 3800, costGold: 10500, positiveLabel: '+10% Magic Dmg & -8% Devotion Drain', modifiers: { magicDamagePct: 10, prayerCostReductionPct: 8 } },
+  { id: 'ag_3_c', slotIndex: 3, name: 'Gilded Chandelier', description: 'Graceful theft from vaulted halls.', levelReq: 55, xp: 250, intervalMs: 3900, costGold: 12000, positiveLabel: '+12% Gold & +8% Drop Rate', modifiers: { goldPct: 12, dropRatePct: 8 } },
+
+  // Slot 4
+  { id: 'ag_4_a', slotIndex: 4, name: 'Belfry Spire Run', description: 'Wind-swept rooftop dash.', levelReq: 65, xp: 340, intervalMs: 4100, costGold: 22000, positiveLabel: '-6% Global Interval & +6% Global XP', modifiers: { intervalReductionPct: 6, globalXpPct: 6 } },
+  { id: 'ag_4_b', slotIndex: 4, name: 'Warden Gauntlet', description: 'Survive swinging obsidian blades.', levelReq: 70, xp: 390, intervalMs: 4200, costGold: 26000, positiveLabel: '+6% DR, +120 Max HP & +12% Bounty Marks', modifiers: { damageReductionPct: 6, maxHpFlat: 120, slayerCoinsPct: 12 } },
+  { id: 'ag_4_c', slotIndex: 4, name: 'Emberveil Pendulum', description: 'Sync your stride to swinging brass arcs.', levelReq: 72, xp: 420, intervalMs: 4300, costGold: 29000, positiveLabel: '+8% Double Loot & +10% Pet Chance', modifiers: { doublingPct: 8, petChancePct: 10 } },
+
+  // Slot 5
+  { id: 'ag_5_a', slotIndex: 5, name: 'Riftwalker Bridge', description: 'Final leap over the shattered eclipse.', levelReq: 82, xp: 580, intervalMs: 4600, costGold: 55000, positiveLabel: '+10% All Damage, +8% Global XP & +10% Drop Rate', modifiers: { damagePct: 10, globalXpPct: 8, dropRatePct: 10 } },
+  { id: 'ag_5_b', slotIndex: 5, name: 'Sovereign Ascent', description: 'Pinnacle of defensive grace.', levelReq: 85, xp: 640, intervalMs: 4700, costGold: 62000, positiveLabel: '+8% DR, +200 Max HP & +15% Food Healing', modifiers: { damageReductionPct: 8, maxHpFlat: 200, foodHealingPct: 15 } },
+  { id: 'ag_5_c', slotIndex: 5, name: 'Eternal Relay', description: 'Infinite skilling mastery loop.', levelReq: 88, xp: 710, intervalMs: 4800, costGold: 70000, positiveLabel: '+10% Double Loot, +10% Preservation & -5% Interval', modifiers: { doublingPct: 10, preservationPct: 10, intervalReductionPct: 5 } },
+];
+
+// ============ PRAYERS (10 toggleable vows — reduced drain for smooth sustainability!) ============
+export const PRAYERS: PrayerDef[] = [
+  { id: 'pr_precision', name: 'Vow of Precision', levelReq: 1, costPerAttack: 0.6, costPerHitTaken: 0, description: '+10% Accuracy.', modifiers: { accuracyPct: 10 } },
+  { id: 'pr_ferocity', name: 'Vow of Ferocity', levelReq: 8, costPerAttack: 1.0, costPerHitTaken: 0, description: '+10% Melee Damage.', modifiers: { meleeDamagePct: 10 } },
+  { id: 'pr_stoneskin', name: 'Ironbark Ward', levelReq: 16, costPerAttack: 0, costPerHitTaken: 1.0, description: '+5% Damage Reduction & +10% Evasion.', modifiers: { damageReductionPct: 5, evasionPct: 10 } },
+  { id: 'pr_eagle', name: "Hawk's Sight", levelReq: 25, costPerAttack: 1.0, costPerHitTaken: 0, description: '+12% Ranged Damage & +6% Accuracy.', modifiers: { rangedDamagePct: 12, accuracyPct: 6 } },
+  { id: 'pr_mystic', name: 'Mystic Surge', levelReq: 34, costPerAttack: 1.0, costPerHitTaken: 0, description: '+14% Magic Damage.', modifiers: { magicDamagePct: 14 } },
+  { id: 'pr_prot_melee', name: 'Ward of Steel', levelReq: 42, costPerAttack: 0, costPerHitTaken: 2.0, description: 'Cuts incoming Melee damage by 45%.', modifiers: {}, protectStyle: 'melee' },
+  { id: 'pr_prot_ranged', name: 'Ward of Gales', levelReq: 48, costPerAttack: 0, costPerHitTaken: 2.0, description: 'Cuts incoming Ranged damage by 45%.', modifiers: {}, protectStyle: 'ranged' },
+  { id: 'pr_prot_magic', name: 'Ward of Null', levelReq: 54, costPerAttack: 0, costPerHitTaken: 2.0, description: 'Cuts incoming Magic damage by 45%.', modifiers: {}, protectStyle: 'magic' },
+  { id: 'pr_siphon', name: 'Soul Siphon', levelReq: 68, costPerAttack: 2.2, costPerHitTaken: 0, description: '+8% Lifesteal & +8% All Damage.', modifiers: { lifestealPct: 8, damagePct: 8 } },
+  { id: 'pr_wrath', name: 'Wrath of the Ember', levelReq: 82, costPerAttack: 3.2, costPerHitTaken: 1.0, description: '+20% All Damage, +8% Crit & +6% DR.', modifiers: { damagePct: 20, critChancePct: 8, damageReductionPct: 6 } },
+];
+
+export const PRAYERS_BY_ID: Record<string, PrayerDef> = Object.fromEntries(PRAYERS.map((p) => [p.id, p]));
+
+// ============ SLAYER TIERS & SHOP ============
+export const SLAYER_TIERS: SlayerTierDef[] = [
+  { id: 'easy', name: 'Initiate', combatLevelReq: 3, minKills: 10, maxKills: 18, coinRewardMin: 40, coinRewardMax: 75, monsterPool: ['dire_wolf', 'goblin_raider', 'plague_toad', 'thorn_sprite', 'briar_boar', 'bandit_cutthroat', 'moss_treant', 'skeleton_warrior'] },
+  { id: 'normal', name: 'Vanguard', combatLevelReq: 25, minKills: 14, maxKills: 24, coinRewardMin: 95, coinRewardMax: 165, monsterPool: ['forest_troll', 'crypt_wraith', 'gargoyle_sentinel', 'tomb_ghoul', 'barrow_knight', 'bone_archer', 'mummy_priest', 'cinder_hound'] },
+  { id: 'hard', name: 'Warden', combatLevelReq: 48, minKills: 18, maxKills: 30, coinRewardMin: 210, coinRewardMax: 340, monsterPool: ['blood_knight', 'shadow_assassin', 'magma_golem', 'abyssal_naga', 'ash_imp', 'ember_warden', 'flame_cultist', 'obsidian_drake'] },
+  { id: 'elite', name: 'Ascendant', combatLevelReq: 70, minKills: 20, maxKills: 34, coinRewardMin: 420, coinRewardMax: 680, monsterPool: ['bone_dragon', 'lich_lord', 'dread_wyvern', 'ruin_guardian', 'frost_revenant', 'spire_harpy', 'wyrm_cultist'] },
+  { id: 'mythic', name: 'Sovereign', combatLevelReq: 88, minKills: 18, maxKills: 28, coinRewardMin: 820, coinRewardMax: 1350, monsterPool: ['void_stalker', 'astral_golem', 'void_behemoth', 'rift_horror', 'eclipse_acolyte', 'null_weaver', 'starbound_sentinel', 'eclipse_templar', 'cosmic_serpent', 'dawn_valkyrie', 'star_archon', 'celestial_colossus'] },
+];
+
+export const SLAYER_SHOP: SlayerShopItemDef[] = [
+  { id: 'sl_ward_shield', name: "Warden's Ward Shield", description: '+60% Hazard Resist shield for dangerous zones.', cost: 900, maxPurchases: 1, itemRewardId: 'slayer_ward_shield' },
+  { id: 'sl_miasma_amulet', name: 'Purifier Pendant', description: '+40% Hazard Resist & +10% Bounty Marks amulet.', cost: 700, maxPurchases: 1, itemRewardId: 'miasma_amulet' },
+  { id: 'sl_auto', name: 'Auto-Bounty Writ', description: 'Automatically accept & jump to the next Bounty contract upon completion.', cost: 1200, maxPurchases: 1, upgradeKey: 'autoSlayer' },
+  { id: 'sl_auto_loadout', name: 'Tactical Loadout Signet', description: 'Automatically switches your active Equipment Set to counter the current monster’s combat weakness!', cost: 1500, maxPurchases: 1, upgradeKey: 'autoSwitchLoadout' },
+  { id: 'sl_surge_charge', name: 'Battle Surge Conduit', description: '+20% Battle Surge charge rate per rank (triggers Battle Overdrive much faster!).', cost: 950, maxPurchases: 5, upgradeKey: 'slayerSurgeCharge' },
+  { id: 'sl_overdrive_dur', name: 'Overdrive Resonator', description: '+3s Battle Overdrive duration per rank (14s up to 29s!).', cost: 1250, maxPurchases: 5, upgradeKey: 'slayerOverdriveDur' },
+  { id: 'sl_overdrive_pow', name: 'Apex Overdrive Core', description: '+10% DMG, +8% ASPD, +4% Crit & +2% Lifesteal while Battle Overdrive is active per rank.', cost: 1600, maxPurchases: 4, upgradeKey: 'slayerOverdrivePow' },
+  { id: 'sl_spec_haste', name: 'Chrono Special Mastery', description: '-1.25s Style Special Attack cooldown per rank (12s down to 7s).', cost: 1350, maxPurchases: 4, upgradeKey: 'slayerSpecCd' },
+  { id: 'sl_variant_lure', name: 'Prismatic Monster Lure', description: '+1.5% Shiny monster spawn chance per rank (stronger foes with 3× Gold, 2.5× Drops & +2 bonus loot!).', cost: 1400, maxPurchases: 5, upgradeKey: 'slayerVariantLure' },
+  { id: 'sl_scroll', name: 'Bounty Mastery Scroll', description: '+25% Bounty Marks & +10% Bounty XP permanently per rank.', cost: 1700, maxPurchases: 5, upgradeKey: 'slayerScroll' },
+  { id: 'sl_blood_tome', name: "Executioner's Codex", description: '+6% All Combat Damage permanently per rank.', cost: 1100, maxPurchases: 5, upgradeKey: 'slayerDamage' },
+  { id: 'sl_boss_hunter', name: 'Sovereign Hunter Brand', description: '+8% Damage vs World Bosses & Dungeon Guardians per rank.', cost: 1750, maxPurchases: 4, upgradeKey: 'slayerBossDmg' },
+  { id: 'sl_crit_mastery', name: 'Rending Edge Tome', description: '+12% Critical Damage & +2% Crit Chance permanently per rank.', cost: 1200, maxPurchases: 5, upgradeKey: 'slayerCritDmg' },
+  { id: 'sl_swift_boots', name: "Hunter's Stride", description: '+5% Attack Speed & +3% Crit Chance permanently per rank.', cost: 1300, maxPurchases: 4, upgradeKey: 'slayerSpeed' },
+  { id: 'sl_lucky_coin', name: 'Gilded Trophy Charm', description: '+8% Drop Rate & +10% Gold permanently per rank.', cost: 1000, maxPurchases: 5, upgradeKey: 'slayerDrop' },
+  { id: 'sl_chest_doubler', name: "Reliquary Seeker's Eye", description: '+15% Chest Luck & Gold + +5% Double Monster Drop chance per rank.', cost: 1650, maxPurchases: 4, upgradeKey: 'slayerChestLuck' },
+  { id: 'sl_ward_relic', name: 'Aegis Sigil', description: '+3% Damage Reduction & +12% Hazard Resist per rank.', cost: 1400, maxPurchases: 4, upgradeKey: 'slayerWard' },
+  { id: 'sl_siphon_glyph', name: 'Vampiric Rune', description: '+3% Lifesteal & +8% Food Healing per rank.', cost: 1800, maxPurchases: 3, upgradeKey: 'slayerLifesteal' },
+  { id: 'sl_prayer_chalice', name: 'Sanctified Chalice', description: '-10% Devotion Drain & +15 Max Devotion per rank.', cost: 1200, maxPurchases: 4, upgradeKey: 'slayerPrayer' },
+  { id: 'sl_frenzy_ember', name: "Hunter's Spark", description: '+7s Golden Frenzy Duration per rank.', cost: 1500, maxPurchases: 3, upgradeKey: 'slayerFrenzy' },
+  { id: 'sl_slayer_pack_food', name: 'Leviathan Feast Crate x15', description: '15× Leviathan Ambrosia (+720 HP each) for boss pushes.', cost: 620, maxPurchases: 99, itemRewardId: 'food_leviathan' },
+  { id: 'sl_slayer_pack_pot', name: 'Sovereign Ambition x2', description: '2× Mythic Sovereign Ambition potions (+18% DMG, +10% DR, +12% XP).', cost: 780, maxPurchases: 99, itemRewardId: 'pot_void_1' },
+  { id: 'sl_chest_ashen', name: 'Ashen Warchest', description: 'Instant high-tier treasure chest.', cost: 560, maxPurchases: 99, itemRewardId: 'chest_ashen' },
+  { id: 'sl_refine', name: 'Refinement Stone x3', description: 'Upgrade equipped gear at The Forge.', cost: 440, maxPurchases: 99, itemRewardId: 'mat_refine_stone' },
+  { id: 'sl_void_crystal_pack', name: 'Void Crystal x2', description: 'High-tier crafting & endgame crystals.', cost: 960, maxPurchases: 99, itemRewardId: 'mat_void_crystal' },
+  { id: 'sl_void_chest', name: 'Void Sovereign Cache', description: 'Mythic loot box from the shattered void.', cost: 2800, maxPurchases: 99, itemRewardId: 'chest_void' },
+];

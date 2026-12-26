@@ -1,0 +1,1060 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  Award,
+  Flame,
+  Gift,
+  Heart,
+  Package,
+  Repeat,
+  Shield,
+  Skull,
+  Sparkles,
+  Swords,
+  X,
+  Zap,
+} from 'lucide-react';
+import { COMBAT_ZONES, DUNGEONS, DUNGEONS_BY_ID, MONSTERS, WORLD_BOSSES, WORLD_BOSSES_BY_ID } from '../data/combat';
+import { EQUIPMENT_TAG_META, ITEMS } from '../data/items';
+import { PETS_BY_ID } from '../data/realmSystems';
+import { getSkillPassiveSummary } from '../data/skillPassives';
+import { SKILLS, SKILLS_BY_CATEGORY } from '../data/skills';
+import { PRAYERS, SLAYER_SHOP, SLAYER_TIERS } from '../data/supportSystems';
+import { formatNumber } from '../data/xp';
+import {
+  calculateCombatSafety,
+  computePlayerAccuracy,
+  computePlayerMaxHit,
+  getActiveMonsterDef,
+  getLoadoutCombatStyle,
+  getMonsterVariantStats,
+} from '../engine/combatEngine';
+import { useGameStore } from '../engine/gameStore';
+import { computeModifiers } from '../engine/modifiers';
+import type { ItemDef, MeleeStance, MonsterDef } from '../types/game';
+import { resolveHeroPortraitSrc } from './CharacterCreator';
+import { Sprite } from './Sprite';
+
+function summarizeItemStats(item: ItemDef): string {
+  const parts: string[] = [];
+  const s = item.stats;
+  if (s?.attackBonus) parts.push(`+${s.attackBonus} ATK`);
+  if (s?.strengthBonus) parts.push(`+${s.strengthBonus} STR`);
+  if (s?.rangedAttack) parts.push(`+${s.rangedAttack} R.ATK`);
+  if (s?.rangedStrength) parts.push(`+${s.rangedStrength} R.STR`);
+  if (s?.magicAttack) parts.push(`+${s.magicAttack} M.ATK`);
+  if (s?.magicDamagePct) parts.push(`+${s.magicDamagePct}% M.DMG`);
+  if (s?.defenceBonus) parts.push(`+${s.defenceBonus} DEF`);
+  if (s?.damageReduction) parts.push(`+${s.damageReduction}% DR`);
+  if (s?.maxHpBonus) parts.push(`+${s.maxHpBonus} HP`);
+  if (s?.hazardResist) parts.push(`+${s.hazardResist}% HazRes`);
+  const m = item.modifiers;
+  if (m?.damagePct) parts.push(`+${m.damagePct}% DMG`);
+  if (m?.meleeDamagePct) parts.push(`+${m.meleeDamagePct}% Melee`);
+  if (m?.critChancePct) parts.push(`+${m.critChancePct}% Crit`);
+  if (m?.critDamagePct) parts.push(`+${m.critDamagePct}% CritDmg`);
+  if (m?.lifestealPct) parts.push(`+${m.lifestealPct}% LS`);
+  if (m?.attackSpeedPct) parts.push(`+${m.attackSpeedPct}% ASPD`);
+  if (m?.goldPct) parts.push(`+${m.goldPct}% Gold`);
+  if (m?.dropRatePct) parts.push(`+${m.dropRatePct}% Drop`);
+  if (m?.globalXpPct) parts.push(`+${m.globalXpPct}% XP`);
+  if (m?.evasionPct) parts.push(`+${m.evasionPct}% Eva`);
+  if (m?.foodHealingPct) parts.push(`+${m.foodHealingPct}% Heal`);
+  if (m?.prayerCostReductionPct) parts.push(`-${m.prayerCostReductionPct}% DevDrain`);
+  if (m?.damageReductionPct) parts.push(`+${m.damageReductionPct}% DR`);
+  return parts.join(' · ');
+}
+
+export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses' }> = ({ initialTab = 'zones' }) => {
+  const {
+    state,
+    setView,
+    startZoneCombat,
+    startDungeon,
+    startWorldBoss,
+    stopActivity,
+    setMeleeStance,
+    setEquipmentSet,
+    toggleAutoEat,
+    toggleAutoSpecial,
+    toggleAutoSwitchLoadout,
+    triggerSpecialAttack,
+    manualEat,
+    equipFood,
+    togglePrayer,
+    buryBones,
+    setDungeonAutoExit,
+    toggleDungeonHardcore,
+    takeSlayerTask,
+    buySlayerItem,
+    toggleAutoSlayer,
+    lootItemFromBox,
+    lootAllFromBox,
+    clearLootBox,
+    setLootRouteMode,
+  } = useGameStore();
+
+  const [tab, setTab] = useState<'zones' | 'dungeons' | 'bosses' | 'slayer' | 'prayer'>(initialTab);
+  const [selectedZoneId, setSelectedZoneId] = useState(COMBAT_ZONES[0].id);
+  const [dropModalMonster, setDropModalMonster] = useState<MonsterDef | null>(null);
+  const [showCombatPassives, setShowCombatPassives] = useState(false);
+  const dropDialogRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dlg = dropDialogRef.current;
+    if (!dlg) return;
+    if (dropModalMonster) {
+      if (!dlg.open) dlg.showModal();
+    } else if (dlg.open) {
+      dlg.close();
+    }
+  }, [dropModalMonster]);
+
+  const mods = computeModifiers(state);
+  const enemy = getActiveMonsterDef(state);
+  const c = state.activeCombat;
+
+  const heroPortraitSrc = resolveHeroPortraitSrc(state.characterAppearance, state.combatStyle);
+
+  const backdrop = (() => {
+    if (c?.mode === 'dungeon' && c.dungeonId) return DUNGEONS_BY_ID[c.dungeonId]?.backdrop;
+    if (c?.mode === 'boss' && c.bossId) return WORLD_BOSSES_BY_ID[c.bossId]?.backdrop;
+    if (c?.zoneId) return COMBAT_ZONES.find((z) => z.id === c.zoneId)?.backdrop;
+    return COMBAT_ZONES.find((z) => z.id === selectedZoneId)?.backdrop ?? './assets/sprites/backdrops/zone_woods.png';
+  })();
+
+  const safety = enemy ? calculateCombatSafety(state, enemy, mods) : null;
+  const activePet = state.activePetId ? PETS_BY_ID[state.activePetId] : null;
+  const allOwnedIds = Array.from(new Set([...Object.keys(state.bank), ...Object.keys(state.inventory ?? {})]));
+  const ownedQtyOf = (id: string) => (state.bank[id] ?? 0) + (state.inventory?.[id] ?? 0);
+  const ownedFoods = allOwnedIds.filter((id) => ITEMS[id]?.kind === 'food' && ownedQtyOf(id) > 0);
+  const ownedBones = allOwnedIds.filter((id) => ITEMS[id]?.kind === 'bone' && ownedQtyOf(id) > 0);
+
+  return (
+    <div>
+      {/* Battle Stage */}
+      <div className="battle-stage" style={{ backgroundImage: `url(${backdrop})`, marginBottom: 16 }}>
+        {/* Left: Hero & Active Companion */}
+        <div className="battle-combatant">
+          <div style={{ display: 'flex', alignItems: 'flex-end', gap: 10 }}>
+            <div className="battle-hero-frame">
+              <img src={heroPortraitSrc} alt="Hero" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+              {c && c.lastPlayerHitSeq > 0 && c.lastDamageTaken > 0 && (
+                <div key={`p-${c.lastPlayerHitSeq}`} className="float-dmg" style={{ left: '42%', color: '#ff6e7f' }}>
+                  -{c.lastDamageTaken}
+                </div>
+              )}
+            </div>
+            {activePet && (
+              <div style={{ textAlign: 'center' }} title={`Companion: ${activePet.name} (${activePet.companionSkillName})`}>
+                <Sprite spriteKey={activePet.spriteKey} filter={activePet.spriteFilter} size={54} style={{ filter: activePet.spriteFilter ? `${activePet.spriteFilter} drop-shadow(0 4px 12px rgba(149,100,237,0.75))` : 'drop-shadow(0 4px 12px rgba(149,100,237,0.75))' }} />
+                <div style={{ fontSize: 10, color: '#c4a4fa', fontWeight: 700 }}>{activePet.name}</div>
+              </div>
+            )}
+          </div>
+
+          <div style={{ width: 224 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 700 }}>
+              <span>{state.characterName}</span>
+              <span className="tabular" style={{ color: '#f28b97' }}>{state.currentHp}/{mods.maxHp} HP</span>
+            </div>
+            <div className="bar-track" style={{ height: 10, marginTop: 3 }}>
+              <div className="bar-fill" style={{ width: `${(state.currentHp / Math.max(1, mods.maxHp)) * 100}%`, background: 'linear-gradient(90deg, #b83244, #e65c6c)' }} />
+            </div>
+            <div className="bar-track" style={{ height: 5, marginTop: 4 }}>
+              <div className="bar-fill" style={{ width: `${c ? Math.min(100, (c.playerAttackProgressMs / mods.attackIntervalMs) * 100) : 0}%`, background: 'var(--gold-bright)' }} />
+            </div>
+            <div className="tabular" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10.5, color: 'var(--text-dim)', marginTop: 4 }}>
+              <span>Max Hit: {computePlayerMaxHit(state, mods)}</span>
+              <span>Acc: {computePlayerAccuracy(state, mods)}</span>
+              <span>DR: {mods.damageReduction.toFixed(0)}%</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Center: VS & Safety Indicator */}
+        <div className="battle-center">
+          <Swords size={28} color="var(--gold-bright)" />
+          {safety ? (
+            <>
+              <span
+                className={`badge ${
+                  safety.status === 'SAFE' ? 'badge-safe' : safety.status === 'RISKY' ? 'badge-risky' : 'badge-lethal'
+                }`}
+              >
+                {safety.status === 'SAFE' ? '✓ SAFE' : safety.status === 'RISKY' ? '⚠ RISKY' : '✕ LETHAL'}
+              </span>
+              <span className="tabular" style={{ fontSize: 10.5, color: 'var(--text-main)' }}>
+                Enemy Max: {safety.enemyMaxHitAfterDr}
+              </span>
+              <span style={{ fontSize: 10, color: safety.triangleLabel === 'Advantage' ? 'var(--emerald)' : safety.triangleLabel === 'Disadvantage' ? 'var(--crimson)' : 'var(--text-dim)', fontWeight: 700 }}>
+                {safety.triangleLabel}
+              </span>
+              {(state.killStreak ?? 0) > 0 && (
+                <span
+                  className="badge badge-gold tabular"
+                  style={{ fontSize: 9.5 }}
+                  title={`+${Math.min(30, state.killStreak)}% Gold & +${Math.min(15, state.killStreak * 0.5).toFixed(1)}% Drop Rate`}
+                >
+                  🔥 {state.killStreak} Streak
+                </span>
+              )}
+            </>
+          ) : (
+            <span style={{ fontSize: 11, color: 'var(--text-dim)' }}>Choose a target below</span>
+          )}
+          {c && (
+            <div style={{ display: 'flex', gap: 5 }}>
+              {enemy && (
+                <button type="button" className="btn btn-sm" onClick={() => setDropModalMonster(enemy)}>
+                  <Gift size={11} /> Drops
+                </button>
+              )}
+              <button type="button" className="btn btn-sm btn-crimson" onClick={stopActivity}>
+                Retreat
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Right: Enemy / Boss */}
+        <div className="battle-combatant">
+          {enemy && c ? (() => {
+            const variant = c.enemyVariant ?? 'normal';
+            const isShiny = variant === 'shiny';
+            const vStats = getMonsterVariantStats(variant);
+            const baseFilter = enemy.spriteFilter && enemy.spriteFilter !== 'none' ? `${enemy.spriteFilter} ` : '';
+            const phaseGlow = c.enemyPhase === 2 ? ' drop-shadow(0 0 22px rgba(232,75,122,0.88))' : '';
+            const variantFilter = isShiny
+              ? `${baseFilter}brightness(1.18) saturate(1.42) drop-shadow(0 0 12px rgba(255,215,96,0.92))${phaseGlow}`
+              : `${baseFilter}${phaseGlow}`.trim() || undefined;
+            return (
+            <>
+              <div className={`battle-enemy-frame ${isShiny ? 'enemy-aura-shiny' : ''}`}>
+                <Sprite
+                  spriteKey={enemy.spriteKey}
+                  filter={variantFilter}
+                  size={enemy.isBoss ? 168 : 148}
+                />
+                {isShiny && (
+                  <span className="variant-badge variant-badge-shiny">
+                    ✨ SHINY
+                  </span>
+                )}
+                {c.lastHitSeq > 0 && (
+                  <div
+                    key={`e-${c.lastHitSeq}`}
+                    className="float-dmg"
+                    style={{ left: '42%', color: c.lastHitCrit ? '#f2cc76' : c.lastDamageDealt === 0 ? '#9ba5b8' : '#fff' }}
+                  >
+                    {c.lastDamageDealt === 0 ? 'MISS' : c.lastHitCrit ? `★${c.lastDamageDealt}` : c.lastDamageDealt}
+                  </div>
+                )}
+              </div>
+
+              <div style={{ width: 224 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 700, gap: 6 }}>
+                  <span
+                    style={{
+                      color: isShiny
+                        ? '#ffe484'
+                        : c.enemyPhase === 2
+                          ? '#ff7c9c'
+                          : 'var(--text-main)',
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                    }}
+                  >
+                    {vStats.label ? `${vStats.label} ` : ''}
+                    {c.enemyPhase === 2 && enemy.phaseTwoName ? enemy.phaseTwoName : enemy.name}
+                  </span>
+                  <span className="tabular" style={{ color: 'var(--gold)' }}>Lv {enemy.combatLevel}</span>
+                </div>
+                {isShiny && (
+                  <div style={{ fontSize: 9.5, color: '#ffe484', fontWeight: 700, marginTop: 1 }}>
+                    {vStats.goldMult}× Gold · {vStats.dropMult}× Drops · +{vStats.extraRolls} Bonus Loot
+                  </div>
+                )}
+                <div className="bar-track" style={{ height: 10, marginTop: 3 }}>
+                  <div className="bar-fill" style={{ width: `${(c.enemyHp / Math.max(1, c.enemyMaxHp)) * 100}%`, background: enemy.isBoss ? 'linear-gradient(90deg, #9b2c68, #e84b7a)' : isShiny ? 'linear-gradient(90deg, #d4a84f, #fff099)' : 'linear-gradient(90deg, #8e5ce6, #b584ff)' }} />
+                </div>
+                <div className="bar-track" style={{ height: 5, marginTop: 4 }}>
+                  <div className="bar-fill" style={{ width: `${Math.min(100, (c.enemyAttackProgressMs / enemy.attackIntervalMs) * 100)}%`, background: '#cf4455' }} />
+                </div>
+                <div className="tabular" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10.5, color: 'var(--text-dim)', marginTop: 4 }}>
+                  <span>{formatNumber(c.enemyHp)} / {formatNumber(c.enemyMaxHp)}</span>
+                  <span style={{ textTransform: 'uppercase' }}>{enemy.style}</span>
+                </div>
+                {c.enemyTelegraph && (
+                  <div style={{ marginTop: 6, padding: '3px 8px', borderRadius: 6, background: 'rgba(207,68,85,0.28)', border: '1px solid rgba(207,68,85,0.65)', fontSize: 10.5, color: '#ffb3bd', textAlign: 'center', fontWeight: 700 }}>
+                    <AlertTriangle size={11} style={{ verticalAlign: 'middle', marginRight: 4 }} />
+                    {c.enemyTelegraph}
+                  </div>
+                )}
+              </div>
+            </>
+            );
+          })() : (
+            <div style={{ textAlign: 'center', color: 'var(--text-dim)', padding: 30 }}>
+              <Skull size={48} opacity={0.35} />
+              <div style={{ marginTop: 8, fontSize: 13 }}>No active opponent</div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Battle Overdrive & Style Special Attack Bar */}
+      {c && (() => {
+        const odMs = c.combatOverdriveMs ?? 0;
+        const odActive = odMs > 0;
+        const odDur = mods.overdriveDurationMs;
+        const odPow = mods.overdrivePowerRank;
+        const surgePct = odActive ? Math.min(100, (odMs / Math.max(1000, odDur)) * 100) : Math.min(100, c.combatSurgeCharge ?? 0);
+        const specCd = Math.max(0, c.specialCooldownMs ?? 0);
+        const specReady = specCd <= 0 && c.respawnTimerMs <= 0;
+        const specName =
+          state.combatStyle === 'melee' ? 'Sunder Cleave' : state.combatStyle === 'ranged' ? 'Eclipse Volley' : 'Astral Nova';
+        const autoSpec = state.autoSpecialEnabled !== false;
+        return (
+          <div
+            className="panel"
+            style={{
+              marginBottom: 14,
+              padding: '9px 14px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 12,
+              flexWrap: 'wrap',
+              borderColor: odActive ? 'rgba(240,124,46,0.9)' : undefined,
+              background: odActive
+                ? 'linear-gradient(90deg, rgba(207,68,85,0.22), rgba(242,204,118,0.16))'
+                : undefined,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: '1 1 240px', minWidth: 200 }}>
+              <Zap size={16} color={odActive ? '#f6d37f' : 'var(--gold)'} />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, fontWeight: 700, color: odActive ? '#f6d37f' : 'var(--text-main)' }}>
+                  <span>
+                    {odActive
+                      ? `🔥 BATTLE OVERDRIVE (${(odMs / 1000).toFixed(1)}s) — +${40 + odPow * 8}% ASPD · +${30 + odPow * 10}% DMG · +${18 + odPow * 4}% Crit`
+                      : `Battle Surge (${Math.round(odDur / 1000)}s Overdrive · ${Math.round(mods.combatSurgeGainMult * 100)}% Charge Rate)`}
+                  </span>
+                  <span className="tabular">{odActive ? 'ACTIVE' : `${c.combatSurgeCharge ?? 0}%`}</span>
+                </div>
+                <div className="bar-track" style={{ height: 7, marginTop: 4 }}>
+                  <div
+                    className="bar-fill"
+                    style={{
+                      width: `${surgePct}%`,
+                      background: odActive
+                        ? 'linear-gradient(90deg, #cf4455, #f6d37f)'
+                        : 'linear-gradient(90deg, #9b4dca, #e07b39)',
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0 }}>
+              <button
+                type="button"
+                className={`btn btn-sm ${specReady ? 'btn-gold' : ''}`}
+                disabled={!specReady}
+                onClick={triggerSpecialAttack}
+                title={`Unleash ${specName} (${(mods.specialCooldownMs / 1000).toFixed(2)}s cooldown)`}
+              >
+                <Zap size={12} /> {specReady ? `${specName}!` : `${specName} (${(specCd / 1000).toFixed(1)}s)`}
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${autoSpec ? 'btn-emerald' : ''}`}
+                onClick={toggleAutoSpecial}
+                title="Automatically cast your style special attack whenever ready"
+              >
+                Auto-Special: {autoSpec ? 'ON' : 'OFF'}
+              </button>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Monster Loot Inventory (under the Battle Stage / Monster) */}
+      {(() => {
+        const lootEntries = Object.entries(state.lootBox ?? {}).filter(([, q]) => q > 0);
+        const autoLvl = state.qolUpgrades.qol_auto_loot ?? 0;
+        return (
+          <div className={`loot-box-panel ${lootEntries.length > 0 ? 'loot-box-panel-filled' : ''}`}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <Gift size={20} color="var(--gold-bright)" />
+                <span style={{ fontWeight: 700, fontSize: 15, color: 'var(--gold-bright)', fontFamily: 'var(--font-display)' }}>
+                  Monster Loot Box
+                </span>
+                <span className={`badge tabular ${lootEntries.length > 0 ? 'badge-safe' : 'badge-gold'}`} style={{ fontSize: 10.5 }}>
+                  {lootEntries.length}/32 {lootEntries.length > 0 ? 'WAITING' : ''}
+                </span>
+              </div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                <span style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>Auto-Route:</span>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${state.lootRouteMode === 'loot_box' ? 'btn-gold' : ''}`}
+                  style={{ fontSize: 10.5, padding: '2px 7px' }}
+                  onClick={() => setLootRouteMode('loot_box')}
+                >
+                  Loot Box
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${state.lootRouteMode === 'inventory' ? 'btn-emerald' : ''}`}
+                  style={{ fontSize: 10.5, padding: '2px 7px' }}
+                  onClick={() => setLootRouteMode('inventory')}
+                  title={autoLvl < 1 ? 'Buy Auto-Loot Magnet Lv 1 in QoL Shop' : 'Send drops straight to Inventory'}
+                >
+                  {autoLvl < 1 ? '🔒 Inv' : '→ Inv'}
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${state.lootRouteMode === 'bank' ? 'btn-violet' : ''}`}
+                  style={{ fontSize: 10.5, padding: '2px 7px' }}
+                  onClick={() => setLootRouteMode('bank')}
+                  title={autoLvl < 2 ? 'Buy Auto-Loot Magnet Lv 2 in QoL Shop' : 'Send drops straight to Bank'}
+                >
+                  {autoLvl < 2 ? '🔒 Bank' : '→ Bank'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-gold"
+                  disabled={lootEntries.length === 0}
+                  onClick={() => lootAllFromBox('inventory')}
+                >
+                  Loot All
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={lootEntries.length === 0}
+                  onClick={() => lootAllFromBox('bank')}
+                >
+                  All → Bank
+                </button>
+                {lootEntries.length > 0 && (
+                  <button type="button" className="btn btn-sm btn-crimson" onClick={clearLootBox}>
+                    Clear
+                  </button>
+                )}
+              </div>
+            </div>
+            {lootEntries.length === 0 ? (
+              <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 6 }}>
+                Drops from defeated monsters land here. Click any item to loot it into your Inventory (or buy <strong>Auto-Loot Magnet</strong> in the Shop).
+              </div>
+            ) : (
+              <div className="loot-box-grid">
+                {lootEntries.map(([id, qty]) => {
+                  const it = ITEMS[id];
+                  if (!it) return null;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      className={`loot-chip rarity-${it.rarity} ${it.isEternal ? 'eternal-frame' : it.isShiny ? 'shiny-frame' : ''}`}
+                      onClick={() => lootItemFromBox(id)}
+                      title={`Click to loot ${it.name}`}
+                    >
+                      <Sprite spriteKey={it.spriteKey} filter={it.spriteFilter} size={30} />
+                      <span style={{ fontWeight: 700, color: it.isEternal ? '#7cf6ff' : `var(--rarity-${it.rarity})` }}>
+                        {it.isEternal ? '∞ ' : it.isShiny ? '✨ ' : it.uniqueDropFrom ? '★ ' : ''}{it.name}
+                      </span>
+                      <span className="tabular" style={{ color: 'var(--gold-bright)', fontWeight: 800 }}>
+                        ×{formatNumber(qty)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
+      {/* Controls Bar: Equipment Sets (auto-determines Combat Style!), Melee Stance, Food & Auto-Heal */}
+      <div className="panel" style={{ marginBottom: 14, display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+          <span style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700 }}>LOADOUTS:</span>
+          {[0, 1, 2].map((idx) => {
+            const unlocked = idx < 1 + (state.qolUpgrades.qol_equip_sets ?? 0);
+            const eq = state.equipmentSets[idx];
+            const setStyle = getLoadoutCombatStyle(eq);
+            const weapon = eq.weapon ? ITEMS[eq.weapon] : null;
+            const active = state.activeEquipmentSet === idx;
+            return (
+              <button
+                key={idx}
+                type="button"
+                className={`loadout-set-btn ${active ? 'active' : ''}`}
+                disabled={!unlocked}
+                onClick={() => setEquipmentSet(idx as 0 | 1 | 2)}
+                title={
+                  unlocked
+                    ? `Equipment Set #${idx + 1} (${EQUIPMENT_TAG_META[setStyle].label}${weapon ? ` · ${weapon.name}` : ' · Unarmed'})`
+                    : 'Unlock extra Equipment Sets in the QoL Shop'
+                }
+              >
+                {unlocked && weapon ? (
+                  <Sprite spriteKey={weapon.spriteKey} filter={weapon.spriteFilter} size={18} />
+                ) : (
+                  <Swords size={13} opacity={unlocked ? 0.8 : 0.4} />
+                )}
+                <span>{unlocked ? `Set #${idx + 1}` : `🔒 #${idx + 1}`}</span>
+                {unlocked && (
+                  <span className={`equip-tag-badge tag-${setStyle}`} style={{ fontSize: 8.5, padding: '0 4px' }}>
+                    {EQUIPMENT_TAG_META[setStyle].label}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+          {state.combatStyle === 'melee' && (
+            <div style={{ display: 'flex', gap: 3, marginLeft: 4 }}>
+              {(['attack', 'strength', 'defence'] as MeleeStance[]).map((ms) => (
+                <button
+                  key={ms}
+                  type="button"
+                  className={`btn btn-sm ${state.meleeStance === ms ? 'btn-emerald' : ''}`}
+                  onClick={() => setMeleeStance(ms)}
+                  title={`Melee XP focus: ${SKILLS[ms].name}`}
+                >
+                  {SKILLS[ms].name.slice(0, 3).toUpperCase()}
+                </button>
+              ))}
+            </div>
+          )}
+          {(state.slayerUpgrades.autoSwitchLoadout ?? 0) >= 1 && (
+            <button
+              type="button"
+              className={`btn btn-sm ${state.autoSwitchLoadoutEnabled !== false ? 'btn-violet' : ''}`}
+              onClick={toggleAutoSwitchLoadout}
+              title="Automatically switch to the unlocked Equipment Set that counters the current monster's style!"
+            >
+              <Repeat size={12} /> Auto-Switch: {state.autoSwitchLoadoutEnabled !== false ? 'ON' : 'OFF'}
+            </button>
+          )}
+          <button type="button" className="btn btn-sm" onClick={() => setView('bank')}>
+            <Package size={12} /> Gear
+          </button>
+          <button
+            type="button"
+            className={`btn btn-sm ${showCombatPassives ? 'btn-gold' : ''}`}
+            onClick={() => setShowCombatPassives((v) => !v)}
+            title="View live passive bonuses & Lv 100 Master Perks for all Combat skills"
+          >
+            <Award size={12} /> Skill Passives
+          </button>
+        </div>
+
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <button type="button" className={`btn btn-sm ${state.autoEatEnabled && mods.autoEatTier > 0 ? 'btn-emerald' : ''}`} onClick={toggleAutoEat}>
+            <Heart size={12} /> Auto-Heal {mods.autoEatTier > 0 ? `T${mods.autoEatTier} (${Math.round(mods.autoEatThresholdPct * 100)}%)` : '(Buy in Shop)'}
+          </button>
+          <select
+            value={state.equippedFoodId ?? ''}
+            onChange={(e) => equipFood(e.target.value)}
+            style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)', borderRadius: 6, padding: '4px 8px', fontSize: 12 }}
+          >
+            <option value="">Select Food</option>
+            {ownedFoods.map((fid) => (
+              <option key={fid} value={fid}>
+                {ITEMS[fid]?.name} (+{ITEMS[fid]?.healAmount} HP) ×{ownedQtyOf(fid)}
+              </option>
+            ))}
+          </select>
+          <button type="button" className="btn btn-sm btn-crimson" onClick={manualEat}>
+            Eat
+          </button>
+        </div>
+      </div>
+
+      {/* Combat Skill Passives & Lv 100 Master Perks Drawer */}
+      {showCombatPassives && (
+        <div className="panel" style={{ marginBottom: 14, padding: '12px 14px', borderColor: 'var(--border-gold)' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+            <strong style={{ color: 'var(--gold-bright)', fontSize: 13 }}>Combat Skill Level Passives &amp; Lv 100 Master Perks</strong>
+            <button type="button" className="btn btn-sm" onClick={() => setShowCombatPassives(false)}>
+              <X size={12} />
+            </button>
+          </div>
+          <div className="grid-actions">
+            {SKILLS_BY_CATEGORY.combat.map((sid) => {
+              const sk = SKILLS[sid];
+              const lv = state.skills[sid].level;
+              const info = getSkillPassiveSummary(state, sid);
+              return (
+                <div key={sid} className="card" style={{ padding: '8px 10px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <Sprite spriteKey={`skill_${sid}`} size={20} />
+                      <strong style={{ fontSize: 12 }}>{sk.name}</strong>
+                    </div>
+                    <span className="badge badge-gold tabular" style={{ fontSize: 9.5 }}>Lv {lv}/100</span>
+                  </div>
+                  <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 5 }}>
+                    {info.liveBadges.map((b) => (
+                      <span key={b} className="item-stat-pill mod tabular">{b}</span>
+                    ))}
+                  </div>
+                  <div style={{ fontSize: 10.5, color: info.masterUnlocked ? 'var(--emerald)' : 'var(--text-dim)', marginTop: 5 }}>
+                    {info.masterUnlocked ? '★ Active: ' : 'Lv 100: '}{info.masterPerk}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Sub-navigation Tabs */}
+      <div className="tabs-row">
+        <button type="button" className={`tab-btn ${tab === 'zones' ? 'active' : ''}`} onClick={() => setTab('zones')}>Combat Zones</button>
+        <button type="button" className={`tab-btn ${tab === 'dungeons' ? 'active' : ''}`} onClick={() => setTab('dungeons')}>Endless Dungeons</button>
+        <button type="button" className={`tab-btn ${tab === 'bosses' ? 'active' : ''}`} onClick={() => setTab('bosses')}>Mythic World Bosses</button>
+        <button type="button" className={`tab-btn ${tab === 'slayer' ? 'active' : ''}`} onClick={() => setTab('slayer')}>
+          Bounty {state.slayerTask ? `(${state.slayerTask.progress}/${state.slayerTask.required})` : ''}
+        </button>
+        <button type="button" className={`tab-btn ${tab === 'prayer' ? 'active' : ''}`} onClick={() => setTab('prayer')}>
+          Devotion ({state.prayerPoints}/{mods.maxPrayer})
+        </button>
+      </div>
+
+      {tab === 'zones' && (
+        <div>
+          <div className="tabs-row">
+            {COMBAT_ZONES.map((z) => (
+              <button
+                key={z.id}
+                type="button"
+                className={`btn btn-sm ${selectedZoneId === z.id ? 'btn-gold' : ''}`}
+                onClick={() => setSelectedZoneId(z.id)}
+              >
+                {z.name} (Lv {z.recommendedLevel})
+              </button>
+            ))}
+          </div>
+          {(() => {
+            const zone = COMBAT_ZONES.find((z) => z.id === selectedZoneId) ?? COMBAT_ZONES[0];
+            return (
+              <div>
+                {zone.hazardLabel && (
+                  <div style={{ marginBottom: 10, padding: '8px 12px', borderRadius: 8, background: 'rgba(207,68,85,0.14)', border: '1px solid rgba(207,68,85,0.4)', fontSize: 12, color: '#f5a5ae' }}>
+                    <Shield size={13} style={{ verticalAlign: 'middle', marginRight: 6 }} />
+                    Zone Hazard: <strong>{zone.hazardLabel}</strong> · Your Hazard Resist: <strong>{mods.hazardResist}%</strong>
+                  </div>
+                )}
+                <div className="grid-actions">
+                  {zone.monsterIds.map((mid) => {
+                    const m = MONSTERS[mid];
+                    if (!m) return null;
+                    const sInfo = calculateCombatSafety(state, m, mods);
+                    const locked = Boolean(m.slayerReq && state.skills.slayer.level < m.slayerReq);
+                    const uniqDrop = m.drops.map((d) => ITEMS[d.itemId]).find((it) => it?.uniqueDropFrom);
+                    const uniqFound = uniqDrop ? state.discoveredItems.includes(uniqDrop.id) : false;
+                    return (
+                      <div key={mid} className={`card ${c?.monsterId === mid ? 'active-card' : ''}`} style={{ opacity: locked ? 0.58 : 1 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                          <Sprite spriteKey={m.spriteKey} size={58} />
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{ fontWeight: 700, fontSize: 13.5 }}>{m.name}</div>
+                            <div style={{ fontSize: 11, color: 'var(--text-dim)', textTransform: 'uppercase' }}>
+                              Lv {m.combatLevel} · {m.style} · {formatNumber(m.maxHp)} HP
+                            </div>
+                            <div style={{ display: 'flex', gap: 4, marginTop: 4, flexWrap: 'wrap' }}>
+                              <span className={`badge ${sInfo.status === 'SAFE' ? 'badge-safe' : sInfo.status === 'RISKY' ? 'badge-risky' : 'badge-lethal'}`} style={{ fontSize: 9.5 }}>
+                                {sInfo.status}
+                              </span>
+                              <span className="badge tabular" style={{ fontSize: 9.5 }}>
+                                Kills: {state.monsterKills[mid] ?? 0}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {uniqDrop && (
+                          <div
+                            style={{
+                              marginTop: 8,
+                              padding: '4px 8px',
+                              borderRadius: 6,
+                              background: 'rgba(232,165,63,0.1)',
+                              border: '1px solid rgba(232,165,63,0.35)',
+                              fontSize: 10.5,
+                              color: '#f6d37f',
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              gap: 6,
+                            }}
+                          >
+                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              ★ {uniqDrop.name}
+                            </span>
+                            {uniqFound && <span style={{ color: '#5ce09d', flexShrink: 0 }}>✓</span>}
+                          </div>
+                        )}
+
+                        <div style={{ display: 'flex', gap: 6, marginTop: 9 }}>
+                          <button
+                            type="button"
+                            className="btn btn-gold btn-sm"
+                            style={{ flex: 1 }}
+                            disabled={locked}
+                            onClick={() => startZoneCombat(zone.id, mid)}
+                          >
+                            {locked ? `Bounty Lv ${m.slayerReq}` : 'Fight'}
+                          </button>
+                          <button type="button" className="btn btn-sm" onClick={() => setDropModalMonster(m)}>
+                            <Gift size={12} /> Drops
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
+        </div>
+      )}
+
+      {tab === 'dungeons' && (
+        <div className="grid-3">
+          {DUNGEONS.map((dg) => {
+            const cp = state.dungeonCheckpoints[dg.id] ?? 1;
+            const best = state.dungeonBestFloors[dg.id] ?? 0;
+            const autoExit = state.dungeonAutoExit[dg.id] ?? 0;
+            const hc = Boolean(state.dungeonHardcoreRepeat[dg.id]);
+            return (
+              <div key={dg.id} className="card">
+                <div style={{ fontWeight: 700, fontSize: 15, color: 'var(--gold-bright)' }}>{dg.name}</div>
+                <p style={{ fontSize: 12, color: 'var(--text-dim)', margin: '4px 0 10px' }}>{dg.description}</p>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+                  <span className="badge badge-gold tabular">Best: F{best}</span>
+                  <span className="badge badge-violet tabular">Checkpoint: F{cp}</span>
+                  <span className="badge badge-safe tabular">Cycles {dg.monsterPool.length} foes · Repeatable</span>
+                  <span className="badge tabular">Rec. Lv {dg.baseRecommendedLevel}+</span>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10, fontSize: 12 }}>
+                  <span>Auto-Exit Floor:</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={500}
+                    value={autoExit}
+                    onChange={(e) => setDungeonAutoExit(dg.id, Number(e.target.value))}
+                    style={{ width: 64, background: 'var(--bg-deep)', border: '1px solid var(--border-subtle)', borderRadius: 5, padding: '3px 6px' }}
+                  />
+                  <button type="button" className={`btn btn-sm ${hc ? 'btn-crimson' : ''}`} onClick={() => toggleDungeonHardcore(dg.id)}>
+                    HC Repeat: {hc ? 'ON' : 'OFF'}
+                  </button>
+                </div>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button type="button" className="btn btn-sm" style={{ flex: 1 }} onClick={() => startDungeon(dg.id, 1)}>Start F1</button>
+                  <button type="button" className="btn btn-sm btn-gold" style={{ flex: 1 }} onClick={() => startDungeon(dg.id, cp)}>Enter F{cp}</button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {tab === 'bosses' && (
+        <div className="grid-3">
+          {WORLD_BOSSES.map((wb) => {
+            const mon = MONSTERS[wb.monsterId];
+            const locked = Boolean(wb.rebirthReq && state.rebirthCount < wb.rebirthReq);
+            const kills = state.bossKills[wb.id] ?? 0;
+            const uniqDrop = mon.drops.map((d) => ITEMS[d.itemId]).find((it) => it?.uniqueDropFrom);
+            const uniqFound = uniqDrop ? state.discoveredItems.includes(uniqDrop.id) : false;
+            return (
+              <div key={wb.id} className="card rarity-mythic">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <Sprite spriteKey={mon.spriteKey} filter={mon.spriteFilter} size={80} />
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: 15, color: '#ff8da8' }}>{wb.name}</div>
+                    <div style={{ fontSize: 11.5, color: 'var(--gold)', fontStyle: 'italic' }}>{wb.title}</div>
+                    <div style={{ display: 'flex', gap: 5, marginTop: 6, flexWrap: 'wrap' }}>
+                      <span className="badge badge-lethal tabular">HP {formatNumber(mon.maxHp)}</span>
+                      <span className="badge badge-gold tabular">Kills: {kills}</span>
+                    </div>
+                  </div>
+                </div>
+                <p style={{ fontSize: 12, color: 'var(--text-dim)', margin: '10px 0 8px' }}>{wb.description}</p>
+                {uniqDrop && (
+                  <div className="unique-banner" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span>★ {uniqDrop.name}</span>
+                    {uniqFound && <span style={{ color: '#5ce09d' }}>Collected ✓</span>}
+                  </div>
+                )}
+                <div style={{ fontSize: 11, color: '#c4a4fa', marginBottom: 10 }}>
+                  <Flame size={11} style={{ verticalAlign: 'middle', marginRight: 4 }} />
+                  Phase 2 Enrage at 50% HP · Special: {mon.special?.name}
+                </div>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button
+                    type="button"
+                    className="btn btn-crimson"
+                    style={{ flex: 1 }}
+                    disabled={locked}
+                    onClick={() => startWorldBoss(wb.id)}
+                  >
+                    {locked ? `Requires Rebirth ${wb.rebirthReq}` : 'Challenge'}
+                  </button>
+                  <button type="button" className="btn" onClick={() => setDropModalMonster(mon)}>
+                    <Gift size={13} /> Drops
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {tab === 'slayer' && (
+        <div className="grid-2">
+          <div className="panel">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+              <h3 style={{ margin: 0, color: 'var(--gold-bright)' }}>Bounty Contracts</h3>
+              <span className="badge badge-gold tabular">{formatNumber(state.slayerCoins)} Marks</span>
+            </div>
+            {state.slayerTask ? (
+              <div className="card active-card" style={{ marginBottom: 12 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <Sprite spriteKey={MONSTERS[state.slayerTask.monsterId]?.spriteKey ?? 'skill_slayer'} filter={MONSTERS[state.slayerTask.monsterId]?.spriteFilter} size={52} />
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontWeight: 700 }}>Hunt {MONSTERS[state.slayerTask.monsterId]?.name}</div>
+                    <div className="tabular" style={{ fontSize: 12, color: 'var(--text-dim)' }}>
+                      Progress: {state.slayerTask.progress} / {state.slayerTask.required} · Reward: {state.slayerTask.rewardCoins} Marks
+                    </div>
+                    <div className="bar-track" style={{ marginTop: 6 }}>
+                      <div className="bar-fill" style={{ width: `${(state.slayerTask.progress / state.slayerTask.required) * 100}%`, background: '#a64d79' }} />
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-gold"
+                  style={{ marginTop: 8 }}
+                  onClick={() => {
+                    const m = MONSTERS[state.slayerTask!.monsterId];
+                    if (m) startZoneCombat(m.zoneId, m.id);
+                  }}
+                >
+                  Jump to Target
+                </button>
+              </div>
+            ) : (
+              <p style={{ fontSize: 12, color: 'var(--text-dim)' }}>Select a task tier to begin earning Bounty Marks &amp; XP.</p>
+            )}
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
+              {SLAYER_TIERS.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={state.metaCombatLevel < t.combatLevelReq}
+                  onClick={() => takeSlayerTask(t.id)}
+                >
+                  {t.name} (Cb {t.combatLevelReq}+)
+                </button>
+              ))}
+            </div>
+            {(state.slayerUpgrades.autoSlayer ?? 0) >= 1 && (
+              <button type="button" className={`btn btn-sm ${state.autoSlayerEnabled ? 'btn-emerald' : ''}`} onClick={toggleAutoSlayer}>
+                Auto-Bounty: {state.autoSlayerEnabled ? 'ON' : 'OFF'}
+              </button>
+            )}
+          </div>
+
+          <div className="panel">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+              <h3 style={{ margin: 0, color: 'var(--gold-bright)' }}>Bounty Hall ({SLAYER_SHOP.length})</h3>
+              <span className="badge badge-gold tabular">{formatNumber(state.slayerCoins)} BM</span>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 540, overflowY: 'auto', paddingRight: 4 }}>
+              {SLAYER_SHOP.map((it) => {
+                const bought = state.slayerUpgrades[it.id] ?? 0;
+                const maxed = bought >= it.maxPurchases;
+                const isMulti = it.maxPurchases > 1 && it.maxPurchases < 50;
+                return (
+                  <div key={it.id} className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <span style={{ fontWeight: 700, fontSize: 12.5 }}>{it.name}</span>
+                        {isMulti && (
+                          <span className={`badge tabular ${maxed ? 'badge-safe' : 'badge-violet'}`} style={{ fontSize: 9.5 }}>
+                            {bought}/{it.maxPurchases}
+                          </span>
+                        )}
+                      </div>
+                      <div style={{ fontSize: 11, color: 'var(--text-dim)', marginTop: 2 }}>{it.description}</div>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-gold"
+                      style={{ flexShrink: 0 }}
+                      disabled={maxed || state.slayerCoins < it.cost}
+                      onClick={() => buySlayerItem(it.id)}
+                    >
+                      {maxed ? 'Maxed' : `${formatNumber(it.cost)} BM`}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {tab === 'prayer' && (
+        <div className="grid-2">
+          <div className="panel">
+            <h3 style={{ margin: '0 0 10px', color: 'var(--gold-bright)' }}>Sacred Vows</h3>
+            <div className="grid-actions">
+              {PRAYERS.map((pr) => {
+                const active = state.activePrayers.includes(pr.id);
+                const locked = state.skills.prayer.level < pr.levelReq;
+                return (
+                  <button
+                    key={pr.id}
+                    type="button"
+                    className={`card ${active ? 'active-card' : ''}`}
+                    style={{ textAlign: 'left', cursor: locked ? 'not-allowed' : 'pointer', opacity: locked ? 0.5 : 1 }}
+                    disabled={locked}
+                    onClick={() => togglePrayer(pr.id)}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700 }}>
+                      <span>{pr.name}</span>
+                      <span className="tabular" style={{ fontSize: 11, color: 'var(--gold)' }}>Lv {pr.levelReq}</span>
+                    </div>
+                    <div style={{ fontSize: 11.5, color: 'var(--text-dim)', marginTop: 4 }}>{pr.description}</div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="panel">
+            <h3 style={{ margin: '0 0 10px', color: 'var(--gold-bright)' }}>Offer Bones ({state.prayerPoints}/{mods.maxPrayer} Pts)</h3>
+            {ownedBones.length === 0 ? (
+              <p style={{ color: 'var(--text-dim)', fontSize: 12 }}>Defeat monsters or hunt beasts to collect bones.</p>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {ownedBones.map((bid) => {
+                  const item = ITEMS[bid];
+                  const qty = ownedQtyOf(bid);
+                  return (
+                    <div key={bid} className="card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <Sprite spriteKey={item.spriteKey} filter={item.spriteFilter} size={28} />
+                        <div>
+                          <div style={{ fontWeight: 700 }}>{item.name} ×{qty}</div>
+                          <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>+{Math.ceil((item.prayerRestore ?? 0) * 1.3)} Devotion Pts each</div>
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', gap: 5 }}>
+                        <button type="button" className="btn btn-sm btn-gold" onClick={() => buryBones(bid, 1)}>Offer 1</button>
+                        <button type="button" className="btn btn-sm btn-emerald" onClick={() => buryBones(bid, 10)}>Offer 10</button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Drop Table Modal */}
+      <dialog
+        ref={dropDialogRef}
+        className="thornkeep-dialog"
+        onClose={() => setDropModalMonster(null)}
+        onClick={(e) => {
+          if (e.target === dropDialogRef.current) setDropModalMonster(null);
+        }}
+      >
+        {dropModalMonster && (
+          <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 14 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <Sprite spriteKey={dropModalMonster.spriteKey} filter={dropModalMonster.spriteFilter} size={58} />
+                <div>
+                  <h2 style={{ margin: 0, fontFamily: 'var(--font-display)', color: 'var(--gold-bright)', fontSize: 19 }}>
+                    {dropModalMonster.name}
+                  </h2>
+                  <div className="tabular" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>
+                    Lv {dropModalMonster.combatLevel} · Gold: {formatNumber(Math.floor(dropModalMonster.goldMin * mods.goldMult))}–{formatNumber(Math.floor(dropModalMonster.goldMax * mods.goldMult))}g · {formatNumber(dropModalMonster.xpReward)} XP
+                  </div>
+                </div>
+              </div>
+              <button type="button" className="btn btn-sm" onClick={() => setDropModalMonster(null)} aria-label="Close">
+                <X size={14} />
+              </button>
+            </div>
+
+            <div className="drop-table-list">
+              {[...dropModalMonster.drops]
+                .sort((a, b) => Number(Boolean(ITEMS[b.itemId]?.uniqueDropFrom)) - Number(Boolean(ITEMS[a.itemId]?.uniqueDropFrom)))
+                .map((d) => {
+                  const item = ITEMS[d.itemId];
+                  if (!item) return null;
+                  const isUnique = Boolean(item.uniqueDropFrom);
+                  const effPct = Math.min(100, d.chance * mods.dropRateMult * 100);
+                  const owned = state.bank[d.itemId] ?? 0;
+                  const found = state.discoveredItems.includes(d.itemId);
+                  const statsText = summarizeItemStats(item);
+                  return (
+                    <div key={d.itemId} className={`drop-row ${isUnique ? 'drop-row-unique' : ''}`}>
+                      <Sprite spriteKey={item.spriteKey} filter={item.spriteFilter} size={36} />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <span style={{ fontWeight: 700, color: `var(--rarity-${item.rarity})`, fontSize: 13 }}>
+                            {isUnique ? '★ ' : ''}{item.name}
+                          </span>
+                          {item.levelReq && item.skillReq && (
+                            <span className={`badge ${state.skills[item.skillReq].level >= item.levelReq ? 'badge-safe' : 'badge-lethal'}`} style={{ fontSize: 9 }}>
+                              REQ: {item.skillReq.slice(0, 3).toUpperCase()} {item.levelReq}
+                            </span>
+                          )}
+                          {isUnique && (
+                            <span className={`badge ${found ? 'badge-safe' : 'badge-unique'}`} style={{ fontSize: 9 }}>
+                              {found ? 'Collected ✓' : 'UNIQUE DROP'}
+                            </span>
+                          )}
+                        </div>
+                        <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>
+                          Qty: {d.min === d.max ? d.min : `${d.min}–${d.max}`}
+                          {owned > 0 ? ` · Owned: ${formatNumber(owned)}` : ''}
+                        </div>
+                        {isUnique && statsText && (
+                          <div style={{ fontSize: 10.5, color: '#f6d37f', marginTop: 2 }}>{statsText}</div>
+                        )}
+                        {item.uniqueEffect && (
+                          <div style={{ fontSize: 10.5, color: '#c4a4fa', marginTop: 2 }}>
+                            ⚡ <strong>{item.uniqueEffect.name}:</strong> {item.uniqueEffect.description}
+                          </div>
+                        )}
+                      </div>
+                      <div className="tabular" style={{ textAlign: 'right', fontWeight: 700, fontSize: 12.5, color: effPct >= 50 ? '#5ce09d' : effPct < 5 ? '#f6d37f' : 'var(--text-main)' }}>
+                        {effPct >= 10 ? effPct.toFixed(0) : effPct.toFixed(1)}%
+                      </div>
+                    </div>
+                  );
+                })}
+            </div>
+          </div>
+        )}
+      </dialog>
+    </div>
+  );
+};

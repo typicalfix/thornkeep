@@ -1,0 +1,427 @@
+import {
+  app,
+  BrowserWindow,
+  ipcMain,
+  Menu,
+  nativeImage,
+  Notification,
+  shell,
+  Tray,
+} from 'electron';
+import fs from 'node:fs';
+import path from 'node:path';
+
+let mainWindow: BrowserWindow | null = null;
+let tray: Tray | null = null;
+let isQuitting = false;
+let isFlushingSave = false;
+let closeFlushDone = false;
+let minimizeToTray = false;
+let lastTrayTooltip = 'Thornkeep: Age of Embers';
+
+function getSavesDir(): string {
+  const dir = path.join(app.getPath('userData'), 'saves');
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+  return dir;
+}
+
+function getSlotPath(slot: number): string {
+  const safeSlot = Math.max(1, Math.min(3, Math.floor(Number(slot) || 1)));
+  return path.join(getSavesDir(), `slot_${safeSlot}.json`);
+}
+
+function resolveAssetPath(...parts: string[]): string {
+  const candidates = [
+    path.join(__dirname, '..', 'dist', ...parts),
+    path.join(process.resourcesPath, 'app', 'dist', ...parts),
+    path.join(__dirname, '..', 'public', ...parts),
+  ];
+  for (const c of candidates) {
+    if (fs.existsSync(c)) return c;
+  }
+  return candidates[0];
+}
+
+function createWindowIcon() {
+  const icoPath = resolveAssetPath('assets', 'sprites', 'branding', 'app_icon.ico');
+  if (fs.existsSync(icoPath)) {
+    const img = nativeImage.createFromPath(icoPath);
+    if (!img.isEmpty()) return img;
+  }
+  const pngPath = resolveAssetPath('assets', 'sprites', 'branding', 'app_icon.png');
+  if (fs.existsSync(pngPath)) {
+    const img = nativeImage.createFromPath(pngPath);
+    if (!img.isEmpty()) return img;
+  }
+  return undefined;
+}
+
+function readValidSaveFile(filePath: string): string | null {
+  if (!fs.existsSync(filePath)) return null;
+  try {
+    const raw = fs.readFileSync(filePath, 'utf-8').trim();
+    if (!raw) return null;
+    JSON.parse(raw);
+    return raw;
+  } catch {
+    return null;
+  }
+}
+
+function replaceFileSafely(tmpPath: string, filePath: string): void {
+  let lastErr: unknown;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      fs.renameSync(tmpPath, filePath);
+      return;
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  // Windows Defender / NTFS fallback: copy over directly, then clean up .tmp
+  try {
+    fs.copyFileSync(tmpPath, filePath);
+    fs.rmSync(tmpPath, { force: true });
+  } catch {
+    throw lastErr;
+  }
+}
+
+function flushSaveAndExit(quitApp: boolean): void {
+  if (closeFlushDone) {
+    if (quitApp) app.quit();
+    else mainWindow?.destroy();
+    return;
+  }
+  if (isFlushingSave) return;
+  isFlushingSave = true;
+
+  const finish = () => {
+    closeFlushDone = true;
+    isFlushingSave = false;
+    if (quitApp) {
+      isQuitting = true;
+      app.quit();
+    } else if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.destroy();
+    }
+  };
+
+  if (!mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed()) {
+    finish();
+    return;
+  }
+
+  let settled = false;
+  const done = () => {
+    if (settled) return;
+    settled = true;
+    clearTimeout(timer);
+    ipcMain.removeListener('thornkeep:save-complete', done);
+    finish();
+  };
+
+  const timer = setTimeout(done, 2500);
+  ipcMain.once('thornkeep:save-complete', done);
+  try {
+    mainWindow.webContents.send('thornkeep:request-save');
+  } catch {
+    done();
+  }
+}
+
+function createTray(): void {
+  const icon = createWindowIcon();
+  if (!icon) return;
+  try {
+    tray = new Tray(icon.resize({ width: 16, height: 16 }));
+    tray.setToolTip(lastTrayTooltip);
+
+    const contextMenu = Menu.buildFromTemplate([
+      {
+        label: 'Open Thornkeep',
+        click: () => {
+          if (mainWindow) {
+            mainWindow.show();
+            if (mainWindow.isMinimized()) mainWindow.restore();
+            mainWindow.focus();
+          }
+        },
+      },
+      {
+        label: 'Save Now',
+        click: () => {
+          mainWindow?.webContents.send('thornkeep:request-save');
+        },
+      },
+      { type: 'separator' },
+      {
+        label: 'Open Saves Folder',
+        click: () => {
+          shell.openPath(getSavesDir());
+        },
+      },
+      { type: 'separator' },
+      {
+        label: 'Quit Thornkeep',
+        click: () => {
+          isQuitting = true;
+          flushSaveAndExit(true);
+        },
+      },
+    ]);
+
+    tray.setContextMenu(contextMenu);
+    tray.on('click', () => {
+      if (!mainWindow) return;
+      if (mainWindow.isVisible()) {
+        mainWindow.focus();
+      } else {
+        mainWindow.show();
+      }
+    });
+    tray.on('double-click', () => {
+      if (!mainWindow) return;
+      mainWindow.show();
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    });
+  } catch {
+    tray = null;
+  }
+}
+
+function createMainWindow(): void {
+  const icon = createWindowIcon();
+  mainWindow = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    minWidth: 1024,
+    minHeight: 680,
+    backgroundColor: '#0b0e14',
+    title: 'Thornkeep: Age of Embers',
+    icon,
+    titleBarStyle: 'hidden',
+    titleBarOverlay: {
+      color: '#0d111a',
+      symbolColor: '#d4a84f',
+      height: 36,
+    },
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+      backgroundThrottling: false,
+    },
+  });
+
+  mainWindow.setMenuBarVisibility(false);
+
+  const devUrl = process.env.VITE_DEV_SERVER_URL;
+  if (devUrl) {
+    void mainWindow.loadURL(devUrl);
+  } else {
+    void mainWindow.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
+  }
+
+  mainWindow.on('close', (event) => {
+    if (!isQuitting && minimizeToTray && tray) {
+      event.preventDefault();
+      mainWindow?.hide();
+      return;
+    }
+    if (!closeFlushDone) {
+      event.preventDefault();
+      flushSaveAndExit(isQuitting);
+    }
+  });
+
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
+}
+
+function registerIpcHandlers(): void {
+  // Atomic JSON save IPC with NTFS-safe rename fallback
+  ipcMain.handle('thornkeep:save-slot', async (_event, slot: number, json: string) => {
+    try {
+      const filePath = getSlotPath(slot);
+      const tmpPath = `${filePath}.tmp`;
+      const bakPath = `${filePath}.bak`;
+
+      fs.writeFileSync(tmpPath, json, 'utf-8');
+      if (readValidSaveFile(filePath) !== null) {
+        fs.copyFileSync(filePath, bakPath);
+      }
+      replaceFileSafely(tmpPath, filePath);
+      return { ok: true, path: filePath };
+    } catch (err) {
+      return { ok: false, error: String(err) };
+    }
+  });
+
+  // Load with automatic JSON validation & .bak backup recovery
+  ipcMain.handle('thornkeep:load-slot', async (_event, slot: number) => {
+    try {
+      const filePath = getSlotPath(slot);
+      const primary = readValidSaveFile(filePath);
+      if (primary !== null) {
+        return { ok: true, data: primary };
+      }
+      const bakPath = `${filePath}.bak`;
+      const backup = readValidSaveFile(bakPath);
+      if (backup !== null) {
+        try {
+          fs.copyFileSync(bakPath, filePath);
+        } catch {
+          // ignore restore write failure; still return recovered data
+        }
+        return { ok: true, data: backup, recoveredFromBackup: true };
+      }
+      return { ok: true, data: null };
+    } catch (err) {
+      return { ok: false, error: String(err), data: null };
+    }
+  });
+
+  ipcMain.handle('thornkeep:list-slots', async () => {
+    const results: Array<{
+      slot: number;
+      exists: boolean;
+      updatedAt?: number;
+      size?: number;
+      characterName?: string;
+      totalLevel?: number;
+      combatLevel?: number;
+      rebirthCount?: number;
+      gold?: number;
+    }> = [];
+
+    for (let slot = 1; slot <= 3; slot++) {
+      const filePath = getSlotPath(slot);
+      const raw = readValidSaveFile(filePath) ?? readValidSaveFile(`${filePath}.bak`);
+      if (!raw) {
+        results.push({ slot, exists: false });
+        continue;
+      }
+      try {
+        const statPath = fs.existsSync(filePath) ? filePath : `${filePath}.bak`;
+        const stat = fs.statSync(statPath);
+        const parsed = JSON.parse(raw);
+        results.push({
+          slot,
+          exists: true,
+          updatedAt: parsed.lastSavedAt ?? stat.mtimeMs,
+          size: stat.size,
+          characterName: parsed.characterName ?? 'Wanderer',
+          totalLevel: parsed.metaTotalLevel ?? 0,
+          combatLevel: parsed.metaCombatLevel ?? 3,
+          rebirthCount: parsed.rebirthCount ?? 0,
+          gold: parsed.gold ?? 0,
+        });
+      } catch {
+        results.push({ slot, exists: true });
+      }
+    }
+    return results;
+  });
+
+  ipcMain.handle('thornkeep:delete-slot', async (_event, slot: number) => {
+    try {
+      const filePath = getSlotPath(slot);
+      for (const target of [filePath, `${filePath}.bak`, `${filePath}.tmp`]) {
+        if (fs.existsSync(target)) fs.unlinkSync(target);
+      }
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: String(err) };
+    }
+  });
+
+  ipcMain.handle('thornkeep:update-tray-status', async (_event, tooltip: string) => {
+    lastTrayTooltip = String(tooltip || 'Thornkeep: Age of Embers').slice(0, 127);
+    tray?.setToolTip(lastTrayTooltip);
+    return { ok: true };
+  });
+
+  ipcMain.handle('thornkeep:set-minimize-to-tray', async (_event, enabled: boolean) => {
+    minimizeToTray = Boolean(enabled);
+    return { ok: true };
+  });
+
+  ipcMain.handle('thornkeep:notify-native', async (_event, title: string, body: string) => {
+    try {
+      if (Notification.isSupported()) {
+        const n = new Notification({
+          title: String(title || 'Thornkeep'),
+          body: String(body || ''),
+          icon: createWindowIcon(),
+          silent: true,
+        });
+        n.on('click', () => {
+          if (mainWindow) {
+            mainWindow.show();
+            if (mainWindow.isMinimized()) mainWindow.restore();
+            mainWindow.focus();
+          }
+        });
+        n.show();
+      }
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: String(err) };
+    }
+  });
+
+  ipcMain.handle('thornkeep:open-saves-folder', async () => {
+    const dir = getSavesDir();
+    await shell.openPath(dir);
+    return { ok: true, path: dir };
+  });
+
+  ipcMain.handle('thornkeep:get-app-info', async () => {
+    return {
+      version: app.getVersion(),
+      platform: process.platform,
+      savesDir: getSavesDir(),
+      isPackaged: app.isPackaged,
+    };
+  });
+}
+
+// Strict single-instance guard: exit immediately without initializing window/cache on 2nd instance
+const SINGLE_INSTANCE_LOCK = app.requestSingleInstanceLock();
+if (!SINGLE_INSTANCE_LOCK) {
+  app.exit(0);
+} else {
+  registerIpcHandlers();
+
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (!mainWindow.isVisible()) mainWindow.show();
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+  });
+
+  app.on('before-quit', () => {
+    isQuitting = true;
+  });
+
+  app.whenReady().then(() => {
+    if (process.platform === 'win32') {
+      app.setAppUserModelId('com.thornkeep.ageofembers');
+    }
+    createMainWindow();
+    createTray();
+  });
+
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') {
+      app.quit();
+    }
+  });
+}

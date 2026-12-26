@@ -1,0 +1,216 @@
+import React, { useEffect, useState } from 'react';
+import { Minus, Music, Palette, Plus, Save, Settings, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import { getActiveWorldEvent } from '../data/realmSystems';
+import { THEMES, THEMES_BY_ID } from '../data/themes';
+import { formatDuration } from '../data/xp';
+import { useGameStore } from '../engine/gameStore';
+import { canRebirth } from '../engine/rebirthEngine';
+import { Sprite } from './Sprite';
+import { Tooltip } from './Tooltip';
+
+function formatEventEffects(mods: Record<string, number | undefined>): string[] {
+  const lines: string[] = [];
+  if (mods.globalXpPct) lines.push(`+${mods.globalXpPct}% Global XP for all skills & combat`);
+  if (mods.preservationPct) lines.push(`+${mods.preservationPct}% Resource Preservation (save materials when crafting)`);
+  if (mods.goldPct) lines.push(`+${mods.goldPct}% Gold earned from all sources`);
+  if (mods.doublingPct) lines.push(`+${mods.doublingPct}% Double Loot chance on gathering & drops`);
+  if (mods.damagePct) lines.push(`+${mods.damagePct}% All Combat Damage`);
+  if (mods.dropRatePct) lines.push(`+${mods.dropRatePct}% Item Drop Rate (including rare & unique gear)`);
+  if (mods.slayerCoinsPct) lines.push(`+${mods.slayerCoinsPct}% Bounty Marks`);
+  if (mods.petChancePct) lines.push(`+${mods.petChancePct}% Pet Drop Chance`);
+  if (mods.intervalReductionPct) lines.push(`-${mods.intervalReductionPct}% Action Interval (faster skilling)`);
+  return lines;
+}
+
+export const TitleBar: React.FC = () => {
+  const { state, view, setView, lastSavedAtUi, saveNow, updateSettings, setShowSaveModal } = useGameStore();
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  const { event, remainingMs } = getActiveWorldEvent(now, state.worldEventSeedOffset);
+  const secsAgo = Math.max(0, Math.floor((now - lastSavedAtUi) / 1000));
+  const curTheme = THEMES_BY_ID[state.settings.theme ?? 'thornkeep'] ?? THEMES[0];
+
+  const cycleTheme = () => {
+    const idx = THEMES.findIndex((t) => t.id === curTheme.id);
+    const next = THEMES[(idx + 1) % THEMES.length];
+    updateSettings({ theme: next.id });
+  };
+
+  const curScale = Math.max(0.85, Math.min(1.4, Number(state.settings.uiScale) || 1));
+  const bumpScale = (delta: number) => {
+    const next = Math.round(Math.max(0.85, Math.min(1.4, curScale + delta)) * 100) / 100;
+    updateSettings({ uiScale: next });
+  };
+  const rebirthCheck = canRebirth(state);
+
+  return (
+    <header className="titlebar">
+      <div className="titlebar-left">
+        <div className="titlebar-brand">
+          <Sprite spriteKey="app_icon" size={26} alt="Thornkeep" />
+          <span>THORNKEEP: Age of Embers</span>
+        </div>
+        <Tooltip
+          title={`World Event: ${event.name}`}
+          subtitle={`Active for ${formatDuration(remainingMs)} more`}
+          accent={event.color}
+          lines={[event.description, ...formatEventEffects(event.modifiers as Record<string, number | undefined>)]}
+          footer="World events rotate automatically every 15 minutes across the entire realm."
+        >
+          <div
+            className="event-pill"
+            tabIndex={0}
+            style={{ borderColor: event.color, color: event.color, cursor: 'help' }}
+          >
+            <Sparkles size={12} />
+            <span>{event.name}</span>
+            <span className="tabular" style={{ color: 'var(--text-dim)' }}>
+              {formatDuration(remainingMs)}
+            </span>
+          </div>
+        </Tooltip>
+      </div>
+
+      <div className="titlebar-right">
+        <Tooltip
+          title="Altar of Rebirth"
+          subtitle={
+            rebirthCheck.ready
+              ? 'READY TO ASCEND!'
+              : `Rebirth Tier R${state.rebirthCount} · ${state.rebirthShards} Shards`
+          }
+          accent="#c4a4fa"
+          lines={[
+            rebirthCheck.ready
+              ? 'All skills maxed and all quests claimed — click to ascend for permanent Shards & multipliers!'
+              : rebirthCheck.reason,
+            'Keeps Pets, House Rep, Hunting Store, Rebirth Talents & Shards permanently.',
+          ]}
+        >
+          <button
+            type="button"
+            className="titlebar-btn"
+            onClick={() => setView('rebirth')}
+            style={{
+              borderColor:
+                view === 'rebirth' || rebirthCheck.ready ? 'var(--gold-bright)' : 'rgba(168,130,255,0.45)',
+              background:
+                view === 'rebirth'
+                  ? 'rgba(149,100,237,0.28)'
+                  : rebirthCheck.ready
+                    ? 'rgba(212,168,79,0.24)'
+                    : 'rgba(149,100,237,0.14)',
+              color: rebirthCheck.ready ? 'var(--gold-bright)' : '#d8c0ff',
+              fontWeight: 700,
+            }}
+            aria-label="Open Rebirth Altar"
+          >
+            <Sprite spriteKey="sys_rebirth" size={16} />
+            <span>Rebirth</span>
+            {(rebirthCheck.ready || state.rebirthCount > 0) && (
+              <span
+                className={`badge tabular ${rebirthCheck.ready ? 'badge-gold' : 'badge-violet'}`}
+                style={{ fontSize: 9, padding: '1px 5px' }}
+              >
+                {rebirthCheck.ready ? 'READY' : `R${state.rebirthCount}`}
+              </span>
+            )}
+          </button>
+        </Tooltip>
+        <Tooltip
+          title="UI Size / Scale"
+          subtitle={`Current scale: ${Math.round(curScale * 100)}%`}
+          lines={['Use − / + to shrink or enlarge all text, icons, sidebars, and buttons.']}
+        >
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+            <button
+              type="button"
+              className="titlebar-btn"
+              onClick={() => bumpScale(-0.1)}
+              disabled={curScale <= 0.85}
+              aria-label="Decrease UI size"
+              style={{ padding: '5px 7px' }}
+            >
+              <Minus size={13} />
+            </button>
+            <button
+              type="button"
+              className="titlebar-btn tabular"
+              onClick={() => updateSettings({ uiScale: 1 })}
+              aria-label="Reset UI size to 100%"
+              style={{ padding: '5px 7px' }}
+            >
+              {Math.round(curScale * 100)}%
+            </button>
+            <button
+              type="button"
+              className="titlebar-btn"
+              onClick={() => bumpScale(0.1)}
+              disabled={curScale >= 1.4}
+              aria-label="Increase UI size"
+              style={{ padding: '5px 7px' }}
+            >
+              <Plus size={13} />
+            </button>
+          </div>
+        </Tooltip>
+        <Tooltip
+          title={`Theme: ${curTheme.name}`}
+          subtitle={curTheme.description}
+          lines={['Click to cycle through 6 realm themes, or pick a swatch in Saves & Settings.']}
+        >
+          <button
+            type="button"
+            className="titlebar-btn"
+            onClick={cycleTheme}
+            aria-label="Cycle visual theme"
+          >
+            <Palette size={14} color="var(--gold-bright)" />
+            <span>{curTheme.name.split(' ')[0]}</span>
+          </button>
+        </Tooltip>
+        <button
+          type="button"
+          className="titlebar-btn"
+          onClick={() => void saveNow()}
+          title="Save progress now"
+        >
+          <Save size={14} />
+          <span className="tabular">{secsAgo < 5 ? 'Saved' : `Saved ${secsAgo}s`}</span>
+        </button>
+        <button
+          type="button"
+          className="titlebar-btn"
+          onClick={() => updateSettings({ musicEnabled: !state.settings.musicEnabled })}
+          title="Toggle Ambient Music"
+          style={{ color: state.settings.musicEnabled ? 'var(--gold-bright)' : undefined }}
+        >
+          <Music size={15} />
+          <span>{state.settings.musicEnabled ? 'Music' : 'Muted'}</span>
+        </button>
+        <button
+          type="button"
+          className="titlebar-btn"
+          onClick={() => updateSettings({ soundEnabled: !state.settings.soundEnabled })}
+          title="Toggle Sound Effects"
+        >
+          {state.settings.soundEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
+        </button>
+        <button
+          type="button"
+          className="titlebar-btn"
+          onClick={() => setShowSaveModal(true)}
+          title="Saves, Themes & Settings"
+        >
+          <Settings size={15} />
+          <span>Saves</span>
+        </button>
+      </div>
+    </header>
+  );
+};

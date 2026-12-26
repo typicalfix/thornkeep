@@ -1,0 +1,172 @@
+import React from 'react';
+import { Award, Check, Lock, Sprout } from 'lucide-react';
+import { ALL_ITEMS, ITEMS } from '../data/items';
+import { getSkillPassiveSummary } from '../data/skillPassives';
+import { formatDuration, formatNumber } from '../data/xp';
+import { useGameStore } from '../engine/gameStore';
+import { computeModifiers } from '../engine/modifiers';
+import { Sprite } from './Sprite';
+
+export const CultivatingView: React.FC = () => {
+  const { state, plantSeed, harvestPlot, harvestAllPlots, unlockPlot, toggleAutoReplant } = useGameStore();
+  const mods = computeModifiers(state);
+  const s = state.skills.cultivating;
+  const seeds = ALL_ITEMS.filter((i) => i.kind === 'seed');
+  const anyReady = state.cultivatingPlots.some((p) => p.ready);
+
+  return (
+    <div>
+      <div className="page-header">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+          <Sprite spriteKey="skill_cultivating" size={48} />
+          <div>
+            <h1 className="page-title">Cultivating Plots</h1>
+            <p className="page-subtitle">
+              All plots grow in parallel in real time — even while fighting World Bosses or offline!
+            </p>
+            <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
+              <span className="badge badge-gold tabular">Lv {s.level}/100</span>
+              <span className="badge badge-safe tabular">Yield: {Math.round(mods.farmYieldMult * 100)}%</span>
+              <span className="badge badge-violet tabular">Growth Speed: {Math.round(mods.farmSpeedMult * 100)}%</span>
+            </div>
+          </div>
+        </div>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button type="button" className="btn btn-sm" onClick={toggleAutoReplant}>
+            Auto-Replant: {state.autoReplantEnabled ? 'ON' : 'OFF'}
+          </button>
+          <button type="button" className="btn btn-emerald" disabled={!anyReady} onClick={harvestAllPlots}>
+            <Check size={14} /> Harvest All Ready
+          </button>
+        </div>
+      </div>
+
+      {(() => {
+        const pInfo = getSkillPassiveSummary(state, 'cultivating');
+        return (
+          <div className="skill-passive-bar" style={{ marginBottom: 14 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, fontWeight: 800, color: 'var(--gold-bright)' }}>
+                <Award size={13} /> Level Passives:
+              </span>
+              {pInfo.liveBadges.map((b) => (
+                <span key={b} className="item-stat-pill mod tabular">{b}</span>
+              ))}
+            </div>
+            <div style={{ fontSize: 11, color: pInfo.masterUnlocked ? 'var(--emerald)' : 'var(--text-dim)' }}>
+              <strong>{pInfo.masterUnlocked ? '★ Lv 100 Master Perk Active:' : 'Lv 100 Master Perk:'}</strong> {pInfo.masterPerk}
+              {pInfo.skillcapeName ? ` (+ ${pInfo.skillcapeName})` : ''}
+            </div>
+          </div>
+        );
+      })()}
+
+      <div className="grid-3">
+        {state.cultivatingPlots.map((plot) => {
+          const seed = plot.seedId ? ITEMS[plot.seedId] : null;
+          const pct = plot.seedId ? Math.min(100, (plot.elapsedMs / Math.max(1, plot.growTimeMs)) * 100) : 0;
+          const remainingMs = plot.seedId ? Math.max(0, (plot.growTimeMs - plot.elapsedMs) / mods.farmSpeedMult) : 0;
+          const matchingSeeds = seeds.filter((sd) => sd.cropType === plot.plotType);
+
+          return (
+            <div key={plot.id} className={`card ${plot.ready ? 'active-card' : ''}`}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                <span style={{ fontWeight: 700, textTransform: 'capitalize', color: 'var(--gold-bright)' }}>
+                  <Sprout size={14} style={{ verticalAlign: 'middle', marginRight: 5 }} />
+                  {plot.plotType} Plot
+                </span>
+                <span className="badge tabular" style={{ fontSize: 10 }}>
+                  {plot.unlocked ? (plot.ready ? 'READY' : seed ? 'GROWING' : 'EMPTY') : 'LOCKED'}
+                </span>
+              </div>
+
+              {!plot.unlocked ? (
+                <div style={{ textAlign: 'center', padding: '22px 0' }}>
+                  <Lock size={28} color="var(--text-muted)" />
+                  <p style={{ color: 'var(--text-dim)', fontSize: 12 }}>Unlock this plot permanently.</p>
+                  <button
+                    type="button"
+                    className="btn btn-gold"
+                    disabled={state.gold < plot.unlockCost}
+                    onClick={() => unlockPlot(plot.id)}
+                  >
+                    Unlock ({formatNumber(plot.unlockCost)} g)
+                  </button>
+                </div>
+              ) : plot.seedId && seed ? (
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+                    <Sprite spriteKey={seed.spriteKey} filter={seed.spriteFilter} size={42} />
+                    <div>
+                      <div style={{ fontWeight: 700 }}>{ITEMS[seed.cropOutputId ?? '']?.name ?? seed.name}</div>
+                      <div className="tabular" style={{ fontSize: 11.5, color: plot.ready ? 'var(--emerald)' : 'var(--text-dim)' }}>
+                        {plot.ready ? 'Ready to harvest!' : `${formatDuration(remainingMs)} remaining`}
+                      </div>
+                      {plot.compostApplied && <span className="badge badge-safe" style={{ fontSize: 9.5 }}>+50% Compost</span>}
+                    </div>
+                  </div>
+                  <div className="bar-track" style={{ height: 10 }}>
+                    <div
+                      className="bar-fill"
+                      style={{
+                        width: `${pct}%`,
+                        background: plot.ready ? 'var(--emerald)' : 'linear-gradient(90deg, #32995b, #5fe08f)',
+                      }}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-emerald"
+                    style={{ width: '100%', marginTop: 10 }}
+                    disabled={!plot.ready}
+                    onClick={() => harvestPlot(plot.id)}
+                  >
+                    {plot.ready ? 'Harvest Crop' : 'Growing...'}
+                  </button>
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  {matchingSeeds.map((sd) => {
+                    const qty = (state.bank[sd.id] ?? 0) + (state.inventory?.[sd.id] ?? 0);
+                    return (
+                      <div
+                        key={sd.id}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          padding: '6px 8px',
+                          background: 'rgba(0,0,0,0.28)',
+                          borderRadius: 6,
+                          border: '1px solid var(--border-muted)',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <Sprite spriteKey={sd.spriteKey} filter={sd.spriteFilter} size={24} />
+                          <div>
+                            <div style={{ fontSize: 12, fontWeight: 600 }}>{sd.name}</div>
+                            <div className="tabular" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+                              Own {qty} · {formatDuration(sd.growTimeMs ?? 60_000)}
+                            </div>
+                          </div>
+                        </div>
+                        <div style={{ display: 'flex', gap: 4 }}>
+                          <button type="button" className="btn btn-sm btn-emerald" disabled={qty <= 0} onClick={() => plantSeed(plot.id, sd.id, false)}>
+                            Plant
+                          </button>
+                          <button type="button" className="btn btn-sm btn-gold" disabled={qty <= 0 || state.gold < 75} onClick={() => plantSeed(plot.id, sd.id, true)} title="Compost: +50% yield (75g)">
+                            +75g
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};

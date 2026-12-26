@@ -1,0 +1,440 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  ArrowDownToLine,
+  ArrowUpDown,
+  Backpack,
+  ChevronDown,
+  ChevronUp,
+  Flame,
+  KeyRound,
+  Lock,
+  PackageCheck,
+  ScrollText,
+  Sparkles,
+} from 'lucide-react';
+import { ARMOR_SETS, getItemTags, getItemTierKey, getPrimaryItemTag, ITEM_TAG_META, ITEMS, MAX_INVENTORY_SLOTS } from '../data/items';
+import { SORT_MODE_LABELS } from '../data/itemSort';
+import { buildItemModifierBadges, buildItemStatBadges, buildItemTooltipLines } from '../data/itemTooltip';
+import { SKILLS } from '../data/skills';
+import { formatNumber } from '../data/xp';
+import { useGameStore } from '../engine/gameStore';
+import type { SortMode } from '../types/game';
+import { Sprite } from './Sprite';
+import { Tooltip } from './Tooltip';
+
+const SORT_LABELS = SORT_MODE_LABELS;
+
+export const InventorySidebar: React.FC = () => {
+  const {
+    state,
+    setView,
+    equipItem,
+    equipFood,
+    openChest,
+    toggleAutoOpenChests,
+    toggleAutoBuryBones,
+    toggleAutoBankSkilling,
+    moveInventoryToBank,
+    depositInventoryAll,
+    sortInventory,
+  } = useGameStore();
+
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [sortMode, setSortMode] = useState<SortMode>('rarity');
+  const [feedOpen, setFeedOpen] = useState(true);
+  const feedRef = useRef<HTMLDivElement>(null);
+
+  const recentFeed = (state.adventureLog ?? []).slice(-40);
+  useEffect(() => {
+    if (feedOpen && feedRef.current) {
+      feedRef.current.scrollTop = feedRef.current.scrollHeight;
+    }
+  }, [recentFeed.length, feedOpen]);
+
+  const invEntries = Object.entries(state.inventory ?? {}).filter(([, qty]) => qty > 0);
+  const used = invEntries.length;
+  const activeSel = selectedId && (state.inventory?.[selectedId] ?? 0) > 0 ? selectedId : null;
+  const selItem = activeSel ? ITEMS[activeSel] : null;
+  const selQty = activeSel ? state.inventory[activeSel] ?? 0 : 0;
+  const eq = state.equipmentSets[state.activeEquipmentSet];
+
+  const reqMet = (itemId: string): boolean => {
+    const it = ITEMS[itemId];
+    if (!it?.levelReq || !it?.skillReq) return true;
+    return state.skills[it.skillReq].level >= it.levelReq;
+  };
+
+  const slots = Array.from({ length: MAX_INVENTORY_SLOTS }, (_, idx) => invEntries[idx] ?? null);
+
+  return (
+    <aside className="inventory-sidebar">
+      {/* Live Adventure Feed Dock (above Inventory!) */}
+      <div className="sidebar-feed-panel">
+        <div className="sidebar-feed-header">
+          <button
+            type="button"
+            className="sidebar-feed-toggle"
+            onClick={() => setFeedOpen((v) => !v)}
+            title={feedOpen ? 'Collapse Adventure Feed' : 'Expand Adventure Feed'}
+          >
+            <ScrollText size={14} color="var(--gold-bright)" />
+            <span>Adventure Feed</span>
+            <span className="tabular" style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+              ({state.adventureLog?.length ?? 0})
+            </span>
+            {feedOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            style={{ padding: '2px 7px', fontSize: 10 }}
+            onClick={() => setView('log')}
+            title="Open Full Adventure Log"
+          >
+            Full
+          </button>
+        </div>
+        {feedOpen && (
+          <div ref={feedRef} className="sidebar-feed-list">
+            {recentFeed.length === 0 ? (
+              <div style={{ fontSize: 10.5, color: 'var(--text-muted)', padding: '14px 6px', textAlign: 'center' }}>
+                Kills, drops &amp; Collection Log entries appear live here.
+              </div>
+            ) : (
+              recentFeed.map((e) => {
+                const d = new Date(e.atMs);
+                const ts = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
+                return (
+                  <div key={e.id} className={`sidebar-feed-item tone-${e.tone}`}>
+                    <span className="sidebar-feed-time tabular">{ts}</span>
+                    <span className="sidebar-feed-text">
+                      <strong>{e.title}</strong>
+                      {e.body ? <span className="sidebar-feed-body"> — {e.body}</span> : null}
+                    </span>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        )}
+      </div>
+
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+          <Backpack size={18} color="var(--gold-bright)" />
+          <span style={{ fontWeight: 700, fontSize: 14, color: 'var(--gold-bright)' }}>
+            Inventory
+          </span>
+          <span className={`badge tabular ${used >= MAX_INVENTORY_SLOTS ? 'badge-lethal' : 'badge-gold'}`} style={{ fontSize: 10.5, padding: '2px 7px' }}>
+            {used}/{MAX_INVENTORY_SLOTS}
+          </span>
+        </div>
+        <button
+          type="button"
+          className="btn btn-sm"
+          disabled={used === 0}
+          onClick={depositInventoryAll}
+          title="Deposit all stacks into Bank"
+          style={{ padding: '5px 10px', fontSize: 12 }}
+        >
+          <ArrowDownToLine size={13} /> Bank All
+        </button>
+      </div>
+
+      {/* Inventory Sort Controls */}
+      <div className="sort-bar" style={{ marginBottom: 8 }}>
+        <select
+          className="sort-select"
+          value={sortMode}
+          aria-label="Inventory sort order"
+          onChange={(e) => {
+            const next = e.target.value as SortMode;
+            setSortMode(next);
+            if (used > 0) sortInventory(next);
+          }}
+        >
+          {(Object.keys(SORT_LABELS) as SortMode[]).map((m) => (
+            <option key={m} value={m}>
+              {SORT_LABELS[m]}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          className="btn btn-sm"
+          disabled={used === 0}
+          onClick={() => sortInventory(sortMode)}
+          title={`Sort inventory by ${SORT_LABELS[sortMode]}`}
+          style={{ padding: '5px 10px', fontSize: 12, flexShrink: 0 }}
+        >
+          <ArrowUpDown size={13} /> Sort
+        </button>
+      </div>
+
+      {/* 32-Slot Stackable Grid (4 × 8) */}
+      <div className="inv-grid">
+        {slots.map((entry, idx) => {
+          if (!entry) {
+            return <div key={`empty-${idx}`} className="inv-slot inv-slot-empty" />;
+          }
+          const [id, qty] = entry;
+          const item = ITEMS[id];
+          if (!item) return <div key={`missing-${idx}`} className="inv-slot inv-slot-empty" />;
+          const isSel = activeSel === id;
+          const isWorn = Object.values(eq).includes(id);
+          const canWear = reqMet(id);
+          const tierKey = getItemTierKey(id);
+          const primaryTag = getPrimaryItemTag(item);
+          return (
+            <Tooltip
+              key={id}
+              title={`${item.isEternal ? '∞ ' : item.isShiny ? '✨ ' : item.uniqueDropFrom ? '★ ' : ''}${item.name} ×${formatNumber(qty)}`}
+              subtitle={`${item.rarity.toUpperCase()}${primaryTag ? ` · ${ITEM_TAG_META[primaryTag].label.toUpperCase()}` : ''}`}
+              accent={item.isEternal ? '#7cf6ff' : `var(--rarity-${item.rarity})`}
+              lines={buildItemTooltipLines(item, qty)}
+              footer={item.kind === 'chest' ? 'Double-click: Open 1 · Right-click: Open All' : 'Double-click: Quick-use / Equip'}
+            >
+              <button
+                type="button"
+                className={`inv-slot rarity-${item.rarity} ${tierKey ? `tier-${tierKey}` : ''} ${item.isEternal ? 'eternal-frame' : item.isShiny ? 'shiny-frame' : ''} ${isSel ? 'inv-slot-selected' : ''}`}
+                style={{ width: '100%' }}
+                onClick={() => setSelectedId(id)}
+                onDoubleClick={() => {
+                  if (item.kind === 'chest') openChest(id, 1);
+                  else if (item.slot) equipItem(id);
+                  else if (item.kind === 'food') equipFood(id);
+                }}
+                onContextMenu={(e) => {
+                  if (item.kind === 'chest') {
+                    e.preventDefault();
+                    openChest(id, (state.inventory?.[id] ?? 0) + (state.bank[id] ?? 0));
+                  }
+                }}
+              >
+                <Sprite spriteKey={item.spriteKey} filter={item.spriteFilter} size={44} />
+                <span className="inv-qty tabular">{formatNumber(qty)}</span>
+                {primaryTag && (
+                  <span className={`slot-style-chip tag-${primaryTag}`}>
+                    {ITEM_TAG_META[primaryTag].short}
+                  </span>
+                )}
+                {item.isEternal && <span className="inv-shiny-dot" style={{ color: '#7cf6ff', fontWeight: 900 }} title="Eternal (+40% stats, keeps across Rebirth)">∞</span>}
+                {item.isShiny && !item.isEternal && <span className="inv-shiny-dot" title="Shiny (+20% stats)">✨</span>}
+                {item.uniqueDropFrom && !item.isShiny && !item.isEternal && <span className="inv-uniq-dot" title="Unique Drop">★</span>}
+                {((item.slot && !canWear) || isWorn) && (
+                  <span className="inv-top-right">
+                    {item.slot && !canWear && <Lock size={9} color="#f27c8b" />}
+                    {isWorn && <span className="inv-worn-dot" title="Equipped" />}
+                  </span>
+                )}
+              </button>
+            </Tooltip>
+          );
+        })}
+      </div>
+
+      {/* Selected Slot Inspector */}
+      {selItem ? (
+        <div className={`inv-inspector rarity-${selItem.rarity} ${selItem.isEternal ? 'eternal-frame' : selItem.isShiny ? 'shiny-frame' : ''}`}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Sprite spriteKey={selItem.spriteKey} filter={selItem.spriteFilter} size={44} />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 700, fontSize: 13.5, color: selItem.isEternal ? '#7cf6ff' : `var(--rarity-${selItem.rarity})`, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {selItem.isEternal ? '∞ ' : selItem.isShiny ? '✨ ' : selItem.uniqueDropFrom ? '★ ' : ''}{selItem.name}
+              </div>
+              <div className="tabular" style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>
+                ×{formatNumber(selQty)} · {formatNumber(selItem.value)}g ea
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 6 }}>
+            {getItemTags(selItem)
+              .filter((t) => t !== 'shiny' && t !== 'eternal')
+              .map((t) => (
+                <span key={t} className={`equip-tag-badge tag-${t}`}>
+                  {ITEM_TAG_META[t].label}
+                </span>
+              ))}
+            {selItem.isEternal && (
+              <span className="badge badge-eternal" style={{ fontSize: 9 }}>
+                ∞ +40% Eternal · Rebirth-Safe
+              </span>
+            )}
+            {selItem.isShiny && (
+              <span className="badge badge-shiny" style={{ fontSize: 9 }}>
+                <Sparkles size={9} /> +20% Shiny
+              </span>
+            )}
+            {selItem.levelReq && selItem.skillReq && (
+              <span className={`badge ${reqMet(selItem.id) ? 'badge-safe' : 'badge-lethal'}`} style={{ fontSize: 9 }}>
+                REQ: {SKILLS[selItem.skillReq].name.slice(0, 3).toUpperCase()} {selItem.levelReq}
+              </span>
+            )}
+            {selItem.setId && ARMOR_SETS[selItem.setId] && (
+              <span className="badge badge-violet" style={{ fontSize: 9 }}>
+                Set: {ARMOR_SETS[selItem.setId].name}
+              </span>
+            )}
+          </div>
+
+          <p style={{ fontSize: 11, color: 'var(--text-dim)', margin: '6px 0 0', lineHeight: 1.35 }}>
+            {selItem.description}
+          </p>
+
+          {(() => {
+            const refLv = state.itemRefinement[selItem.id] ?? 0;
+            const sBadges = buildItemStatBadges(selItem, refLv);
+            const mBadges = buildItemModifierBadges(selItem);
+            if (sBadges.length === 0 && mBadges.length === 0 && !selItem.healAmount && !selItem.prayerRestore) return null;
+            return (
+              <div className="item-stat-pills">
+                {sBadges.map((b) => (
+                  <span key={b} className="item-stat-pill tabular">{b}</span>
+                ))}
+                {mBadges.map((b) => (
+                  <span key={b} className="item-stat-pill mod tabular">{b}</span>
+                ))}
+                {selItem.healAmount && (
+                  <span className="item-stat-pill mod tabular">+{selItem.healAmount} HP</span>
+                )}
+                {selItem.prayerRestore && (
+                  <span className="item-stat-pill mod tabular">+{Math.ceil(selItem.prayerRestore * 1.3)} Dev</span>
+                )}
+              </div>
+            );
+          })()}
+
+          {selItem.setId && ARMOR_SETS[selItem.setId] && (
+            <div style={{ fontSize: 10, color: 'var(--gold)', marginTop: 5, lineHeight: 1.3 }}>
+              2-pc: {ARMOR_SETS[selItem.setId].twoPieceLabel}<br />
+              4-pc: {ARMOR_SETS[selItem.setId].fourPieceLabel}
+            </div>
+          )}
+
+          {selItem.uniqueEffect && (
+            <p style={{ fontSize: 10.5, color: '#d4b8ff', margin: '5px 0 0', lineHeight: 1.35 }}>
+              ⚡ <strong>{selItem.uniqueEffect.name}:</strong> {selItem.uniqueEffect.description}
+            </p>
+          )}
+
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 8 }}>
+            {selItem.slot && (
+              <button
+                type="button"
+                className="btn btn-sm btn-gold"
+                style={{ flex: 1, fontSize: 10.5, padding: '3px 6px' }}
+                disabled={!reqMet(selItem.id)}
+                onClick={() => equipItem(selItem.id)}
+              >
+                Equip
+              </button>
+            )}
+            {selItem.kind === 'food' && (
+              <button
+                type="button"
+                className="btn btn-sm btn-emerald"
+                style={{ flex: 1, fontSize: 10.5, padding: '3px 6px' }}
+                onClick={() => equipFood(selItem.id)}
+              >
+                Equip Food
+              </button>
+            )}
+            {selItem.kind === 'chest' && (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-violet"
+                  style={{ flex: 1, fontSize: 10.5, padding: '3px 6px' }}
+                  onClick={() => openChest(selItem.id, 1)}
+                >
+                  Open 1
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-gold"
+                  style={{ flex: 1, fontSize: 10.5, padding: '3px 6px' }}
+                  onClick={() => openChest(selItem.id, (state.inventory?.[selItem.id] ?? 0) + (state.bank[selItem.id] ?? 0))}
+                >
+                  Open All
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              className="btn btn-sm"
+              style={{ fontSize: 10.5, padding: '3px 6px' }}
+              onClick={() => moveInventoryToBank(selItem.id)}
+            >
+              → Bank
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div style={{ marginTop: 10, padding: '10px 8px', textAlign: 'center', fontSize: 11, color: 'var(--text-muted)', border: '1px dashed var(--border-muted)', borderRadius: 8 }}>
+          Click a slot to inspect, equip, or bank.<br />Double-click to quick-use!
+        </div>
+      )}
+
+      {/* Subtle RNG Stats & Auto QoL Toggles Footer */}
+      <div style={{ marginTop: 'auto', paddingTop: 10, borderTop: '1px solid var(--border-muted)', display: 'flex', flexDirection: 'column', gap: 6 }}>
+        {(state.qolUpgrades.qol_auto_open_chests ?? 0) >= 1 && (
+          <Tooltip
+            title="Skeleton Key — Auto-Open Chests"
+            accent="#c4a4fa"
+            lines={['When ON, newly obtained chests & reliquaries open automatically with full loot & shiny rolls.']}
+          >
+            <button
+              type="button"
+              className={`btn btn-sm ${state.autoOpenChestsEnabled ? 'btn-violet' : ''}`}
+              style={{ width: '100%', fontSize: 11.5 }}
+              onClick={toggleAutoOpenChests}
+            >
+              <KeyRound size={12} /> Auto-Open Chests: {state.autoOpenChestsEnabled ? 'ON' : 'OFF'}
+            </button>
+          </Tooltip>
+        )}
+        {(state.qolUpgrades.qol_auto_bury ?? 0) >= 1 && (
+          <Tooltip
+            title="Bonekeeper's Urn — Auto-Bury Bones"
+            accent="#e8d089"
+            lines={['When ON, looted bones are immediately offered for Devotion XP & Devotion Points.']}
+          >
+            <button
+              type="button"
+              className={`btn btn-sm ${state.autoBuryBonesEnabled ? 'btn-gold' : ''}`}
+              style={{ width: '100%', fontSize: 11.5 }}
+              onClick={toggleAutoBuryBones}
+            >
+              <Flame size={12} /> Auto-Bury Bones: {state.autoBuryBonesEnabled ? 'ON' : 'OFF'}
+            </button>
+          </Tooltip>
+        )}
+        {(state.qolUpgrades.qol_auto_bank_skill ?? 0) >= 1 && (
+          <Tooltip
+            title="Courier's Satchel — Auto-Bank Skilling"
+            accent="var(--emerald)"
+            lines={['When ON, items gathered or crafted from skilling go straight to your Bank instead of filling your 32 inventory slots.']}
+          >
+            <button
+              type="button"
+              className={`btn btn-sm ${state.autoBankSkillingEnabled ? 'btn-emerald' : ''}`}
+              style={{ width: '100%', fontSize: 11.5 }}
+              onClick={toggleAutoBankSkilling}
+            >
+              <PackageCheck size={12} /> Auto-Bank Skilling: {state.autoBankSkillingEnabled ? 'ON' : 'OFF'}
+            </button>
+          </Tooltip>
+        )}
+        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--text-muted)' }}>
+          <span>
+            ✨ <strong className="tabular" style={{ color: '#f6d37f' }}>{state.shinyFound ?? 0}</strong>
+            {' · '}
+            ∞ <strong className="tabular" style={{ color: '#7cf6ff' }}>{state.eternalFound ?? 0}</strong>
+          </span>
+          <span>Right-click chests: Open All</span>
+        </div>
+      </div>
+    </aside>
+  );
+};

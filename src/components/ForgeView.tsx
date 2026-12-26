@@ -1,0 +1,342 @@
+import React, { useMemo, useState } from 'react';
+import { Flame, Hammer, Search, Sparkles } from 'lucide-react';
+import {
+  EQUIPMENT_TAG_META,
+  getEquipmentStyleTag,
+  getItemTags,
+  getItemTierKey,
+  ITEM_TAG_META,
+  ITEMS,
+} from '../data/items';
+import { buildItemModifierBadges, buildItemStatBadges, buildItemTooltipLines } from '../data/itemTooltip';
+import { formatNumber } from '../data/xp';
+import { useGameStore } from '../engine/gameStore';
+import { getOwnedQty } from '../engine/skillEngine';
+import type { EquipmentTag } from '../types/game';
+import { Sprite } from './Sprite';
+import { Tooltip } from './Tooltip';
+
+type ForgeFilter = 'all' | 'equipped' | 'weapon' | 'armor' | 'accessory' | 'tool';
+
+export const ForgeView: React.FC = () => {
+  const { state, refineItem, equipItem, setView } = useGameStore();
+  const [filter, setFilter] = useState<ForgeFilter>('all');
+  const [styleFilter, setStyleFilter] = useState<'all' | EquipmentTag>('all');
+  const [query, setQuery] = useState('');
+
+  const stones = getOwnedQty(state, 'mat_refine_stone');
+  const activeLoadout = state.equipmentSets[state.activeEquipmentSet];
+  const equippedSet = useMemo(
+    () =>
+      new Set(
+        state.equipmentSets.flatMap((eq) => Object.values(eq).filter(Boolean) as string[]),
+      ),
+    [state.equipmentSets],
+  );
+  const activeEquippedSet = useMemo(
+    () => new Set(Object.values(activeLoadout).filter(Boolean) as string[]),
+    [activeLoadout],
+  );
+
+  const refinableIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const [id, q] of Object.entries(state.bank)) {
+      if (q > 0) ids.add(id);
+    }
+    for (const [id, q] of Object.entries(state.inventory ?? {})) {
+      if (q > 0) ids.add(id);
+    }
+    for (const id of equippedSet) ids.add(id);
+
+    const q = query.trim().toLowerCase();
+    return Array.from(ids)
+      .filter((id) => {
+        const it = ITEMS[id];
+        if (!it || !it.slot || it.kind === 'potion') return false;
+        if (filter === 'equipped' && !equippedSet.has(id)) return false;
+        if (filter === 'weapon' && it.kind !== 'weapon') return false;
+        if (filter === 'armor' && it.kind !== 'armor') return false;
+        if (filter === 'accessory' && it.kind !== 'accessory' && it.kind !== 'cape') return false;
+        if (filter === 'tool' && it.kind !== 'tool') return false;
+        if (styleFilter !== 'all' && getEquipmentStyleTag(it) !== styleFilter) return false;
+        if (q && !`${it.name} ${it.description}`.toLowerCase().includes(q)) return false;
+        return true;
+      })
+      .sort((a, b) => {
+        const eqDiff = Number(activeEquippedSet.has(b)) - Number(activeEquippedSet.has(a));
+        if (eqDiff !== 0) return eqDiff;
+        const refDiff = (state.itemRefinement[b] ?? 0) - (state.itemRefinement[a] ?? 0);
+        if (refDiff !== 0) return refDiff;
+        return (ITEMS[b]?.levelReq ?? 0) - (ITEMS[a]?.levelReq ?? 0);
+      });
+  }, [state.bank, state.inventory, state.itemRefinement, equippedSet, activeEquippedSet, filter, styleFilter, query]);
+
+  const rebirthBonus = state.rebirthCount * 3;
+
+  return (
+    <div>
+      <div className="page-header">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+          <div
+            style={{
+              width: 52,
+              height: 52,
+              borderRadius: 12,
+              background: 'rgba(240,124,46,0.16)',
+              border: '1px solid rgba(240,124,46,0.55)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+            }}
+          >
+            <Flame size={26} color="#f5a15a" />
+          </div>
+          <div>
+            <h1 className="page-title">The Forge</h1>
+            <p className="page-subtitle">
+              Temper weapons, armor, relics, and tools up to +20 (+5% base stats &amp; +0.2% DR per rank). <strong>∞ Eternal gear keeps its Forge rank across Rebirth!</strong>
+            </p>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+              <span className="badge badge-gold tabular">Refinement Stones: {formatNumber(stones)}</span>
+              <span className="badge badge-gold tabular">Gold: {formatNumber(state.gold)}g</span>
+              {rebirthBonus > 0 && (
+                <span className="badge badge-violet tabular">
+                  <Sparkles size={10} /> Rebirth Bonus: +{rebirthBonus} Free Ranks on Gear
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+        <button type="button" className="btn btn-sm" onClick={() => setView('bank')}>
+          Open Bank
+        </button>
+      </div>
+
+      {/* Category & Style Filters */}
+      <div
+        className="panel"
+        style={{
+          marginBottom: 14,
+          padding: '10px 14px',
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 10,
+        }}
+      >
+        <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+          {(
+            [
+              ['all', 'All Gear'],
+              ['equipped', 'Equipped'],
+              ['weapon', 'Weapons'],
+              ['armor', 'Armor'],
+              ['accessory', 'Accessories & Capes'],
+              ['tool', 'Tools'],
+            ] as Array<[ForgeFilter, string]>
+          ).map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              className={`btn btn-sm ${filter === k ? 'btn-gold' : ''}`}
+              onClick={() => setFilter(k)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className={`style-filter-pill ${styleFilter === 'all' ? 'active' : ''}`}
+              onClick={() => setStyleFilter('all')}
+            >
+              All Styles
+            </button>
+            {(['melee', 'ranged', 'magic', 'hybrid'] as EquipmentTag[]).map((t) => (
+              <button
+                key={t}
+                type="button"
+                className={`style-filter-pill tag-${t} ${styleFilter === t ? 'active' : ''}`}
+                onClick={() => setStyleFilter(t)}
+              >
+                {EQUIPMENT_TAG_META[t].label}
+              </button>
+            ))}
+          </div>
+          <div style={{ position: 'relative' }}>
+            <Search size={13} style={{ position: 'absolute', left: 8, top: 8, color: 'var(--text-muted)' }} />
+            <input
+              type="text"
+              placeholder="Search gear..."
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              style={{
+                padding: '5px 10px 5px 27px',
+                borderRadius: 6,
+                border: '1px solid var(--border-subtle)',
+                background: 'var(--bg-deep)',
+                color: 'var(--text-main)',
+                fontSize: 12,
+                width: 170,
+              }}
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Refinable Gear Grid */}
+      {refinableIds.length === 0 ? (
+        <div className="panel" style={{ textAlign: 'center', color: 'var(--text-dim)', padding: 40 }}>
+          No matching refinable equipment found in your Bank, Inventory, or Equipment Sets.
+        </div>
+      ) : (
+        <div className="grid-3">
+          {refinableIds.map((id) => {
+            const item = ITEMS[id];
+            if (!item) return null;
+            const ref = state.itemRefinement[id] ?? 0;
+            const maxed = ref >= 20;
+            const stonesCost = 1 + Math.floor(ref / 4);
+            const goldCost = (ref + 1) * 450;
+            const canAfford1 = !maxed && stones >= stonesCost && state.gold >= goldCost;
+            const tierKey = getItemTierKey(id);
+            const isEquipped = activeEquippedSet.has(id);
+            const isInAnySet = equippedSet.has(id);
+            const curBadges = buildItemStatBadges(item, ref);
+            const modBadges = buildItemModifierBadges(item);
+
+            return (
+              <div
+                key={id}
+                className={`card rarity-${item.rarity} ${tierKey ? `tier-${tierKey}` : ''} ${item.isEternal ? 'eternal-frame' : item.isShiny ? 'shiny-frame' : ''}`}
+                style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <Tooltip
+                    title={`${item.name}${ref > 0 ? ` +${ref}` : ''}`}
+                    lines={buildItemTooltipLines(item, getOwnedQty(state, id), ref)}
+                  >
+                    <Sprite spriteKey={item.spriteKey} filter={item.spriteFilter} size={46} />
+                  </Tooltip>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+                      <span
+                        style={{
+                          fontWeight: 800,
+                          fontSize: 13,
+                          color: item.isEternal ? '#7cf6ff' : `var(--rarity-${item.rarity})`,
+                          whiteSpace: 'nowrap',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                        }}
+                      >
+                        {item.isEternal ? '∞ ' : item.isShiny ? '✨ ' : ''}{item.name}
+                      </span>
+                      <span className={`badge tabular ${maxed ? 'badge-safe' : 'badge-violet'}`} style={{ fontSize: 10 }}>
+                        +{ref} / 20
+                      </span>
+                    </div>
+                    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 4 }}>
+                      {isEquipped ? (
+                        <span className="badge badge-safe" style={{ fontSize: 9 }}>EQUIPPED</span>
+                      ) : isInAnySet ? (
+                        <span className="badge badge-gold" style={{ fontSize: 9 }}>IN LOADOUT</span>
+                      ) : null}
+                      {getItemTags(item)
+                        .slice(0, 3)
+                        .map((tag) => (
+                          <span key={tag} className={`equip-tag-badge tag-${tag}`}>
+                            {ITEM_TAG_META[tag].label}
+                          </span>
+                        ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Progress bar + Stat pills */}
+                <div className="bar-track" style={{ height: 6 }}>
+                  <div
+                    className="bar-fill"
+                    style={{
+                      width: `${(ref / 20) * 100}%`,
+                      background: maxed
+                        ? 'var(--emerald)'
+                        : 'linear-gradient(90deg, #e07a3d, #f2cc76)',
+                    }}
+                  />
+                </div>
+
+                <div className="item-stat-pills" style={{ marginTop: 0 }}>
+                  {curBadges.slice(0, 5).map((b) => (
+                    <span key={b} className="item-stat-pill tabular">{b}</span>
+                  ))}
+                  {modBadges.slice(0, 3).map((b) => (
+                    <span key={b} className="item-stat-pill mod tabular">{b}</span>
+                  ))}
+                </div>
+
+                {/* Cost & Actions */}
+                <div style={{ marginTop: 'auto', paddingTop: 6, borderTop: '1px solid var(--border-muted)' }}>
+                  {maxed ? (
+                    <div style={{ fontSize: 11.5, color: 'var(--emerald)', fontWeight: 700, textAlign: 'center', padding: '4px 0' }}>
+                      ★ Masterfully Forged (+100% Base Stats)
+                    </div>
+                  ) : (
+                    <>
+                      <div className="tabular" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--text-dim)', marginBottom: 6 }}>
+                        <span>
+                          Next (+{ref + 1}): <strong style={{ color: 'var(--emerald)' }}>+{(ref + 1) * 5}% stats</strong>
+                        </span>
+                        <span>
+                          <strong style={{ color: stones >= stonesCost ? 'var(--gold-bright)' : '#ff7c8a' }}>{stonesCost} Stone{stonesCost > 1 ? 's' : ''}</strong>
+                          {' · '}
+                          <strong style={{ color: state.gold >= goldCost ? 'var(--gold-bright)' : '#ff7c8a' }}>{formatNumber(goldCost)}g</strong>
+                        </span>
+                      </div>
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-violet"
+                          style={{ flex: 1 }}
+                          disabled={!canAfford1}
+                          onClick={() => refineItem(id, 1)}
+                        >
+                          <Hammer size={12} /> Refine +1
+                        </button>
+                        {ref <= 18 && (
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-gold"
+                            disabled={!canAfford1}
+                            onClick={() => refineItem(id, 5)}
+                            title="Refine up to 5 ranks at once (stops early if materials run low)"
+                          >
+                            +5
+                          </button>
+                        )}
+                        {!isEquipped && item.slot && getOwnedQty(state, id) > 0 && (
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            onClick={() => equipItem(id)}
+                          >
+                            Equip
+                          </button>
+                        )}
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};

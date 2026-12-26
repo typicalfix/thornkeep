@@ -1,0 +1,464 @@
+import type {
+  AchievementDef,
+  CharacterOriginDef,
+  CharacterOriginId,
+  FactionDef,
+  FactionId,
+  HairStyleId,
+  ModifierBundle,
+  PetDef,
+  QuestDef,
+  RebirthTalentDef,
+  ShopUpgradeDef,
+  WorldEventDef,
+} from '../types/game';
+
+// ============ CHARACTER CREATOR DATA (Purely Cosmetic — No Class Stat Bias!) ============
+export const DEFAULT_STARTER_KIT = {
+  gold: 300,
+  weapon: 'bronze_sword',
+  items: [
+    { itemId: 'bronze_sword', qty: 1 },
+    { itemId: 'oak_bow', qty: 1 },
+    { itemId: 'apprentice_staff', qty: 1 },
+    { itemId: 'food_trout', qty: 20 },
+    { itemId: 'log_oak', qty: 10 },
+    { itemId: 'seed_turnip', qty: 3 },
+    { itemId: 'seed_moonleaf', qty: 2 },
+    { itemId: 'chest_wood', qty: 1 },
+  ],
+};
+
+export const CHARACTER_ORIGINS: Record<CharacterOriginId, CharacterOriginDef> = {
+  ironclad: {
+    id: 'ironclad',
+    name: 'Adventurer',
+    title: 'Champion of Thornkeep',
+    description: 'Every champion enters Thornkeep on equal footing and may freely master Melee, Ranged, Magic, and all 21 skills.',
+    bonusLabel: 'Purely cosmetic portrait — no class stat bias',
+    accentColor: '#d4a84f',
+    previewWeapon: 'bronze_sword',
+    previewBody: 'iron_body',
+    previewHelm: 'iron_helm',
+    previewOffhand: null,
+    starterItems: DEFAULT_STARTER_KIT.items,
+    starterGold: DEFAULT_STARTER_KIT.gold,
+    modifiers: {},
+  },
+  grovestalker: {
+    id: 'grovestalker',
+    name: 'Adventurer',
+    title: 'Champion of Thornkeep',
+    description: 'Every champion enters Thornkeep on equal footing and may freely master Melee, Ranged, Magic, and all 21 skills.',
+    bonusLabel: 'Purely cosmetic portrait — no class stat bias',
+    accentColor: '#34c27d',
+    previewWeapon: 'bronze_sword',
+    previewBody: 'shadow_body',
+    previewHelm: 'shadow_helm',
+    previewOffhand: null,
+    starterItems: DEFAULT_STARTER_KIT.items,
+    starterGold: DEFAULT_STARTER_KIT.gold,
+    modifiers: {},
+  },
+  riftscholar: {
+    id: 'riftscholar',
+    name: 'Adventurer',
+    title: 'Champion of Thornkeep',
+    description: 'Every champion enters Thornkeep on equal footing and may freely master Melee, Ranged, Magic, and all 21 skills.',
+    bonusLabel: 'Purely cosmetic portrait — no class stat bias',
+    accentColor: '#9564ed',
+    previewWeapon: 'bronze_sword',
+    previewBody: 'astral_body',
+    previewHelm: 'astral_helm',
+    previewOffhand: null,
+    starterItems: DEFAULT_STARTER_KIT.items,
+    starterGold: DEFAULT_STARTER_KIT.gold,
+    modifiers: {},
+  },
+  nomad: {
+    id: 'nomad',
+    name: 'Adventurer',
+    title: 'Champion of Thornkeep',
+    description: 'Every champion enters Thornkeep on equal footing and may freely master Melee, Ranged, Magic, and all 21 skills.',
+    bonusLabel: 'Purely cosmetic portrait — no class stat bias',
+    accentColor: '#d4a84f',
+    previewWeapon: 'bronze_sword',
+    previewBody: 'emerald_body',
+    previewHelm: null,
+    previewOffhand: null,
+    starterItems: DEFAULT_STARTER_KIT.items,
+    starterGold: DEFAULT_STARTER_KIT.gold,
+    modifiers: {},
+  },
+};
+
+export const CHARACTER_ORIGIN_LIST: CharacterOriginDef[] = Object.values(CHARACTER_ORIGINS);
+
+export const SKIN_TONES: Array<{ name: string; hex: string }> = [
+  { name: 'Alabaster', hex: '#f0d5be' },
+  { name: 'Fair', hex: '#e2bd9b' },
+  { name: 'Olive', hex: '#c89a70' },
+  { name: 'Amber', hex: '#a9744d' },
+  { name: 'Umber', hex: '#7c5136' },
+  { name: 'Ashen', hex: '#9ea8b8' },
+];
+
+export const HAIR_STYLES: Array<{ id: HairStyleId; label: string }> = [
+  { id: 'short', label: 'Short' },
+  { id: 'long', label: 'Long' },
+  { id: 'braided', label: 'Braided' },
+  { id: 'ponytail', label: 'Ponytail' },
+  { id: 'hooded', label: 'Cloaked' },
+  { id: 'bald', label: 'Shaved' },
+];
+
+export const HAIR_COLORS: Array<{ name: string; hex: string }> = [
+  { name: 'Obsidian', hex: '#1d212b' },
+  { name: 'Chestnut', hex: '#593726' },
+  { name: 'Crimson', hex: '#8f2c33' },
+  { name: 'Copper', hex: '#b5612e' },
+  { name: 'Gold', hex: '#d1a858' },
+  { name: 'Silver', hex: '#c8ced9' },
+  { name: 'Emerald', hex: '#2e6f56' },
+  { name: 'Violet', hex: '#6341a8' },
+];
+
+export const EYE_COLORS: Array<{ name: string; hex: string }> = [
+  { name: 'Amber', hex: '#f2b84b' },
+  { name: 'Azure', hex: '#5eb8ff' },
+  { name: 'Emerald', hex: '#43e091' },
+  { name: 'Violet', hex: '#b37dff' },
+  { name: 'Crimson', hex: '#ff5c6f' },
+  { name: 'Silver', hex: '#dce5f2' },
+];
+
+export const RANDOM_HERO_NAMES = [
+  'Kaelen', 'Veyra', 'Tharok', 'Lyssara', 'Dorian', 'Seren', 'Maelor', 'Nyxia',
+  'Garrick', 'Isolde', 'Rowan', 'Caelum', 'Morrigan', 'Alistair', 'Sylva', 'Oryn',
+];
+
+// ============ 4 GREAT HOUSES (Switchable Oath, No Lockout) ============
+export const FACTIONS: Record<FactionId, FactionDef> = {
+  valen: {
+    id: 'valen',
+    name: 'House Valen',
+    title: 'Keepers of the Gilded Anvil',
+    color: '#d4a84f',
+    description: 'Master builders and merchants whose vaults sustain the frontier.',
+    oathBonusLabel: '+15% Global Gold & +10% Resource Preservation',
+    oathModifiers: { goldPct: 15, preservationPct: 10 },
+    rankPassiveLabel: '+2% Gold & +1% Preservation per Rank',
+    rankModifiersPerLevel: { goldPct: 2, preservationPct: 1 },
+    bounties: [
+      { id: 'val_gold', name: 'Treasury Tithe', description: 'Donate 2,500 Gold to fortify the citadel.', kind: 'donate_gold', targetQty: 2500, repReward: 65, goldReward: 0 },
+      { id: 'val_iron', name: 'Iron Shipment', description: 'Deliver 20 Iron Bars.', kind: 'donate_item', targetItemId: 'bar_iron', targetQty: 20, repReward: 80, goldReward: 1200 },
+      { id: 'val_oak', name: 'Timber Contract', description: 'Deliver 40 Alder Logs.', kind: 'donate_item', targetItemId: 'log_oak', targetQty: 40, repReward: 55, goldReward: 650 },
+    ],
+  },
+  thorne: {
+    id: 'thorne',
+    name: 'House Thorne',
+    title: 'Wardens of the Deep Wood',
+    color: '#34c77f',
+    description: 'Rangers and druids bound to Thornkeep’s ancient groves and wild companions.',
+    oathBonusLabel: '+18% Pet Chance & +12% Gathering Double Loot',
+    oathModifiers: { petChancePct: 18, doublingPct: 12 },
+    rankPassiveLabel: '+2% Pet Chance & +2% Harvest Yield per Rank',
+    rankModifiersPerLevel: { petChancePct: 2, farmYieldPct: 2 },
+    bounties: [
+      { id: 'tho_fish', name: 'Provisions for Rangers', description: 'Deliver 20 Herb-Crusted Trout.', kind: 'donate_item', targetItemId: 'food_trout', targetQty: 20, repReward: 70, goldReward: 950 },
+      { id: 'tho_herb', name: 'Apothecary Supply', description: 'Deliver 25 Moonleaf Herbs.', kind: 'donate_item', targetItemId: 'herb_moonleaf', targetQty: 25, repReward: 75, goldReward: 1050 },
+      { id: 'tho_kills', name: 'Forest Cull', description: 'Slay 25 monsters across any zone.', kind: 'kills', targetQty: 25, repReward: 90, goldReward: 1500 },
+    ],
+  },
+  ignis: {
+    id: 'ignis',
+    name: 'House Ignis',
+    title: 'Order of the Ashen Spear',
+    color: '#e06040',
+    description: 'Relentless crusaders dedicated to purging the molten bastion and spire.',
+    oathBonusLabel: '+14% All Damage & +5% Damage Reduction',
+    oathModifiers: { damagePct: 14, damageReductionPct: 5 },
+    rankPassiveLabel: '+1.5% Damage & +0.6% DR per Rank',
+    rankModifiersPerLevel: { damagePct: 1.5, damageReductionPct: 0.6 },
+    bounties: [
+      { id: 'ign_bones', name: 'Pyre Offering', description: 'Deliver 25 Ancient Bones.', kind: 'donate_item', targetItemId: 'mat_bones', targetQty: 25, repReward: 75, goldReward: 1100 },
+      { id: 'ign_kills', name: 'Blood Oath', description: 'Slay 40 monsters in battle.', kind: 'kills', targetQty: 40, repReward: 110, goldReward: 2200 },
+      { id: 'ign_mithril', name: 'Vanguard Armaments', description: 'Deliver 15 Cobalt Bars.', kind: 'donate_item', targetItemId: 'bar_mithril', targetQty: 15, repReward: 120, goldReward: 3200 },
+    ],
+  },
+  nyx: {
+    id: 'nyx',
+    name: 'House Nyx',
+    title: 'Sages of the Eclipse',
+    color: '#9b6bff',
+    description: 'Arcane scholars piercing the veil between runes, shadows, and the void.',
+    oathBonusLabel: '+14% Global XP & +15% Drop Rate',
+    oathModifiers: { globalXpPct: 14, dropRatePct: 15 },
+    rankPassiveLabel: '+1.5% Global XP & +1.5% Drop Rate per Rank',
+    rankModifiersPerLevel: { globalXpPct: 1.5, dropRatePct: 1.5 },
+    bounties: [
+      { id: 'nyx_astral', name: 'Astral Tribute', description: 'Deliver 4 Cut Emeralds.', kind: 'donate_item', targetItemId: 'mat_emerald', targetQty: 4, repReward: 95, goldReward: 1800 },
+      { id: 'nyx_runes', name: 'Arcane Herbs', description: 'Deliver 20 Moonleaf Herbs.', kind: 'donate_item', targetItemId: 'herb_moonleaf', targetQty: 20, repReward: 65, goldReward: 850 },
+      { id: 'nyx_gold', name: 'Sanctum Grant', description: 'Donate 8,000 Gold.', kind: 'donate_gold', targetQty: 8000, repReward: 130, goldReward: 0 },
+    ],
+  },
+};
+
+export const FACTION_IDS: FactionId[] = ['valen', 'thorne', 'ignis', 'nyx'];
+
+export const MAX_FACTION_RANK = 20;
+
+export const FACTION_MILESTONES: Array<{ rank: number; label: string; modifiers: ModifierBundle }> = [
+  { rank: 5, label: '+5% Global XP & +5% Gold', modifiers: { globalXpPct: 5, goldPct: 5 } },
+  { rank: 10, label: '+8% Double Loot & +8% Drop Rate', modifiers: { doublingPct: 8, dropRatePct: 8 } },
+  { rank: 15, label: '+10% All Damage & -5% Interval', modifiers: { damagePct: 10, intervalReductionPct: 5 } },
+  { rank: 20, label: '+20% Global XP, +20% Gold & +10% DR', modifiers: { globalXpPct: 20, goldPct: 20, damageReductionPct: 10 } },
+];
+
+export function factionRankFromRep(rep: number): { rank: number; current: number; needed: number } {
+  // Long-term progression curve up to Rank 20 (~43,320 rep for Rank 20)
+  const rank = Math.min(MAX_FACTION_RANK, Math.floor(Math.sqrt(Math.max(0, rep) / 120)) + 1);
+  const start = (rank - 1) * (rank - 1) * 120;
+  const end = rank >= MAX_FACTION_RANK ? start : rank * rank * 120;
+  const needed = Math.max(1, end - start);
+  return { rank, current: rank >= MAX_FACTION_RANK ? needed : Math.max(0, rep - start), needed };
+}
+
+// ============ 23 WILD & BOSS PETS (Persist through Rebirth + Active Combat Companion) ============
+export const PETS: PetDef[] = [
+  { id: 'pet_ember_fox', name: 'Ember Fox', sourceLabel: 'Kindling', sourceSkill: 'firemaking', sourceType: 'skill', dropChance: 0.0026, spriteKey: 'pet_ember_fox', passiveLabel: '+6% Global XP, +12% Kindling XP & -8% Kindling Interval', passiveModifiers: { globalXpPct: 6, skillXpPct: { firemaking: 12 }, skillIntervalReductionPct: { firemaking: 8 } }, companionSkillName: 'Cinder Bite', companionSkillKind: 'strike', companionSkillIntervalMs: 4200, companionSkillPower: 38 },
+  { id: 'pet_moss_stag', name: 'Moss Stag', sourceLabel: 'Forestry', sourceSkill: 'woodcutting', sourceType: 'skill', dropChance: 0.0023, spriteKey: 'pet_moss_stag', passiveLabel: '+10% Double Logs, +10% Forestry XP & -6% Forestry Interval', passiveModifiers: { skillDoublingPct: { woodcutting: 10 }, skillXpPct: { woodcutting: 10 }, skillIntervalReductionPct: { woodcutting: 6 } }, companionSkillName: 'Sylvan Mend', companionSkillKind: 'mend', companionSkillIntervalMs: 5500, companionSkillPower: 45 },
+  { id: 'pet_iron_golemling', name: 'Iron Golemling', sourceLabel: 'Mining', sourceSkill: 'mining', sourceType: 'skill', dropChance: 0.0023, spriteKey: 'pet_iron_golemling', passiveLabel: '+3% DR, +10% Double Ore, +10% Mining XP & -6% Mining Interval', passiveModifiers: { damageReductionPct: 3, skillDoublingPct: { mining: 10 }, skillXpPct: { mining: 10 }, skillIntervalReductionPct: { mining: 6 } }, companionSkillName: 'Iron Aegis', companionSkillKind: 'aegis', companionSkillIntervalMs: 6000, companionSkillPower: 35 },
+  { id: 'pet_abyssal_crab', name: 'Abyssal Crab', sourceLabel: 'Fishing', sourceSkill: 'fishing', sourceType: 'skill', dropChance: 0.0023, spriteKey: 'pet_abyssal_crab', passiveLabel: '+10% Food Healing, +10% Fishing XP, +10% Double Fish & -6% Fishing Interval', passiveModifiers: { foodHealingPct: 10, skillXpPct: { fishing: 10 }, skillDoublingPct: { fishing: 10 }, skillIntervalReductionPct: { fishing: 6 } }, companionSkillName: 'Shell Snap', companionSkillKind: 'strike', companionSkillIntervalMs: 4500, companionSkillPower: 42 },
+  { id: 'pet_frost_owl', name: 'Frost Owl', sourceLabel: 'Cultivating', sourceSkill: 'cultivating', sourceType: 'skill', dropChance: 0.0026, spriteKey: 'pet_frost_owl', passiveLabel: '+15% Harvest Yield, +12% Growth Speed & +10% Cultivating XP', passiveModifiers: { farmYieldPct: 15, farmSpeedPct: 12, skillXpPct: { cultivating: 10 } }, companionSkillName: 'Chill Hex', companionSkillKind: 'hex', companionSkillIntervalMs: 4800, companionSkillPower: 52 },
+  { id: 'pet_shadow_panther', name: 'Shadow Panther', sourceLabel: 'Hunting', sourceSkill: 'hunting', sourceType: 'skill', dropChance: 0.0024, spriteKey: 'pet_shadow_panther', passiveLabel: '+6% Crit, +8% Ranged Dmg, +12% Hunting XP & +10% Double Hunting', passiveModifiers: { critChancePct: 6, rangedDamagePct: 8, skillXpPct: { hunting: 12 }, skillDoublingPct: { hunting: 10 } }, companionSkillName: 'Dusk Pounce', companionSkillKind: 'strike', companionSkillIntervalMs: 3600, companionSkillPower: 64 },
+  { id: 'pet_cinder_drake', name: 'Cinder Drake', sourceLabel: 'Smithing', sourceSkill: 'smithing', sourceType: 'skill', dropChance: 0.0026, spriteKey: 'pet_cinder_drake', passiveLabel: '+8% Melee Dmg, +10% Smithing Preservation & +10% Smithing XP', passiveModifiers: { meleeDamagePct: 8, skillPreservationPct: { smithing: 10 }, skillXpPct: { smithing: 10 } }, companionSkillName: 'Ember Breath', companionSkillKind: 'strike', companionSkillIntervalMs: 3800, companionSkillPower: 78 },
+  { id: 'pet_bone_pup', name: 'Bone Pup', sourceLabel: 'Sunken Bone Crypts', sourceZoneId: 'zone_crypts', sourceType: 'combat', dropChance: 0.0036, spriteKey: 'pet_bone_pup', passiveLabel: '+12% Bounty Marks, +5% Lifesteal & +10% Devotion XP', passiveModifiers: { slayerCoinsPct: 12, lifestealPct: 5, skillXpPct: { prayer: 10 } }, companionSkillName: 'Soul Gnaw', companionSkillKind: 'mend', companionSkillIntervalMs: 5000, companionSkillPower: 62 },
+  { id: 'pet_crystal_moth', name: 'Crystal Moth', sourceLabel: 'Alchemy', sourceSkill: 'alchemy', sourceType: 'skill', dropChance: 0.0026, spriteKey: 'pet_crystal_moth', passiveLabel: '+10% Magic Dmg, +12% Alchemy Preservation & +10% Alchemy XP', passiveModifiers: { magicDamagePct: 10, skillPreservationPct: { alchemy: 12 }, skillXpPct: { alchemy: 10 } }, companionSkillName: 'Spore Glow', companionSkillKind: 'mend', companionSkillIntervalMs: 4900, companionSkillPower: 74 },
+  { id: 'pet_runic_toad', name: 'Runic Toad', sourceLabel: 'Cooking', sourceSkill: 'cooking', sourceType: 'skill', dropChance: 0.0026, spriteKey: 'pet_runic_toad', passiveLabel: '+14% Food Healing, +12% Cooking Preservation & +12% Cooking XP', passiveModifiers: { foodHealingPct: 14, skillPreservationPct: { cooking: 12 }, skillXpPct: { cooking: 12 } }, companionSkillName: 'Toad Ward', companionSkillKind: 'aegis', companionSkillIntervalMs: 5600, companionSkillPower: 65 },
+  { id: 'pet_astral_cat', name: 'Astral Cat', sourceLabel: 'Crafting', sourceSkill: 'crafting', sourceType: 'skill', dropChance: 0.0026, spriteKey: 'pet_astral_cat', passiveLabel: '+8% Double Loot, +12% Crafting Preservation & +10% Crafting XP', passiveModifiers: { doublingPct: 8, skillPreservationPct: { crafting: 12 }, skillXpPct: { crafting: 10 } }, companionSkillName: 'Star Swipe', companionSkillKind: 'hex', companionSkillIntervalMs: 3900, companionSkillPower: 82 },
+  { id: 'pet_void_wisp', name: 'Void Wisp', sourceLabel: 'Shattered Void', sourceZoneId: 'zone_void', sourceType: 'combat', dropChance: 0.0032, spriteKey: 'pet_void_wisp', passiveLabel: '+10% Magic Dmg, -5% Global Interval & +8% Drop Rate', passiveModifiers: { magicDamagePct: 10, intervalReductionPct: 5, dropRatePct: 8 }, companionSkillName: 'Rift Pulse', companionSkillKind: 'hex', companionSkillIntervalMs: 3700, companionSkillPower: 105 },
+  { id: 'pet_golden_scarab', name: 'Golden Scarab', sourceLabel: 'Whispering Woods', sourceZoneId: 'zone_woods', sourceType: 'combat', dropChance: 0.0036, spriteKey: 'pet_golden_scarab', passiveLabel: '+18% Global Gold, +6% Drop Rate & +8% Chest Luck', passiveModifiers: { goldPct: 18, dropRatePct: 6, chestLuckPct: 8 }, companionSkillName: 'Gilded Sting', companionSkillKind: 'strike', companionSkillIntervalMs: 4100, companionSkillPower: 48 },
+  { id: 'pet_venom_spider', name: 'Venom Spider', sourceLabel: 'Bowcraft', sourceSkill: 'fletching', sourceType: 'skill', dropChance: 0.0026, spriteKey: 'pet_venom_spider', passiveLabel: '+10% Ranged Dmg, +12% Bowcraft Double & +10% Bowcraft XP', passiveModifiers: { rangedDamagePct: 10, skillDoublingPct: { fletching: 12 }, skillXpPct: { fletching: 10 } }, companionSkillName: 'Venom Fang', companionSkillKind: 'hex', companionSkillIntervalMs: 3800, companionSkillPower: 76 },
+  { id: 'pet_storm_hawk', name: 'Storm Hawk', sourceLabel: 'Wayfaring', sourceSkill: 'agility', sourceType: 'skill', dropChance: 0.0026, spriteKey: 'pet_storm_hawk', passiveLabel: '+8% Attack Speed, -6% Global Interval & +12% Wayfaring XP', passiveModifiers: { attackSpeedPct: 8, intervalReductionPct: 6, skillXpPct: { agility: 12 } }, companionSkillName: 'Tempest Dive', companionSkillKind: 'strike', companionSkillIntervalMs: 3200, companionSkillPower: 88 },
+  { id: 'pet_sly_raccoon', name: 'Dusk Bandit Fox', sourceLabel: 'Larceny', sourceSkill: 'thieving', sourceType: 'skill', dropChance: 0.0026, spriteKey: 'pet_ember_fox', spriteFilter: 'grayscale(0.65) contrast(1.25) brightness(1.05)', passiveLabel: '+12% Gold, +12% Larceny XP & -8% Larceny Interval', passiveModifiers: { goldPct: 12, skillXpPct: { thieving: 12 }, skillIntervalReductionPct: { thieving: 8 } }, companionSkillName: 'Cutpurse Slash', companionSkillKind: 'strike', companionSkillIntervalMs: 3500, companionSkillPower: 68 },
+  { id: 'pet_mini_phoenix', name: 'Mini Phoenix', sourceLabel: 'Any World Boss & Dungeon', sourceType: 'boss', dropChance: 0.045, spriteKey: 'pet_mini_phoenix', passiveLabel: '+12% All Damage, +10% Global XP & +4% DR', passiveModifiers: { damagePct: 12, globalXpPct: 10, damageReductionPct: 4 }, companionSkillName: 'Solar Rebirth', companionSkillKind: 'mend', companionSkillIntervalMs: 4500, companionSkillPower: 145 },
+  // 6 Dedicated World Boss Pets
+  { id: 'pet_kaelith', name: "Kaelith's Sporeling", sourceLabel: 'Kaelith, Plague Sovereign', sourceBossId: 'boss_kaelith', sourceType: 'boss', dropChance: 0.08, spriteKey: 'pet_runic_toad', spriteFilter: 'hue-rotate(85deg) saturate(2.0) brightness(1.12)', passiveLabel: '+10% Magic Dmg, +8% Lifesteal & +12% Alchemy Yield', passiveModifiers: { magicDamagePct: 10, lifestealPct: 8, skillDoublingPct: { alchemy: 12 } }, companionSkillName: 'Spore Burst', companionSkillKind: 'hex', companionSkillIntervalMs: 4100, companionSkillPower: 112 },
+  { id: 'pet_vorgath', name: 'Cinderheart Golem', sourceLabel: 'Vorgath, Magma Colossus', sourceBossId: 'boss_vorgath', sourceType: 'boss', dropChance: 0.07, spriteKey: 'pet_iron_golemling', spriteFilter: 'hue-rotate(-25deg) saturate(2.4) brightness(1.15)', passiveLabel: '+12% Melee Dmg, +5% DR & +12% Crit Damage', passiveModifiers: { meleeDamagePct: 12, damageReductionPct: 5, critDamagePct: 12 }, companionSkillName: 'Magma Slam', companionSkillKind: 'strike', companionSkillIntervalMs: 3900, companionSkillPower: 140 },
+  { id: 'pet_morvane', name: 'Ashen Scepterling', sourceLabel: 'Morvane, Ashen King', sourceBossId: 'boss_morvane', sourceType: 'boss', dropChance: 0.065, spriteKey: 'pet_cinder_drake', spriteFilter: 'hue-rotate(335deg) saturate(2.2) brightness(1.1)', passiveLabel: '+14% All Dmg, +8% Crit Chance & +15% Bounty Marks', passiveModifiers: { damagePct: 14, critChancePct: 8, slayerCoinsPct: 15 }, companionSkillName: 'Cinder Decree', companionSkillKind: 'strike', companionSkillIntervalMs: 3600, companionSkillPower: 165 },
+  { id: 'pet_serath', name: 'Abyssal Hatchling', sourceLabel: 'Serath, Abyssal Queen', sourceBossId: 'boss_serath', sourceType: 'boss', dropChance: 0.06, spriteKey: 'pet_abyssal_crab', spriteFilter: 'hue-rotate(195deg) saturate(2.2) brightness(1.22)', passiveLabel: '+12% Drop Rate, +10% Lifesteal & +12% Food Healing', passiveModifiers: { dropRatePct: 12, lifestealPct: 10, foodHealingPct: 12 }, companionSkillName: 'Abyssal Tide', companionSkillKind: 'mend', companionSkillIntervalMs: 4200, companionSkillPower: 185 },
+  { id: 'pet_azhurak', name: 'Eclipse Spawn', sourceLabel: 'Azhurak, Void Sovereign', sourceBossId: 'boss_azhurak', sourceType: 'boss', dropChance: 0.055, spriteKey: 'pet_void_wisp', spriteFilter: 'hue-rotate(280deg) saturate(2.5) brightness(1.28)', passiveLabel: '+18% All Dmg, +10% Attack Speed & +12% Double Loot', passiveModifiers: { damagePct: 18, attackSpeedPct: 10, doublingPct: 12 }, companionSkillName: 'Eclipse Rend', companionSkillKind: 'hex', companionSkillIntervalMs: 3400, companionSkillPower: 220 },
+  { id: 'pet_solarys', name: 'Dawn Seraphling', sourceLabel: 'Solarys, Crowned Seraph', sourceBossId: 'boss_solarys', sourceType: 'boss', dropChance: 0.05, spriteKey: 'pet_mini_phoenix', spriteFilter: 'sepia(0.55) saturate(2.8) brightness(1.38)', passiveLabel: '+20% Global XP, +16% All Dmg, +12% Drop Rate & +6% DR', passiveModifiers: { globalXpPct: 20, damagePct: 16, dropRatePct: 12, damageReductionPct: 6 }, companionSkillName: 'Dawn Nova', companionSkillKind: 'mend', companionSkillIntervalMs: 3800, companionSkillPower: 265 },
+  { id: 'pet_kaelor', name: 'Doomblade Cub', sourceLabel: 'Kaelor, Doomblade Titan', sourceBossId: 'boss_kaelor', sourceType: 'boss', dropChance: 0.05, spriteKey: 'pet_shadow_panther', spriteFilter: 'sepia(0.55) hue-rotate(-32deg) saturate(3.2) brightness(1.22)', passiveLabel: '+20% Melee Dmg, +8% DR & +15% Crit DMG', passiveModifiers: { meleeDamagePct: 20, damageReductionPct: 8, critDamagePct: 15 }, companionSkillName: 'Titan Cleave', companionSkillKind: 'strike', companionSkillIntervalMs: 3300, companionSkillPower: 280 },
+  { id: 'pet_veyla', name: 'Stormrend Falcon', sourceLabel: 'Veyla, Tempest Empress', sourceBossId: 'boss_veyla', sourceType: 'boss', dropChance: 0.05, spriteKey: 'pet_storm_hawk', spriteFilter: 'sepia(0.35) hue-rotate(178deg) saturate(3.2) brightness(1.28)', passiveLabel: '+20% Ranged Dmg, +12% Attack Speed & +10% Crit Chance', passiveModifiers: { rangedDamagePct: 20, attackSpeedPct: 12, critChancePct: 10 }, companionSkillName: 'Gale Piercer', companionSkillKind: 'strike', companionSkillIntervalMs: 3000, companionSkillPower: 260 },
+  { id: 'pet_thalor', name: 'Astral Architect', sourceLabel: 'Thalor, Architect of Stars', sourceBossId: 'boss_thalor', sourceType: 'boss', dropChance: 0.05, spriteKey: 'pet_astral_cat', spriteFilter: 'sepia(0.35) hue-rotate(245deg) saturate(3.4) brightness(1.32)', passiveLabel: '+22% Magic Dmg, +12% Lifesteal & +15% Drop Rate', passiveModifiers: { magicDamagePct: 22, lifestealPct: 12, dropRatePct: 15 }, companionSkillName: 'Starfall Nova', companionSkillKind: 'hex', companionSkillIntervalMs: 3200, companionSkillPower: 290 },
+];
+
+export const PETS_BY_ID: Record<string, PetDef> = Object.fromEntries(PETS.map((p) => [p.id, p]));
+
+// ============ QOL & HUNTING STORE (Hunting Store survives Rebirth) ============
+export const SHOP_UPGRADES: ShopUpgradeDef[] = [
+  { id: 'qol_autoeat', store: 'qol', name: 'Auto-Heal Mastery', description: 'Automatically eats equipped food in Combat, Larceny, and Wayfaring before knockout. Each tier raises the safe HP threshold (25% / 35% / 45%).', baseCost: 850, costScale: 4.5, maxLevel: 3, currency: 'gold', effectLabel: 'Tier +1 Auto-Heal Threshold' },
+  { id: 'qol_bank_slots', store: 'qol', name: 'Vault Expansion', description: 'Adds +25 permanent Bank slots.', baseCost: 500, costScale: 2.2, maxLevel: 6, currency: 'gold', effectLabel: '+25 Bank Slots' },
+  { id: 'qol_dual_wc', store: 'qol', name: 'Multi-Tree Axe', description: 'Chop two trees simultaneously in Forestry!', baseCost: 4500, costScale: 1, maxLevel: 1, currency: 'gold', effectLabel: 'Unlocks Dual-Tree Forestry' },
+  { id: 'qol_equip_sets', store: 'qol', name: 'Armory Loadouts', description: 'Unlock extra Equipment Sets (up to 3 total) for instant Melee / Ranged / Magic swaps.', baseCost: 2500, costScale: 4, maxLevel: 2, currency: 'gold', effectLabel: '+1 Equipment Set Slot' },
+  { id: 'qol_offline_cap', store: 'qol', name: 'Eternal Chronometer', description: 'Extends maximum offline simulation window (24h → 48h → 72h).', baseCost: 3500, costScale: 4, maxLevel: 2, currency: 'gold', effectLabel: '+24h Offline Cap' },
+  { id: 'qol_auto_replant', store: 'qol', name: 'Sprinkler Rune', description: 'Automatically replants Cultivating seeds when harvesting ready plots.', baseCost: 3000, costScale: 1, maxLevel: 1, currency: 'gold', effectLabel: 'Auto-Replant Plots' },
+  { id: 'qol_auto_loot', store: 'qol', name: 'Auto-Loot Magnet', description: 'Lv 1: Route monster drops directly to Inventory. Lv 2: Route directly to Bank (toggleable in Combat).', baseCost: 1400, costScale: 5.5, maxLevel: 2, currency: 'gold', effectLabel: 'Direct Drop Routing' },
+  { id: 'qol_auto_open_chests', store: 'qol', name: 'Skeleton Key', description: 'Automatically opens treasure chests & reliquaries as soon as you receive them (toggleable in Bank & Inventory).', baseCost: 2200, costScale: 1, maxLevel: 1, currency: 'gold', effectLabel: 'Auto-Open Chests' },
+  { id: 'qol_frenzy_duration', store: 'qol', name: 'Frenzy Hourglass', description: 'Extends Golden Frenzy duration by +10.5 seconds per level (base 42s → up to 105s with Quest, Bounty & Rebirth).', baseCost: 4000, costScale: 4.5, maxLevel: 2, currency: 'gold', effectLabel: '+10.5s Frenzy Duration' },
+  { id: 'qol_auto_pet', store: 'qol', name: "Beastcaller's Collar", description: 'Automatically equips the matching unlocked Pet when training a skill or entering a pet’s combat zone or World Boss.', baseCost: 2800, costScale: 1, maxLevel: 1, currency: 'gold', effectLabel: 'Auto-Equip Pets' },
+  { id: 'qol_auto_bury', store: 'qol', name: "Bonekeeper's Urn", description: 'Automatically offers looted bones for Devotion XP and Devotion Points so they never clutter your inventory or bank.', baseCost: 1800, costScale: 1, maxLevel: 1, currency: 'gold', effectLabel: 'Auto-Bury Bones' },
+  { id: 'qol_auto_bank_skill', store: 'qol', name: "Courier's Satchel", description: 'Automatically sends items gathered or crafted from skilling directly to your Bank instead of filling your 32 inventory slots.', baseCost: 2400, costScale: 1, maxLevel: 1, currency: 'gold', effectLabel: 'Auto-Bank Skilling' },
+  { id: 'qol_auto_faction', store: 'qol', name: "Envoy's Signet", description: 'Automatically swears oath to the best matching Great House when starting a skill or combat activity.', baseCost: 3200, costScale: 1, maxLevel: 1, currency: 'gold', effectLabel: 'Auto-Switch Houses' },
+  { id: 'qol_frenzy_charge', store: 'qol', name: 'Kinetic Catalyst', description: 'Charges your Golden Frenzy Surge meter faster from every action and kill.', baseCost: 5500, costScale: 3.4, maxLevel: 3, currency: 'gold', effectLabel: '+20% Frenzy Charge / lv' },
+  { id: 'qol_lucky_charm', store: 'qol', name: "Gambler's Die", description: 'Boosts Lucky Find procs during skilling and global Gold gain.', baseCost: 6000, costScale: 3.2, maxLevel: 3, currency: 'gold', modifiersPerLevel: { goldPct: 10 }, effectLabel: '+1.5% Lucky Find & +10% Gold / lv' },
+  { id: 'qol_shiny_lens', store: 'qol', name: 'Prism Loupe', description: 'Sharpens your eye for gleaming Shiny & ultra-rare ∞ Eternal gear (+1.5% bonus chance per rank).', baseCost: 8500, costScale: 3.5, maxLevel: 3, currency: 'gold', effectLabel: '+1.5% Shiny & Eternal Chance / lv' },
+  { id: 'qol_chest_luck', store: 'qol', name: 'Master Lockpick', description: 'Pries extra gold and treasure out of every opened chest and reliquary.', baseCost: 4800, costScale: 2.8, maxLevel: 3, currency: 'gold', modifiersPerLevel: { chestLuckPct: 15 }, effectLabel: '+15% Chest Luck / lv' },
+
+  { id: 'hunt_whistle', store: 'hunting', name: 'Beastcaller’s Whistle', description: 'Permanent account-wide boost to finding Wild Pets online & offline.', baseCost: 15, costScale: 2.0, maxLevel: 5, currency: 'huntingTrophies', modifiersPerLevel: { petChancePct: 18 }, effectLabel: '+18% Pet Chance / lv' },
+  { id: 'hunt_charm', store: 'hunting', name: 'Tracker’s Fortune Charm', description: 'Permanent account-wide drop rate and chest luck bonus.', baseCost: 20, costScale: 2.1, maxLevel: 5, currency: 'huntingTrophies', modifiersPerLevel: { dropRatePct: 8, chestLuckPct: 10 }, effectLabel: '+8% Drop Rate & +10% Chest Luck' },
+  { id: 'hunt_snare', store: 'hunting', name: 'Swift Snare', description: 'Accelerates gathering & artisan actions permanently across Rebirths.', baseCost: 25, costScale: 2.3, maxLevel: 5, currency: 'huntingTrophies', modifiersPerLevel: { intervalReductionPct: 3 }, effectLabel: '-3% Global Interval / lv' },
+  { id: 'hunt_trophy', store: 'hunting', name: 'Trophy Hunter Codex', description: 'Permanently boosts Global XP across every skill and Rebirth.', baseCost: 30, costScale: 2.4, maxLevel: 5, currency: 'huntingTrophies', modifiersPerLevel: { globalXpPct: 8 }, effectLabel: '+8% Global XP / lv' },
+  { id: 'hunt_frenzy', store: 'hunting', name: 'Apex Predator Horn', description: 'Permanent combat power relic surviving every Rebirth.', baseCost: 35, costScale: 2.5, maxLevel: 4, currency: 'huntingTrophies', modifiersPerLevel: { damagePct: 6, critChancePct: 5 }, effectLabel: '+6% Damage & +5% Crit / lv' },
+  { id: 'hunt_event', store: 'hunting', name: "Wayfarer's Compass", description: 'Increases fortune from every expedition and random encounter.', baseCost: 25, costScale: 2.2, maxLevel: 4, currency: 'huntingTrophies', modifiersPerLevel: { goldPct: 10, doublingPct: 8 }, effectLabel: '+10% Gold & +8% Double Loot / lv' },
+  { id: 'hunt_slayer_sigil', store: 'hunting', name: "Hunter's Guild Sigil", description: 'Permanent bounty charter increasing Bounty Marks and rare drops.', baseCost: 30, costScale: 2.2, maxLevel: 5, currency: 'huntingTrophies', modifiersPerLevel: { slayerCoinsPct: 12, dropRatePct: 8 }, effectLabel: '+12% Bounty Marks & +8% Drop Rate / lv' },
+  { id: 'hunt_preservation', store: 'hunting', name: 'Thrifty Quiver', description: 'Waste fewer materials while crafting and double your gathered yields.', baseCost: 28, costScale: 2.25, maxLevel: 5, currency: 'huntingTrophies', modifiersPerLevel: { preservationPct: 4, doublingPct: 4 }, effectLabel: '+4% Preservation & +4% Double / lv' },
+  { id: 'hunt_vitality', store: 'hunting', name: 'Heart of the Wild', description: 'Fortify your maximum Health and Damage Reduction permanently.', baseCost: 32, costScale: 2.3, maxLevel: 5, currency: 'huntingTrophies', modifiersPerLevel: { maxHpPct: 5, damageReductionPct: 2 }, effectLabel: '+5% Max HP & +2% DR / lv' },
+  { id: 'hunt_prayer_beads', store: 'hunting', name: "Druid's Totem", description: 'Conserve Devotion Points and strengthen food healing permanently.', baseCost: 26, costScale: 2.2, maxLevel: 4, currency: 'huntingTrophies', modifiersPerLevel: { prayerCostReductionPct: 8, foodHealingPct: 12 }, effectLabel: '-8% Devotion Drain & +12% Heal / lv' },
+  { id: 'hunt_crit_lens', store: 'hunting', name: 'Hawkeye Scope', description: 'Sharpen critical strikes and boost attack speed across every style.', baseCost: 36, costScale: 2.35, maxLevel: 5, currency: 'huntingTrophies', modifiersPerLevel: { critDamagePct: 10, attackSpeedPct: 4 }, effectLabel: '+10% Crit DMG & +4% ASPD / lv' },
+  { id: 'hunt_overdrive', store: 'hunting', name: 'Feral Instinct', description: 'Charges Battle Overdrive faster in combat and boosts Lifesteal.', baseCost: 42, costScale: 2.5, maxLevel: 3, currency: 'huntingTrophies', modifiersPerLevel: { lifestealPct: 6 }, effectLabel: '+12% Battle Surge & +6% Lifesteal / lv' },
+];
+
+export const SHOP_UPGRADES_BY_ID: Record<string, ShopUpgradeDef> = Object.fromEntries(SHOP_UPGRADES.map((u) => [u.id, u]));
+
+export function upgradeCost(u: ShopUpgradeDef, currentLevel: number): number {
+  return Math.floor(u.baseCost * 2 * Math.pow(u.costScale, currentLevel));
+}
+
+// ============ ROTATING WORLD EVENTS (Every 15 Minutes) ============
+export const WORLD_EVENTS: WorldEventDef[] = [
+  { id: 'ev_gilded_tide', name: 'Gilded Tide', description: '+25% Gold & +20% Double Loot across Thornkeep.', color: '#d4a84f', modifiers: { goldPct: 25, doublingPct: 20 } },
+  { id: 'ev_solar_flare', name: 'Solar Flare', description: '+25% Global XP & +12% Preservation.', color: '#f08b3e', modifiers: { globalXpPct: 25, preservationPct: 12 } },
+  { id: 'ev_blood_moon', name: 'Blood Moon', description: '+20% All Damage, +25% Drop Rate & +15% Bounty Marks.', color: '#d94b5b', modifiers: { damagePct: 20, dropRatePct: 25, slayerCoinsPct: 15 } },
+  { id: 'ev_starfall', name: 'Eclipse Surge', description: '+30% Pet Chance, +15% Double Loot & -10% Interval.', color: '#9b6bff', modifiers: { petChancePct: 30, doublingPct: 15, intervalReductionPct: 10 } },
+];
+
+export const WORLD_EVENT_DURATION_MS = 15 * 60 * 1000;
+
+export function getActiveWorldEvent(nowMs: number, offset = 0): { event: WorldEventDef; remainingMs: number } {
+  const idx = (Math.floor(nowMs / WORLD_EVENT_DURATION_MS) + offset) % WORLD_EVENTS.length;
+  const safeIdx = (idx + WORLD_EVENTS.length) % WORLD_EVENTS.length;
+  const elapsedInSlot = nowMs % WORLD_EVENT_DURATION_MS;
+  return { event: WORLD_EVENTS[safeIdx], remainingMs: WORLD_EVENT_DURATION_MS - elapsedInSlot };
+}
+
+// ============ GUIDED QUESTS (36 Milestones Across Every System!) ============
+export const QUESTS: QuestDef[] = [
+  // Gathering & Artisan Progression
+  { id: 'q_wc_10', title: 'First Timber', description: 'Reach Forestry Lv 10.', kind: 'skill_level', skillId: 'woodcutting', target: 10, rewardGold: 450, rewardItems: [{ itemId: 'tool_axe_iron', qty: 1 }, { itemId: 'log_oak', qty: 20 }] },
+  { id: 'q_wc_35', title: 'Forest Warden', description: 'Reach Forestry Lv 35.', kind: 'skill_level', skillId: 'woodcutting', target: 35, rewardGold: 1800, rewardItems: [{ itemId: 'log_yew', qty: 30 }, { itemId: 'chest_wood', qty: 2 }] },
+  { id: 'q_wc_70', title: 'Heartwood Arborist', description: 'Reach Forestry Lv 70.', kind: 'skill_level', skillId: 'woodcutting', target: 70, rewardGold: 8500, rewardItems: [{ itemId: 'chest_ashen', qty: 2 }, { itemId: 'tool_axe_runite', qty: 1 }] },
+  { id: 'q_fm_15', title: 'Kindle the Hearth', description: 'Reach Kindling Lv 15 to empower your Global XP Bonfire.', kind: 'skill_level', skillId: 'firemaking', target: 15, rewardGold: 650, rewardItems: [{ itemId: 'pot_xp_1', qty: 2 }] },
+  { id: 'q_fm_50', title: 'Blazing Beacon', description: 'Reach Kindling Lv 50.', kind: 'skill_level', skillId: 'firemaking', target: 50, rewardGold: 4200, rewardItems: [{ itemId: 'pot_xp_1', qty: 4 }, { itemId: 'chest_crypt', qty: 2 }] },
+  { id: 'q_min_15', title: 'Into the Seam', description: 'Reach Mining Lv 15.', kind: 'skill_level', skillId: 'mining', target: 15, rewardGold: 750, rewardItems: [{ itemId: 'tool_pick_iron', qty: 1 }, { itemId: 'ore_iron', qty: 25 }] },
+  { id: 'q_min_45', title: 'Malachite Prospector', description: 'Reach Mining Lv 45.', kind: 'skill_level', skillId: 'mining', target: 45, rewardGold: 3200, rewardItems: [{ itemId: 'ore_adamant', qty: 30 }, { itemId: 'chest_crypt', qty: 2 }] },
+  { id: 'q_min_80', title: 'Heart of the Mountain', description: 'Reach Mining Lv 80.', kind: 'skill_level', skillId: 'mining', target: 80, rewardGold: 14000, rewardItems: [{ itemId: 'chest_ashen', qty: 2 }, { itemId: 'mat_refine_stone', qty: 5 }] },
+  { id: 'q_sm_25', title: 'Apprentice Smith', description: 'Reach Smithing Lv 25.', kind: 'skill_level', skillId: 'smithing', target: 25, rewardGold: 1400, rewardItems: [{ itemId: 'bar_steel', qty: 20 }, { itemId: 'mat_refine_stone', qty: 1 }] },
+  { id: 'q_sm_60', title: 'Master of the Anvil', description: 'Reach Smithing Lv 60.', kind: 'skill_level', skillId: 'smithing', target: 60, rewardGold: 6500, rewardItems: [{ itemId: 'bar_emerald', qty: 20 }, { itemId: 'chest_ashen', qty: 1 }] },
+  { id: 'q_sm_90', title: 'Voidforged Artisan', description: 'Reach Smithing Lv 90.', kind: 'skill_level', skillId: 'smithing', target: 90, rewardGold: 22000, rewardItems: [{ itemId: 'mat_void_crystal', qty: 3 }, { itemId: 'chest_void', qty: 2 }] },
+  { id: 'q_fish_25', title: 'River Angler', description: 'Reach Fishing Lv 25.', kind: 'skill_level', skillId: 'fishing', target: 25, rewardGold: 1200, rewardItems: [{ itemId: 'food_salmon', qty: 20 }, { itemId: 'tool_rod_iron', qty: 1 }] },
+  { id: 'q_fish_60', title: 'Deepsea Captain', description: 'Reach Fishing Lv 60.', kind: 'skill_level', skillId: 'fishing', target: 60, rewardGold: 6200, rewardItems: [{ itemId: 'food_ironfin', qty: 20 }, { itemId: 'chest_crypt', qty: 2 }] },
+  { id: 'q_cook_20', title: 'Provisioner', description: 'Reach Cooking Lv 20 for stronger Auto-Heal meals.', kind: 'skill_level', skillId: 'cooking', target: 20, rewardGold: 1100, rewardItems: [{ itemId: 'food_salmon', qty: 15 }] },
+  { id: 'q_hunt_25', title: 'Wilderness Tracker', description: 'Reach Hunting Lv 25.', kind: 'skill_level', skillId: 'hunting', target: 25, rewardGold: 1500, rewardItems: [{ itemId: 'mat_hide_soft', qty: 25 }, { itemId: 'chest_wood', qty: 2 }] },
+  { id: 'q_fletch_30', title: 'Bowyer of the Woods', description: 'Reach Bowcraft Lv 30.', kind: 'skill_level', skillId: 'fletching', target: 30, rewardGold: 1700, rewardItems: [{ itemId: 'log_yew', qty: 25 }, { itemId: 'chest_crypt', qty: 1 }] },
+  { id: 'q_craft_20', title: 'Artisan Hands', description: 'Complete 20 artisan crafts/actions.', kind: 'craft_count', target: 20, rewardGold: 1200, rewardItems: [{ itemId: 'mat_refine_stone', qty: 2 }] },
+  { id: 'q_craft_200', title: 'Guildwork Legend', description: 'Complete 200 artisan crafts/actions.', kind: 'craft_count', target: 200, rewardGold: 5500, rewardItems: [{ itemId: 'mat_refine_stone', qty: 4 }, { itemId: 'chest_crypt', qty: 2 }] },
+  { id: 'q_alch_35', title: 'Elixir Brewer', description: 'Reach Alchemy Lv 35.', kind: 'skill_level', skillId: 'alchemy', target: 35, rewardGold: 2400, rewardItems: [{ itemId: 'pot_gather_1', qty: 3 }, { itemId: 'pot_combat_1', qty: 2 }] },
+  { id: 'q_farm_10', title: 'First Harvests', description: 'Harvest 10 Cultivating plots.', kind: 'farm_harvests', target: 10, rewardGold: 1500, rewardItems: [{ itemId: 'seed_bloodroot', qty: 5 }, { itemId: 'seed_frostbloom', qty: 3 }] },
+  { id: 'q_agil_15', title: 'Shadow Runner', description: 'Complete 15 Shadow Trial parkour runs.', kind: 'agility_trials', target: 15, rewardGold: 1800, rewardItems: [{ itemId: 'chest_wood', qty: 3 }, { itemId: 'pot_gather_1', qty: 2 }] },
+  { id: 'q_agil_75', title: 'Phantom Acrobat', description: 'Complete 75 Shadow Trial parkour runs.', kind: 'agility_trials', target: 75, rewardGold: 9500, rewardItems: [{ itemId: 'chest_ashen', qty: 2 }, { itemId: 'mat_refine_stone', qty: 4 }] },
+
+  // Combat, Bounty, Dungeons & Bosses
+  { id: 'q_kills_15', title: 'Rite of Blood', description: 'Slay 15 monsters in combat.', kind: 'kills', target: 15, rewardGold: 900, rewardItems: [{ itemId: 'chest_wood', qty: 2 }, { itemId: 'food_trout', qty: 15 }], rewardSlayerCoins: 60 },
+  { id: 'q_kills_100', title: 'Seasoned Hunter', description: 'Slay 100 monsters in combat.', kind: 'kills', target: 100, rewardGold: 3600, rewardItems: [{ itemId: 'chest_crypt', qty: 2 }, { itemId: 'food_crab', qty: 20 }], rewardSlayerCoins: 180 },
+  { id: 'q_kills_500', title: 'Scourge of Thornkeep', description: 'Slay 500 monsters in combat.', kind: 'kills', target: 500, rewardGold: 15000, rewardItems: [{ itemId: 'chest_ashen', qty: 3 }, { itemId: 'mat_refine_stone', qty: 5 }], rewardSlayerCoins: 450 },
+  { id: 'q_goblins_3', title: 'Goblin Bounty', description: 'Ambush and slay 3 Treasure Goblins.', kind: 'goblin_kills', target: 3, rewardGold: 5000, rewardItems: [{ itemId: 'chest_crypt', qty: 2 }, { itemId: 'mat_refine_stone', qty: 2 }] },
+  { id: 'q_dg_10', title: 'Echo Breaker', description: 'Reach Floor 10 in any Endless Spire Dungeon.', kind: 'dungeon_floor', target: 10, rewardGold: 4000, rewardItems: [{ itemId: 'chest_crypt', qty: 3 }, { itemId: 'mat_refine_stone', qty: 3 }] },
+  { id: 'q_dg_25', title: 'Spire Conqueror', description: 'Reach Floor 25 in any Endless Spire Dungeon.', kind: 'dungeon_floor', target: 25, rewardGold: 16000, rewardItems: [{ itemId: 'chest_ashen', qty: 3 }, { itemId: 'mat_void_crystal', qty: 2 }] },
+  { id: 'q_morvane', title: 'Regicide', description: 'Defeat Morvane, the Ashen King.', kind: 'boss_kill', bossId: 'wb_morvane', target: 1, rewardGold: 25000, rewardItems: [{ itemId: 'chest_void', qty: 2 }, { itemId: 'mat_void_crystal', qty: 4 }], rewardRebirthShards: 25 },
+  { id: 'q_serath', title: 'Silencing the Choir', description: 'Defeat Serath, Abyssal Queen.', kind: 'boss_kill', bossId: 'wb_serath', target: 1, rewardGold: 45000, rewardItems: [{ itemId: 'chest_void', qty: 3 }, { itemId: 'mat_void_crystal', qty: 6 }], rewardRebirthShards: 40 },
+  { id: 'q_azhurak', title: 'Eclipse Shattered', description: 'Defeat Azhurak, Void Sovereign.', kind: 'boss_kill', bossId: 'wb_azhurak', target: 1, rewardGold: 100000, rewardItems: [{ itemId: 'chest_void', qty: 6 }, { itemId: 'mat_void_crystal', qty: 12 }], rewardRebirthShards: 80 },
+
+  // Collection, Momentum (Frenzy Bonus!), Factions & Endgame
+  { id: 'q_frenzy_master', title: 'Master of Momentum', description: 'Open 25 treasure chests to extend Golden Frenzy permanently by +10.5s!', kind: 'chest_count', target: 25, rewardGold: 4500, rewardItems: [{ itemId: 'chest_crypt', qty: 2 }], rewardFrenzySec: 10.5 },
+  { id: 'q_uniques_3', title: 'Relic Hunter', description: 'Discover 3 unique monster-exclusive equipment drops.', kind: 'unique_count', target: 3, rewardGold: 6000, rewardItems: [{ itemId: 'chest_crypt', qty: 2 }, { itemId: 'mat_refine_stone', qty: 3 }] },
+  { id: 'q_shiny_3', title: 'Glimmering Hoard', description: 'Obtain 3 Shiny gear pieces from crafting, drops, or chests.', kind: 'shiny_count', target: 3, rewardGold: 8000, rewardItems: [{ itemId: 'chest_ashen', qty: 2 }, { itemId: 'mat_refine_stone', qty: 4 }] },
+  { id: 'q_pet_2', title: 'Beastcaller', description: 'Discover 2 Wild Pets.', kind: 'pet_count', target: 2, rewardGold: 3500, rewardItems: [{ itemId: 'mat_refine_stone', qty: 3 }] },
+  { id: 'q_fac_3', title: 'Sworn Envoy', description: 'Reach Rank 3 with any Great House.', kind: 'faction_rank', target: 3, rewardGold: 5000, rewardItems: [{ itemId: 'chest_ashen', qty: 1 }] },
+  { id: 'q_total_150', title: 'Seasoned Wanderer', description: 'Reach Total Level 150.', kind: 'total_level', target: 150, rewardGold: 2500, rewardItems: [{ itemId: 'chest_crypt', qty: 2 }, { itemId: 'mat_emerald', qty: 4 }], rewardSlayerCoins: 150 },
+  { id: 'q_total_400', title: 'Champion of Thornkeep', description: 'Reach Total Level 400.', kind: 'total_level', target: 400, rewardGold: 12000, rewardItems: [{ itemId: 'chest_ashen', qty: 3 }, { itemId: 'mat_void_crystal', qty: 2 }], rewardRebirthShards: 10 },
+  { id: 'q_rebirth_1', title: 'Ember Reborn', description: 'Complete your first Rebirth Ascension.', kind: 'rebirth_count', target: 1, rewardGold: 15000, rewardItems: [{ itemId: 'chest_void', qty: 2 }], rewardRebirthShards: 20 },
+];
+
+export function getQuestProgress(state: {
+  skills: Record<string, { level: number }>;
+  metaTotalLevel: number;
+  totalKills: number;
+  totalCrafts: number;
+  totalChestsOpened: number;
+  totalFarmHarvests: number;
+  totalGoldEarned: number;
+  agilityTrialsCompleted?: number;
+  goblinsSlain?: number;
+  shinyFound?: number;
+  eternalFound?: number;
+  rebirthCount: number;
+  dungeonBestFloors: Record<string, number>;
+  factionRep: Record<string, number>;
+  ownedPets: string[];
+  bossKills: Record<string, number>;
+  discoveredItems: string[];
+}, q: QuestDef): number {
+  switch (q.kind) {
+    case 'skill_level': return q.skillId ? state.skills[q.skillId]?.level ?? 0 : 0;
+    case 'total_level': return state.metaTotalLevel;
+    case 'kills': return state.totalKills;
+    case 'craft_count': return state.totalCrafts;
+    case 'chest_count': return state.totalChestsOpened;
+    case 'farm_harvests': return state.totalFarmHarvests;
+    case 'gold_earned': return state.totalGoldEarned;
+    case 'agility_trials': return state.agilityTrialsCompleted ?? 0;
+    case 'goblin_kills': return state.goblinsSlain ?? 0;
+    case 'shiny_count': return (state.shinyFound ?? 0) + (state.eternalFound ?? 0);
+    case 'rebirth_count': return state.rebirthCount;
+    case 'unique_count': return state.discoveredItems.filter((id) => id.startsWith('uniq_') || id.startsWith('shiny_uniq_') || id.startsWith('eternal_uniq_')).length;
+    case 'dungeon_floor': return Math.max(0, ...Object.values(state.dungeonBestFloors));
+    case 'pet_count': return state.ownedPets.length;
+    case 'faction_rank': return Math.max(...Object.values(state.factionRep).map((r) => factionRankFromRep(r).rank));
+    case 'boss_kill': return q.bossId ? state.bossKills[q.bossId] ?? 0 : 0;
+    default: return 0;
+  }
+}
+
+// ============ ACHIEVEMENTS (Permanent Passive Bonuses) ============
+export const ACHIEVEMENTS: AchievementDef[] = [
+  { id: 'ach_kill_10', title: 'First Blood', description: 'Slay 10 monsters.', category: 'combat', target: 10, statKey: 'totalKills', bonusLabel: '+2% All Damage', modifiers: { damagePct: 2 } },
+  { id: 'ach_kill_100', title: 'Scourge of Beasts', description: 'Slay 100 monsters.', category: 'combat', target: 100, statKey: 'totalKills', bonusLabel: '+4% All Damage', modifiers: { damagePct: 4 } },
+  { id: 'ach_kill_500', title: 'Reaper of Thornkeep', description: 'Slay 500 monsters.', category: 'combat', target: 500, statKey: 'totalKills', bonusLabel: '+6% Damage & +2% DR', modifiers: { damagePct: 6, damageReductionPct: 2 } },
+  { id: 'ach_act_100', title: 'Steady Labor', description: 'Complete 100 skilling actions.', category: 'skilling', target: 100, statKey: 'totalActionsCompleted', bonusLabel: '+3% Global XP', modifiers: { globalXpPct: 3 } },
+  { id: 'ach_act_1000', title: 'Tireless Artisan', description: 'Complete 1,000 skilling actions.', category: 'skilling', target: 1000, statKey: 'totalActionsCompleted', bonusLabel: '+5% Preservation', modifiers: { preservationPct: 5 } },
+  { id: 'ach_farm_10', title: 'Green Thumb', description: 'Harvest 10 Cultivating plots.', category: 'skilling', target: 10, statKey: 'totalFarmHarvests', bonusLabel: '+12% Harvest Yield', modifiers: { farmYieldPct: 12 } },
+  { id: 'ach_chest_10', title: 'Treasure Seeker', description: 'Open 10 treasure chests.', category: 'collection', target: 10, statKey: 'totalChestsOpened', bonusLabel: '+6% Drop Rate', modifiers: { dropRatePct: 6 } },
+  { id: 'ach_gold_50k', title: 'Gilded Purse', description: 'Earn 50,000 cumulative Gold.', category: 'collection', target: 50000, statKey: 'totalGoldEarned', bonusLabel: '+8% Gold Gain', modifiers: { goldPct: 8 } },
+  { id: 'ach_gold_500k', title: 'Baron of Valen', description: 'Earn 500,000 cumulative Gold.', category: 'collection', target: 500000, statKey: 'totalGoldEarned', bonusLabel: '+12% Gold & +5% Drop Rate', modifiers: { goldPct: 12, dropRatePct: 5 } },
+  { id: 'ach_pets_4', title: 'Kindred Spirits', description: 'Collect 4 Wild Pets.', category: 'collection', target: 4, statKey: 'ownedPetsCount', bonusLabel: '+10% Pet Chance', modifiers: { petChancePct: 10 } },
+  { id: 'ach_pets_10', title: 'Menagerie Keeper', description: 'Collect 10 Wild Pets.', category: 'collection', target: 10, statKey: 'ownedPetsCount', bonusLabel: '+6% Global XP & +5% All Dmg', modifiers: { globalXpPct: 6, damagePct: 5 } },
+  { id: 'ach_items_25', title: 'Archivist', description: 'Discover 25 unique items in the Codex.', category: 'collection', target: 25, statKey: 'discoveredItemsCount', bonusLabel: '+5% Global XP', modifiers: { globalXpPct: 5 } },
+  { id: 'ach_items_60', title: 'Grand Chronicler', description: 'Discover 60 unique items in the Codex.', category: 'collection', target: 60, statKey: 'discoveredItemsCount', bonusLabel: '+8% Global XP', modifiers: { globalXpPct: 8 } },
+  { id: 'ach_total_250', title: 'Forgotten Heir', description: 'Reach Total Level 250.', category: 'endgame', target: 250, statKey: 'totalLevel', bonusLabel: '+5% Global XP', modifiers: { globalXpPct: 5 } },
+  { id: 'ach_total_600', title: 'Ascendant Soul', description: 'Reach Total Level 600.', category: 'endgame', target: 600, statKey: 'totalLevel', bonusLabel: '+8% XP & -4% Interval', modifiers: { globalXpPct: 8, intervalReductionPct: 4 } },
+  { id: 'ach_dg_20', title: 'Spire Delver', description: 'Reach Floor 20 in an Endless Spire.', category: 'endgame', target: 20, statKey: 'bestDungeonFloor', bonusLabel: '+5% Damage Reduction', modifiers: { damageReductionPct: 5 } },
+  { id: 'ach_rebirth_1', title: 'Ashes Reborn', description: 'Complete your first Rebirth.', category: 'endgame', target: 1, statKey: 'rebirthCount', bonusLabel: '+15% Global XP & +10% Drop Rate', modifiers: { globalXpPct: 15, dropRatePct: 10 } },
+];
+
+// ============ REBIRTH MILESTONES & DEEP TALENT TREE (4 Branches, 16 Nodes) ============
+export const REBIRTH_MILESTONES: Array<{ count: number; title: string; bonusLabel: string; modifiers: ModifierBundle }> = [
+  { count: 1, title: 'R1 — Embers Awakened', bonusLabel: '+15% Global XP, +15% Gold & +25% Frenzy Power', modifiers: { globalXpPct: 15, goldPct: 15 } },
+  { count: 2, title: 'R2 — Echoes Awaken', bonusLabel: '+10% All Damage, +10% Drop Rate & +8% Double Loot', modifiers: { damagePct: 10, dropRatePct: 10, doublingPct: 8 } },
+  { count: 3, title: 'R3 — Sovereign Blood', bonusLabel: '+5% Damage Reduction, +5% Crit & -6% Interval', modifiers: { damageReductionPct: 5, critChancePct: 5, intervalReductionPct: 6 } },
+  { count: 5, title: 'R5 — Astral Ascension', bonusLabel: '+35% Global XP, +25% All Damage & +15% Lifesteal', modifiers: { globalXpPct: 35, damagePct: 25, lifestealPct: 15 } },
+  { count: 10, title: 'R10 — Eternal Monarch', bonusLabel: '+100% XP, +100% Gold, +50% Damage & +20% Double', modifiers: { globalXpPct: 100, goldPct: 100, damagePct: 50, doublingPct: 20 } },
+];
+
+export const REBIRTH_TALENTS: RebirthTalentDef[] = [
+  // Economy Branch
+  { id: 'rt_gold', branch: 'economy', name: 'Sovereign Mint', description: '+25% Global Gold per rank.', maxRank: 10, costPerRank: 8, costScale: 1.45, modifiersPerRank: { goldPct: 25 } },
+  { id: 'rt_drop', branch: 'economy', name: 'Eclipse Luck', description: '+12% Drop Rate & +15% Chest Luck per rank.', maxRank: 8, costPerRank: 10, costScale: 1.55, modifiersPerRank: { dropRatePct: 12, chestLuckPct: 15 } },
+  { id: 'rt_slayer_coin', branch: 'economy', name: 'Tithe of Ash', description: '+20% Bounty Marks & +10% Gold per rank.', maxRank: 6, costPerRank: 12, costScale: 1.55, modifiersPerRank: { slayerCoinsPct: 20, goldPct: 10 } },
+  { id: 'rt_pet', branch: 'economy', name: 'Eternal Bond', description: '+22% Pet Chance & +10% Drop Rate per rank.', maxRank: 6, costPerRank: 10, costScale: 1.5, modifiersPerRank: { petChancePct: 22, dropRatePct: 10 } },
+
+  // Warfare Branch
+  { id: 'rt_dmg', branch: 'warfare', name: 'Blood of Titans', description: '+14% All Combat Damage per rank.', maxRank: 10, costPerRank: 8, costScale: 1.48, modifiersPerRank: { damagePct: 14 } },
+  { id: 'rt_dr', branch: 'warfare', name: 'Ironbound Soul', description: '+4% Damage Reduction & +90 Max HP per rank.', maxRank: 8, costPerRank: 10, costScale: 1.55, modifiersPerRank: { damageReductionPct: 4, maxHpFlat: 90 } },
+  { id: 'rt_crit', branch: 'warfare', name: 'Reaper Edge', description: '+4% Crit Chance & +12% Crit Damage per rank.', maxRank: 6, costPerRank: 12, costScale: 1.6, modifiersPerRank: { critChancePct: 4, critDamagePct: 12 } },
+  { id: 'rt_vamp', branch: 'warfare', name: 'Immortal Drain', description: '+3% Lifesteal & +8% Attack Speed per rank.', maxRank: 6, costPerRank: 14, costScale: 1.65, modifiersPerRank: { lifestealPct: 3, attackSpeedPct: 8 } },
+
+  // Artisan Branch
+  { id: 'rt_speed', branch: 'artisan', name: 'Temporal Pulse', description: '-5% Global Skilling Interval per rank.', maxRank: 6, costPerRank: 12, costScale: 1.65, modifiersPerRank: { intervalReductionPct: 5 } },
+  { id: 'rt_preserve', branch: 'artisan', name: 'Infinite Forge', description: '+8% Resource Preservation per rank.', maxRank: 8, costPerRank: 10, costScale: 1.5, modifiersPerRank: { preservationPct: 8 } },
+  { id: 'rt_double', branch: 'artisan', name: 'Twin Harvest', description: '+10% Double Loot per rank.', maxRank: 8, costPerRank: 10, costScale: 1.5, modifiersPerRank: { doublingPct: 10 } },
+  { id: 'rt_farm', branch: 'artisan', name: 'Verdant Pulse', description: '+18% Cultivating Yield & +15% Growth Speed per rank.', maxRank: 6, costPerRank: 10, costScale: 1.5, modifiersPerRank: { farmYieldPct: 18, farmSpeedPct: 15 } },
+
+  // Mastery Branch
+  { id: 'rt_xp', branch: 'mastery', name: 'Echoes of Wisdom', description: '+22% Global XP per rank.', maxRank: 10, costPerRank: 8, costScale: 1.45, modifiersPerRank: { globalXpPct: 22 } },
+  { id: 'rt_mastery', branch: 'mastery', name: 'Mnemonic Star', description: '+15% Global XP & +6% Double Loot per rank.', maxRank: 6, costPerRank: 10, costScale: 1.55, modifiersPerRank: { globalXpPct: 15, doublingPct: 6 } },
+  { id: 'rt_frenzy', branch: 'mastery', name: 'Burning Momentum', description: '+3.5s Golden Frenzy duration & +5% XP per rank.', maxRank: 3, costPerRank: 12, costScale: 1.65, modifiersPerRank: { globalXpPct: 5 } },
+  { id: 'rt_prayer', branch: 'mastery', name: 'Halo of Grace', description: '-12% Devotion Drain & +12% Food Healing per rank.', maxRank: 5, costPerRank: 10, costScale: 1.55, modifiersPerRank: { prayerCostReductionPct: 12, foodHealingPct: 12 } },
+];
+
+export function rebirthTalentCost(t: RebirthTalentDef, rank: number): number {
+  return Math.floor(t.costPerRank * 2 * Math.pow(t.costScale, rank));
+}

@@ -1,0 +1,979 @@
+export type SkillCategory = 'combat' | 'gathering' | 'artisan' | 'support';
+
+export type SkillId =
+  // Combat (8)
+  | 'attack'
+  | 'strength'
+  | 'defence'
+  | 'ranged'
+  | 'magic'
+  | 'hitpoints'
+  | 'prayer'
+  | 'slayer'
+  // Gathering (5)
+  | 'woodcutting'
+  | 'mining'
+  | 'fishing'
+  | 'hunting'
+  | 'cultivating'
+  | 'thieving'
+  // Artisan (6)
+  | 'firemaking'
+  | 'smithing'
+  | 'cooking'
+  | 'fletching'
+  | 'crafting'
+  | 'alchemy'
+  // Support (1)
+  | 'agility';
+
+export type NonCombatSkillId = Exclude<
+  SkillId,
+  'attack' | 'strength' | 'defence' | 'ranged' | 'magic' | 'hitpoints' | 'prayer' | 'slayer'
+>;
+
+export type Rarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary' | 'mythic';
+
+export type CombatStyle = 'melee' | 'ranged' | 'magic';
+export type EquipmentTag = 'melee' | 'ranged' | 'magic' | 'hybrid';
+export type MonsterVariant = 'normal' | 'shiny';
+export type MeleeStance = 'attack' | 'strength' | 'defence';
+
+export type CharacterOriginId = 'ironclad' | 'grovestalker' | 'riftscholar' | 'nomad';
+export type HairStyleId = 'short' | 'long' | 'braided' | 'ponytail' | 'hooded' | 'bald';
+export type HeroPortraitId =
+  | 'male_melee'
+  | 'female_melee'
+  | 'male_ranged'
+  | 'female_ranged'
+  | 'male_magic'
+  | 'female_magic'
+  | 'paladin'
+  | 'rogue'
+  | 'druid'
+  | 'necromancer';
+
+export interface CharacterAppearance {
+  bodyType: 'masculine' | 'feminine';
+  skinTone: string;
+  hairStyle: HairStyleId;
+  hairColor: string;
+  eyeColor: string;
+  origin: CharacterOriginId;
+  heroPortraitId?: HeroPortraitId;
+}
+
+export interface AdventureLogEntry {
+  id: number;
+  atMs: number;
+  category: 'drop' | 'event' | 'combat' | 'skilling';
+  title: string;
+  body?: string;
+  tone: 'gold' | 'emerald' | 'violet' | 'crimson' | 'info';
+  spriteKey?: string;
+}
+
+export interface CharacterOriginDef {
+  id: CharacterOriginId;
+  name: string;
+  title: string;
+  description: string;
+  bonusLabel: string;
+  accentColor: string;
+  previewWeapon: string;
+  previewBody: string;
+  previewHelm: string | null;
+  previewOffhand: string | null;
+  starterItems: ActionIngredient[];
+  starterGold: number;
+  modifiers: ModifierBundle;
+}
+
+export type EquipmentSlot =
+  | 'weapon'
+  | 'offhand'
+  | 'helm'
+  | 'body'
+  | 'legs'
+  | 'ring'
+  | 'amulet'
+  | 'cape'
+  | 'tool'
+  | 'potion';
+
+export type ArmorSetId =
+  | 'bronze_squire'
+  | 'iron_vanguard'
+  | 'steel_sentinel'
+  | 'mithril_strider'
+  | 'adamant_bastion'
+  | 'emerald_warden'
+  | 'runite_warden'
+  | 'shadowstalker'
+  | 'astral_arcanist'
+  | 'dragonite_warlord'
+  | 'obsidian_juggernaut'
+  | 'voidforged_sovereign'
+  | 'celestial_paragon'
+  | 'briar_leather'
+  | 'duskhide_ranger'
+  | 'emerald_stalker'
+  | 'wyvernscale_deadeye'
+  | 'void_ranger'
+  | 'apprentice_weave'
+  | 'emberweave_mage'
+  | 'tidebound_mystic'
+  | 'runesage_archon'
+  | 'celestial_arcanist'
+  | 'doomblade_sovereign'
+  | 'stormrend_phantom'
+  | 'astral_eternity';
+
+export type AgilityStance = 'safe' | 'balanced' | 'reckless';
+export type LootRouteMode = 'loot_box' | 'inventory' | 'bank';
+
+export interface ShrineBlessing {
+  id: 'gold' | 'haste' | 'luck' | 'power' | 'xp';
+  name: string;
+  label: string;
+  remainingMs: number;
+  durationMs: number;
+  modifiers: ModifierBundle;
+}
+
+export type FactionId = 'valen' | 'thorne' | 'ignis' | 'nyx';
+
+export type ViewId =
+  | 'home'
+  | 'guide'
+  | 'combat'
+  | 'dungeons'
+  | 'bosses'
+  | 'bank'
+  | 'forge'
+  | 'collection'
+  | 'log'
+  | 'shop'
+  | 'factions'
+  | 'pets'
+  | 'quests'
+  | 'rebirth'
+  | SkillId;
+
+export type ThemeId = 'thornkeep' | 'emberforge' | 'frostveil' | 'verdant' | 'astral' | 'parchment';
+
+export interface ModifierBundle {
+  globalXpPct?: number;
+  combatXpPct?: number;
+  skillXpPct?: Partial<Record<SkillId, number>>;
+  intervalReductionPct?: number;
+  skillIntervalReductionPct?: Partial<Record<SkillId, number>>;
+  preservationPct?: number;
+  skillPreservationPct?: Partial<Record<SkillId, number>>;
+  doublingPct?: number;
+  skillDoublingPct?: Partial<Record<SkillId, number>>;
+  goldPct?: number;
+  dropRatePct?: number;
+  petChancePct?: number;
+  damagePct?: number;
+  meleeDamagePct?: number;
+  rangedDamagePct?: number;
+  magicDamagePct?: number;
+  accuracyPct?: number;
+  evasionPct?: number;
+  damageReductionPct?: number;
+  maxHpFlat?: number;
+  maxHpPct?: number;
+  attackSpeedPct?: number;
+  critChancePct?: number;
+  critDamagePct?: number;
+  lifestealPct?: number;
+  prayerCostReductionPct?: number;
+  autoEatThresholdPct?: number;
+  foodHealingPct?: number;
+  slayerCoinsPct?: number;
+  hazardResistPct?: number;
+  burnBonusPct?: number;
+  farmYieldPct?: number;
+  farmSpeedPct?: number;
+  boneXpPct?: number;
+  chestLuckPct?: number;
+}
+
+export interface SkillDef {
+  id: SkillId;
+  name: string;
+  category: SkillCategory;
+  description: string;
+  accentColor: string;
+  masterPerk: string;
+  skillcapeId?: string;
+}
+
+export type ItemKind =
+  | 'resource'
+  | 'food'
+  | 'weapon'
+  | 'armor'
+  | 'accessory'
+  | 'tool'
+  | 'cape'
+  | 'potion'
+  | 'chest'
+  | 'seed'
+  | 'currency_item'
+  | 'material'
+  | 'rune'
+  | 'arrow'
+  | 'bone';
+
+export interface ItemStats {
+  attackBonus?: number;
+  strengthBonus?: number;
+  defenceBonus?: number;
+  rangedAttack?: number;
+  rangedStrength?: number;
+  magicAttack?: number;
+  magicDamagePct?: number;
+  damageReduction?: number;
+  attackIntervalMs?: number;
+  combatStyle?: CombatStyle;
+  maxHpBonus?: number;
+  toolSkill?: SkillId;
+  toolSpeedPct?: number;
+  toolYieldPct?: number;
+  prayerBonus?: number;
+  hazardResist?: number;
+  isSkillcape?: boolean;
+  isMaxCape?: boolean;
+}
+
+export interface ItemDef {
+  id: string;
+  name: string;
+  kind: ItemKind;
+  rarity: Rarity;
+  value: number;
+  description: string;
+  spriteKey: string;
+  spriteFilter?: string;
+  slot?: EquipmentSlot;
+  combatTag?: EquipmentTag;
+  levelReq?: number;
+  skillReq?: SkillId;
+  setId?: ArmorSetId;
+  uniqueDropFrom?: string;
+  uniqueEffect?: { id: string; name: string; description: string };
+  isShiny?: boolean;
+  isEternal?: boolean;
+  baseItemId?: string;
+  stats?: ItemStats;
+  modifiers?: ModifierBundle;
+  healAmount?: number;
+  prayerRestore?: number;
+  potionCharges?: number;
+  chestTable?: Array<{ itemId: string; min: number; max: number; weight: number }>;
+  chestGold?: { min: number; max: number };
+  chestRolls?: number;
+  cropOutputId?: string;
+  cropType?: 'allotment' | 'herb' | 'spirit';
+  growTimeMs?: number;
+  farmXp?: number;
+  yieldMin?: number;
+  yieldMax?: number;
+}
+
+export interface ArmorSetDef {
+  id: ArmorSetId;
+  name: string;
+  description: string;
+  pieces: string[];
+  twoPieceLabel: string;
+  twoPieceMods: ModifierBundle;
+  fourPieceLabel: string;
+  fourPieceMods: ModifierBundle;
+}
+
+export interface ActionIngredient {
+  itemId: string;
+  qty: number;
+}
+
+export interface ActionDef {
+  id: string;
+  skillId: NonCombatSkillId;
+  name: string;
+  description: string;
+  levelReq: number;
+  xp: number;
+  baseIntervalMs: number;
+  spriteKey: string;
+  spriteFilter?: string;
+  inputs?: ActionIngredient[];
+  outputs: ActionIngredient[];
+  bonusOutputs?: Array<{ itemId: string; qty: number; chance: number }>;
+  goldReward?: number;
+  goldMin?: number;
+  goldMax?: number;
+  veinMaxHp?: number;
+  veinRespawnMs?: number;
+  bonfireDurationMs?: number;
+  bonfireXpBonusPct?: number;
+  category?: string;
+}
+
+export interface DropEntry {
+  itemId: string;
+  min: number;
+  max: number;
+  chance: number;
+}
+
+export interface MonsterSpecialAttack {
+  name: string;
+  intervalAttacks: number;
+  damageMultiplier: number;
+  bypassDrPct?: number;
+  healSelfPct?: number;
+  phaseTwoOnly?: boolean;
+  telegraph: string;
+}
+
+export interface MonsterDef {
+  id: string;
+  name: string;
+  zoneId: string;
+  style: CombatStyle;
+  combatLevel: number;
+  maxHp: number;
+  attack: number;
+  strength: number;
+  defence: number;
+  accuracy: number;
+  maxHit: number;
+  attackIntervalMs: number;
+  damageReduction: number;
+  goldMin: number;
+  goldMax: number;
+  xpReward: number;
+  slayerReq?: number;
+  hazardType?: 'miasma' | 'frost' | 'inferno' | 'void';
+  hazardDamagePct?: number;
+  spriteKey: string;
+  spriteFilter?: string;
+  drops: DropEntry[];
+  special?: MonsterSpecialAttack;
+  isBoss?: boolean;
+  isGuardian?: boolean;
+  phaseTwoName?: string;
+  phaseTwoEnrageMult?: number;
+}
+
+export interface CombatZoneDef {
+  id: string;
+  name: string;
+  description: string;
+  backdrop: string;
+  recommendedLevel: number;
+  slayerReq?: number;
+  hazardType?: 'miasma' | 'frost' | 'inferno' | 'void';
+  hazardLabel?: string;
+  monsterIds: string[];
+}
+
+export interface DungeonDef {
+  id: string;
+  name: string;
+  description: string;
+  backdrop: string;
+  baseRecommendedLevel: number;
+  monsterPool: string[];
+  guardianId: string;
+  guardianName: string;
+  baseGoldPerFloor: number;
+  milestoneRewards: Array<{ floor: number; items: ActionIngredient[]; gold: number }>;
+}
+
+export interface WorldBossDef {
+  id: string;
+  monsterId: string;
+  name: string;
+  title: string;
+  description: string;
+  backdrop: string;
+  recommendedLevel: number;
+  rebirthReq?: number;
+  mythicDrops: DropEntry[];
+  firstClearRewards: ActionIngredient[];
+  factionRepReward: { factionId: FactionId; amount: number };
+}
+
+export interface ObstacleDef {
+  id: string;
+  slotIndex: number; // 0..5
+  name: string;
+  description: string;
+  levelReq: number;
+  xp: number;
+  intervalMs: number;
+  costGold: number;
+  costItems?: ActionIngredient[];
+  positiveLabel: string;
+  negativeLabel?: string;
+  modifiers: ModifierBundle;
+}
+
+export interface PrayerDef {
+  id: string;
+  name: string;
+  levelReq: number;
+  costPerAttack: number;
+  costPerHitTaken: number;
+  description: string;
+  modifiers: ModifierBundle;
+  protectStyle?: CombatStyle;
+}
+
+export interface SlayerTierDef {
+  id: 'easy' | 'normal' | 'hard' | 'elite' | 'mythic';
+  name: string;
+  combatLevelReq: number;
+  minKills: number;
+  maxKills: number;
+  coinRewardMin: number;
+  coinRewardMax: number;
+  monsterPool: string[];
+}
+
+export interface SlayerShopItemDef {
+  id: string;
+  name: string;
+  description: string;
+  cost: number;
+  maxPurchases: number;
+  itemRewardId?: string;
+  upgradeKey?:
+    | 'autoSlayer'
+    | 'autoSwitchLoadout'
+    | 'slayerSurgeCharge'
+    | 'slayerOverdriveDur'
+    | 'slayerOverdrivePow'
+    | 'slayerSpecCd'
+    | 'slayerVariantLure'
+    | 'slayerBossDmg'
+    | 'slayerCritDmg'
+    | 'slayerChestLuck'
+    | 'slayerScroll'
+    | 'mythicPass'
+    | 'slayerDamage'
+    | 'slayerSpeed'
+    | 'slayerDrop'
+    | 'slayerWard'
+    | 'slayerLifesteal'
+    | 'slayerPrayer'
+    | 'slayerFrenzy';
+  hazardResist?: number;
+}
+
+export interface FactionDef {
+  id: FactionId;
+  name: string;
+  title: string;
+  color: string;
+  description: string;
+  oathBonusLabel: string;
+  oathModifiers: ModifierBundle;
+  rankPassiveLabel: string;
+  rankModifiersPerLevel: ModifierBundle;
+  bounties: Array<{
+    id: string;
+    name: string;
+    description: string;
+    kind: 'donate_item' | 'donate_gold' | 'kills';
+    targetItemId?: string;
+    targetQty: number;
+    repReward: number;
+    goldReward: number;
+  }>;
+}
+
+export interface PetDef {
+  id: string;
+  name: string;
+  sourceLabel: string;
+  sourceSkill?: SkillId;
+  sourceZoneId?: string;
+  sourceBossId?: string;
+  sourceType: 'skill' | 'combat' | 'dungeon' | 'boss';
+  dropChance: number;
+  spriteKey: string;
+  spriteFilter?: string;
+  passiveLabel: string;
+  passiveModifiers: ModifierBundle;
+  companionSkillName: string;
+  companionSkillKind: 'strike' | 'mend' | 'aegis' | 'hex';
+  companionSkillIntervalMs: number;
+  companionSkillPower: number;
+}
+
+export interface ShopUpgradeDef {
+  id: string;
+  store: 'qol' | 'hunting';
+  name: string;
+  description: string;
+  baseCost: number;
+  costScale: number;
+  maxLevel: number;
+  currency: 'gold' | 'huntingTrophies';
+  modifiersPerLevel?: ModifierBundle;
+  effectLabel: string;
+}
+
+export interface WorldEventDef {
+  id: string;
+  name: string;
+  description: string;
+  color: string;
+  modifiers: ModifierBundle;
+}
+
+export interface QuestDef {
+  id: string;
+  title: string;
+  description: string;
+  kind:
+    | 'skill_level'
+    | 'total_level'
+    | 'kills'
+    | 'gold_earned'
+    | 'dungeon_floor'
+    | 'boss_kill'
+    | 'pet_count'
+    | 'craft_count'
+    | 'faction_rank'
+    | 'chest_count'
+    | 'unique_count'
+    | 'shiny_count'
+    | 'farm_harvests'
+    | 'agility_trials'
+    | 'goblin_kills'
+    | 'rebirth_count';
+  skillId?: SkillId;
+  bossId?: string;
+  target: number;
+  rewardGold: number;
+  rewardItems: ActionIngredient[];
+  rewardSlayerCoins?: number;
+  rewardRebirthShards?: number;
+  rewardFrenzySec?: number;
+}
+
+export interface AchievementDef {
+  id: string;
+  title: string;
+  description: string;
+  category: 'combat' | 'skilling' | 'collection' | 'endgame';
+  target: number;
+  statKey: string;
+  bonusLabel: string;
+  modifiers: ModifierBundle;
+}
+
+export interface RebirthTalentDef {
+  id: string;
+  name: string;
+  description: string;
+  branch?: 'economy' | 'warfare' | 'artisan' | 'mastery';
+  maxRank: number;
+  costPerRank: number;
+  costScale: number;
+  modifiersPerRank: ModifierBundle;
+}
+
+export interface ActiveRandomEvent {
+  id: string;
+  title: string;
+  description: string;
+  spriteKey: string;
+  tone: 'gold' | 'emerald' | 'violet' | 'crimson';
+  rewardLabel: string;
+  gold?: number;
+  itemId?: string;
+  itemQty?: number;
+  frenzyCharge?: number;
+  slayerCoins?: number;
+  trophies?: number;
+  expiresAtMs: number;
+}
+
+export interface CultivatingPlot {
+  id: string;
+  plotType: 'allotment' | 'herb' | 'spirit';
+  unlocked: boolean;
+  unlockCost: number;
+  seedId: string | null;
+  plantedAt: number | null;
+  elapsedMs: number;
+  growTimeMs: number;
+  compostApplied: boolean;
+  ready: boolean;
+}
+
+export interface ActiveSkillTask {
+  skillId: NonCombatSkillId;
+  actionId: string;
+  secondaryActionId?: string;
+  progressMs: number;
+  secondaryProgressMs?: number;
+  startedAt: number;
+  xpGainedSession: number;
+  itemsGainedSession: number;
+}
+
+export interface ActiveCombatState {
+  mode: 'zone' | 'dungeon' | 'boss';
+  zoneId?: string;
+  monsterId: string;
+  enemyVariant?: MonsterVariant;
+  dungeonId?: string;
+  dungeonFloor?: number;
+  bossId?: string;
+  enemyHp: number;
+  enemyMaxHp: number;
+  enemyPhase: 1 | 2;
+  enemyAttackProgressMs: number;
+  enemyAttackCount: number;
+  enemyTelegraph: string | null;
+  playerAttackProgressMs: number;
+  petCooldownProgressMs: number;
+  respawnTimerMs: number;
+  killsThisSession: number;
+  goldThisSession: number;
+  xpThisSession: number;
+  lastDamageDealt: number;
+  lastDamageTaken: number;
+  lastHitSeq: number;
+  lastHitCrit: boolean;
+  lastPlayerHitSeq: number;
+  lastHealSeq: number;
+  lastHealAmount: number;
+  lastPetEvent: string | null;
+  lastPetEventSeq: number;
+  drownedGraceUsed?: boolean;
+  emberReviveUsed?: boolean;
+  nextEnemyChilled?: boolean;
+  combatSurgeCharge?: number;
+  combatOverdriveMs?: number;
+  specialCooldownMs?: number;
+  recentLogs: string[];
+}
+
+export interface SlayerTaskState {
+  tier: SlayerTierDef['id'];
+  monsterId: string;
+  required: number;
+  progress: number;
+  rewardCoins: number;
+}
+
+export interface OfflineReport {
+  elapsedMs: number;
+  cappedMs: number;
+  activityLabel: string;
+  xpBySkill: Partial<Record<SkillId, number>>;
+  levelsGained: Array<{ skillId: SkillId; from: number; to: number }>;
+  itemsGained: Record<string, number>;
+  itemsConsumed: Record<string, number>;
+  goldGained: number;
+  slayerCoinsGained: number;
+  kills: number;
+  floorsCleared: number;
+  petsFound: string[];
+  died: boolean;
+  farmHarvests: number;
+}
+
+export interface ChestOpenResult {
+  chestId: string;
+  opened: number;
+  gold: number;
+  items: Record<string, number>;
+}
+
+export interface ToastItem {
+  id: number;
+  title: string;
+  body?: string;
+  tone: 'gold' | 'emerald' | 'violet' | 'crimson' | 'info';
+  spriteKey?: string;
+  createdAt: number;
+}
+
+export interface GameSettings {
+  theme: ThemeId;
+  uiScale: number;
+  showTooltips: boolean;
+  showSkillProgressBars: boolean;
+  enableToasts: boolean;
+  enableRandomEvents: boolean;
+  enableAdventureLog: boolean;
+  soundEnabled: boolean;
+  soundVolume: number;
+  musicEnabled: boolean;
+  musicVolume: number;
+  minimizeToTray: boolean;
+  nativeNotifications: boolean;
+  autoSaveIntervalSec: number;
+  compactMode: boolean;
+}
+
+export interface EquipmentLoadout {
+  weapon: string | null;
+  offhand: string | null;
+  helm: string | null;
+  body: string | null;
+  legs: string | null;
+  ring: string | null;
+  amulet: string | null;
+  cape: string | null;
+  tool: string | null;
+  potion: string | null;
+}
+
+export type SortMode = 'rarity' | 'style' | 'levelReq' | 'levelReqAsc' | 'slot' | 'value' | 'type' | 'qty' | 'name';
+
+export type BankTabRule =
+  | 'melee'
+  | 'ranged'
+  | 'magic'
+  | 'hybrid'
+  | 'accessories'
+  | 'tools'
+  | 'metals'
+  | 'crafting'
+  | 'wood'
+  | 'bones'
+  | 'food'
+  | 'fish'
+  | 'seeds'
+  | 'potions'
+  | 'chests'
+  | 'unique'
+  | 'shiny'
+  | 'eternal';
+
+export type ItemTag = BankTabRule;
+
+export interface BankTab {
+  id: string;
+  name: string;
+  itemIds: string[];
+  rules?: BankTabRule[];
+  itemOrder?: string[];
+  excludedItemIds?: string[];
+}
+
+export interface ContractDef {
+  id: string;
+  kind: 'mine' | 'chop' | 'fish' | 'smelt' | 'craft' | 'kill' | 'cook' | 'harvest' | 'chest' | 'steal';
+  title: string;
+  target: number;
+  rewardGold: number;
+  rewardItemId?: string;
+  rewardItemQty?: number;
+  rewardSurge?: number;
+}
+
+export interface ContractState extends ContractDef {
+  progress: number;
+  claimed: boolean;
+}
+
+export interface GameState {
+  version: number;
+  characterName: string;
+  characterCreated: boolean;
+  characterAppearance: CharacterAppearance;
+  saveSlot: number;
+  createdAt: number;
+  lastSavedAt: number;
+  totalPlaytimeMs: number;
+
+  // Core currencies
+  gold: number;
+  slayerCoins: number;
+  huntingTrophies: number;
+  rebirthShards: number;
+  rebirthCount: number;
+  totalGoldEarned: number;
+
+  // Skills
+  skills: Record<SkillId, { xp: number; level: number }>;
+
+  // Inventory & Equipment
+  inventory: Record<string, number>; // 32 stackable slots on right sidebar
+  lootBox: Record<string, number>; // Monster loot inventory under the monster
+  lootRouteMode: LootRouteMode;
+  bank: Record<string, number>;
+  bankTabs: BankTab[];
+  bankPlaceholders?: string[];
+  bankPlaceholdersEnabled?: boolean;
+  lockedItems: Record<string, boolean>;
+  maxBankSlots: number;
+  equipmentSets: [EquipmentLoadout, EquipmentLoadout, EquipmentLoadout];
+  activeEquipmentSet: 0 | 1 | 2;
+  itemRefinement: Record<string, number>;
+  activePotionCharges: Record<string, number>;
+  equippedFoodId: string | null;
+
+  // Combat & Resources
+  currentHp: number;
+  prayerPoints: number;
+  combatStyle: CombatStyle;
+  meleeStance: MeleeStance;
+  autoEatEnabled: boolean;
+  autoSpecialEnabled?: boolean;
+  autoSwitchLoadoutEnabled?: boolean;
+  activePrayers: string[];
+  activeTask: ActiveSkillTask | null;
+  activeCombat: ActiveCombatState | null;
+  slayerTask: SlayerTaskState | null;
+  slayerUpgrades: Record<string, number>;
+  autoSlayerEnabled: boolean;
+
+  // Dungeons & Bosses
+  dungeonCheckpoints: Record<string, number>;
+  dungeonBestFloors: Record<string, number>;
+  dungeonAutoExit: Record<string, number>;
+  dungeonHardcoreRepeat: Record<string, boolean>;
+  dungeonClaimedMilestones: Record<string, number[]>;
+  bossKills: Record<string, number>;
+  bossFirstCleared: Record<string, boolean>;
+  monsterKills: Record<string, number>;
+
+  // Skilling state
+  miningOreHp: Record<string, number>;
+  miningOreRespawnMs: Record<string, number>;
+  bonfireRemainingMs: number;
+  bonfireBonusPct: number;
+  cultivatingPlots: CultivatingPlot[];
+  autoReplantEnabled: boolean;
+  autoOpenChestsEnabled: boolean;
+  autoEquipPetEnabled: boolean;
+  autoBuryBonesEnabled: boolean;
+  autoBankSkillingEnabled: boolean;
+  autoFactionEnabled: boolean;
+  pinnedViews: ViewId[];
+  activeRandomEvent: ActiveRandomEvent | null;
+  adventureLog: AdventureLogEntry[];
+  randomEventsClaimed: number;
+  loginStreak: number;
+  lastDailyClaimDay: string | null;
+
+  // Support Systems (Shadow Trials Agility rework)
+  agilityCourse: Array<string | null>;
+  agilityTrialId: string;
+  agilityStance: AgilityStance;
+  agilityCombo: number;
+  agilityBestCombo: number;
+  agilityTrialsCompleted: number;
+  agilityDashCooldownMs: number;
+
+  // Realm Systems
+  factionRep: Record<FactionId, number>;
+  swornFaction: FactionId | null;
+  factionBountiesCompleted: number;
+  factionKillBountyBase?: Record<string, number>;
+  ownedPets: string[];
+  activePetId: string | null;
+  petTrinketId: string | null;
+  qolUpgrades: Record<string, number>;
+  huntingUpgrades: Record<string, number>;
+  rebirthTalents: Record<string, number>;
+  claimedQuests: string[];
+  unlockedAchievements: string[];
+  discoveredItems: string[];
+
+  // Counters
+  totalKills: number;
+  totalCrafts: number;
+  totalChestsOpened: number;
+  totalDeaths: number;
+  totalActionsCompleted: number;
+  totalFarmHarvests: number;
+  totalTimePlayedRebirthMs: number;
+
+  // Fun & Momentum Gameplay Systems
+  surgeCharge: number; // 0..100 — triggers Golden Frenzy
+  frenzyRemainingMs: number; // 30s Golden Frenzy (+40% Speed, +35% Double, +20% XP)
+  killStreak: number; // consecutive combat kills (+1% Gold & +0.5% Drop per kill, capped)
+  bestKillStreak: number;
+  luckyFinds: number;
+  goblinsSlain: number;
+  shinyFound: number;
+  eternalFound?: number;
+  activeBlessing: ShrineBlessing | null;
+  contracts: ContractState[];
+
+  // World event
+  worldEventSeedOffset: number;
+
+  // Metadata for fast slot previews
+  metaTotalLevel: number;
+  metaCombatLevel: number;
+
+  // Settings
+  settings: GameSettings;
+}
+
+export interface ComputedModifiers {
+  globalXpMult: number;
+  combatXpMult: number;
+  skillXpMult: (skillId: SkillId) => number;
+  intervalMult: (skillId: SkillId) => number;
+  preservationChance: (skillId: SkillId) => number;
+  doublingChance: (skillId: SkillId) => number;
+  goldMult: number;
+  dropRateMult: number;
+  petChanceMult: number;
+  attackBonus: number;
+  strengthBonus: number;
+  defenceBonus: number;
+  rangedAttack: number;
+  rangedStrength: number;
+  magicAttack: number;
+  magicDamagePct: number;
+  damageMult: (style: CombatStyle) => number;
+  accuracyMult: number;
+  evasionMult: number;
+  damageReduction: number;
+  maxHp: number;
+  maxPrayer: number;
+  attackIntervalMs: number;
+  critChance: number;
+  critDamageMult: number;
+  lifestealPct: number;
+  prayerCostMult: number;
+  autoEatTier: number;
+  autoEatThresholdPct: number;
+  foodHealingMult: number;
+  slayerCoinsMult: number;
+  hazardResist: number;
+  farmYieldMult: number;
+  farmSpeedMult: number;
+  chestLuckPct: number;
+  frenzyDurationMs: number;
+  combatSurgeGainMult: number;
+  overdriveDurationMs: number;
+  overdrivePowerRank: number;
+  specialCooldownMs: number;
+  shinyMonsterChance: number;
+  bossDamageMult: number;
+  collectionMilestoneCount: number;
+  uniqueEffects: Set<string>;
+  activeSetBonuses: Array<{ setId: ArmorSetId; name: string; count: number; label: string }>;
+  protectStyles: Set<CombatStyle>;
+  toolSpeedPct: (skillId: SkillId) => number;
+  toolYieldPct: (skillId: SkillId) => number;
+  maxOfflineHours: number;
+}

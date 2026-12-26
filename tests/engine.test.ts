@@ -1,0 +1,1504 @@
+import { describe, expect, it } from 'vitest';
+import { findSourceSkillForItem, getActionsForSkill } from '../src/data/actions';
+import { ALL_MONSTERS, buildScaledDungeonEnemy, COMBAT_ZONES, DUNGEONS, DUNGEONS_BY_ID, MONSTERS, WORLD_BOSSES } from '../src/data/combat';
+import { COLLECTION_MILESTONES, getCollectionLogScore, getUnlockedCollectionMilestones } from '../src/data/collectionMilestones';
+import { ALL_ITEMS, ARMOR_SETS, getEquipmentStyleTag, getItemTags, getItemTierKey, getPrimaryItemTag, isEternalItemId, ITEMS, MAX_INVENTORY_SLOTS, toEternalId, toShinyId, UNIQUE_DROP_ITEMS } from '../src/data/items';
+import { SPRITE_PATHS } from '../src/data/spriteMap';
+import { getBankTabIcon, getOrderedBankTabItemIds, itemMatchesBankRule, RECOMMENDED_BANK_SETUP, resolveItemBankTabId } from '../src/data/bankTabRules';
+import { sortRecordByMode } from '../src/data/itemSort';
+import { buildItemModifierBadges, buildItemTooltipLines } from '../src/data/itemTooltip';
+import { rollContract } from '../src/data/contracts';
+import { rollRandomEvent } from '../src/data/randomEvents';
+import { factionRankFromRep, getQuestProgress, MAX_FACTION_RANK, PETS, QUESTS, REBIRTH_MILESTONES, REBIRTH_TALENTS, rebirthTalentCost, SHOP_UPGRADES, upgradeCost } from '../src/data/realmSystems';
+import { SLAYER_SHOP, SLAYER_TIERS } from '../src/data/supportSystems';
+import { ALL_SKILL_IDS } from '../src/data/skills';
+import { levelForXp, MAX_SKILL_LEVEL, xpForLevel } from '../src/data/xp';
+import {
+  assignSlayerTask,
+  autoSwitchEquipmentSetForEnemy,
+  calculateCombatSafety,
+  eatFood,
+  gainCombatSurge,
+  getCombatTriangle,
+  getLoadoutCombatStyle,
+  getMonsterVariantStats,
+  rollMonsterVariant,
+  tickCombat,
+  triggerCombatSpecial,
+} from '../src/engine/combatEngine';
+import { autoEquipMatchingPet, autoSwitchMatchingFaction, useGameStore } from '../src/engine/gameStore';
+import { computeModifiers, GLOBAL_XP_PACE } from '../src/engine/modifiers';
+import { simulateOfflineProgress } from '../src/engine/offlineEngine';
+import { calculateRebirthShards, canRebirth, countOwnedEternalItems, executeRebirth } from '../src/engine/rebirthEngine';
+import { createInitialState, exportSaveString, importSaveString } from '../src/engine/saveManager';
+import {
+  addItemOrAutoOpenChest,
+  addItemToBank,
+  addItemToInventory,
+  calculateSkillingSafety,
+  consumeItemFromBank,
+  createEmptyTickEvents,
+  getThievingFailDamage,
+  getThievingSuccessChance,
+  getWayfaringTrapDamage,
+  resolveAgilityTrialRun,
+  rollShinyItemId,
+  tickCultivatingPlots,
+  tickSkillTask,
+} from '../src/engine/skillEngine';
+
+const fixedRng = (val = 0.5) => () => val;
+
+describe('Skill Roster & XP Curve', () => {
+  it('excludes Astrology and Summoning (21 skills total with Thieving)', () => {
+    expect(ALL_SKILL_IDS).toHaveLength(21);
+    expect(ALL_SKILL_IDS as string[]).toContain('thieving');
+    expect(ALL_SKILL_IDS as string[]).not.toContain('astrology');
+    expect(ALL_SKILL_IDS as string[]).not.toContain('summoning');
+  });
+
+  it('scales exponentially with Lv 100 near 8M and halfway at Lv 92-93', () => {
+    const lv100 = xpForLevel(MAX_SKILL_LEVEL);
+    const lv92 = xpForLevel(92);
+    const lv93 = xpForLevel(93);
+    expect(lv100).toBeGreaterThan(6_000_000);
+    expect(lv100).toBeLessThan(12_000_000);
+    expect(lv92 / lv100).toBeGreaterThan(0.4);
+    expect(lv93 / lv100).toBeLessThan(0.65);
+    expect(levelForXp(xpForLevel(50))).toBe(50);
+    expect(levelForXp(lv100)).toBe(100);
+  });
+});
+
+describe('Character Creator', () => {
+  it('is purely cosmetic with zero class/origin stat bias across all portraits', () => {
+    const base = createInitialState(1);
+    base.characterAppearance.origin = 'nomad';
+    const nomadMods = computeModifiers(base, 1_700_000_000_000);
+
+    base.characterAppearance.origin = 'ironclad';
+    const knightMods = computeModifiers(base, 1_700_000_000_000);
+
+    base.characterAppearance.origin = 'riftscholar';
+    const mageMods = computeModifiers(base, 1_700_000_000_000);
+
+    expect(nomadMods.goldMult).toBe(knightMods.goldMult);
+    expect(knightMods.damageReduction).toBe(nomadMods.damageReduction);
+    expect(mageMods.globalXpMult).toBe(knightMods.globalXpMult);
+    expect(knightMods.damageMult('melee')).toBe(mageMods.damageMult('melee'));
+  });
+});
+
+describe('Skilling, Agility & Parallel Cultivating', () => {
+  it('gathers logs and earns XP cleanly without mastery pool bloat', () => {
+    const state = createInitialState(1);
+    state.activeTask = {
+      skillId: 'woodcutting',
+      actionId: 'wc_oak',
+      progressMs: 0,
+      startedAt: Date.now(),
+      xpGainedSession: 0,
+      itemsGainedSession: 0,
+    };
+    const ev = createEmptyTickEvents();
+    const mods = computeModifiers(state);
+    const initialLogs = (state.bank.log_oak ?? 0) + (state.inventory.log_oak ?? 0);
+
+    tickSkillTask(state, 12_000, mods, ev, fixedRng(0.9));
+    expect(((state.bank.log_oak ?? 0) + (state.inventory.log_oak ?? 0)) - initialLogs).toBeGreaterThanOrEqual(4);
+    expect(state.skills.woodcutting.xp).toBeGreaterThan(0);
+  });
+
+  it('grows cultivating plots in parallel', () => {
+    const state = createInitialState(1);
+    const plot = state.cultivatingPlots[0];
+    plot.seedId = 'seed_turnip';
+    plot.growTimeMs = 10_000;
+    plot.elapsedMs = 0;
+    state.autoReplantEnabled = true;
+
+    const ev = createEmptyTickEvents();
+    tickCultivatingPlots(state, 12_000, computeModifiers(state), ev, fixedRng(0.5));
+    expect(ev.farmHarvests).toBe(1);
+    expect(state.bank.crop_turnip ?? 0).toBeGreaterThan(0);
+    expect(state.skills.cultivating.xp).toBeGreaterThan(0);
+  });
+
+  it('runs Shadow Trials Agility cleanly with combo and dodge rank bonuses', () => {
+    const state = createInitialState(1);
+    const baseMods = computeModifiers(state);
+    state.agilityStance = 'safe';
+    const ev = createEmptyTickEvents();
+    const ok = resolveAgilityTrialRun(state, 'trial_rooftops', baseMods, ev, fixedRng(0.1));
+    expect(ok).toBe(true);
+    expect(state.agilityCombo).toBe(1);
+    expect(state.skills.agility.xp).toBeGreaterThan(0);
+    state.agilityTrialsCompleted = 25;
+    expect(computeModifiers(state).evasionMult).toBeGreaterThan(baseMods.evasionMult);
+  });
+
+  it('supports 32-slot stackable inventory with graceful bank overflow', () => {
+    const state = createInitialState(1);
+    state.inventory = {};
+    for (let i = 0; i < MAX_INVENTORY_SLOTS; i++) {
+      expect(addItemToInventory(state, `slot_test_${i}`, 2)).toBe(true);
+    }
+    expect(Object.keys(state.inventory)).toHaveLength(32);
+    // Existing stack still fits!
+    expect(addItemToInventory(state, 'slot_test_0', 5)).toBe(true);
+    expect(state.inventory.slot_test_0).toBe(7);
+    // 33rd unique item overflows safely to Bank
+    expect(addItemToInventory(state, 'overflow_item', 3)).toBe(false);
+    expect(state.bank.overflow_item).toBe(3);
+  });
+
+  it('generates Shiny gear with +20% stats and compatible set bonuses with non-shiny pieces', () => {
+    const normal = ITEMS.adamant_sword;
+    const shiny = ITEMS[toShinyId('adamant_sword')];
+    expect(shiny).toBeDefined();
+    expect(shiny.isShiny).toBe(true);
+    expect(shiny.stats!.attackBonus!).toBeGreaterThan(normal.stats!.attackBonus!);
+    expect(ITEMS[toShinyId('adamant_helm')].setId).toBe(ITEMS.adamant_helm.setId);
+    expect(Object.keys(ARMOR_SETS).length).toBeGreaterThanOrEqual(13);
+
+    const state = createInitialState(1);
+    state.equipmentSets[0].helm = toShinyId('adamant_helm');
+    state.equipmentSets[0].body = 'adamant_body';
+    state.equipmentSets[0].legs = toShinyId('adamant_legs');
+    state.equipmentSets[0].offhand = 'adamant_shield';
+    const mods = computeModifiers(state);
+    expect(mods.activeSetBonuses.some((b) => b.setId === 'adamant_bastion' && b.count === 4)).toBe(true);
+
+    const rolledShiny = rollShinyItemId(state, 'bronze_sword', 0.5, mods, fixedRng(0.1));
+    expect(rolledShiny).toBe('shiny_bronze_sword');
+    const rolledEternal = rollShinyItemId(state, 'bronze_sword', 0.5, mods, fixedRng(0.005));
+    expect(rolledEternal).toBe('eternal_bronze_sword');
+  });
+
+  it('nerfed pet drop rates slightly across skill and combat pets', () => {
+    const nonBoss = PETS.filter((p) => p.sourceType !== 'boss');
+    for (const p of nonBoss) {
+      expect(p.dropChance).toBeLessThan(0.004);
+    }
+  });
+
+  it('gives every treasure chest and reliquary >= 24 varied valid loot entries', () => {
+    for (const cid of ['chest_wood', 'chest_crypt', 'chest_ashen', 'chest_void']) {
+      const chest = ITEMS[cid];
+      expect(chest?.chestTable).toBeDefined();
+      expect(chest.chestTable!.length).toBeGreaterThanOrEqual(24);
+      for (const entry of chest.chestTable!) {
+        expect(ITEMS[entry.itemId]).toBeDefined();
+      }
+    }
+  });
+
+  it('auto-opens chests immediately when Skeleton Key upgrade is owned and enabled', () => {
+    const state = createInitialState(1);
+    state.qolUpgrades.qol_auto_open_chests = 1;
+    state.autoOpenChestsEnabled = true;
+    const beforeGold = state.gold;
+    const ev = createEmptyTickEvents();
+    addItemOrAutoOpenChest(state, 'chest_wood', 2, computeModifiers(state), fixedRng(0.5), ev, 'inventory');
+    expect(state.totalChestsOpened).toBe(2);
+    expect(state.gold).toBeGreaterThan(beforeGold);
+    expect(state.inventory.chest_wood ?? 0).toBe(0);
+    expect(ev.notifications.some((n) => n.title.includes('Auto-Opened'))).toBe(true);
+  });
+
+  it('has 35+ quests and scales Golden Frenzy (30% shorter, stronger burst)', () => {
+    expect(QUESTS.length).toBeGreaterThanOrEqual(35);
+    const state = createInitialState(1);
+    expect(computeModifiers(state).frenzyDurationMs).toBe(42_000);
+
+    state.qolUpgrades.qol_frenzy_duration = 2; // +21s
+    expect(computeModifiers(state).frenzyDurationMs).toBe(63_000);
+
+    state.claimedQuests.push('q_frenzy_master'); // +10.5s
+    expect(computeModifiers(state).frenzyDurationMs).toBe(73_500);
+
+    state.rebirthTalents.rt_frenzy = 3; // +10.5s
+    expect(computeModifiers(state).frenzyDurationMs).toBe(84_000);
+
+    state.totalChestsOpened = 25;
+    const fq = QUESTS.find((q) => q.id === 'q_frenzy_master')!;
+    expect(getQuestProgress(state, fq)).toBe(25);
+  });
+
+  it('gives all 49 unique items special effects and preserves set bonuses as wildcards', () => {
+    for (const u of UNIQUE_DROP_ITEMS) {
+      expect(u.uniqueEffect).toBeDefined();
+      expect(u.uniqueEffect!.name.length).toBeGreaterThan(0);
+    }
+    const state = createInitialState(1);
+    // 3 pieces of Emerald Warden + 1 Unique helm -> should STILL grant 4-pc Emerald Warden!
+    state.equipmentSets[0].helm = 'uniq_crown_of_cinders';
+    state.equipmentSets[0].body = 'emerald_body';
+    state.equipmentSets[0].legs = 'emerald_legs';
+    state.equipmentSets[0].amulet = 'emerald_amulet';
+    const mods = computeModifiers(state);
+    expect(mods.uniqueEffects.has('ashen_sovereignty')).toBe(true);
+    expect(mods.activeSetBonuses.some((b) => b.setId === 'emerald_warden' && b.count === 4)).toBe(true);
+  });
+});
+
+describe('Combat Triangle, Safety Calculator, Bosses & Dungeons', () => {
+  it('applies strict Melee > Ranged > Magic > Melee combat triangle', () => {
+    expect(getCombatTriangle('melee', 'ranged').label).toBe('Advantage');
+    expect(getCombatTriangle('ranged', 'magic').label).toBe('Advantage');
+    expect(getCombatTriangle('magic', 'melee').label).toBe('Advantage');
+    expect(getCombatTriangle('melee', 'magic').label).toBe('Disadvantage');
+  });
+
+  it('computes SAFE / LETHAL auto-heal safety accurately', () => {
+    const state = createInitialState(1);
+    state.qolUpgrades.qol_autoeat = 3;
+    state.skills.hitpoints.level = 50;
+    state.equippedFoodId = 'food_trout';
+    addItemToBank(state, 'food_trout', 20);
+    const mods = computeModifiers(state);
+
+    expect(calculateCombatSafety(state, MONSTERS.dire_wolf, mods).status).toBe('SAFE');
+    expect(calculateCombatSafety(state, MONSTERS.boss_azhurak, mods).status).not.toBe('SAFE');
+  });
+
+  it('scales dungeon guardians every 10 floors and triggers boss Phase 2 enrage', () => {
+    const dg = DUNGEONS_BY_ID.dg_echoes;
+    const f10 = buildScaledDungeonEnemy(dg, 10);
+    expect(f10.isGuardian).toBe(true);
+    expect(f10.name).toContain('F10 Guardian');
+
+    const state = createInitialState(1);
+    state.skills.attack.level = 95;
+    state.skills.strength.level = 95;
+    state.skills.hitpoints.level = 95;
+    state.bank.obsidian_sword = 1;
+    state.equipmentSets[0].weapon = 'obsidian_sword';
+    state.currentHp = 2000;
+    state.activeCombat = {
+      mode: 'boss',
+      bossId: 'wb_morvane',
+      monsterId: 'boss_morvane',
+      enemyHp: Math.floor(MONSTERS.boss_morvane.maxHp * 0.505),
+      enemyMaxHp: MONSTERS.boss_morvane.maxHp,
+      enemyPhase: 1,
+      enemyAttackProgressMs: 0,
+      enemyAttackCount: 0,
+      enemyTelegraph: null,
+      playerAttackProgressMs: 3000,
+      petCooldownProgressMs: 0,
+      respawnTimerMs: 0,
+      killsThisSession: 0,
+      goldThisSession: 0,
+      xpThisSession: 0,
+      lastDamageDealt: 0,
+      lastDamageTaken: 0,
+      lastHitSeq: 0,
+      lastHitCrit: false,
+      lastPlayerHitSeq: 0,
+      lastHealSeq: 0,
+      lastHealAmount: 0,
+      lastPetEvent: null,
+      lastPetEventSeq: 0,
+      recentLogs: [],
+    };
+    const ev = createEmptyTickEvents();
+    tickCombat(state, 500, computeModifiers(state), ev, fixedRng(0.2));
+    expect(state.activeCombat.enemyHp).toBeLessThan(Math.floor(MONSTERS.boss_morvane.maxHp * 0.505));
+    expect(state.activeCombat.enemyPhase).toBe(2);
+  });
+
+  it('assigns slayer tasks cleanly', () => {
+    const state = createInitialState(1);
+    assignSlayerTask(state, 'easy', fixedRng(0.1));
+    expect(state.slayerTask).not.toBeNull();
+    expect(state.slayerTask!.required).toBeGreaterThanOrEqual(10);
+  });
+
+  it('uses 1-ore smelting recipes for all 11 bars, per-tier smithing tabs, and balanced stat progression', () => {
+    const smithActions = getActionsForSkill('smithing');
+    const bars = smithActions.filter((a) => a.id.startsWith('sm_bar_'));
+    expect(bars).toHaveLength(11);
+    for (const bar of bars) {
+      expect(bar.inputs).toBeDefined();
+      expect(bar.inputs).toHaveLength(1);
+      expect(bar.inputs![0].qty).toBe(1);
+      expect(bar.outputs).toHaveLength(1);
+      expect(bar.outputs[0].qty).toBe(1);
+    }
+
+    const categories = new Set(smithActions.map((a) => a.category));
+    for (const expectedCat of [
+      'Smelting', 'Copper', 'Iron', 'Silverite', 'Cobalt', 'Malachite',
+      'Emerald', 'Aetherite', 'Crimsonite', 'Obsidian', 'Void', 'Celestial', 'Tools',
+    ]) {
+      expect(categories.has(expectedCat)).toBe(true);
+    }
+
+    const bodyOrder = [
+      'bronze_body', 'iron_body', 'steel_body', 'mithril_body', 'adamant_body',
+      'emerald_body', 'runite_body', 'dragonite_body', 'obsidian_body', 'void_body', 'celestial_body',
+    ];
+    for (let i = 1; i < bodyOrder.length; i++) {
+      expect(ITEMS[bodyOrder[i]].stats!.defenceBonus!).toBeGreaterThan(ITEMS[bodyOrder[i - 1]].stats!.defenceBonus!);
+    }
+
+    expect(findSourceSkillForItem('ore_dragonite')).toBe('mining');
+    expect(findSourceSkillForItem('bar_dragonite')).toBe('smithing');
+    expect(findSourceSkillForItem('ore_celestial')).toBe('mining');
+    expect(findSourceSkillForItem('bar_celestial')).toBe('smithing');
+    expect(findSourceSkillForItem('herb_moonleaf')).toBe('cultivating');
+  });
+
+  it('triggers Golden Frenzy Surge and boosts kill streak gold/drops', () => {
+    const state = createInitialState(1);
+    const baseMods = computeModifiers(state);
+    state.surgeCharge = 95;
+    state.activeTask = {
+      skillId: 'woodcutting',
+      actionId: 'wc_oak',
+      progressMs: 0,
+      startedAt: Date.now(),
+      xpGainedSession: 0,
+      itemsGainedSession: 0,
+    };
+    const ev = createEmptyTickEvents();
+    tickSkillTask(state, 2000, baseMods, ev, fixedRng(0.9));
+    expect(state.frenzyRemainingMs).toBeGreaterThan(0);
+
+    state.killStreak = 20;
+    const frenzyMods = computeModifiers(state);
+    expect(frenzyMods.intervalMult('woodcutting')).toBeLessThan(baseMods.intervalMult('woodcutting'));
+    expect(frenzyMods.goldMult).toBeGreaterThan(baseMods.goldMult);
+    expect(frenzyMods.dropRateMult).toBeGreaterThan(baseMods.dropRateMult);
+  });
+
+  it('gives every monster and boss >= 6 varied drops and a dedicated unique or ultra-rare set drop', () => {
+    expect(WORLD_BOSSES).toHaveLength(9);
+    expect(UNIQUE_DROP_ITEMS).toHaveLength(49);
+    const setBossIds = new Set(['boss_kaelor', 'boss_veyla', 'boss_thalor']);
+    for (const m of ALL_MONSTERS) {
+      expect(m.drops.length).toBeGreaterThanOrEqual(6);
+      if (setBossIds.has(m.id)) {
+        const setDrops = m.drops.map((d) => ITEMS[d.itemId]).filter((it) => it?.setId);
+        expect(setDrops.length).toBe(5);
+      } else {
+        const uniqueDrop = m.drops.map((d) => ITEMS[d.itemId]).find((it) => it?.uniqueDropFrom);
+        expect(uniqueDrop).toBeDefined();
+        expect(uniqueDrop!.uniqueDropFrom).toBe(m.name);
+        expect(uniqueDrop!.slot).toBeDefined();
+      }
+    }
+  });
+});
+
+describe('Rebirth Retention, Offline Simulation & Save Serialization', () => {
+  it('preserves appearance, Pets, House Rep, and Hunting Store across Rebirth', () => {
+    const state = createInitialState(1, 'Veyra');
+    state.characterCreated = true;
+    state.characterAppearance = {
+      bodyType: 'feminine',
+      skinTone: '#c89a70',
+      hairStyle: 'braided',
+      hairColor: '#8f2c33',
+      eyeColor: '#5eb8ff',
+      origin: 'riftscholar',
+    };
+    state.bossFirstCleared.wb_morvane = true;
+    state.ownedPets.push('pet_ember_fox');
+    state.factionRep.valen = 420;
+    state.huntingUpgrades.hunt_whistle = 2;
+    state.gold = 999999;
+
+    // Not ready with only Morvane cleared — requires ALL skills Lv 100 AND ALL quests claimed
+    expect(canRebirth(state).ready).toBe(false);
+
+    for (const sid of ALL_SKILL_IDS) state.skills[sid].level = MAX_SKILL_LEVEL;
+    expect(canRebirth(state).ready).toBe(false); // still missing quests
+
+    state.claimedQuests = QUESTS.map((q) => q.id);
+    expect(canRebirth(state).ready).toBe(true);
+
+    const { shardsEarned, newRebirthCount } = executeRebirth(state);
+    expect(shardsEarned).toBeGreaterThanOrEqual(250);
+    expect(newRebirthCount).toBe(1);
+    expect(state.skills.woodcutting.level).toBe(1);
+    expect(state.gold).toBeGreaterThanOrEqual(5000);
+    expect(state.characterCreated).toBe(true);
+    expect(state.characterAppearance.hairStyle).toBe('braided');
+    expect(state.characterAppearance.origin).toBe('riftscholar');
+    expect(state.ownedPets).toContain('pet_ember_fox');
+    expect(state.factionRep.valen).toBe(420);
+    expect(state.huntingUpgrades.hunt_whistle).toBe(2);
+  });
+
+  it('simulates 4 hours of offline woodcutting + cultivating swiftly', () => {
+    const state = createInitialState(1);
+    state.activeTask = {
+      skillId: 'woodcutting',
+      actionId: 'wc_oak',
+      progressMs: 0,
+      startedAt: Date.now() - 4 * 3600_000,
+      xpGainedSession: 0,
+      itemsGainedSession: 0,
+    };
+    const report = simulateOfflineProgress(state, 4 * 3600_000, Date.now());
+    expect(report).not.toBeNull();
+    expect(report!.xpBySkill.woodcutting ?? 0).toBeGreaterThan(10_000);
+    expect(report!.itemsGained.log_oak ?? 0).toBeGreaterThan(100);
+  });
+
+  it('round-trips Base64 save export and import with appearance', () => {
+    const state = createInitialState(2, 'Kaelen');
+    state.characterCreated = true;
+    state.characterAppearance.hairStyle = 'long';
+    state.gold = 424242;
+    state.ownedPets.push('pet_void_wisp');
+    const encoded = exportSaveString(state);
+    const restored = importSaveString(encoded, 2);
+    expect(restored.characterName).toBe('Kaelen');
+    expect(restored.characterCreated).toBe(true);
+    expect(restored.characterAppearance.hairStyle).toBe('long');
+    expect(restored.gold).toBe(424242);
+    expect(restored.ownedPets).toContain('pet_void_wisp');
+  });
+
+  it('auto-equips matching unlocked pets for skills, combat zones, and bosses', () => {
+    const state = createInitialState(1);
+    state.ownedPets = ['pet_iron_golemling', 'pet_bone_pup', 'pet_mini_phoenix'];
+    state.qolUpgrades.qol_auto_pet = 1;
+    state.autoEquipPetEnabled = true;
+
+    expect(autoEquipMatchingPet(state, { skillId: 'mining' })).toBe('Iron Golemling');
+    expect(state.activePetId).toBe('pet_iron_golemling');
+
+    // Locked pet (woodcutting) should NOT change active pet
+    expect(autoEquipMatchingPet(state, { skillId: 'woodcutting' })).toBeNull();
+    expect(state.activePetId).toBe('pet_iron_golemling');
+
+    expect(autoEquipMatchingPet(state, { zoneId: 'zone_crypts' })).toBe('Bone Pup');
+    expect(state.activePetId).toBe('pet_bone_pup');
+
+    expect(autoEquipMatchingPet(state, { isBoss: true })).toBe('Mini Phoenix');
+    expect(state.activePetId).toBe('pet_mini_phoenix');
+  });
+
+  it('sorts bank/inventory records by rarity, value, type, qty, and name while dropping zero-qty keys', () => {
+    const sample: Record<string, number> = {
+      log_oak: 50,
+      ore_iron: 0,
+      chest_void: 2,
+      bar_bronze: 120,
+      food_trout: 15,
+    };
+
+    const byRarity = Object.keys(sortRecordByMode(sample, 'rarity'));
+    expect(byRarity).not.toContain('ore_iron');
+    expect(byRarity[0]).toBe('chest_void');
+
+    const byValue = Object.keys(sortRecordByMode(sample, 'value'));
+    expect(byValue).toEqual(
+      [...byValue].sort((a, b) => (ITEMS[b]?.value ?? 0) - (ITEMS[a]?.value ?? 0)),
+    );
+
+    const byQty = Object.keys(sortRecordByMode(sample, 'qty'));
+    expect(byQty[0]).toBe('bar_bronze');
+    expect(byQty[byQty.length - 1]).toBe('chest_void');
+
+    const byType = Object.keys(sortRecordByMode(sample, 'type'));
+    expect(byType).toEqual(
+      [...byType].sort((a, b) => (ITEMS[a]?.kind ?? '').localeCompare(ITEMS[b]?.kind ?? '')),
+    );
+
+    const byName = Object.keys(sortRecordByMode(sample, 'name'));
+    expect(byName).toEqual(
+      [...byName].sort((a, b) => (ITEMS[a]?.name ?? '').localeCompare(ITEMS[b]?.name ?? '')),
+    );
+  });
+
+  it('hydrates and round-trips custom bankTabs in save export/import', () => {
+    const state = createInitialState(1, 'Organa');
+    expect(state.bankTabs).toEqual([]);
+    state.bankTabs = [
+      { id: 'tab_1', name: 'Ores & Bars', itemIds: ['ore_iron', 'bar_bronze'] },
+      { id: 'tab_2', name: 'Combat Gear', itemIds: ['chest_void'], rules: ['melee'] },
+    ];
+    const encoded = exportSaveString(state);
+    const restored = importSaveString(encoded, 1);
+    expect(restored.bankTabs).toHaveLength(2);
+    expect(restored.bankTabs[0]).toEqual({ id: 'tab_1', name: 'Ores & Bars', itemIds: ['ore_iron', 'bar_bronze'], rules: [] });
+    expect(restored.bankTabs[1].rules).toEqual(['melee']);
+    expect(restored.bankTabs[1].name).toBe('Combat Gear');
+  });
+
+  it('uses lore-friendly single-ore materials (Copper and Silverite) instead of Bronze or Steel alloys', () => {
+    expect(ITEMS.ore_bronze.name).toBe('Copper Ore');
+    expect(ITEMS.bar_bronze.name).toBe('Copper Bar');
+    expect(ITEMS.bronze_sword.name).toBe('Copper Broadsword');
+    expect(ARMOR_SETS.bronze_squire.name).toBe('Copper Squire');
+
+    expect(ITEMS.ore_steel.name).toBe('Silverite Ore');
+    expect(ITEMS.bar_steel.name).toBe('Silverite Bar');
+    expect(ITEMS.steel_sword.name).toBe('Silverite Longsword');
+    expect(ARMOR_SETS.steel_sentinel.name).toBe('Silverite Sentinel');
+
+    const alloyNamed = Object.values(ITEMS).filter(
+      (it) => !it.isShiny && /\b(bronze|steel)\b/i.test(it.name),
+    );
+    expect(alloyNamed).toHaveLength(0);
+  });
+
+  it('defaults theme setting to thornkeep and preserves theme on export/import', () => {
+    const state = createInitialState(1, 'Palette');
+    expect(state.settings.theme).toBe('thornkeep');
+    state.settings.theme = 'frostveil';
+    const restored = importSaveString(exportSaveString(state), 1);
+    expect(restored.settings.theme).toBe('frostveil');
+  });
+
+  it('defaults uiScale to 1 and clamps out-of-range values on save import', () => {
+    const state = createInitialState(1, 'Zoom');
+    expect(state.settings.uiScale).toBe(1);
+    state.settings.uiScale = 1.25;
+    expect(importSaveString(exportSaveString(state), 1).settings.uiScale).toBe(1.25);
+
+    state.settings.uiScale = 5;
+    expect(importSaveString(exportSaveString(state), 1).settings.uiScale).toBe(1.4);
+
+    state.settings.uiScale = 0.2;
+    expect(importSaveString(exportSaveString(state), 1).settings.uiScale).toBe(0.85);
+  });
+
+  it('auto-routes items into preset bank tabs by rule, honors manual override, and picks dynamic icons', () => {
+    const tabs = RECOMMENDED_BANK_SETUP.map((p, i) => ({
+      id: `t_${i}`,
+      name: p.name,
+      itemIds: [] as string[],
+      rules: p.rules,
+    }));
+
+    expect(resolveItemBankTabId('bronze_sword', tabs)).toBe('t_0'); // Melee Gear
+    expect(resolveItemBankTabId('ore_iron', tabs)).toBe('t_2'); // Metals
+    expect(resolveItemBankTabId('bar_steel', tabs)).toBe('t_2'); // Metals
+    expect(resolveItemBankTabId('mat_bones', tabs)).toBe('t_3'); // Bones
+    expect(resolveItemBankTabId('mat_emerald', tabs)).toBe('t_4'); // Crafting
+    expect(resolveItemBankTabId('food_trout', tabs)).toBe('t_5'); // Food
+
+    // Manual override wins over rule matching
+    tabs[4].itemIds.push('bronze_sword');
+    expect(resolveItemBankTabId('bronze_sword', tabs)).toBe('t_4');
+
+    // Dynamic tab icon prefers actual item inside tab, falls back to rule sprite when empty
+    expect(getBankTabIcon(tabs[2], ['ore_iron']).spriteKey).toBe(ITEMS.ore_iron.spriteKey);
+    expect(getBankTabIcon(tabs[3], []).spriteKey).toBe('item_bones');
+    expect(itemMatchesBankRule(ITEMS.mat_dragon_bones, 'bones')).toBe(true);
+    expect(itemMatchesBankRule(ITEMS.oak_bow, 'ranged')).toBe(true);
+  });
+
+  it('includes full craftable Ranged & Magic armor sets and expanded Jewelry ladder', () => {
+    const newSets = [
+      'briar_leather',
+      'duskhide_ranger',
+      'emerald_stalker',
+      'wyvernscale_deadeye',
+      'void_ranger',
+      'apprentice_weave',
+      'emberweave_mage',
+      'tidebound_mystic',
+      'runesage_archon',
+      'celestial_arcanist',
+    ] as const;
+
+    for (const setId of newSets) {
+      const def = ARMOR_SETS[setId];
+      expect(def).toBeDefined();
+      expect(def.pieces).toHaveLength(4);
+      for (const pid of def.pieces) {
+        expect(ITEMS[pid]).toBeDefined();
+        expect(ITEMS[pid].setId).toBe(setId);
+      }
+    }
+
+    const craftActs = getActionsForSkill('crafting');
+    const cats = new Set(craftActs.map((a) => a.category));
+    expect(cats.has('Jewelry')).toBe(true);
+    expect(cats.has('Ranged Sets')).toBe(true);
+    expect(cats.has('Magic Sets')).toBe(true);
+    expect(craftActs.filter((a) => a.category === 'Jewelry').length).toBeGreaterThanOrEqual(14);
+    expect(craftActs.filter((a) => a.category === 'Ranged Sets')).toHaveLength(24);
+    expect(craftActs.filter((a) => a.category === 'Magic Sets')).toHaveLength(24);
+
+    // Every crafting recipe references valid input/output items
+    for (const act of craftActs) {
+      for (const inp of act.inputs ?? []) expect(ITEMS[inp.itemId]).toBeDefined();
+      for (const out of act.outputs) expect(ITEMS[out.itemId]).toBeDefined();
+    }
+
+    // Bank tab rules classify new gear accurately
+    expect(itemMatchesBankRule(ITEMS.r_briar_body, 'ranged')).toBe(true);
+    expect(itemMatchesBankRule(ITEMS.m_app_body, 'magic')).toBe(true);
+    expect(itemMatchesBankRule(ITEMS.ring_copper_band, 'accessories')).toBe(true);
+    expect(itemMatchesBankRule(ITEMS.amulet_void_sovereign, 'accessories')).toBe(true);
+  });
+
+  it('adds Thieving skill with gold/loot heists and scaling passive bonuses from Agility', () => {
+    const low = createInitialState(1);
+    low.skills.agility.level = 1;
+    low.skills.thieving.level = 1;
+    const lowMods = computeModifiers(low);
+    const lowStealth = getThievingSuccessChance(low, 1);
+
+    const high = createInitialState(1);
+    high.skills.agility.level = 60;
+    high.skills.thieving.level = 40;
+    const highMods = computeModifiers(high);
+    const highStealth = getThievingSuccessChance(high, 1);
+
+    expect(highMods.evasionMult).toBeGreaterThan(lowMods.evasionMult);
+    expect(highMods.goldMult).toBeGreaterThan(lowMods.goldMult);
+    expect(highMods.intervalMult('mining')).toBeLessThan(lowMods.intervalMult('mining'));
+    expect(highMods.attackIntervalMs).toBeLessThan(lowMods.attackIntervalMs);
+    expect(highStealth).toBeGreaterThan(lowStealth);
+
+    const thvActions = getActionsForSkill('thieving');
+    expect(thvActions.length).toBeGreaterThanOrEqual(10);
+    for (const act of thvActions) {
+      expect(act.goldMin).toBeGreaterThan(0);
+      expect(act.goldMax).toBeGreaterThanOrEqual(act.goldMin!);
+      for (const b of act.bonusOutputs ?? []) {
+        expect(ITEMS[b.itemId]).toBeDefined();
+      }
+    }
+
+    const run = createInitialState(1);
+    const goldBefore = run.gold;
+    run.activeTask = {
+      skillId: 'thieving',
+      actionId: 'th_drifter',
+      progressMs: 0,
+      startedAt: Date.now(),
+      xpGainedSession: 0,
+      itemsGainedSession: 0,
+    };
+    const ev = createEmptyTickEvents();
+    tickSkillTask(run, 5000, computeModifiers(run), ev, fixedRng(0.05));
+    expect(run.gold).toBeGreaterThan(goldBefore);
+    expect(run.skills.thieving.xp).toBeGreaterThan(0);
+  });
+
+  it('auto-buries looted bones and auto-banks skilling outputs when upgrades are enabled', () => {
+    const state = createInitialState(1);
+    state.qolUpgrades.qol_auto_bury = 1;
+    state.autoBuryBonesEnabled = true;
+    state.qolUpgrades.qol_auto_bank_skill = 1;
+    state.autoBankSkillingEnabled = true;
+    state.prayerPoints = 0;
+
+    const mods = computeModifiers(state);
+    const ev = createEmptyTickEvents();
+    addItemOrAutoOpenChest(state, 'mat_bones', 3, mods, fixedRng(0.5), ev, 'inventory');
+    expect(state.skills.prayer.xp).toBeGreaterThan(0);
+    expect(state.prayerPoints).toBeGreaterThan(0);
+    expect(state.inventory.mat_bones ?? 0).toBe(0);
+    expect(state.bank.mat_bones ?? 0).toBe(0);
+
+    // Skilling outputs go straight to Bank when Auto-Bank Skilling is ON
+    const logsBefore = state.bank.log_oak ?? 0;
+    state.activeTask = {
+      skillId: 'woodcutting',
+      actionId: 'wc_oak',
+      progressMs: 0,
+      startedAt: Date.now(),
+      xpGainedSession: 0,
+      itemsGainedSession: 0,
+    };
+    tickSkillTask(state, 5000, mods, ev, fixedRng(0.5));
+    expect(state.bank.log_oak ?? 0).toBeGreaterThan(logsBefore);
+    expect(state.inventory.log_oak ?? 0).toBe(0);
+
+    // Item tooltip helper includes description & stats
+    const tipLines = buildItemTooltipLines(ITEMS.bronze_sword, 2);
+    expect(tipLines.some((l) => l.includes(ITEMS.bronze_sword.description))).toBe(true);
+    expect(tipLines.some((l) => l.includes('ATK'))).toBe(true);
+  });
+
+  it('supports expanded Slayer Shop, long-term Houses (R20), auto-switch houses, random events, and 16-node Rebirth', () => {
+    expect(SLAYER_SHOP.length).toBeGreaterThanOrEqual(15);
+    expect(MAX_FACTION_RANK).toBe(20);
+    expect(factionRankFromRep(0).rank).toBe(1);
+    expect(factionRankFromRep(50_000).rank).toBe(20);
+    expect(REBIRTH_MILESTONES.length).toBeGreaterThanOrEqual(5);
+    expect(REBIRTH_TALENTS.length).toBe(16);
+
+    const state = createInitialState(1);
+    state.qolUpgrades.qol_auto_faction = 1;
+    state.autoFactionEnabled = true;
+    expect(autoSwitchMatchingFaction(state, { skillId: 'woodcutting' })).toBe('thorne');
+    expect(state.swornFaction).toBe('thorne');
+    expect(autoSwitchMatchingFaction(state, { isCombat: true })).toBe('ignis');
+    expect(state.swornFaction).toBe('ignis');
+    expect(autoSwitchMatchingFaction(state, { skillId: 'mining' })).toBe('valen');
+
+    // Slayer shop damage & frenzy duration apply cleanly
+    state.slayerUpgrades.slayerDamage = 2;
+    state.slayerUpgrades.slayerFrenzy = 3;
+    state.qolUpgrades.qol_frenzy_duration = 2;
+    state.claimedQuests.push('q_frenzy_master');
+    state.rebirthTalents.rt_frenzy = 3;
+    const slMods = computeModifiers(state);
+    expect(slMods.damageMult('melee')).toBeGreaterThan(1.1);
+    expect(slMods.frenzyDurationMs).toBe(105_000);
+
+    // Random event generator produces valid claimable events
+    const re = rollRandomEvent(state, Date.now(), fixedRng(0.1));
+    expect(re.title.length).toBeGreaterThan(0);
+    expect(re.rewardLabel.length).toBeGreaterThan(0);
+    expect(re.expiresAtMs).toBeGreaterThan(Date.now());
+  });
+
+  it('defaults new Settings toggles and Adventure Log array cleanly for save compatibility', () => {
+    const state = createInitialState(1, 'Chronicle');
+    expect(state.adventureLog).toEqual([]);
+    expect(state.settings.showTooltips).toBe(true);
+    expect(state.settings.showSkillProgressBars).toBe(true);
+    expect(state.settings.enableToasts).toBe(true);
+    expect(state.settings.enableRandomEvents).toBe(true);
+    expect(state.settings.enableAdventureLog).toBe(true);
+  });
+
+  it('auto-jumps Auto-Slayer to the new task target, doubles upgrade costs, and tags distinct tier borders', () => {
+    // 6+ monsters per combat zone
+    const zoneCounts: Record<string, number> = {};
+    for (const m of ALL_MONSTERS) {
+      zoneCounts[m.zoneId] = (zoneCounts[m.zoneId] ?? 0) + 1;
+    }
+    for (const z of ['zone_woods', 'zone_crypts', 'zone_citadel', 'zone_drake_ridge', 'zone_void', 'zone_sanctum']) {
+      expect(zoneCounts[z] ?? 0).toBeGreaterThanOrEqual(6);
+    }
+
+    // Distinct tier border keys (including shiny prefix)
+    expect(getItemTierKey('bronze_sword')).toBe('copper');
+    expect(getItemTierKey('steel_helm')).toBe('silverite');
+    expect(getItemTierKey('shiny_emerald_body')).toBe('emerald');
+    expect(getItemTierKey('celestial_sword')).toBe('celestial');
+    expect(getItemTierKey('food_trout')).toBeNull();
+
+    // Doubled upgrade & rebirth talent costs
+    const sampleUpg = SHOP_UPGRADES[0];
+    expect(upgradeCost(sampleUpg, 0)).toBe(sampleUpg.baseCost * 2);
+    const sampleTalent = REBIRTH_TALENTS[0];
+    expect(rebirthTalentCost(sampleTalent, 0)).toBe(sampleTalent.costPerRank * 2);
+
+    // Auto-Slayer jumps activeCombat directly to the next task target
+    const state = createInitialState(1, 'SlayerTest');
+    state.skills.attack.level = 99;
+    state.skills.strength.level = 99;
+    state.skills.defence.level = 99;
+    state.skills.hitpoints.level = 99;
+    state.slayerUpgrades.autoSlayer = 1;
+    state.autoSlayerEnabled = true;
+    const prevMon = ALL_MONSTERS.find((m) => m.zoneId === 'zone_woods')!;
+    state.slayerTask = { tier: 'easy', monsterId: prevMon.id, required: 1, progress: 0, rewardCoins: 50 };
+    state.activeCombat = {
+      mode: 'zone',
+      zoneId: prevMon.zoneId,
+      monsterId: prevMon.id,
+      enemyHp: 1,
+      enemyMaxHp: prevMon.maxHp,
+      enemyPhase: 1,
+      enemyAttackProgressMs: 0,
+      enemyAttackCount: 0,
+      enemyTelegraph: null,
+      playerAttackProgressMs: 10_000,
+      petCooldownProgressMs: 0,
+      respawnTimerMs: 0,
+      killsThisSession: 0,
+      goldThisSession: 0,
+      xpThisSession: 0,
+      lastDamageDealt: 0,
+      lastDamageTaken: 0,
+      lastHitSeq: 0,
+      lastHitCrit: false,
+      lastPlayerHitSeq: 0,
+      lastHealSeq: 0,
+      lastHealAmount: 0,
+      lastPetEvent: null,
+      lastPetEventSeq: 0,
+      recentLogs: [],
+    };
+    const ev = createEmptyTickEvents();
+    tickCombat(state, 100, computeModifiers(state), ev, fixedRng(0.99));
+    expect(state.slayerTask).not.toBeNull();
+    const nextMon = MONSTERS[state.slayerTask!.monsterId];
+    expect(state.activeCombat!.monsterId).toBe(nextMon.id);
+    expect(state.activeCombat!.zoneId).toBe(nextMon.zoneId);
+    expect(state.activeCombat!.enemyMaxHp).toBe(nextMon.maxHp);
+  });
+
+  it('triples prayer cap, buffs bone restore 1.3x, adds combat overdrive/specials, boss pets, skill pet bonuses, and hunting relics', () => {
+    const state = createInitialState(1, 'OverdriveTest');
+    // Tripled Prayer cap: (50 + 1*5) * 3 = 165
+    expect(computeModifiers(state).maxPrayer).toBe(165);
+    expect(state.prayerPoints).toBe(165);
+
+    // 1.3x bone restore with auto-bury (1.5x * 1.3x)
+    state.qolUpgrades.qol_auto_bury = 1;
+    state.autoBuryBonesEnabled = true;
+    state.prayerPoints = 0;
+    addItemOrAutoOpenChest(state, 'mat_bones', 1, computeModifiers(state), fixedRng(0.5), createEmptyTickEvents(), 'inventory');
+    expect(state.prayerPoints).toBe(Math.ceil((ITEMS.mat_bones.prayerRestore ?? 0) * 1.5 * 1.3));
+
+    // All 6 world bosses have dedicated boss pets
+    for (const wb of WORLD_BOSSES) {
+      expect(PETS.some((p) => p.sourceType === 'boss' && p.sourceBossId === wb.monsterId)).toBe(true);
+    }
+    // Every skill pet has a skill-specific modifier bonus
+    for (const p of PETS.filter((x) => x.sourceType === 'skill')) {
+      const m = p.passiveModifiers;
+      const hasSkillBonus =
+        Boolean(m.skillXpPct && Object.keys(m.skillXpPct).length > 0) ||
+        Boolean(m.skillDoublingPct && Object.keys(m.skillDoublingPct).length > 0) ||
+        Boolean(m.skillPreservationPct && Object.keys(m.skillPreservationPct).length > 0) ||
+        Boolean(m.skillIntervalReductionPct && Object.keys(m.skillIntervalReductionPct).length > 0) ||
+        Boolean(m.farmYieldPct);
+      expect(hasSkillBonus).toBe(true);
+    }
+
+    // Expanded Hunting Trophy Store (12 permanent relics)
+    expect(SHOP_UPGRADES.filter((u) => u.store === 'hunting').length).toBeGreaterThanOrEqual(12);
+
+    // Fun accessories wire modifiers cleanly
+    state.equipmentSets[0].ring = 'ring_artisan_loop';
+    state.equipmentSets[0].amulet = 'amulet_chrono_locket';
+    state.equipmentSets[0].cape = 'cape_hunter_trophy';
+    const accMods = computeModifiers(state);
+    expect(accMods.petChanceMult).toBeGreaterThan(1.15);
+    expect(accMods.preservationChance('smithing')).toBeGreaterThanOrEqual(0.1);
+    expect(accMods.attackIntervalMs).toBeLessThan(computeModifiers(createInitialState(1)).attackIntervalMs);
+
+    // Battle Overdrive & Special Attack
+    const mon = ALL_MONSTERS.find((m) => m.zoneId === 'zone_woods')!;
+    state.activeCombat = {
+      mode: 'zone',
+      zoneId: mon.zoneId,
+      monsterId: mon.id,
+      enemyHp: mon.maxHp,
+      enemyMaxHp: mon.maxHp,
+      enemyPhase: 1,
+      enemyAttackProgressMs: 0,
+      enemyAttackCount: 0,
+      enemyTelegraph: null,
+      playerAttackProgressMs: 0,
+      petCooldownProgressMs: 0,
+      respawnTimerMs: 0,
+      killsThisSession: 0,
+      goldThisSession: 0,
+      xpThisSession: 0,
+      lastDamageDealt: 0,
+      lastDamageTaken: 0,
+      lastHitSeq: 0,
+      lastHitCrit: false,
+      lastPlayerHitSeq: 0,
+      lastHealSeq: 0,
+      lastHealAmount: 0,
+      lastPetEvent: null,
+      lastPetEventSeq: 0,
+      recentLogs: [],
+    };
+    const ev = createEmptyTickEvents();
+    gainCombatSurge(state, 100, ev);
+    expect(state.activeCombat.combatOverdriveMs).toBe(14_000);
+    expect(triggerCombatSpecial(state, computeModifiers(state), ev, fixedRng(0.5))).toBe(true);
+    expect(state.activeCombat.specialCooldownMs).toBe(12_000);
+  });
+
+  it('removes runes cleanly, adds 6 zone-cycling dungeons, and adds 3 apex bosses with ultra-rare 5pc sets', () => {
+    expect(ITEMS.mat_rune_air).toBeUndefined();
+    expect(ITEMS.mat_rune_fire).toBeUndefined();
+    expect(ITEMS.mat_rune_water).toBeUndefined();
+    expect(ITEMS.mat_rune_astral).toBeUndefined();
+    for (const m of ALL_MONSTERS) {
+      for (const d of m.drops) {
+        expect(d.itemId.startsWith('mat_rune_')).toBe(false);
+        expect(ITEMS[d.itemId]).toBeDefined();
+      }
+    }
+
+    expect(DUNGEONS.length).toBe(COMBAT_ZONES.length);
+    for (const z of COMBAT_ZONES) {
+      const hasAll = DUNGEONS.some((dg) => z.monsterIds.every((mid) => dg.monsterPool.includes(mid)));
+      expect(hasAll).toBe(true);
+    }
+
+    const voidChestIds = new Set((ITEMS.chest_void.chestTable ?? []).map((e) => e.itemId));
+    for (const setId of ['doomblade_sovereign', 'stormrend_phantom', 'astral_eternity'] as const) {
+      const set = ARMOR_SETS[setId];
+      expect(set).toBeDefined();
+      expect(set.pieces.length).toBe(5);
+      for (const pid of set.pieces) {
+        expect(ITEMS[pid]).toBeDefined();
+        expect(voidChestIds.has(pid)).toBe(true);
+      }
+    }
+    expect(WORLD_BOSSES.some((b) => b.id === 'wb_kaelor')).toBe(true);
+    expect(WORLD_BOSSES.some((b) => b.id === 'wb_veyla')).toBe(true);
+    expect(WORLD_BOSSES.some((b) => b.id === 'wb_thalor')).toBe(true);
+  });
+
+  it('supports Req Lv / Slot sorting, bank placeholders, detailed modifier badges, and combat auto-bury', () => {
+    const sorted = sortRecordByMode({ bronze_sword: 1, void_body: 1, steel_helm: 1 }, 'levelReq');
+    expect(Object.keys(sorted)[0]).toBe('void_body');
+    const sortedAsc = sortRecordByMode({ bronze_sword: 1, void_body: 1, steel_helm: 1 }, 'levelReqAsc');
+    expect(Object.keys(sortedAsc)[0]).toBe('bronze_sword');
+
+    const ringMods = buildItemModifierBadges(ITEMS.ring_gambler_coin);
+    expect(ringMods).toContain('+5% Crit Chance');
+    expect(ringMods).toContain('+10% Gold');
+
+    const state = createInitialState(1, 'PlaceholderTest');
+    state.bank = { bronze_sword: 1 };
+    state.bankPlaceholdersEnabled = true;
+    consumeItemFromBank(state, 'bronze_sword', 1);
+    expect(state.bank.bronze_sword).toBeUndefined();
+    expect(state.bankPlaceholders).toContain('bronze_sword');
+
+    // Auto-bury inside combat sweeps bones right away
+    state.qolUpgrades.qol_auto_bury = 1;
+    state.autoBuryBonesEnabled = true;
+    state.prayerPoints = 0;
+    state.lootBox = { mat_bones: 2 };
+    state.skills.attack.level = 99;
+    state.skills.strength.level = 99;
+    state.skills.hitpoints.level = 99;
+    const mon = ALL_MONSTERS.find((m) => m.zoneId === 'zone_woods')!;
+    state.activeCombat = {
+      mode: 'zone',
+      zoneId: mon.zoneId,
+      monsterId: mon.id,
+      enemyHp: 1,
+      enemyMaxHp: mon.maxHp,
+      enemyPhase: 1,
+      enemyAttackProgressMs: 0,
+      enemyAttackCount: 0,
+      enemyTelegraph: null,
+      playerAttackProgressMs: 10_000,
+      petCooldownProgressMs: 0,
+      respawnTimerMs: 0,
+      killsThisSession: 0,
+      goldThisSession: 0,
+      xpThisSession: 0,
+      lastDamageDealt: 0,
+      lastDamageTaken: 0,
+      lastHitSeq: 0,
+      lastHitCrit: false,
+      lastPlayerHitSeq: 0,
+      lastHealSeq: 0,
+      lastHealAmount: 0,
+      lastPetEvent: null,
+      lastPetEventSeq: 0,
+      recentLogs: [],
+    };
+    tickCombat(state, 100, computeModifiers(state), createEmptyTickEvents(), fixedRng(0.99));
+    expect(state.lootBox.mat_bones ?? 0).toBe(0);
+    expect(state.prayerPoints).toBeGreaterThan(0);
+  });
+
+  it('fixes Rebirth 0 softlock, clears lootBox on rebirth, prevents accessory double-counting, syncs inventory food, and includes all zone monsters in Slayer', () => {
+    // 1. Rebirth 0 achievable without q_rebirth_1 or q_azhurak (rebirthReq: 1)
+    const rbState = createInitialState(1, 'RebirthCheck');
+    for (const sid of ALL_SKILL_IDS) rbState.skills[sid].level = MAX_SKILL_LEVEL;
+    const preRebirthQuests = QUESTS.filter((q) => q.id !== 'q_rebirth_1' && q.id !== 'q_azhurak');
+    rbState.claimedQuests = preRebirthQuests.map((q) => q.id);
+    expect(canRebirth(rbState).ready).toBe(true);
+
+    // Shards include new apex bosses and executeRebirth clears lootBox/placeholders
+    const baseShards = calculateRebirthShards(rbState);
+    rbState.bossKills.wb_kaelor = 2;
+    expect(calculateRebirthShards(rbState)).toBeGreaterThan(baseShards);
+    rbState.lootBox = { celestial_blade: 1 };
+    rbState.bankPlaceholders = ['bronze_sword'];
+    rbState.killStreak = 15;
+    executeRebirth(rbState);
+    expect(rbState.lootBox).toEqual({});
+    expect(rbState.bankPlaceholders).toEqual([]);
+    expect(rbState.killStreak).toBe(0);
+
+    // 2. Accessories are NOT double-counted (compare delta vs bare to be independent of rotating World Events)
+    const accState = createInitialState(1, 'AccCheck');
+    accState.characterAppearance.origin = 'ironclad';
+    const fixedNow = 1_700_000_000_000;
+    const barePres = computeModifiers(accState, fixedNow).preservationChance('smithing');
+    accState.equipmentSets[0].ring = 'ring_artisan_loop'; // +10% preservation
+    expect(computeModifiers(accState, fixedNow).preservationChance('smithing') - barePres).toBeCloseTo(0.1, 4);
+
+    // 3. eatFood works when food is only in Inventory (0 in Bank)
+    const foodState = createInitialState(1, 'FoodInvCheck');
+    foodState.bank = {};
+    foodState.inventory = { food_trout: 3 };
+    foodState.equippedFoodId = 'food_trout';
+    foodState.currentHp = 20;
+    expect(eatFood(foodState, computeModifiers(foodState))).toBe(true);
+    expect(foodState.inventory.food_trout).toBe(2);
+    expect(foodState.currentHp).toBeGreaterThan(20);
+
+    // 4. Every non-boss monster is assignable in Slayer tiers
+    const slayerSet = new Set(SLAYER_TIERS.flatMap((t) => t.monsterPool));
+    for (const m of ALL_MONSTERS.filter((x) => !x.isBoss)) {
+      expect(slayerSet.has(m.id)).toBe(true);
+    }
+
+    // 5. Offline combat over 2 hours delivers realistic kills (bounded while loop)
+    const offState = createInitialState(1, 'OffCombat');
+    offState.skills.attack.level = 50;
+    offState.skills.strength.level = 50;
+    offState.skills.defence.level = 50;
+    offState.skills.hitpoints.level = 50;
+    offState.currentHp = 500;
+    offState.bank = { food_salmon: 500 };
+    offState.equippedFoodId = 'food_salmon';
+    const wolf = MONSTERS.dire_wolf;
+    offState.activeCombat = {
+      mode: 'zone',
+      zoneId: wolf.zoneId,
+      monsterId: wolf.id,
+      enemyHp: wolf.maxHp,
+      enemyMaxHp: wolf.maxHp,
+      enemyPhase: 1,
+      enemyAttackProgressMs: 0,
+      enemyAttackCount: 0,
+      enemyTelegraph: null,
+      playerAttackProgressMs: 0,
+      petCooldownProgressMs: 0,
+      respawnTimerMs: 0,
+      killsThisSession: 0,
+      goldThisSession: 0,
+      xpThisSession: 0,
+      lastDamageDealt: 0,
+      lastDamageTaken: 0,
+      lastHitSeq: 0,
+      lastHitCrit: false,
+      lastPlayerHitSeq: 0,
+      lastHealSeq: 0,
+      lastHealAmount: 0,
+      lastPetEvent: null,
+      lastPetEventSeq: 0,
+      recentLogs: [],
+    };
+    const rep = simulateOfflineProgress(offState, 2 * 3600 * 1000, Date.now());
+    expect(rep).not.toBeNull();
+    expect(rep!.kills).toBeGreaterThan(300);
+  });
+
+  it('tags equipment by combat style (melee/ranged/magic/hybrid), adds melee DMG bonus to melee armor, and sorts by style', () => {
+    const meleePieces = [
+      'bronze_helm', 'bronze_body', 'bronze_legs', 'bronze_shield',
+      'iron_body', 'steel_body', 'mithril_body', 'adamant_body',
+      'emerald_body', 'emerald_amulet', 'runite_body', 'dragonite_body',
+      'obsidian_body', 'doomblade_body', 'doomblade_shield',
+    ];
+    for (const id of meleePieces) {
+      expect(getEquipmentStyleTag(ITEMS[id])).toBe('melee');
+      expect(ITEMS[id].modifiers?.meleeDamagePct ?? 0).toBeGreaterThan(0);
+      expect(getEquipmentStyleTag(ITEMS[toShinyId(id)])).toBe('melee');
+      expect(ITEMS[toShinyId(id)].modifiers?.meleeDamagePct ?? 0).toBeGreaterThan(
+        ITEMS[id].modifiers?.meleeDamagePct ?? 0,
+      );
+    }
+
+    for (const id of ['void_helm', 'void_body', 'void_amulet', 'celestial_body', 'celestial_shield', 'slayer_ward_shield', 'uniq_stoneheart_plate']) {
+      expect(getEquipmentStyleTag(ITEMS[id])).toBe('hybrid');
+      expect(ITEMS[id].modifiers?.meleeDamagePct ?? 0).toBe(0);
+    }
+
+    for (const id of ['oak_bow', 'r_briar_body', 'r_em_body', 'shadow_bow', 'stormrend_body']) {
+      expect(getEquipmentStyleTag(ITEMS[id])).toBe('ranged');
+    }
+    for (const id of ['apprentice_staff', 'm_app_body', 'm_tide_body', 'astral_staff', 'eternity_body']) {
+      expect(getEquipmentStyleTag(ITEMS[id])).toBe('magic');
+    }
+    expect(getEquipmentStyleTag(ITEMS.tool_pick_iron)).toBeNull();
+    expect(getEquipmentStyleTag(ITEMS.food_trout)).toBeNull();
+
+    // Equipping Melee armor boosts melee damage multiplier vs unequipped
+    const st = createInitialState(1, 'MeleeTagTest');
+    const bareMeleeMult = computeModifiers(st).damageMult('melee');
+    st.equipmentSets[0].body = 'emerald_body';
+    expect(computeModifiers(st).damageMult('melee')).toBeGreaterThan(bareMeleeMult);
+
+    // Tooltip includes Combat Style & Melee DMG bonus
+    const tip = buildItemTooltipLines(ITEMS.iron_body);
+    expect(tip[0]).toBe('Combat Style: MELEE');
+    expect(tip.join(' ')).toContain('+2% Melee DMG');
+
+    // Combat Style sort orders Melee -> Ranged -> Magic -> Hybrid -> non-combat
+    const sorted = sortRecordByMode(
+      {
+        log_oak: 5,
+        void_body: 1,
+        astral_staff: 1,
+        shadow_bow: 1,
+        iron_body: 1,
+      },
+      'style',
+    );
+    expect(Object.keys(sorted)).toEqual(['iron_body', 'shadow_bow', 'astral_staff', 'void_body', 'log_oak']);
+  });
+
+  it('assigns tags to every item (metals, crafting, logs, food, hybrid, etc.) and auto-routes bank tabs by tag', () => {
+    // Every item in the game has at least one tag
+    for (const item of ALL_ITEMS) {
+      expect(getItemTags(item).length).toBeGreaterThan(0);
+    }
+
+    expect(getPrimaryItemTag(ITEMS.ore_iron)).toBe('metals');
+    expect(getPrimaryItemTag(ITEMS.bar_emerald)).toBe('metals');
+    expect(getPrimaryItemTag(ITEMS.mat_hide_soft)).toBe('crafting');
+    expect(getPrimaryItemTag(ITEMS.mat_emerald)).toBe('crafting');
+    expect(getPrimaryItemTag(ITEMS.mat_refine_stone)).toBe('crafting');
+    expect(getPrimaryItemTag(ITEMS.log_oak)).toBe('wood');
+    expect(getPrimaryItemTag(ITEMS.mat_bones)).toBe('bones');
+    expect(getPrimaryItemTag(ITEMS.fish_raw_salmon)).toBe('fish');
+    expect(getPrimaryItemTag(ITEMS.food_trout)).toBe('food');
+    expect(getPrimaryItemTag(ITEMS.herb_moonleaf)).toBe('seeds');
+    expect(getPrimaryItemTag(ITEMS.seed_turnip)).toBe('seeds');
+    expect(getItemTags(ITEMS.crop_turnip)).toEqual(expect.arrayContaining(['food', 'seeds']));
+    expect(getPrimaryItemTag(ITEMS.pot_combat_1)).toBe('potions');
+    expect(getPrimaryItemTag(ITEMS.chest_void)).toBe('chests');
+    expect(getPrimaryItemTag(ITEMS.tool_pick_iron)).toBe('tools');
+    expect(getItemTags(ITEMS.uniq_wolf_fang_blade)).toEqual(expect.arrayContaining(['melee', 'unique']));
+    expect(getItemTags(ITEMS[toShinyId('emerald_body')])).toEqual(expect.arrayContaining(['melee', 'shiny']));
+    expect(buildItemTooltipLines(ITEMS.ore_iron)[0]).toBe('Tags: Metals');
+    expect(buildItemTooltipLines(ITEMS.mat_emerald)[0]).toBe('Tags: Crafting Mat');
+
+    // Bank tab tag routing: items matching tab tags automatically flow into that tab
+    const bank: Record<string, number> = {
+      ore_iron: 25,
+      bar_bronze: 10,
+      mat_emerald: 4,
+      void_body: 1,
+      slayer_ward_shield: 1,
+      emerald_body: 1,
+      log_oak: 50,
+    };
+    const tabs: Array<{ id: string; name: string; itemIds: string[]; rules: ('metals' | 'crafting' | 'hybrid')[]; excludedItemIds?: string[] }> = [
+      { id: 't_mats', name: 'Materials', itemIds: [], rules: ['metals', 'crafting'] },
+      { id: 't_hyb', name: 'Hybrid', itemIds: [], rules: ['hybrid'] },
+    ];
+
+    expect(getOrderedBankTabItemIds(bank, [], tabs, 't_mats')).toEqual(['ore_iron', 'bar_bronze', 'mat_emerald']);
+    expect(getOrderedBankTabItemIds(bank, [], tabs, 't_hyb')).toEqual(['void_body', 'slayer_ward_shield']);
+    expect(getOrderedBankTabItemIds(bank, [], tabs, null)).toEqual(['emerald_body', 'log_oak']);
+
+    // Manual drag overrides tag routing; excluding returns an item to Main
+    tabs[1].itemIds.push('ore_iron');
+    expect(resolveItemBankTabId('ore_iron', tabs)).toBe('t_hyb');
+    tabs[0].excludedItemIds = ['bar_bronze'];
+    expect(resolveItemBankTabId('bar_bronze', tabs)).toBeNull();
+    expect(getOrderedBankTabItemIds(bank, [], tabs, null)).toContain('bar_bronze');
+  });
+
+  it('supports Slayer Surge/Overdrive/Auto-Switch upgrades, Shiny/Lucky monsters, Collection buffs, loot-box chest auto-open, XP balance, and live feed logs', () => {
+    const state = createInitialState(1, 'SlayerOverdrive');
+    // 1. Expanded Slayer Shop with Battle Surge, Battle Overdrive, and Auto-Switch Loadout
+    expect(SLAYER_SHOP.length).toBeGreaterThanOrEqual(24);
+    expect(SLAYER_SHOP.some((s) => s.upgradeKey === 'autoSwitchLoadout')).toBe(true);
+    expect(SLAYER_SHOP.some((s) => s.upgradeKey === 'slayerSurgeCharge')).toBe(true);
+    expect(SLAYER_SHOP.some((s) => s.upgradeKey === 'slayerOverdriveDur')).toBe(true);
+    expect(SLAYER_SHOP.some((s) => s.upgradeKey === 'slayerOverdrivePow')).toBe(true);
+
+    state.slayerUpgrades.slayerSurgeCharge = 3;
+    state.slayerUpgrades.slayerOverdriveDur = 2;
+    state.slayerUpgrades.slayerOverdrivePow = 2;
+    state.slayerUpgrades.slayerSpecCd = 2;
+    state.slayerUpgrades.slayerVariantLure = 2;
+    const mods = computeModifiers(state);
+    expect(mods.combatSurgeGainMult).toBeGreaterThan(1.5);
+    expect(mods.overdriveDurationMs).toBe(20_000);
+    expect(mods.specialCooldownMs).toBe(9_500);
+    expect(mods.shinyMonsterChance).toBeGreaterThan(0.06);
+    expect(mods.globalXpMult).toBeLessThan(0.8); // Calibrated global XP pace
+    expect(GLOBAL_XP_PACE).toBeLessThan(0.6);
+
+    // 2. Merged Shiny-only monster variant (no Lucky variant!)
+    expect(rollMonsterVariant(mods, fixedRng(0.01), false)).toBe('shiny');
+    expect(rollMonsterVariant(mods, fixedRng(mods.shinyMonsterChance + 0.005), false)).toBe('normal');
+    expect(rollMonsterVariant(mods, fixedRng(0.95), false)).toBe('normal');
+    const shinyStats = getMonsterVariantStats('shiny');
+    expect(shinyStats.hpMult).toBeGreaterThan(1.3);
+    expect(shinyStats.goldMult).toBeGreaterThanOrEqual(3);
+    expect(shinyStats.dropMult).toBeGreaterThanOrEqual(2.5);
+    expect(shinyStats.extraRolls).toBeGreaterThanOrEqual(2);
+
+    // 3. Loadout style auto-detection & Slayer weakness auto-switcher
+    state.qolUpgrades.qol_equip_sets = 2;
+    state.slayerUpgrades.autoSwitchLoadout = 1;
+    state.autoSwitchLoadoutEnabled = true;
+    state.equipmentSets[0].weapon = 'bronze_sword'; // melee
+    state.equipmentSets[1].weapon = 'oak_bow'; // ranged
+    state.equipmentSets[2].weapon = 'apprentice_staff'; // magic
+    expect(getLoadoutCombatStyle(state.equipmentSets[0])).toBe('melee');
+    expect(getLoadoutCombatStyle(state.equipmentSets[1])).toBe('ranged');
+    expect(getLoadoutCombatStyle(state.equipmentSets[2])).toBe('magic');
+    // vs melee foe -> switches to magic (Set #2)
+    expect(autoSwitchEquipmentSetForEnemy(state, 'melee')).toBe(true);
+    expect(state.activeEquipmentSet).toBe(2);
+    expect(state.combatStyle).toBe('magic');
+    // vs magic foe -> switches to ranged (Set #1)
+    expect(autoSwitchEquipmentSetForEnemy(state, 'magic')).toBe(true);
+    expect(state.activeEquipmentSet).toBe(1);
+    expect(state.combatStyle).toBe('ranged');
+    // vs ranged foe -> switches to melee (Set #0)
+    expect(autoSwitchEquipmentSetForEnemy(state, 'ranged')).toBe(true);
+    expect(state.activeEquipmentSet).toBe(0);
+    expect(state.combatStyle).toBe('melee');
+
+    // 4. Collection Log Milestones grant permanent stacking buffs
+    const baseGoldMult = computeModifiers(state).goldMult;
+    state.discoveredItems = ALL_ITEMS.slice(0, 40).map((i) => i.id);
+    expect(getCollectionLogScore(state)).toBeGreaterThanOrEqual(40);
+    expect(getUnlockedCollectionMilestones(state).length).toBeGreaterThanOrEqual(2);
+    expect(COLLECTION_MILESTONES.length).toBeGreaterThanOrEqual(10);
+    expect(computeModifiers(state).goldMult).toBeGreaterThan(baseGoldMult);
+
+    // 5. Auto-open chest into Monster Loot Box deposits opened chest items right inside lootBox!
+    const lbState = createInitialState(1, 'LootBoxChest');
+    lbState.qolUpgrades.qol_auto_open_chests = 1;
+    lbState.autoOpenChestsEnabled = true;
+    lbState.lootBox = {};
+    lbState.inventory = {};
+    lbState.discoveredItems = [];
+    const ev = createEmptyTickEvents();
+    addItemOrAutoOpenChest(lbState, 'chest_wood', 1, computeModifiers(lbState), fixedRng(0.5), ev, 'loot_box');
+    expect(Object.keys(lbState.lootBox).length).toBeGreaterThan(0);
+    expect(Object.keys(lbState.inventory).length).toBe(0);
+    expect(ev.logEntries.some((l) => l.title.includes('Collection Log'))).toBe(true);
+
+    // 6. Nerfed chest (-30%) and unique (-25%) drop rates on monsters
+    const wolfDrops = MONSTERS.dire_wolf.drops;
+    expect(wolfDrops.find((d) => d.itemId === 'chest_wood')!.chance).toBeCloseTo(0.07, 3);
+    expect(wolfDrops.find((d) => d.itemId === 'uniq_wolf_fang_blade')!.chance).toBeCloseTo(0.0263, 3);
+  });
+
+  it('supports Eternal gear (+40% stats & Rebirth carry-over), Bank loadout edit isolation, and 1-to-1 unique monster sprites', () => {
+    // 1. Eternal gear stats > Shiny > Normal, compatible set bonus, eternal tag, tier key
+    const base = ITEMS.adamant_sword;
+    const shiny = ITEMS[toShinyId('adamant_sword')];
+    const eternal = ITEMS[toEternalId('adamant_sword')];
+    expect(eternal).toBeDefined();
+    expect(eternal.isEternal).toBe(true);
+    expect(isEternalItemId(eternal.id)).toBe(true);
+    expect(eternal.stats!.attackBonus!).toBeGreaterThan(shiny.stats!.attackBonus!);
+    expect(shiny.stats!.attackBonus!).toBeGreaterThan(base.stats!.attackBonus!);
+    expect(eternal.stats!.attackIntervalMs!).toBeLessThan(shiny.stats!.attackIntervalMs!);
+    expect(eternal.value).toBeGreaterThan(shiny.value);
+    expect(getItemTags(eternal)).toEqual(expect.arrayContaining(['melee', 'eternal']));
+    expect(getItemTierKey(eternal.id)).toBe('adamant');
+    expect(ITEMS[toEternalId('adamant_helm')].setId).toBe(ITEMS.adamant_helm.setId);
+
+    // 2. Eternal gear AND its Forge refinement carry over Rebirth while regular gear resets
+    const rbState = createInitialState(1, 'EternalHero');
+    const etSword = toEternalId('void_greatsword');
+    const etHelm = toEternalId('emerald_helm');
+    rbState.bank[etSword] = 1;
+    rbState.bank.iron_sword = 2;
+    rbState.inventory[etHelm] = 1;
+    rbState.itemRefinement[etSword] = 12;
+    rbState.itemRefinement.iron_sword = 5;
+    expect(countOwnedEternalItems(rbState)).toBe(2);
+
+    const rbRes = executeRebirth(rbState);
+    expect(rbRes.eternalsKept).toBe(2);
+    expect(rbState.bank[etSword]).toBe(1);
+    expect(rbState.bank[etHelm]).toBe(1);
+    expect(rbState.bank.iron_sword).toBeUndefined();
+    expect(rbState.itemRefinement[etSword]).toBe(12);
+    expect(rbState.itemRefinement.iron_sword).toBeUndefined();
+    expect(rbState.lockedItems[etSword]).toBe(true);
+
+    // 3. Bank loadout editing does NOT change active combat loadout or combatStyle
+    const init = createInitialState(1, 'BankIsolation');
+    init.qolUpgrades.qol_equip_sets = 2;
+    init.bank.bronze_sword = 1;
+    init.bank.oak_bow = 1;
+    init.equipmentSets[0].weapon = 'bronze_sword';
+    init.activeEquipmentSet = 0;
+    init.combatStyle = 'melee';
+    useGameStore.setState({ state: init });
+
+    useGameStore.getState().equipItem('oak_bow', 'weapon', 1);
+    const afterEquip = useGameStore.getState().state;
+    expect(afterEquip.activeEquipmentSet).toBe(0);
+    expect(afterEquip.combatStyle).toBe('melee');
+    expect(afterEquip.equipmentSets[0].weapon).toBe('bronze_sword');
+    expect(afterEquip.equipmentSets[1].weapon).toBe('oak_bow');
+
+    useGameStore.getState().unequipSlot('weapon', 1);
+    const afterUnequip = useGameStore.getState().state;
+    expect(afterUnequip.activeEquipmentSet).toBe(0);
+    expect(afterUnequip.combatStyle).toBe('melee');
+    expect(afterUnequip.equipmentSets[1].weapon).toBeNull();
+
+    // 4. Every monster & world boss has its own distinct 1-to-1 spriteKey registered in SPRITE_PATHS
+    expect(MONSTERS.briar_boar.spriteKey).toBe('mon_briar_boar');
+    expect(MONSTERS.briar_boar.spriteKey).not.toBe(MONSTERS.dire_wolf.spriteKey);
+    const seenSpriteKeys = new Set<string>();
+    for (const m of ALL_MONSTERS) {
+      expect(SPRITE_PATHS[m.spriteKey]).toBeDefined();
+      expect(seenSpriteKeys.has(m.spriteKey)).toBe(false);
+      seenSpriteKeys.add(m.spriteKey);
+    }
+  });
+
+  it('supports Auto-Heal & safe knockout in Larceny and Wayfaring plus balanced XP/rewards', () => {
+    // 1. Larceny Auto-Heal on failed heist (consumes food from inventory)
+    const larc = createInitialState(1, 'Thief');
+    larc.qolUpgrades.qol_autoeat = 3; // 45% threshold
+    larc.autoEatEnabled = true;
+    larc.inventory = { food_trout: 5 };
+    delete larc.bank.food_trout;
+    larc.equippedFoodId = 'food_trout';
+    larc.currentHp = 40;
+    larc.activeTask = {
+      skillId: 'thieving',
+      actionId: 'th_drifter',
+      progressMs: 0,
+      startedAt: Date.now(),
+      xpGainedSession: 0,
+      itemsGainedSession: 0,
+    };
+    const larcMods = computeModifiers(larc);
+    const larcSafety = calculateSkillingSafety(larc, getThievingFailDamage(1, larcMods), larcMods);
+    expect(larcSafety.status).toBe('SAFE');
+    expect(larcSafety.hasFood).toBe(true);
+    const larcEv = createEmptyTickEvents();
+    // fixedRng(0.99) triggers stealth failure
+    tickSkillTask(larc, 2000, larcMods, larcEv, fixedRng(0.99));
+    expect(larc.inventory.food_trout ?? 0).toBeLessThan(5);
+    expect(larc.currentHp).toBeGreaterThan(40);
+    expect(larc.activeTask).not.toBeNull();
+
+    // 2. Larceny knockout safely stops task and restores HP when out of food
+    larc.inventory = {};
+    larc.bank = {};
+    larc.autoEatEnabled = false;
+    larc.currentHp = 2;
+    tickSkillTask(larc, 2000, larcMods, createEmptyTickEvents(), fixedRng(0.99));
+    expect(larc.activeTask).toBeNull();
+    expect(larc.currentHp).toBeGreaterThanOrEqual(25);
+
+    // 3. Wayfaring Auto-Heal on Reckless trap hit & Frenzy Surge charge on clear
+    const way = createInitialState(1, 'Runner');
+    way.qolUpgrades.qol_autoeat = 3;
+    way.autoEatEnabled = true;
+    way.agilityStance = 'reckless';
+    way.bank.food_trout = 5;
+    way.equippedFoodId = 'food_trout';
+    way.currentHp = 42;
+    way.activeTask = {
+      skillId: 'agility',
+      actionId: 'trial_rooftops',
+      progressMs: 0,
+      startedAt: Date.now(),
+      xpGainedSession: 0,
+      itemsGainedSession: 0,
+    };
+    const wayMods = computeModifiers(way);
+    expect(calculateSkillingSafety(way, getWayfaringTrapDamage('reckless', wayMods), wayMods).status).toBe('SAFE');
+    // Trap hit triggers Auto-Heal
+    const okTrap = resolveAgilityTrialRun(way, 'trial_rooftops', wayMods, createEmptyTickEvents(), fixedRng(0.99));
+    expect(okTrap).toBe(false);
+    expect(way.bank.food_trout).toBeLessThan(5);
+    expect(way.currentHp).toBeGreaterThan(42);
+    // Successful lap charges Golden Frenzy surge meter
+    const beforeSurge = way.surgeCharge ?? 0;
+    const okClear = resolveAgilityTrialRun(way, 'trial_rooftops', wayMods, createEmptyTickEvents(), fixedRng(0.1));
+    expect(okClear).toBe(true);
+    expect(way.surgeCharge).toBeGreaterThan(beforeSurge);
+
+    // Wayfaring exhaustion cleanly stops task
+    way.bank = {};
+    way.autoEatEnabled = false;
+    way.currentHp = 5;
+    resolveAgilityTrialRun(way, 'trial_rooftops', wayMods, createEmptyTickEvents(), fixedRng(0.99));
+    expect(way.activeTask).toBeNull();
+    expect(way.currentHp).toBeGreaterThanOrEqual(25);
+
+    // 4. calculateCombatSafety counts food in inventory (not just bank)
+    const cb = createInitialState(1, 'InvFoodSafety');
+    cb.qolUpgrades.qol_autoeat = 3;
+    cb.autoEatEnabled = true;
+    delete cb.bank.food_trout;
+    cb.inventory = { food_trout: 5 };
+    cb.equippedFoodId = 'food_trout';
+    expect(calculateCombatSafety(cb, MONSTERS.dire_wolf, computeModifiers(cb)).hasFood).toBe(true);
+
+    // 5. Devotion bone XP + active vow combat XP, Bounty per-kill XP, Cultivating farmXp, Contract gold & Rebirth collection shards
+    const dev = createInitialState(1, 'Balanced');
+    dev.qolUpgrades.qol_auto_bury = 1;
+    dev.autoBuryBonesEnabled = true;
+    const devEv = createEmptyTickEvents();
+    addItemOrAutoOpenChest(dev, 'mat_bones', 1, computeModifiers(dev), fixedRng(0.5), devEv, 'inventory');
+    expect(dev.skills.prayer.xp).toBeGreaterThanOrEqual(Math.floor(20 * 7.5 * GLOBAL_XP_PACE));
+
+    // Active Sacred Vows grant Devotion XP in combat
+    dev.activePrayers = ['pr_precision'];
+    dev.prayerPoints = 100;
+    dev.skills.attack.level = 50;
+    dev.skills.strength.level = 50;
+    dev.currentHp = 100;
+    dev.activeCombat = {
+      mode: 'zone',
+      zoneId: 'zone_woods',
+      monsterId: 'dire_wolf',
+      enemyHp: 500,
+      enemyMaxHp: 500,
+      enemyPhase: 1,
+      enemyAttackCount: 0,
+      playerAttackProgressMs: 0,
+      enemyAttackProgressMs: 0,
+      enemyTelegraph: null,
+      petCooldownProgressMs: 0,
+      respawnTimerMs: 0,
+      killsThisSession: 0,
+      xpThisSession: 0,
+      goldThisSession: 0,
+      lastDamageDealt: 0,
+      lastDamageTaken: 0,
+      lastHitCrit: false,
+      lastHealAmount: 0,
+      lastHitSeq: 0,
+      lastPlayerHitSeq: 0,
+      lastHealSeq: 0,
+      lastPetEvent: null,
+      lastPetEventSeq: 0,
+      recentLogs: [],
+    };
+    const prayBefore = dev.skills.prayer.xp;
+    tickCombat(dev, 3000, computeModifiers(dev), createEmptyTickEvents(), fixedRng(0.2));
+    expect(dev.skills.prayer.xp).toBeGreaterThan(prayBefore);
+
+    // Bounty per-kill XP
+    dev.slayerTask = { tier: 'easy', monsterId: 'dire_wolf', required: 5, progress: 0, rewardCoins: 50 };
+    dev.activeCombat!.enemyHp = 1;
+    dev.activeCombat!.respawnTimerMs = 0;
+    tickCombat(dev, 3000, computeModifiers(dev), createEmptyTickEvents(), fixedRng(0.2));
+    expect(dev.skills.slayer.xp).toBeGreaterThan(0);
+
+    // Cultivating farmXp boost, Contract nonlinear scaling, and Rebirth Collection Log shard bonus
+    expect(ITEMS.seed_turnip.farmXp).toBeGreaterThanOrEqual(160);
+    expect(ITEMS.seed_spirit.farmXp).toBeGreaterThanOrEqual(4000);
+    expect(GLOBAL_XP_PACE).toBeLessThan(0.6);
+
+    const lowCt = rollContract({ ...createInitialState(1), metaTotalLevel: 21 });
+    const hiCt = rollContract({ ...createInitialState(1), metaTotalLevel: 1000 });
+    expect(hiCt.rewardGold).toBeGreaterThan(lowCt.rewardGold * 5);
+    expect(hiCt.rewardSurge).toBe(25);
+
+    const rbBase = createInitialState(1, 'ShardsA');
+    rbBase.claimedQuests = Array.from({ length: 30 }, (_, i) => `q_${i}`);
+    const rbCol = createInitialState(1, 'ShardsB');
+    rbCol.claimedQuests = Array.from({ length: 30 }, (_, i) => `q_${i}`);
+    rbCol.discoveredItems = Array.from({ length: 160 }, (_, i) => `fake_${i}`);
+    expect(calculateRebirthShards(rbCol)).toBeGreaterThan(calculateRebirthShards(rbBase));
+  });
+});

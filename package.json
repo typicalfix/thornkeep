@@ -1,0 +1,69 @@
+{
+  "name": "thornkeep-age-of-embers",
+  "productName": "Thornkeep - Age of Embers",
+  "version": "1.1.0",
+  "description": "Dark-fantasy native Windows idle RPG featuring custom hero creation, gear-reactive avatars, animated combat, 21 interlocking skills, dungeons, world bosses, pets, and rebirth progression.",
+  "main": "dist-electron/main.js",
+  "scripts": {
+    "dev:renderer": "vite",
+    "sprites:install": "node scripts/install-new-sprites.mjs",
+    "build:renderer": "node scripts/install-new-sprites.mjs && vite build",
+    "build:electron": "tsc -p tsconfig.electron.json",
+    "build": "npm run build:renderer && npm run build:electron",
+    "start": "npm run build && electron .",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.electron.json --noEmit",
+    "package:win": "npm run build && node scripts/package-win.mjs",
+    "package:portable": "npm run build && electron-builder --win portable --x64 --publish never"
+  },
+  "build": {
+    "appId": "com.thornkeep.ageofembers",
+    "productName": "Thornkeep - Age of Embers",
+    "asar": false,
+    "afterPack": "scripts/after-pack.cjs",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "public/assets/sprites/branding/app_icon.ico",
+      "signAndEditExecutable": false
+    },
+    "portable": {
+      "artifactName": "Thornkeep-Age-of-Embers-Portable.exe"
+    }
+  },
+  "dependencies": {
+    "lucide-react": "^0.475.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "zustand": "^5.0.0"
+  },
+  "devDependencies": {
+    "@electron/packager": "^18.3.6",
+    "@types/node": "^22.10.0",
+    "@types/pngjs": "^6.0.5",
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "@vitejs/plugin-react": "^4.3.4",
+    "electron": "^35.0.0",
+    "electron-builder": "^26.18.0",
+    "jpeg-js": "^0.4.4",
+    "pngjs": "^7.0.0",
+    "typescript": "^5.7.3",
+    "vite": "^6.1.0",
+    "vitest": "^3.0.5"
+  }
+}

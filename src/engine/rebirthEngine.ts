@@ -1,0 +1,202 @@
+import { WORLD_BOSSES_BY_ID } from '../data/combat';
+import { isEternalItemId, ITEMS } from '../data/items';
+import { QUESTS } from '../data/realmSystems';
+import { ALL_SKILL_IDS } from '../data/skills';
+import { MAX_SKILL_LEVEL } from '../data/xp';
+import type { GameState } from '../types/game';
+import { refreshMetaLevels } from './skillEngine';
+
+export function canRebirth(state: GameState): {
+  ready: boolean;
+  reason: string;
+  totalLevel: number;
+  maxSkillsCount: number;
+  totalSkillsCount: number;
+  questsDone: number;
+  questsTotal: number;
+  morvaneCleared: boolean;
+} {
+  const totalLevel = ALL_SKILL_IDS.reduce((s, sid) => s + (state.skills[sid]?.level ?? 1), 0);
+  const maxSkillsCount = ALL_SKILL_IDS.filter((sid) => (state.skills[sid]?.level ?? 1) >= MAX_SKILL_LEVEL).length;
+  const totalSkillsCount = ALL_SKILL_IDS.length;
+  const eligibleQuests = QUESTS.filter((q) => {
+    if (q.kind === 'rebirth_count' && state.rebirthCount < q.target) return false;
+    if (q.bossId) {
+      const req = WORLD_BOSSES_BY_ID[q.bossId]?.rebirthReq ?? 0;
+      if (state.rebirthCount < req) return false;
+    }
+    return true;
+  });
+  const questsDone = eligibleQuests.filter((q) => state.claimedQuests.includes(q.id)).length;
+  const questsTotal = eligibleQuests.length;
+  const morvaneCleared = Boolean(state.bossFirstCleared.wb_morvane);
+
+  const allSkillsMaxed = maxSkillsCount >= totalSkillsCount;
+  const allQuestsClaimed = questsDone >= questsTotal;
+  const ready = allSkillsMaxed && allQuestsClaimed;
+
+  let reason = 'All skills maxed & all quests claimed — ready to ascend!';
+  if (!allSkillsMaxed && !allQuestsClaimed) {
+    reason = `Max all skills (${maxSkillsCount}/${totalSkillsCount}) and claim all quests (${questsDone}/${questsTotal}).`;
+  } else if (!allSkillsMaxed) {
+    reason = `Max all skills to Lv ${MAX_SKILL_LEVEL} (${maxSkillsCount}/${totalSkillsCount}).`;
+  } else if (!allQuestsClaimed) {
+    reason = `Claim all quests (${questsDone}/${questsTotal}).`;
+  }
+
+  return {
+    ready,
+    reason,
+    totalLevel,
+    maxSkillsCount,
+    totalSkillsCount,
+    questsDone,
+    questsTotal,
+    morvaneCleared,
+  };
+}
+
+export function calculateRebirthShards(state: GameState): number {
+  const totalLevel = ALL_SKILL_IDS.reduce((s, sid) => s + (state.skills[sid]?.level ?? 1), 0);
+  const levelPart = Math.floor(totalLevel / 15);
+  const questPart = state.claimedQuests.length * 2;
+  const bossPart =
+    (state.bossKills.wb_kaelith ?? 0) * 10 +
+    (state.bossKills.wb_vorgath ?? 0) * 20 +
+    (state.bossKills.wb_morvane ?? 0) * 25 +
+    (state.bossKills.wb_serath ?? 0) * 45 +
+    (state.bossKills.wb_azhurak ?? 0) * 85 +
+    (state.bossKills.wb_solarys ?? 0) * 120 +
+    (state.bossKills.wb_kaelor ?? 0) * 150 +
+    (state.bossKills.wb_veyla ?? 0) * 150 +
+    (state.bossKills.wb_thalor ?? 0) * 165;
+  const dgPart = Math.floor(
+    Object.values(state.dungeonBestFloors).reduce((s, f) => s + f, 0) / 5,
+  );
+  const killPart = Math.min(120, Math.floor((state.totalKills ?? 0) / 25));
+  const collectionPart = Math.floor((state.discoveredItems?.length ?? 0) / 8);
+  const raw = 200 + levelPart + questPart + bossPart + dgPart + killPart + collectionPart;
+  return Math.max(250, Math.floor(raw * (1 + state.rebirthCount * 0.35)));
+}
+
+export function countOwnedEternalItems(state: GameState): number {
+  const collected = new Map<string, number>();
+  for (const bag of [state.bank, state.inventory ?? {}, state.lootBox ?? {}]) {
+    for (const [id, qty] of Object.entries(bag)) {
+      if (qty > 0 && isEternalItemId(id) && ITEMS[id]) {
+        collected.set(id, (collected.get(id) ?? 0) + Math.floor(qty));
+      }
+    }
+  }
+  for (const eq of state.equipmentSets) {
+    for (const id of Object.values(eq)) {
+      if (id && isEternalItemId(id) && ITEMS[id] && !collected.has(id)) {
+        collected.set(id, 1);
+      }
+    }
+  }
+  let total = 0;
+  for (const qty of collected.values()) total += qty;
+  return total;
+}
+
+export function executeRebirth(state: GameState): {
+  shardsEarned: number;
+  newRebirthCount: number;
+  eternalsKept: number;
+} {
+  const shardsEarned = calculateRebirthShards(state);
+
+  // Gather ALL ∞ Eternal items (from Bank, Inventory, Loot Box & Equipment Sets) + their Forge refinements!
+  const keptEternals: Record<string, number> = {};
+  for (const bag of [state.bank, state.inventory ?? {}, state.lootBox ?? {}]) {
+    for (const [id, qty] of Object.entries(bag)) {
+      if (qty > 0 && isEternalItemId(id) && ITEMS[id]) {
+        keptEternals[id] = (keptEternals[id] ?? 0) + Math.floor(qty);
+      }
+    }
+  }
+  for (const eq of state.equipmentSets) {
+    for (const id of Object.values(eq)) {
+      if (id && isEternalItemId(id) && ITEMS[id] && !keptEternals[id]) {
+        keptEternals[id] = 1;
+      }
+    }
+  }
+  const keptRefinements: Record<string, number> = {};
+  for (const [id, rank] of Object.entries(state.itemRefinement ?? {})) {
+    if (rank > 0 && isEternalItemId(id) && keptEternals[id]) {
+      keptRefinements[id] = rank;
+    }
+  }
+  const eternalsKept = Object.values(keptEternals).reduce((s, q) => s + q, 0);
+
+  state.rebirthCount += 1;
+  state.rebirthShards += shardsEarned;
+
+  for (const sid of ALL_SKILL_IDS) {
+    state.skills[sid] = { xp: 0, level: 1 };
+  }
+
+  state.gold = 5000 * state.rebirthCount;
+  state.activeTask = null;
+  state.activeCombat = null;
+  state.slayerTask = null;
+  state.bonfireRemainingMs = 0;
+  state.bonfireBonusPct = 0;
+  state.frenzyRemainingMs = 0;
+  state.surgeCharge = 0;
+  state.killStreak = 0;
+
+  // Preserve: characterCreated, characterAppearance, ownedPets, activePetId,
+  // factionRep, swornFaction, huntingUpgrades, huntingTrophies, qolUpgrades,
+  // maxBankSlots, dungeonCheckpoints, dungeonBestFloors, unlockedAchievements,
+  // rebirthTalents, bossFirstCleared, bankTabs, settings, AND ∞ Eternal gear (+ its Forge refinement)!
+
+  state.inventory = {};
+  state.lootBox = {};
+  state.activePotionCharges = {};
+  state.bankPlaceholders = [];
+  state.itemRefinement = keptRefinements;
+  state.bank = {
+    bronze_sword: 1,
+    food_salmon: 30 + state.rebirthCount * 15,
+    chest_ashen: 2 + Math.min(8, state.rebirthCount),
+    mat_refine_stone: 5 + state.rebirthCount * 3,
+    ...keptEternals,
+  };
+  for (const eid of Object.keys(keptEternals)) {
+    state.lockedItems[eid] = true;
+  }
+  state.equippedFoodId = 'food_salmon';
+  state.equipmentSets = [
+    {
+      weapon: 'bronze_sword',
+      offhand: null,
+      helm: null,
+      body: null,
+      legs: null,
+      ring: null,
+      amulet: null,
+      cape: null,
+      tool: null,
+      potion: null,
+    },
+    {
+      weapon: null, offhand: null, helm: null, body: null, legs: null,
+      ring: null, amulet: null, cape: null, tool: null, potion: null,
+    },
+    {
+      weapon: null, offhand: null, helm: null, body: null, legs: null,
+      ring: null, amulet: null, cape: null, tool: null, potion: null,
+    },
+  ];
+  state.activeEquipmentSet = 0;
+  state.combatStyle = 'melee';
+  state.currentHp = 100;
+  state.prayerPoints = 165;
+  state.totalTimePlayedRebirthMs = 0;
+
+  refreshMetaLevels(state);
+  return { shardsEarned, newRebirthCount: state.rebirthCount, eternalsKept };
+}

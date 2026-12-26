@@ -1,0 +1,587 @@
+import { getUnlockedCollectionMilestones } from '../data/collectionMilestones';
+import { ARMOR_SETS, ITEMS } from '../data/items';
+
+// Global XP pace calibrated for steady early/mid progression
+export const GLOBAL_XP_PACE = 0.54;
+import {
+  ACHIEVEMENTS,
+  FACTION_MILESTONES,
+  FACTIONS,
+  factionRankFromRep,
+  getActiveWorldEvent,
+  PETS_BY_ID,
+  REBIRTH_MILESTONES,
+  REBIRTH_TALENTS,
+  SHOP_UPGRADES_BY_ID,
+} from '../data/realmSystems';
+import { AGILITY_OBSTACLES, PRAYERS_BY_ID } from '../data/supportSystems';
+import { SKILLS } from '../data/skills';
+import type {
+  ArmorSetId,
+  CombatStyle,
+  ComputedModifiers,
+  GameState,
+  ModifierBundle,
+  SkillId,
+} from '../types/game';
+
+interface Acc {
+  globalXpPct: number;
+  combatXpPct: number;
+  skillXpPct: Partial<Record<SkillId, number>>;
+  intervalReductionPct: number;
+  skillIntervalReductionPct: Partial<Record<SkillId, number>>;
+  preservationPct: number;
+  skillPreservationPct: Partial<Record<SkillId, number>>;
+  doublingPct: number;
+  skillDoublingPct: Partial<Record<SkillId, number>>;
+  goldPct: number;
+  dropRatePct: number;
+  petChancePct: number;
+  damagePct: number;
+  meleeDamagePct: number;
+  rangedDamagePct: number;
+  magicDamagePct: number;
+  accuracyPct: number;
+  evasionPct: number;
+  damageReductionPct: number;
+  maxHpFlat: number;
+  maxHpPct: number;
+  attackSpeedPct: number;
+  critChancePct: number;
+  critDamagePct: number;
+  lifestealPct: number;
+  prayerCostReductionPct: number;
+  foodHealingPct: number;
+  slayerCoinsPct: number;
+  hazardResistPct: number;
+  farmYieldPct: number;
+  farmSpeedPct: number;
+  chestLuckPct: number;
+}
+
+function emptyAcc(): Acc {
+  return {
+    globalXpPct: 0,
+    combatXpPct: 0,
+    skillXpPct: {},
+    intervalReductionPct: 0,
+    skillIntervalReductionPct: {},
+    preservationPct: 0,
+    skillPreservationPct: {},
+    doublingPct: 0,
+    skillDoublingPct: {},
+    goldPct: 0,
+    dropRatePct: 0,
+    petChancePct: 0,
+    damagePct: 0,
+    meleeDamagePct: 0,
+    rangedDamagePct: 0,
+    magicDamagePct: 0,
+    accuracyPct: 0,
+    evasionPct: 0,
+    damageReductionPct: 0,
+    maxHpFlat: 0,
+    maxHpPct: 0,
+    attackSpeedPct: 0,
+    critChancePct: 0,
+    critDamagePct: 0,
+    lifestealPct: 0,
+    prayerCostReductionPct: 0,
+    foodHealingPct: 0,
+    slayerCoinsPct: 0,
+    hazardResistPct: 0,
+    farmYieldPct: 0,
+    farmSpeedPct: 0,
+    chestLuckPct: 0,
+  };
+}
+
+function merge(acc: Acc, mods?: ModifierBundle, mult = 1): void {
+  if (!mods || mult === 0) return;
+  if (mods.globalXpPct) acc.globalXpPct += mods.globalXpPct * mult;
+  if (mods.combatXpPct) acc.combatXpPct += mods.combatXpPct * mult;
+  if (mods.intervalReductionPct) acc.intervalReductionPct += mods.intervalReductionPct * mult;
+  if (mods.preservationPct) acc.preservationPct += mods.preservationPct * mult;
+  if (mods.doublingPct) acc.doublingPct += mods.doublingPct * mult;
+  if (mods.goldPct) acc.goldPct += mods.goldPct * mult;
+  if (mods.dropRatePct) acc.dropRatePct += mods.dropRatePct * mult;
+  if (mods.petChancePct) acc.petChancePct += mods.petChancePct * mult;
+  if (mods.damagePct) acc.damagePct += mods.damagePct * mult;
+  if (mods.meleeDamagePct) acc.meleeDamagePct += mods.meleeDamagePct * mult;
+  if (mods.rangedDamagePct) acc.rangedDamagePct += mods.rangedDamagePct * mult;
+  if (mods.magicDamagePct) acc.magicDamagePct += mods.magicDamagePct * mult;
+  if (mods.accuracyPct) acc.accuracyPct += mods.accuracyPct * mult;
+  if (mods.evasionPct) acc.evasionPct += mods.evasionPct * mult;
+  if (mods.damageReductionPct) acc.damageReductionPct += mods.damageReductionPct * mult;
+  if (mods.maxHpFlat) acc.maxHpFlat += mods.maxHpFlat * mult;
+  if (mods.maxHpPct) acc.maxHpPct += mods.maxHpPct * mult;
+  if (mods.attackSpeedPct) acc.attackSpeedPct += mods.attackSpeedPct * mult;
+  if (mods.critChancePct) acc.critChancePct += mods.critChancePct * mult;
+  if (mods.critDamagePct) acc.critDamagePct += mods.critDamagePct * mult;
+  if (mods.lifestealPct) acc.lifestealPct += mods.lifestealPct * mult;
+  if (mods.prayerCostReductionPct) acc.prayerCostReductionPct += mods.prayerCostReductionPct * mult;
+  if (mods.foodHealingPct) acc.foodHealingPct += mods.foodHealingPct * mult;
+  if (mods.slayerCoinsPct) acc.slayerCoinsPct += mods.slayerCoinsPct * mult;
+  if (mods.hazardResistPct) acc.hazardResistPct += mods.hazardResistPct * mult;
+  if (mods.farmYieldPct) acc.farmYieldPct += mods.farmYieldPct * mult;
+  if (mods.farmSpeedPct) acc.farmSpeedPct += mods.farmSpeedPct * mult;
+  if (mods.chestLuckPct) acc.chestLuckPct += mods.chestLuckPct * mult;
+  if (mods.skillXpPct) {
+    for (const [k, v] of Object.entries(mods.skillXpPct)) {
+      if (v) acc.skillXpPct[k as SkillId] = (acc.skillXpPct[k as SkillId] ?? 0) + v * mult;
+    }
+  }
+  if (mods.skillIntervalReductionPct) {
+    for (const [k, v] of Object.entries(mods.skillIntervalReductionPct)) {
+      if (v) acc.skillIntervalReductionPct[k as SkillId] = (acc.skillIntervalReductionPct[k as SkillId] ?? 0) + v * mult;
+    }
+  }
+  if (mods.skillPreservationPct) {
+    for (const [k, v] of Object.entries(mods.skillPreservationPct)) {
+      if (v) acc.skillPreservationPct[k as SkillId] = (acc.skillPreservationPct[k as SkillId] ?? 0) + v * mult;
+    }
+  }
+  if (mods.skillDoublingPct) {
+    for (const [k, v] of Object.entries(mods.skillDoublingPct)) {
+      if (v) acc.skillDoublingPct[k as SkillId] = (acc.skillDoublingPct[k as SkillId] ?? 0) + v * mult;
+    }
+  }
+}
+
+export function computeModifiers(state: GameState, nowMs = Date.now()): ComputedModifiers {
+  const acc = emptyAcc();
+  let attackBonus = 0;
+  let strengthBonus = 0;
+  let defenceBonus = 0;
+  let rangedAttack = 0;
+  let rangedStrength = 0;
+  let magicAttack = 0;
+  let magicDamagePct = 0;
+  let damageReduction = 0;
+  let maxHpItem = 0;
+  let prayerBonus = 0;
+  let hazardResist = 0;
+  let weaponIntervalMs = 2500;
+  const toolSpeed: Partial<Record<SkillId, number>> = {};
+  const toolYield: Partial<Record<SkillId, number>> = {};
+  const protectStyles = new Set<CombatStyle>();
+
+  // 1. Equipped items + Refinement (+0..+20 => +5% stats per refine level)
+  const eq = state.equipmentSets[state.activeEquipmentSet];
+  const setCounts: Partial<Record<ArmorSetId, number>> = {};
+  const uniqueEffects = new Set<string>();
+  let wildcardUniqueCount = 0;
+
+  for (const [slot, itemId] of Object.entries(eq)) {
+    if (!itemId) continue;
+    const item = ITEMS[itemId];
+    if (!item) continue;
+
+    if (slot === 'potion' && (state.activePotionCharges[itemId] ?? 0) <= 0) continue;
+
+    if (item.setId) {
+      setCounts[item.setId] = (setCounts[item.setId] ?? 0) + 1;
+    } else if (item.uniqueDropFrom) {
+      wildcardUniqueCount += 1;
+    }
+    if (item.uniqueEffect) {
+      uniqueEffects.add(item.uniqueEffect.id);
+    }
+
+    const baseRefine = state.itemRefinement[itemId] ?? 0;
+    const rebirthRefineBonus =
+      slot === 'weapon' || slot === 'helm' || slot === 'body' || slot === 'legs' || slot === 'offhand'
+        ? state.rebirthCount * 3
+        : 0;
+    const totalRefine = Math.min(35, baseRefine + rebirthRefineBonus);
+    const refMult = 1 + totalRefine * 0.05;
+
+    if (item.stats) {
+      if (item.stats.attackBonus) attackBonus += Math.floor(item.stats.attackBonus * refMult);
+      if (item.stats.strengthBonus) strengthBonus += Math.floor(item.stats.strengthBonus * refMult);
+      if (item.stats.defenceBonus) defenceBonus += Math.floor(item.stats.defenceBonus * refMult);
+      if (item.stats.rangedAttack) rangedAttack += Math.floor(item.stats.rangedAttack * refMult);
+      if (item.stats.rangedStrength) rangedStrength += Math.floor(item.stats.rangedStrength * refMult);
+      if (item.stats.magicAttack) magicAttack += Math.floor(item.stats.magicAttack * refMult);
+      if (item.stats.magicDamagePct) magicDamagePct += Math.floor(item.stats.magicDamagePct * refMult);
+      if (item.stats.damageReduction) damageReduction += item.stats.damageReduction + totalRefine * 0.2;
+      if (item.stats.maxHpBonus) maxHpItem += Math.floor(item.stats.maxHpBonus * refMult);
+      if (item.stats.prayerBonus) prayerBonus += item.stats.prayerBonus;
+      if (item.stats.hazardResist) hazardResist += item.stats.hazardResist;
+      if (slot === 'weapon' && item.stats.attackIntervalMs) {
+        weaponIntervalMs = item.stats.attackIntervalMs;
+      }
+      if (item.stats.toolSkill) {
+        toolSpeed[item.stats.toolSkill] = (toolSpeed[item.stats.toolSkill] ?? 0) + (item.stats.toolSpeedPct ?? 0);
+        toolYield[item.stats.toolSkill] = (toolYield[item.stats.toolSkill] ?? 0) + (item.stats.toolYieldPct ?? 0);
+      }
+    }
+
+    merge(acc, item.modifiers, 1);
+  }
+
+  // 2. Armor Set Bonuses (2-pc & 4-pc — Unique gear acts as a Wildcard so equipping Uniques never breaks your set bonus!)
+  let bestSetId: ArmorSetId | null = null;
+  let bestSetCount = 0;
+  for (const [sid, cnt] of Object.entries(setCounts) as Array<[ArmorSetId, number]>) {
+    if (cnt > bestSetCount) {
+      bestSetCount = cnt;
+      bestSetId = sid;
+    }
+  }
+  const activeSetBonuses: ComputedModifiers['activeSetBonuses'] = [];
+  for (const [setId, rawCount] of Object.entries(setCounts) as Array<[ArmorSetId, number]>) {
+    const def = ARMOR_SETS[setId];
+    if (!def) continue;
+    const isPrimary = setId === bestSetId;
+    const count = isPrimary ? Math.min(4, rawCount + wildcardUniqueCount) : rawCount;
+    const wildTag = isPrimary && wildcardUniqueCount > 0 && count > rawCount ? ` (+${count - rawCount}★)` : '';
+    if (count >= 2) {
+      merge(acc, def.twoPieceMods, 1);
+      activeSetBonuses.push({ setId, name: def.name, count, label: `2-pc${wildTag}: ${def.twoPieceLabel}` });
+    }
+    if (count >= 4) {
+      merge(acc, def.fourPieceMods, 1);
+      activeSetBonuses.push({ setId, name: def.name, count, label: `4-pc${wildTag}: ${def.fourPieceLabel}` });
+    }
+  }
+
+  // Unique Effect: Gale Volley (+15% Attack Speed while above 70% HP)
+  const preMaxHp = Math.max(100, Math.floor((100 + (state.skills.hitpoints.level - 1) * 10 + maxHpItem + acc.maxHpFlat) * (1 + acc.maxHpPct / 100)));
+  if (uniqueEffects.has('gale_volley') && state.currentHp >= preMaxHp * 0.7) {
+    acc.attackSpeedPct += 15;
+  }
+
+  // Conditional / Special Accessory Unique Modifiers (non-duplicated with item.modifiers!)
+  if (uniqueEffects.has('lucky_dice')) {
+    acc.critDamagePct += 20;
+  }
+  if (uniqueEffects.has('blood_frenzy') && state.currentHp <= preMaxHp * 0.5) {
+    acc.damagePct += 20;
+  }
+
+  // Battle Overdrive (Combat Frenzy! Scaled by Slayer Overdrive Core ranks!)
+  const slOdPow = state.slayerUpgrades.slayerOverdrivePow ?? 0;
+  if (state.activeCombat && (state.activeCombat.combatOverdriveMs ?? 0) > 0) {
+    acc.attackSpeedPct += 40 + slOdPow * 8;
+    acc.damagePct += 30 + slOdPow * 10;
+    acc.critChancePct += 18 + slOdPow * 4;
+    acc.lifestealPct += 6 + slOdPow * 2;
+  }
+
+  // SUPERCHARGED Golden Frenzy Surge (+45% XP, ~2.25× Speed, +75% Double Loot, +35% DMG & 2× Shiny!)
+  if (state.frenzyRemainingMs > 0) {
+    acc.globalXpPct += 45;
+    acc.intervalReductionPct += 56; // ~2.25x speed
+    acc.doublingPct += 75;
+    acc.damagePct += 35;
+  }
+
+  // Combat Kill Streak (+1% Gold/kill up to +30%, +0.5% Drop/kill up to +15%)
+  if (state.killStreak > 0) {
+    acc.goldPct += Math.min(30, state.killStreak);
+    acc.dropRatePct += Math.min(15, state.killStreak * 0.5);
+  }
+
+  // Active Shrine Blessing (Random RNG micro-buff)
+  if (state.activeBlessing && state.activeBlessing.remainingMs > 0) {
+    merge(acc, state.activeBlessing.modifiers, 1);
+  }
+
+  // Agility Level Passive Bonuses (scales every single level!)
+  const agilLv = Math.max(0, state.skills.agility.level);
+  if (agilLv > 0) {
+    acc.evasionPct += agilLv * 0.25;          // up to +25% Evasion at Lv 100
+    acc.intervalReductionPct += agilLv * 0.1; // up to +10% Global Action Speed
+    acc.attackSpeedPct += agilLv * 0.12;      // up to +12% Combat Attack Speed
+    acc.goldPct += agilLv * 0.2;              // up to +20% Gold Gain
+  }
+
+  // Shadow Trials Agility passive progression (combo & lifetime rank)
+  const trialRank = Math.floor((state.agilityTrialsCompleted ?? 0) / 5);
+  if (trialRank > 0) {
+    acc.evasionPct += Math.min(15, trialRank * 0.5);
+    acc.intervalReductionPct += Math.min(5, trialRank * 0.15);
+  }
+  if ((state.agilityCombo ?? 0) > 0) {
+    acc.evasionPct += Math.min(10, state.agilityCombo);
+  }
+
+  // 3. Level 100 Master Perks
+  if (state.skills.attack.level >= 100) acc.accuracyPct += 8;
+  if (state.skills.strength.level >= 100) {
+    acc.meleeDamagePct += 8;
+    acc.critDamagePct += 5;
+  }
+  if (state.skills.defence.level >= 100) {
+    acc.damageReductionPct += 5;
+    acc.evasionPct += 10;
+  }
+  if (state.skills.ranged.level >= 100) {
+    acc.rangedDamagePct += 8;
+    acc.attackSpeedPct += 5;
+  }
+  if (state.skills.magic.level >= 100) {
+    acc.magicDamagePct += 10;
+    acc.critChancePct += 5;
+  }
+  if (state.skills.hitpoints.level >= 100) {
+    acc.maxHpFlat += 200;
+    acc.foodHealingPct += 10;
+  }
+  if (state.skills.prayer.level >= 100) {
+    acc.prayerCostReductionPct += 20;
+    prayerBonus += 45;
+  }
+  if (state.skills.slayer.level >= 100) acc.slayerCoinsPct += 25;
+  if (state.skills.woodcutting.level >= 100) acc.skillIntervalReductionPct.woodcutting = (acc.skillIntervalReductionPct.woodcutting ?? 0) + 10;
+  if (state.skills.mining.level >= 100) acc.skillDoublingPct.mining = (acc.skillDoublingPct.mining ?? 0) + 10;
+  if (state.skills.fishing.level >= 100) acc.skillDoublingPct.fishing = (acc.skillDoublingPct.fishing ?? 0) + 12;
+  if (state.skills.hunting.level >= 100) acc.petChancePct += 20;
+  if (state.skills.cultivating.level >= 100) {
+    acc.farmYieldPct += 25;
+    acc.farmSpeedPct += 20;
+  }
+  if (state.skills.firemaking.level >= 100) acc.globalXpPct += 5;
+  if (state.skills.smithing.level >= 100) acc.skillPreservationPct.smithing = (acc.skillPreservationPct.smithing ?? 0) + 10;
+  if (state.skills.cooking.level >= 100) {
+    acc.foodHealingPct += 15;
+    acc.skillDoublingPct.cooking = (acc.skillDoublingPct.cooking ?? 0) + 10;
+  }
+  if (state.skills.fletching.level >= 100) {
+    acc.skillPreservationPct.fletching = (acc.skillPreservationPct.fletching ?? 0) + 12;
+    acc.rangedDamagePct += 8;
+  }
+  if (state.skills.crafting.level >= 100) {
+    acc.skillPreservationPct.crafting = (acc.skillPreservationPct.crafting ?? 0) + 12;
+    acc.dropRatePct += 5;
+  }
+  if (state.skills.alchemy.level >= 100) acc.skillPreservationPct.alchemy = (acc.skillPreservationPct.alchemy ?? 0) + 15;
+  if (state.skills.agility.level >= 100) {
+    acc.intervalReductionPct += 5;
+    acc.goldPct += 15;
+  }
+  if (state.skills.thieving.level >= 100) {
+    acc.goldPct += 20;
+    acc.skillDoublingPct.thieving = (acc.skillDoublingPct.thieving ?? 0) + 12;
+  }
+
+  // 5. Active Firemaking Bonfire
+  if (state.bonfireRemainingMs > 0 && state.bonfireBonusPct > 0) {
+    acc.globalXpPct += state.bonfireBonusPct;
+  }
+
+  // 6. Agility Course Obstacles
+  for (const obsId of state.agilityCourse) {
+    if (!obsId) continue;
+    const obs = AGILITY_OBSTACLES.find((o) => o.id === obsId);
+    if (obs) merge(acc, obs.modifiers, 1);
+  }
+
+  // 7. Factions (Sworn House + All House Rank Passives + Long-Term Rank Milestones)
+  for (const [fid, def] of Object.entries(FACTIONS)) {
+    const rep = state.factionRep[fid as keyof typeof FACTIONS] ?? 0;
+    const { rank } = factionRankFromRep(rep);
+    if (rank > 1) merge(acc, def.rankModifiersPerLevel, rank - 1);
+    for (const ms of FACTION_MILESTONES) {
+      if (rank >= ms.rank) merge(acc, ms.modifiers, 1);
+    }
+    if (state.swornFaction === fid) {
+      merge(acc, def.oathModifiers, 1);
+    }
+  }
+
+  // 8. Owned Pets
+  for (const petId of state.ownedPets) {
+    const pet = PETS_BY_ID[petId];
+    if (pet) merge(acc, pet.passiveModifiers, 1);
+  }
+
+  // 9. Active Prayers
+  if (state.prayerPoints > 0) {
+    for (const pid of state.activePrayers) {
+      const pr = PRAYERS_BY_ID[pid];
+      if (!pr) continue;
+      merge(acc, pr.modifiers, 1);
+      if (pr.protectStyle) protectStyles.add(pr.protectStyle);
+    }
+  }
+
+  // 10. QoL Store, Hunting Store & Expanded Slayer Shop Upgrades
+  for (const [uid, rank] of Object.entries(state.qolUpgrades)) {
+    const def = SHOP_UPGRADES_BY_ID[uid];
+    if (def?.modifiersPerLevel && rank > 0) merge(acc, def.modifiersPerLevel, rank);
+  }
+  for (const [uid, rank] of Object.entries(state.huntingUpgrades)) {
+    const def = SHOP_UPGRADES_BY_ID[uid];
+    if (def?.modifiersPerLevel && rank > 0) {
+      merge(acc, def.modifiersPerLevel, rank);
+    }
+  }
+  const slayerScrollRank = state.slayerUpgrades.slayerScroll ?? 0;
+  if (slayerScrollRank > 0) {
+    acc.slayerCoinsPct += slayerScrollRank * 25;
+    acc.skillXpPct.slayer = (acc.skillXpPct.slayer ?? 0) + slayerScrollRank * 10;
+  }
+  const slDmg = state.slayerUpgrades.slayerDamage ?? 0;
+  if (slDmg > 0) acc.damagePct += slDmg * 6;
+  const slSpd = state.slayerUpgrades.slayerSpeed ?? 0;
+  if (slSpd > 0) {
+    acc.attackSpeedPct += slSpd * 5;
+    acc.critChancePct += slSpd * 3;
+  }
+  const slDrop = state.slayerUpgrades.slayerDrop ?? 0;
+  if (slDrop > 0) {
+    acc.dropRatePct += slDrop * 8;
+    acc.goldPct += slDrop * 10;
+  }
+  const slWard = state.slayerUpgrades.slayerWard ?? 0;
+  if (slWard > 0) {
+    acc.damageReductionPct += slWard * 3;
+    acc.hazardResistPct += slWard * 12;
+  }
+  const slLs = state.slayerUpgrades.slayerLifesteal ?? 0;
+  if (slLs > 0) {
+    acc.lifestealPct += slLs * 3;
+    acc.foodHealingPct += slLs * 8;
+  }
+  const slPr = state.slayerUpgrades.slayerPrayer ?? 0;
+  if (slPr > 0) {
+    acc.prayerCostReductionPct += slPr * 10;
+    prayerBonus += slPr * 15;
+  }
+  const slCrit = state.slayerUpgrades.slayerCritDmg ?? 0;
+  if (slCrit > 0) {
+    acc.critDamagePct += slCrit * 12;
+    acc.critChancePct += slCrit * 2;
+  }
+  const slChestLuck = state.slayerUpgrades.slayerChestLuck ?? 0;
+  if (slChestLuck > 0) {
+    acc.chestLuckPct += slChestLuck * 15;
+    acc.doublingPct += slChestLuck * 5;
+  }
+
+  // 10b. Collection Log Milestone Permanent Buffs
+  const unlockedColMilestones = getUnlockedCollectionMilestones(state);
+  for (const ms of unlockedColMilestones) {
+    merge(acc, ms.modifiers, 1);
+  }
+
+  // 11. Achievements
+  for (const achId of state.unlockedAchievements) {
+    const ach = ACHIEVEMENTS.find((a) => a.id === achId);
+    if (ach) merge(acc, ach.modifiers, 1);
+  }
+
+  // 12. Rebirth Count Permanent Multipliers, Milestones & Talents
+  if (state.rebirthCount > 0) {
+    acc.globalXpPct += state.rebirthCount * 50;
+    acc.goldPct += state.rebirthCount * 35;
+    acc.dropRatePct += state.rebirthCount * 25;
+    acc.damagePct += state.rebirthCount * 20;
+    acc.doublingPct += state.rebirthCount * 10;
+    for (const ms of REBIRTH_MILESTONES) {
+      if (state.rebirthCount >= ms.count) merge(acc, ms.modifiers, 1);
+    }
+  }
+  for (const talent of REBIRTH_TALENTS) {
+    const rank = state.rebirthTalents[talent.id] ?? 0;
+    if (rank > 0) merge(acc, talent.modifiersPerRank, rank);
+  }
+
+  // 13. Rotating World Event
+  const { event: worldEvent } = getActiveWorldEvent(nowMs, state.worldEventSeedOffset);
+  merge(acc, worldEvent.modifiers, 1);
+
+  const globalXpMult = Math.max(0.25, (1 + acc.globalXpPct / 100) * GLOBAL_XP_PACE);
+  const combatXpMult = globalXpMult * (1 + acc.combatXpPct / 100);
+  const totalDr = Math.max(0, Math.min(85, Math.round((damageReduction + acc.damageReductionPct) * 10) / 10));
+  const rawHp = 100 + (state.skills.hitpoints.level - 1) * 10 + maxHpItem + acc.maxHpFlat;
+  const maxHp = Math.max(50, Math.floor(rawHp * (1 + acc.maxHpPct / 100)));
+  const maxPrayer = (50 + state.skills.prayer.level * 5 + prayerBonus) * 3;
+  const autoEatTier = state.qolUpgrades.qol_autoeat ?? 0;
+  const autoEatThresholdPct = autoEatTier === 0 ? 0 : autoEatTier === 1 ? 0.25 : autoEatTier === 2 ? 0.35 : 0.45;
+  const maxOfflineHours = 24 + (state.qolUpgrades.qol_offline_cap ?? 0) * 24;
+  const combatSurgeGainMult =
+    (1 + (state.huntingUpgrades.hunt_overdrive ?? 0) * 0.12) *
+    (1 + (state.slayerUpgrades.slayerSurgeCharge ?? 0) * 0.2);
+  const overdriveDurationMs = 14_000 + (state.slayerUpgrades.slayerOverdriveDur ?? 0) * 3_000;
+  const specialCooldownMs = Math.max(5_000, 12_000 - (state.slayerUpgrades.slayerSpecCd ?? 0) * 1_250);
+  const slLure = state.slayerUpgrades.slayerVariantLure ?? 0;
+  const shinyMonsterChance = Math.min(0.2, 0.05 + slLure * 0.015);
+  const bossDamageMult = 1 + (state.slayerUpgrades.slayerBossDmg ?? 0) * 0.08;
+
+  return {
+    globalXpMult,
+    combatXpMult,
+    skillXpMult: (skillId) => Math.max(0.25, globalXpMult * (1 + (acc.skillXpPct[skillId] ?? 0) / 100)),
+    intervalMult: (skillId) => {
+      const pct = Math.min(
+        70,
+        acc.intervalReductionPct + (acc.skillIntervalReductionPct[skillId] ?? 0) + (toolSpeed[skillId] ?? 0),
+      );
+      return Math.max(0.3, 1 - pct / 100);
+    },
+    preservationChance: (skillId) =>
+      Math.max(0, Math.min(0.8, (acc.preservationPct + (acc.skillPreservationPct[skillId] ?? 0)) / 100)),
+    doublingChance: (skillId) =>
+      Math.max(0, Math.min(1.0, (acc.doublingPct + (acc.skillDoublingPct[skillId] ?? 0) + (toolYield[skillId] ?? 0)) / 100)),
+    goldMult: Math.max(0.5, 1 + acc.goldPct / 100),
+    dropRateMult: Math.max(0.5, 1 + acc.dropRatePct / 100),
+    petChanceMult: Math.max(0.5, 1 + acc.petChancePct / 100),
+    attackBonus,
+    strengthBonus,
+    defenceBonus,
+    rangedAttack,
+    rangedStrength,
+    magicAttack,
+    magicDamagePct: magicDamagePct + acc.magicDamagePct,
+    damageMult: (style) => {
+      let extra = acc.damagePct;
+      if (style === 'melee') extra += acc.meleeDamagePct;
+      if (style === 'ranged') extra += acc.rangedDamagePct;
+      if (style === 'magic') extra += acc.magicDamagePct + magicDamagePct;
+      return Math.max(0.5, 1 + extra / 100);
+    },
+    accuracyMult: Math.max(0.5, 1 + acc.accuracyPct / 100),
+    evasionMult: Math.max(0.5, 1 + acc.evasionPct / 100),
+    damageReduction: totalDr,
+    maxHp,
+    maxPrayer,
+    attackIntervalMs: Math.max(900, Math.floor(weaponIntervalMs / (1 + Math.max(-0.5, acc.attackSpeedPct / 100)))),
+    critChance: Math.max(0.02, Math.min(0.75, 0.05 + acc.critChancePct / 100)),
+    critDamageMult: 1.5 + acc.critDamagePct / 100,
+    lifestealPct: Math.max(0, Math.min(40, acc.lifestealPct)),
+    prayerCostMult: Math.max(0.25, 1 - acc.prayerCostReductionPct / 100),
+    autoEatTier,
+    autoEatThresholdPct,
+    foodHealingMult: Math.max(0.5, 1 + acc.foodHealingPct / 100),
+    slayerCoinsMult: Math.max(0.5, 1 + acc.slayerCoinsPct / 100),
+    hazardResist: Math.min(100, hazardResist + acc.hazardResistPct),
+    farmYieldMult: Math.max(0.5, 1 + acc.farmYieldPct / 100),
+    farmSpeedMult: Math.max(0.5, 1.25 * (1 + acc.farmSpeedPct / 100)),
+    chestLuckPct: acc.chestLuckPct,
+    frenzyDurationMs: Math.min(
+      105_000,
+      42_000 +
+        (state.qolUpgrades.qol_frenzy_duration ?? 0) * 10_500 +
+        (state.claimedQuests.includes('q_frenzy_master') ? 10_500 : 0) +
+        (state.rebirthTalents.rt_frenzy ?? 0) * 3_500 +
+        (state.slayerUpgrades.slayerFrenzy ?? 0) * 7_000,
+    ),
+    combatSurgeGainMult,
+    overdriveDurationMs,
+    overdrivePowerRank: slOdPow,
+    specialCooldownMs,
+    shinyMonsterChance,
+    bossDamageMult,
+    collectionMilestoneCount: unlockedColMilestones.length,
+    uniqueEffects,
+    activeSetBonuses,
+    protectStyles,
+    toolSpeedPct: (s) => toolSpeed[s] ?? 0,
+    toolYieldPct: (s) => toolYield[s] ?? 0,
+    maxOfflineHours,
+  };
+}

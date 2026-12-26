@@ -1,0 +1,618 @@
+import React, { useMemo, useState } from 'react';
+import { BookOpen, CheckCircle2, Search, Sparkles, Swords, Trophy } from 'lucide-react';
+import { ALL_MONSTERS, COMBAT_ZONES, WORLD_BOSSES } from '../data/combat';
+import {
+  COLLECTION_MILESTONES,
+  getCollectionLogScore,
+  getNextCollectionMilestone,
+  getUnlockedCollectionMilestones,
+} from '../data/collectionMilestones';
+import { ALL_ITEMS, ITEMS, UNIQUE_DROP_ITEMS } from '../data/items';
+import { PETS } from '../data/realmSystems';
+import { formatNumber } from '../data/xp';
+import { useGameStore } from '../engine/gameStore';
+import type { ItemKind } from '../types/game';
+import { Sprite } from './Sprite';
+import { Tooltip } from './Tooltip';
+
+type LogTab = 'overview' | 'monsters' | 'bosses' | 'uniques' | 'shiny' | 'eternal' | 'pets' | 'items';
+
+export const CollectionLogView: React.FC = () => {
+  const { state, startZoneCombat, startWorldBoss } = useGameStore();
+  const [tab, setTab] = useState<LogTab>('overview');
+  const [query, setQuery] = useState('');
+  const [itemStatus, setItemStatus] = useState<'all' | 'found' | 'missing'>('all');
+  const [itemKind, setItemKind] = useState<'all' | ItemKind>('all');
+
+  const zoneMonsters = useMemo(() => ALL_MONSTERS.filter((m) => !m.isBoss), []);
+  const discoveredSet = useMemo(() => new Set(state.discoveredItems), [state.discoveredItems]);
+
+  const shinyBaseItems = useMemo(
+    () => Object.values(ITEMS).filter((it) => it.isShiny),
+    [],
+  );
+
+  const discoveredShinies = useMemo(
+    () => shinyBaseItems.filter((it) => discoveredSet.has(it.id)),
+    [shinyBaseItems, discoveredSet],
+  );
+
+  const eternalBaseItems = useMemo(
+    () => Object.values(ITEMS).filter((it) => it.isEternal),
+    [],
+  );
+
+  const discoveredEternals = useMemo(
+    () => eternalBaseItems.filter((it) => discoveredSet.has(it.id)),
+    [eternalBaseItems, discoveredSet],
+  );
+  const collectionScore = useMemo(() => getCollectionLogScore(state), [state]);
+  const unlockedMilestones = useMemo(() => getUnlockedCollectionMilestones(state), [state]);
+  const nextMilestone = useMemo(() => getNextCollectionMilestone(state), [state]);
+
+  const uniqueBySource = useMemo(() => {
+    const map: Record<string, typeof UNIQUE_DROP_ITEMS[number]> = {};
+    for (const u of UNIQUE_DROP_ITEMS) {
+      if (u.uniqueDropFrom) map[u.uniqueDropFrom] = u;
+    }
+    return map;
+  }, []);
+
+  const stats = useMemo(() => {
+    const itemsFound = ALL_ITEMS.filter((i) => discoveredSet.has(i.id)).length;
+    const uniquesFound = UNIQUE_DROP_ITEMS.filter((u) => discoveredSet.has(u.id)).length;
+    const monstersSlain = zoneMonsters.filter((m) => (state.monsterKills[m.id] ?? 0) > 0).length;
+    const bossesSlain = WORLD_BOSSES.filter((b) => (state.bossKills[b.monsterId] ?? 0) > 0).length;
+    const petsOwned = state.ownedPets.length;
+    const coreTotal = ALL_ITEMS.length + UNIQUE_DROP_ITEMS.length + zoneMonsters.length + WORLD_BOSSES.length + PETS.length;
+    const coreDone = itemsFound + uniquesFound + monstersSlain + bossesSlain + petsOwned;
+    return {
+      itemsFound,
+      itemsTotal: ALL_ITEMS.length,
+      uniquesFound,
+      uniquesTotal: UNIQUE_DROP_ITEMS.length,
+      monstersSlain,
+      monstersTotal: zoneMonsters.length,
+      bossesSlain,
+      bossesTotal: WORLD_BOSSES.length,
+      petsOwned,
+      petsTotal: PETS.length,
+      shinyCount: discoveredShinies.length,
+      shinyTotal: shinyBaseItems.length,
+      eternalCount: discoveredEternals.length,
+      eternalTotal: eternalBaseItems.length,
+      pct: coreTotal > 0 ? Math.round((coreDone / coreTotal) * 100) : 0,
+    };
+  }, [discoveredSet, zoneMonsters, state.monsterKills, state.bossKills, state.ownedPets.length, discoveredShinies.length, shinyBaseItems.length, discoveredEternals.length, eternalBaseItems.length]);
+
+  const filteredItems = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return ALL_ITEMS.filter((it) => {
+      const found = discoveredSet.has(it.id);
+      if (itemStatus === 'found' && !found) return false;
+      if (itemStatus === 'missing' && found) return false;
+      if (itemKind !== 'all' && it.kind !== itemKind) return false;
+      if (q && !it.name.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [discoveredSet, itemStatus, itemKind, query]);
+
+  const handleHuntSource = (sourceName: string) => {
+    const wb = WORLD_BOSSES.find((b) => b.name === sourceName);
+    if (wb) {
+      startWorldBoss(wb.id);
+      return;
+    }
+    const mon = zoneMonsters.find((m) => m.name === sourceName);
+    if (mon) startZoneCombat(mon.zoneId, mon.id);
+  };
+
+  const categoryCards: Array<{ key: LogTab; title: string; done: number; total: number; color: string; sprite: string; note: string }> = [
+    { key: 'items', title: 'Items Discovered', done: stats.itemsFound, total: stats.itemsTotal, color: 'var(--gold)', sprite: 'sys_chest', note: 'Gear, ores, fish, relics & consumables' },
+    { key: 'uniques', title: 'Unique Relics', done: stats.uniquesFound, total: stats.uniquesTotal, color: '#f6d37f', sprite: 'item_sword', note: 'Monster-exclusive drops with special effects' },
+    { key: 'monsters', title: 'Monster Bestiary', done: stats.monstersSlain, total: stats.monstersTotal, color: '#cf4455', sprite: 'skill_attack', note: 'Zone monsters defeated at least once' },
+    { key: 'bosses', title: 'World Bosses', done: stats.bossesSlain, total: stats.bossesTotal, color: '#9564ed', sprite: 'boss_morvane', note: 'Apex sovereign encounters cleared' },
+    { key: 'pets', title: 'Companions & Pets', done: stats.petsOwned, total: stats.petsTotal, color: '#34c27d', sprite: 'pet_ember_fox', note: 'Permanent allies across Rebirth' },
+    { key: 'shiny', title: 'Shiny Variants', done: stats.shinyCount, total: stats.shinyTotal, color: '#69c2f2', sprite: 'item_plate', note: `${state.shinyFound ?? 0} total shiny drops rolled` },
+    { key: 'eternal', title: '∞ Eternal Artifacts', done: stats.eternalCount, total: stats.eternalTotal, color: '#7cf6ff', sprite: 'item_sword', note: `${state.eternalFound ?? 0} found · +40% stats & keeps across Rebirth!` },
+  ];
+
+  return (
+    <div>
+      <div className="page-header">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14, flex: 1 }}>
+          <div style={{ width: 52, height: 52, borderRadius: 12, background: 'rgba(212,168,79,0.14)', border: '1px solid var(--border-gold)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+            <BookOpen size={26} color="var(--gold-bright)" />
+          </div>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <h1 className="page-title">Collection Log</h1>
+            <p className="page-subtitle">
+              Track every item, unique relic, shiny variant, monster, world boss, and pet across Thornkeep.
+            </p>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 8, maxWidth: 460 }}>
+              <div className="bar-track" style={{ flex: 1, height: 10 }}>
+                <div
+                  className="bar-fill"
+                  style={{
+                    width: `${stats.pct}%`,
+                    background: 'linear-gradient(90deg, var(--gold), var(--gold-bright))',
+                  }}
+                />
+              </div>
+              <span className="badge badge-gold tabular">{stats.pct}% Complete</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="tabs-row">
+        {([
+          ['overview', 'Overview'],
+          ['monsters', `Bestiary (${stats.monstersSlain}/${stats.monstersTotal})`],
+          ['bosses', `Bosses (${stats.bossesSlain}/${stats.bossesTotal})`],
+          ['uniques', `★ Uniques (${stats.uniquesFound}/${stats.uniquesTotal})`],
+          ['shiny', `✨ Shiny (${stats.shinyCount})`],
+          ['eternal', `∞ Eternal (${stats.eternalCount})`],
+          ['pets', `Pets (${stats.petsOwned}/${stats.petsTotal})`],
+          ['items', `Items (${stats.itemsFound}/${stats.itemsTotal})`],
+        ] as Array<[LogTab, string]>).map(([k, label]) => (
+          <button
+            key={k}
+            type="button"
+            className={`tab-btn ${tab === k ? 'active' : ''}`}
+            onClick={() => setTab(k)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'overview' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {/* Permanent Collection Log Milestone Buffs */}
+          <div className="panel" style={{ borderColor: 'var(--border-gold)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Trophy size={17} color="var(--gold-bright)" />
+                <strong style={{ color: 'var(--gold-bright)', fontSize: 14 }}>
+                  Collection Milestone Buffs ({unlockedMilestones.length}/{COLLECTION_MILESTONES.length} Active)
+                </strong>
+              </div>
+              <span className="badge badge-gold tabular">
+                {collectionScore} Total Entries{nextMilestone ? ` · Next at ${nextMilestone.entriesRequired}` : ' · ALL COMPLETE ★'}
+              </span>
+            </div>
+            {nextMilestone && (
+              <div style={{ marginBottom: 10 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--text-dim)', marginBottom: 3 }}>
+                  <span>Next: <strong style={{ color: 'var(--text-main)' }}>{nextMilestone.name}</strong> ({nextMilestone.label})</span>
+                  <span className="tabular">{collectionScore} / {nextMilestone.entriesRequired}</span>
+                </div>
+                <div className="bar-track" style={{ height: 7 }}>
+                  <div
+                    className="bar-fill"
+                    style={{
+                      width: `${Math.min(100, (collectionScore / nextMilestone.entriesRequired) * 100)}%`,
+                      background: 'linear-gradient(90deg, var(--gold), var(--emerald))',
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))', gap: 7 }}>
+              {COLLECTION_MILESTONES.map((ms) => {
+                const done = collectionScore >= ms.entriesRequired;
+                return (
+                  <div
+                    key={ms.id}
+                    className="card"
+                    style={{
+                      padding: '7px 10px',
+                      borderColor: done ? 'rgba(52,194,125,0.6)' : undefined,
+                      background: done ? 'rgba(52,194,125,0.08)' : undefined,
+                      opacity: done ? 1 : 0.72,
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
+                      <strong style={{ fontSize: 11.5, color: done ? 'var(--emerald)' : 'var(--text-main)' }}>
+                        {done ? '✓ ' : ''}{ms.name}
+                      </strong>
+                      <span className={`badge tabular ${done ? 'badge-safe' : 'badge-gold'}`} style={{ fontSize: 9 }}>
+                        {ms.entriesRequired}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: 10.5, color: done ? '#a5f0cb' : 'var(--text-dim)', marginTop: 3 }}>
+                      {ms.label}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="grid-3">
+          {categoryCards.map((c) => {
+            const pct = c.total > 0 ? Math.min(100, Math.round((c.done / c.total) * 100)) : 0;
+            return (
+              <button
+                key={c.key}
+                type="button"
+                className="card"
+                style={{ textAlign: 'left', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 10 }}
+                onClick={() => setTab(c.key)}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <Sprite spriteKey={c.sprite} size={40} />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontWeight: 700, fontSize: 13.5, color: 'var(--text-main)' }}>{c.title}</div>
+                    <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>{c.note}</div>
+                  </div>
+                </div>
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, marginBottom: 4 }}>
+                    <span className="tabular" style={{ fontWeight: 700, color: c.color }}>{c.done} / {c.total}</span>
+                    <span className="tabular" style={{ color: 'var(--text-muted)' }}>{pct}%</span>
+                  </div>
+                  <div className="bar-track" style={{ height: 7 }}>
+                    <div className="bar-fill" style={{ width: `${pct}%`, background: c.color }} />
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+          <div className="card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 6 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--gold-bright)', fontWeight: 700 }}>
+              <Trophy size={16} /> Lifetime Milestones
+            </div>
+            <div className="tabular" style={{ fontSize: 12, color: 'var(--text-dim)' }}>
+              Total Monsters Slain: <strong style={{ color: 'var(--text-main)' }}>{formatNumber(state.totalKills)}</strong>
+            </div>
+            <div className="tabular" style={{ fontSize: 12, color: 'var(--text-dim)' }}>
+              Chests Opened: <strong style={{ color: 'var(--text-main)' }}>{formatNumber(state.totalChestsOpened)}</strong>
+            </div>
+            <div className="tabular" style={{ fontSize: 12, color: 'var(--text-dim)' }}>
+              Shiny Drops Rolled: <strong style={{ color: '#f6d37f' }}>{formatNumber(state.shinyFound ?? 0)}</strong>
+            </div>
+            <div className="tabular" style={{ fontSize: 12, color: 'var(--text-dim)' }}>
+              ∞ Eternal Artifacts: <strong style={{ color: '#7cf6ff' }}>{formatNumber(state.eternalFound ?? 0)}</strong>
+            </div>
+            <div className="tabular" style={{ fontSize: 12, color: 'var(--text-dim)' }}>
+              Lucky Finds: <strong style={{ color: 'var(--emerald)' }}>{formatNumber(state.luckyFinds ?? 0)}</strong>
+            </div>
+          </div>
+        </div>
+        </div>
+      )}
+
+      {tab === 'monsters' && (
+        <div className="grid-3">
+          {zoneMonsters.map((m) => {
+            const kills = state.monsterKills[m.id] ?? 0;
+            const zone = COMBAT_ZONES.find((z) => z.id === m.zoneId);
+            const uniq = uniqueBySource[m.name];
+            const uniqFound = uniq ? discoveredSet.has(uniq.id) : false;
+            return (
+              <div key={m.id} className={`card ${kills > 0 ? 'rarity-uncommon' : ''}`} style={{ opacity: kills > 0 ? 1 : 0.78 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <Sprite spriteKey={m.spriteKey} filter={m.spriteFilter} size={46} />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontWeight: 700, fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 5 }}>
+                      {kills > 0 && <CheckCircle2 size={13} color="var(--emerald)" />}
+                      <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{m.name}</span>
+                    </div>
+                    <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>
+                      Lv {m.combatLevel} · {zone?.name ?? 'Zone'}
+                    </div>
+                    <div className="tabular" style={{ fontSize: 11, color: kills > 0 ? 'var(--gold-bright)' : 'var(--text-muted)', marginTop: 2 }}>
+                      Slain: {formatNumber(kills)}
+                    </div>
+                  </div>
+                </div>
+                {uniq && (
+                  <Tooltip
+                    title={`★ ${uniq.name}`}
+                    subtitle={uniq.uniqueEffect ? `Effect: ${uniq.uniqueEffect.name}` : 'Unique Monster Drop'}
+                    accent="#f6d37f"
+                    lines={[
+                      ...(uniq.uniqueEffect ? [uniq.uniqueEffect.description] : []),
+                      'Wildcard Set Piece — counts toward your primary armor set.',
+                    ]}
+                    footer={uniqFound ? 'Collected ✓' : 'Not yet discovered'}
+                  >
+                    <div className={`badge ${uniqFound ? 'badge-safe' : 'badge-unique'}`} style={{ marginTop: 8, width: '100%', justifyContent: 'center', cursor: 'help' }}>
+                      ★ {uniq.name} {uniqFound ? '✓' : ''}
+                    </div>
+                  </Tooltip>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-sm btn-gold"
+                  style={{ width: '100%', marginTop: 8 }}
+                  onClick={() => startZoneCombat(m.zoneId, m.id)}
+                >
+                  <Swords size={12} /> Hunt
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {tab === 'bosses' && (
+        <div className="grid-3">
+          {WORLD_BOSSES.map((b) => {
+            const kills = state.bossKills[b.monsterId] ?? 0;
+            const cleared = Boolean(state.bossFirstCleared[b.id]);
+            const uniq = uniqueBySource[b.name];
+            const uniqFound = uniq ? discoveredSet.has(uniq.id) : false;
+            return (
+              <div key={b.id} className={`card ${cleared ? 'rarity-mythic' : 'rarity-epic'}`}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <Sprite spriteKey={b.monsterId} size={56} />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontWeight: 700, fontSize: 14, color: 'var(--gold-bright)' }}>{b.name}</div>
+                    <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>{b.title}</div>
+                    <div style={{ display: 'flex', gap: 5, marginTop: 4, flexWrap: 'wrap' }}>
+                      <span className="badge badge-violet tabular" style={{ fontSize: 9.5 }}>Kills: {formatNumber(kills)}</span>
+                      {cleared && <span className="badge badge-safe" style={{ fontSize: 9.5 }}>First Clear ✓</span>}
+                    </div>
+                  </div>
+                </div>
+                <p style={{ fontSize: 11.5, color: 'var(--text-dim)', margin: '8px 0' }}>{b.description}</p>
+                {uniq && (
+                  <Tooltip
+                    title={`★ ${uniq.name}`}
+                    subtitle={uniq.uniqueEffect ? `Effect: ${uniq.uniqueEffect.name}` : 'Boss Unique Drop'}
+                    accent="#e84b7a"
+                    lines={uniq.uniqueEffect ? [uniq.uniqueEffect.description] : []}
+                    footer={uniqFound ? 'Collected ✓' : 'Mythic drop from this boss'}
+                  >
+                    <div className={`badge ${uniqFound ? 'badge-safe' : 'badge-unique'}`} style={{ width: '100%', justifyContent: 'center', cursor: 'help' }}>
+                      ★ {uniq.name} {uniqFound ? '✓' : ''}
+                    </div>
+                  </Tooltip>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-sm btn-crimson"
+                  style={{ width: '100%', marginTop: 8 }}
+                  onClick={() => startWorldBoss(b.id)}
+                >
+                  <Swords size={12} /> Challenge Boss
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {tab === 'uniques' && (
+        <div className="grid-3">
+          {UNIQUE_DROP_ITEMS.map((item) => {
+            const found = discoveredSet.has(item.id);
+            const src = item.uniqueDropFrom ?? '';
+            return (
+              <div key={item.id} className={`card rarity-${item.rarity}`} style={{ opacity: found ? 1 : 0.78 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <Sprite spriteKey={item.spriteKey} filter={found ? item.spriteFilter : 'brightness(0.25) saturate(0.2)'} size={46} />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontWeight: 700, fontSize: 13.5, color: `var(--rarity-${item.rarity})` }}>
+                      ★ {item.name}
+                    </div>
+                    <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>From: <strong>{src}</strong></div>
+                    <span className={`badge ${found ? 'badge-safe' : 'badge-unique'}`} style={{ marginTop: 4, fontSize: 9.5 }}>
+                      {found ? 'Collected ✓' : 'Missing'}
+                    </span>
+                  </div>
+                </div>
+                {item.uniqueEffect && (
+                  <Tooltip
+                    title={`⚡ ${item.uniqueEffect.name}`}
+                    subtitle={`Passive / Proc Effect on ${item.name}`}
+                    accent="#c4a4fa"
+                    lines={[item.uniqueEffect.description, 'Also acts as a Wildcard Set piece (never breaks set bonuses).']}
+                  >
+                    <div style={{ fontSize: 11, color: '#d4b8ff', marginTop: 8, cursor: 'help' }}>
+                      ⚡ <strong>{item.uniqueEffect.name}:</strong> {item.uniqueEffect.description}
+                    </div>
+                  </Tooltip>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-sm btn-gold"
+                  style={{ width: '100%', marginTop: 9 }}
+                  onClick={() => handleHuntSource(src)}
+                >
+                  <Swords size={12} /> Hunt {src}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {tab === 'shiny' && (
+        <div>
+          <div className="panel" style={{ marginBottom: 14, display: 'flex', alignItems: 'center', gap: 12 }}>
+            <Sparkles size={20} color="#f6d37f" />
+            <div style={{ fontSize: 12.5, color: 'var(--text-dim)' }}>
+              Shiny gear rolls with <strong style={{ color: 'var(--gold-bright)' }}>+20% stats</strong>, 2.5× gold value, and full set bonus compatibility! Found when crafting (4%), from monsters (3.5%), World Bosses (6%), and chests (5.5%).
+              Total shiny items obtained: <strong className="tabular" style={{ color: '#f6d37f' }}>{formatNumber(state.shinyFound ?? 0)}</strong>.
+            </div>
+          </div>
+          {discoveredShinies.length === 0 ? (
+            <div className="panel" style={{ textAlign: 'center', color: 'var(--text-dim)', padding: 36 }}>
+              No shiny variants discovered yet. Keep smithing, hunting, and opening chests!
+            </div>
+          ) : (
+            <div className="grid-bank">
+              {discoveredShinies.map((item) => (
+                <div
+                  key={item.id}
+                  className={`card rarity-${item.rarity} shiny-frame`}
+                  style={{ padding: 8, textAlign: 'center' }}
+                  title={`${item.name} — +20% stats`}
+                >
+                  <Sprite spriteKey={item.spriteKey} filter={item.spriteFilter} size={42} />
+                  <div style={{ fontSize: 9.5, color: '#f6d37f', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    ✨ {item.name.replace(/^Shiny\s+/i, '')}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {tab === 'eternal' && (
+        <div>
+          <div className="panel" style={{ marginBottom: 14, display: 'flex', alignItems: 'center', gap: 12, borderColor: 'rgba(124,246,255,0.5)' }}>
+            <Sparkles size={20} color="#7cf6ff" />
+            <div style={{ fontSize: 12.5, color: 'var(--text-dim)' }}>
+              <strong style={{ color: '#7cf6ff' }}>∞ Eternal Artifacts</strong> are ultra-rare prismatic upgrades rolled from any gear drop, craft, or chest (~6.5% of a Shiny roll, boosted by Shiny Monsters, Golden Frenzy, and Shiny Lens!). They boast <strong style={{ color: '#b8fbff' }}>+40% stats, faster weapons, 6× value</strong>, full set-bonus compatibility, and <strong style={{ color: 'var(--gold-bright)' }}>permanently carry over Rebirth along with their Forge refinement!</strong>
+              {' '}Total Eternal items found: <strong className="tabular" style={{ color: '#7cf6ff' }}>{formatNumber(state.eternalFound ?? 0)}</strong>.
+            </div>
+          </div>
+          {discoveredEternals.length === 0 ? (
+            <div className="panel" style={{ textAlign: 'center', color: 'var(--text-dim)', padding: 36 }}>
+              No ∞ Eternal artifacts discovered yet. Hunt Shiny monsters, open chests, and forge during Golden Frenzy for your best odds!
+            </div>
+          ) : (
+            <div className="grid-bank">
+              {discoveredEternals.map((item) => (
+                <div
+                  key={item.id}
+                  className={`card rarity-${item.rarity} eternal-frame`}
+                  style={{ padding: 8, textAlign: 'center' }}
+                  title={`${item.name} — +40% stats & carries over Rebirth!`}
+                >
+                  <Sprite spriteKey={item.spriteKey} filter={item.spriteFilter} size={42} />
+                  <div style={{ fontSize: 9.5, color: '#7cf6ff', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    ∞ {item.name.replace(/^Eternal\s+/i, '')}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {tab === 'pets' && (
+        <div className="grid-3">
+          {PETS.map((pet) => {
+            const owned = state.ownedPets.includes(pet.id);
+            return (
+              <div key={pet.id} className={`card ${owned ? 'rarity-legendary' : ''}`} style={{ opacity: owned ? 1 : 0.72 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  {owned ? (
+                    <Sprite spriteKey={pet.spriteKey} filter={pet.spriteFilter} size={48} />
+                  ) : (
+                    <div style={{ width: 48, height: 48, borderRadius: 10, background: 'rgba(0,0,0,0.45)', border: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, fontSize: 20, color: 'var(--text-muted)', flexShrink: 0 }}>
+                      ?
+                    </div>
+                  )}
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontWeight: 700, color: owned ? 'var(--gold-bright)' : 'var(--text-dim)' }}>
+                      {owned ? pet.name : 'Undiscovered Pet'}
+                    </div>
+                    <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>Source: {pet.sourceLabel}</div>
+                    <span className={`badge ${owned ? 'badge-safe' : 'badge-gold'}`} style={{ marginTop: 4, fontSize: 9.5 }}>
+                      {owned ? 'Owned ✓' : 'Locked'}
+                    </span>
+                  </div>
+                </div>
+                <div style={{ fontSize: 11, color: owned ? 'var(--emerald)' : 'var(--text-muted)', marginTop: 6 }}>
+                  {owned ? pet.passiveLabel : 'Bonus: ???'}
+                </div>
+                <div style={{ fontSize: 10.5, color: 'var(--text-muted)', marginTop: 2 }}>
+                  {owned ? `Companion Skill: ${pet.companionSkillName} (${pet.companionSkillKind})` : 'Companion Skill: ???'}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {tab === 'items' && (
+        <div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 }}>
+            <div style={{ position: 'relative' }}>
+              <Search size={13} style={{ position: 'absolute', left: 8, top: 8, color: 'var(--text-muted)' }} />
+              <input
+                type="text"
+                placeholder="Search items..."
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                style={{ padding: '5px 10px 5px 28px', borderRadius: 6, border: '1px solid var(--border-subtle)', background: 'var(--bg-deep)', fontSize: 12, width: 180 }}
+              />
+            </div>
+            {(['all', 'found', 'missing'] as const).map((s) => (
+              <button
+                key={s}
+                type="button"
+                className={`btn btn-sm ${itemStatus === s ? 'btn-gold' : ''}`}
+                onClick={() => setItemStatus(s)}
+              >
+                {s.toUpperCase()}
+              </button>
+            ))}
+            <select
+              className="sort-select"
+              style={{ flex: '0 0 auto', width: 140 }}
+              value={itemKind}
+              onChange={(e) => setItemKind(e.target.value as 'all' | ItemKind)}
+            >
+              <option value="all">All Types</option>
+              <option value="weapon">Weapons</option>
+              <option value="armor">Armor</option>
+              <option value="accessory">Accessories</option>
+              <option value="tool">Tools</option>
+              <option value="resource">Resources</option>
+              <option value="food">Food</option>
+              <option value="potion">Potions</option>
+              <option value="chest">Chests</option>
+              <option value="material">Materials</option>
+              <option value="seed">Seeds</option>
+              <option value="cape">Capes</option>
+            </select>
+          </div>
+          <div className="grid-bank">
+            {filteredItems.map((item) => {
+              const found = discoveredSet.has(item.id);
+              return (
+                <Tooltip
+                  key={item.id}
+                  title={found ? item.name : 'Undiscovered Item'}
+                  subtitle={found ? `${item.rarity.toUpperCase()} ${item.kind.toUpperCase()} · ${formatNumber(item.value)}g` : 'Not yet obtained'}
+                  accent={found ? `var(--rarity-${item.rarity})` : 'var(--text-muted)'}
+                  lines={
+                    found
+                      ? [
+                          item.description,
+                          ...(item.uniqueEffect ? [`⚡ ${item.uniqueEffect.name}: ${item.uniqueEffect.description}`] : []),
+                        ]
+                      : ['Obtain this item from skilling, combat, crafting, or chests to unlock its entry.']
+                  }
+                >
+                  <div
+                    className={`card ${found ? `rarity-${item.rarity}` : ''}`}
+                    style={{ padding: 7, textAlign: 'center', opacity: found ? 1 : 0.42, cursor: 'help' }}
+                  >
+                    <Sprite
+                      spriteKey={item.spriteKey}
+                      filter={found ? item.spriteFilter : 'brightness(0.1) saturate(0)'}
+                      size={38}
+                    />
+                    <div style={{ fontSize: 9.5, color: found ? 'var(--text-dim)' : 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {found ? item.name : '???'}
+                    </div>
+                  </div>
+                </Tooltip>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

@@ -1,0 +1,489 @@
+import React, { useMemo, useState } from 'react';
+import { Award, Flame, Heart, TreePine, Zap } from 'lucide-react';
+import { findSourceSkillForItem, getActionsForSkill } from '../data/actions';
+import { getPrimaryItemTag, ITEM_TAG_META, ITEMS } from '../data/items';
+import { getSkillPassiveSummary } from '../data/skillPassives';
+import { SKILLS } from '../data/skills';
+import {
+  formatDuration,
+  formatNumber,
+  skillProgressPct,
+  xpForLevel,
+} from '../data/xp';
+import { useGameStore } from '../engine/gameStore';
+import { computeModifiers } from '../engine/modifiers';
+import {
+  calculateSkillingSafety,
+  getOwnedQty,
+  getThievingFailDamage,
+  getThievingSuccessChance,
+} from '../engine/skillEngine';
+import type { NonCombatSkillId } from '../types/game';
+import { Sprite } from './Sprite';
+import { Tooltip } from './Tooltip';
+
+export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) => {
+  const {
+    state,
+    setView,
+    startSkillAction,
+    toggleSecondaryTree,
+    toggleAutoEat,
+    equipFood,
+    manualEat,
+  } = useGameStore();
+  const [category, setCategory] = useState<string>('All');
+  const [craftableOnly, setCraftableOnly] = useState(false);
+  const [hideLocked, setHideLocked] = useState(false);
+
+  const mods = computeModifiers(state);
+  const def = SKILLS[skillId];
+  const s = state.skills[skillId];
+  const actions = getActionsForSkill(skillId);
+  const xpPct = skillProgressPct(s.xp, s.level);
+  const nextXp = s.level < 100 ? xpForLevel(s.level + 1) : s.xp;
+
+  const presPct = Math.round(mods.preservationChance(skillId) * 100);
+  const dblPct = Math.round(mods.doublingChance(skillId) * 100);
+  const intMult = mods.intervalMult(skillId);
+  const dualWcUnlocked = skillId === 'woodcutting' && (state.qolUpgrades.qol_dual_wc ?? 0) >= 1;
+
+  const eq = state.equipmentSets[state.activeEquipmentSet];
+  const potionItem = eq.potion ? ITEMS[eq.potion] : null;
+  const potionCharges = eq.potion ? state.activePotionCharges[eq.potion] ?? 0 : 0;
+
+  const categories = useMemo(() => {
+    const cats = new Set<string>();
+    for (const a of actions) if (a.category) cats.add(a.category);
+    return cats.size > 0 ? ['All', ...Array.from(cats)] : [];
+  }, [actions]);
+
+  const hasInputs = useMemo(() => actions.some((a) => a.inputs && a.inputs.length > 0), [actions]);
+  const activeCat = categories.includes(category) ? category : 'All';
+
+  const visibleActions = useMemo(() => {
+    return actions.filter((act) => {
+      if (activeCat !== 'All' && act.category !== activeCat) return false;
+      if (hideLocked && s.level < act.levelReq) return false;
+      if (craftableOnly && act.inputs && act.inputs.length > 0) {
+        const enoughAll = act.inputs.every((inp) => getOwnedQty(state, inp.itemId) >= inp.qty);
+        if (!enoughAll) return false;
+      }
+      return true;
+    });
+  }, [actions, activeCat, hideLocked, craftableOnly, s.level, state.bank]);
+
+  return (
+    <div>
+      {/* Skill Banner */}
+      <div className="page-header" style={{ padding: '12px 16px', marginBottom: 14 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <div
+            style={{
+              width: 52,
+              height: 52,
+              borderRadius: 12,
+              background: 'rgba(0,0,0,0.45)',
+              border: `1px solid ${def.accentColor}`,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+            }}
+          >
+            <Sprite spriteKey={`skill_${skillId}`} size={40} />
+          </div>
+          <div>
+            <h1 className="page-title" style={{ fontSize: 18 }}>{def.name}</h1>
+            <p className="page-subtitle" style={{ fontSize: 12 }}>{def.description}</p>
+            <div style={{ display: 'flex', gap: 6, marginTop: 5, flexWrap: 'wrap' }}>
+              <span className="badge badge-gold tabular">Lv {s.level} / 100</span>
+              <span className="badge badge-safe tabular">Double: {dblPct}%</span>
+              <span className="badge badge-violet tabular">Preserve: {presPct}%</span>
+              <span className="badge tabular" style={{ background: 'rgba(84,168,232,0.14)', color: '#7cc2f5', borderColor: 'rgba(84,168,232,0.35)' }}>
+                Speed: {Math.round((1 / intMult) * 100)}%
+              </span>
+              {potionItem && potionCharges > 0 && (
+                <span className="badge badge-safe">Potion: {potionItem.name} ({potionCharges})</span>
+              )}
+              {skillId === 'firemaking' && state.bonfireRemainingMs > 0 && (
+                <span className="badge badge-gold">
+                  <Flame size={10} /> Bonfire +{state.bonfireBonusPct}% XP ({formatDuration(state.bonfireRemainingMs)})
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div style={{ minWidth: 215, textAlign: 'right' }}>
+          <div className="tabular" style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>
+            {formatNumber(s.xp)} / {formatNumber(nextXp)} XP ({xpPct.toFixed(1)}%)
+          </div>
+          <div className="bar-track" style={{ marginTop: 4, height: 9 }}>
+            <div className="bar-fill" style={{ width: `${xpPct}%`, background: def.accentColor }} />
+          </div>
+          <div style={{ fontSize: 10.5, color: s.level >= 100 ? 'var(--gold-bright)' : 'var(--text-muted)', marginTop: 4 }}>
+            {s.level >= 100 ? `★ Master Perk Active: ${def.masterPerk}` : `Lv 100 Perk: ${def.masterPerk}`}
+          </div>
+        </div>
+      </div>
+
+      {/* Level Passives & Lv 100 Mastery Strip */}
+      {(() => {
+        const pInfo = getSkillPassiveSummary(state, skillId);
+        return (
+          <div className="skill-passive-bar">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', flex: 1 }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, fontWeight: 800, color: 'var(--gold-bright)' }}>
+                <Award size={13} /> Level Passives:
+              </span>
+              {pInfo.liveBadges.map((b) => (
+                <span key={b} className="item-stat-pill mod tabular">{b}</span>
+              ))}
+              {pInfo.nextUnlockLabel && (
+                <span className="badge badge-gold" style={{ fontSize: 10 }}>
+                  Next Unlock: {pInfo.nextUnlockLabel}
+                </span>
+              )}
+            </div>
+            <div style={{ fontSize: 11, color: pInfo.masterUnlocked ? 'var(--emerald)' : 'var(--text-dim)' }}>
+              <strong>{pInfo.masterUnlocked ? '★ Lv 100 Master Perk Active:' : 'Lv 100 Master Perk:'}</strong> {pInfo.masterPerk}
+              {pInfo.skillcapeName ? ` (+ ${pInfo.skillcapeName})` : ''}
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Golden Frenzy Surge Bar */}
+      <div
+        className="panel"
+        style={{
+          marginBottom: 12,
+          padding: '8px 14px',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 10,
+          borderColor: state.frenzyRemainingMs > 0 ? 'rgba(242,204,118,0.85)' : undefined,
+          background: state.frenzyRemainingMs > 0
+            ? 'linear-gradient(90deg, rgba(212,168,79,0.22), rgba(240,124,46,0.14))'
+            : undefined,
+        }}
+      >
+        <Zap size={15} color={state.frenzyRemainingMs > 0 ? '#f6d37f' : 'var(--gold)'} />
+        <span style={{ fontSize: 12, fontWeight: 700, color: state.frenzyRemainingMs > 0 ? '#f6d37f' : 'var(--text-main)', whiteSpace: 'nowrap' }}>
+          {state.frenzyRemainingMs > 0
+            ? `⚡ GOLDEN FRENZY (${formatDuration(state.frenzyRemainingMs)}) — +125% Speed · +75% Double · +45% XP · +35% DMG`
+            : `Frenzy Charge (${Math.round(mods.frenzyDurationMs / 1000)}s duration)`}
+        </span>
+        <div className="bar-track" style={{ height: 8, flex: 1, minWidth: 80 }}>
+          <div
+            className="bar-fill"
+            style={{
+              width: state.frenzyRemainingMs > 0
+                ? `${Math.min(100, (state.frenzyRemainingMs / Math.max(1000, mods.frenzyDurationMs)) * 100)}%`
+                : `${state.surgeCharge ?? 0}%`,
+              background: state.frenzyRemainingMs > 0
+                ? 'linear-gradient(90deg, #f07c2e, #f6d37f)'
+                : 'linear-gradient(90deg, #b88a32, #e0b458)',
+            }}
+          />
+        </div>
+        <span className="tabular" style={{ fontSize: 11.5, color: 'var(--text-dim)', whiteSpace: 'nowrap' }}>
+          {state.frenzyRemainingMs > 0 ? 'ACTIVE' : `${state.surgeCharge ?? 0}%`}
+        </span>
+      </div>
+
+      {/* Category & Usability Filter Toolbar */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+        <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+          {categories.map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              className={`tab-btn ${activeCat === cat ? 'active' : ''}`}
+              style={{
+                padding: '4px 10px',
+                fontSize: 11.5,
+                borderColor: cat === 'Smelting' && activeCat !== cat ? 'rgba(240,124,46,0.45)' : undefined,
+              }}
+              onClick={() => setCategory(cat)}
+            >
+              {cat === 'Smelting' ? '🔥 Smelting' : cat}
+            </button>
+          ))}
+        </div>
+
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          {hasInputs && (
+            <button
+              type="button"
+              className={`btn btn-sm ${craftableOnly ? 'btn-emerald' : ''}`}
+              onClick={() => setCraftableOnly((v) => !v)}
+            >
+              Craftable Only {craftableOnly ? '✓' : ''}
+            </button>
+          )}
+          <button
+            type="button"
+            className={`btn btn-sm ${hideLocked ? 'btn-gold' : ''}`}
+            onClick={() => setHideLocked((v) => !v)}
+          >
+            Hide Locked {hideLocked ? '✓' : ''}
+          </button>
+        </div>
+      </div>
+
+      {/* Larceny Survival & Auto-Heal Bar */}
+      {skillId === 'thieving' && (() => {
+        const targetAct =
+          (state.activeTask?.skillId === 'thieving'
+            ? actions.find((a) => a.id === state.activeTask?.actionId)
+            : undefined) ??
+          actions.filter((a) => s.level >= a.levelReq).slice(-1)[0] ??
+          actions[0];
+        const guardDmg = targetAct ? getThievingFailDamage(targetAct.levelReq, mods) : 2;
+        const safety = calculateSkillingSafety(state, guardDmg, mods);
+        const ownedFoods = Array.from(
+          new Set<string>([...Object.keys(state.bank), ...Object.keys(state.inventory ?? {})]),
+        )
+          .filter((id) => getOwnedQty(state, id) > 0 && Boolean(ITEMS[id]?.healAmount))
+          .sort((a, b) => (ITEMS[b].healAmount ?? 0) - (ITEMS[a].healAmount ?? 0));
+        return (
+          <div
+            className="panel"
+            style={{
+              marginBottom: 12,
+              padding: '10px 14px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10,
+              flexWrap: 'wrap',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <span className="badge badge-crimson tabular" style={{ fontSize: 11 }}>
+                <Heart size={11} /> HP {state.currentHp}/{mods.maxHp}
+              </span>
+              <span className="badge tabular" style={{ fontSize: 11 }}>
+                Guard Hit: ~{guardDmg} HP ({targetAct?.name ?? 'Heist'})
+              </span>
+              <Tooltip
+                title={`Larceny Safety: ${safety.status}`}
+                subtitle={`Target: ${targetAct?.name ?? 'Heist'} · Caught hit ~${guardDmg} HP`}
+                accent={safety.status === 'SAFE' ? '#5ce09d' : safety.status === 'RISKY' ? '#f6d37f' : '#f27c8b'}
+                lines={[
+                  mods.autoEatTier > 0
+                    ? `Auto-Heal threshold: ${safety.autoEatThresholdHp} HP (${Math.round(mods.autoEatThresholdPct * 100)}%)`
+                    : 'Buy Auto-Heal Mastery in the QoL Shop to auto-eat when caught.',
+                  safety.hasFood
+                    ? `Equipped food: ${ITEMS[state.equippedFoodId!]?.name} (×${getOwnedQty(state, state.equippedFoodId!)})`
+                    : 'No food equipped — equip food to prevent knockouts.',
+                ]}
+              >
+                <span
+                  className={`badge ${
+                    safety.status === 'SAFE' ? 'badge-safe' : safety.status === 'RISKY' ? 'badge-risky' : 'badge-lethal'
+                  }`}
+                  style={{ fontSize: 11, cursor: 'help' }}
+                >
+                  {safety.status}
+                </span>
+              </Tooltip>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className={`btn btn-sm ${state.autoEatEnabled && mods.autoEatTier > 0 ? 'btn-emerald' : ''}`}
+                onClick={toggleAutoEat}
+              >
+                <Heart size={12} /> Auto-Heal{' '}
+                {mods.autoEatTier > 0 ? `T${mods.autoEatTier} (${Math.round(mods.autoEatThresholdPct * 100)}%)` : '(Buy in Shop)'}
+              </button>
+              <select
+                value={state.equippedFoodId ?? ''}
+                onChange={(e) => equipFood(e.target.value)}
+                style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)', borderRadius: 6, padding: '4px 8px', fontSize: 12 }}
+              >
+                <option value="">Select Food</option>
+                {ownedFoods.map((fid) => (
+                  <option key={fid} value={fid}>
+                    {ITEMS[fid]?.name} (+{ITEMS[fid]?.healAmount} HP) ×{getOwnedQty(state, fid)}
+                  </option>
+                ))}
+              </select>
+              <button type="button" className="btn btn-sm btn-crimson" onClick={manualEat}>
+                Eat
+              </button>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Action Cards Grid */}
+      {visibleActions.length === 0 ? (
+        <div className="panel" style={{ textAlign: 'center', color: 'var(--text-dim)', padding: 28 }}>
+          No actions match the current filters. Try disabling &ldquo;Craftable Only&rdquo; or &ldquo;Hide Locked&rdquo;.
+        </div>
+      ) : (
+        <div className="grid-actions">
+          {visibleActions.map((act) => {
+            const unlocked = s.level >= act.levelReq;
+            const isActive = state.activeTask?.skillId === skillId && state.activeTask.actionId === act.id;
+            const isSecondary = state.activeTask?.skillId === 'woodcutting' && state.activeTask.secondaryActionId === act.id;
+            const intervalMs = Math.max(450, Math.floor(act.baseIntervalMs * intMult));
+            const xpPerAction = Math.floor(act.xp * mods.skillXpMult(skillId));
+            const xpPerHour = Math.round((xpPerAction / intervalMs) * 3_600_000);
+            const progressPct = isActive
+              ? Math.min(100, ((state.activeTask?.progressMs ?? 0) / intervalMs) * 100)
+              : isSecondary
+                ? Math.min(100, ((state.activeTask?.secondaryProgressMs ?? 0) / intervalMs) * 100)
+                : 0;
+            const respawnMs = state.miningOreRespawnMs[act.id] ?? 0;
+            const oreHp = act.veinMaxHp ? state.miningOreHp[act.id] ?? act.veinMaxHp : null;
+
+            return (
+              <div key={act.id} className={`card ${isActive || isSecondary ? 'active-card' : ''}`} style={{ opacity: unlocked ? 1 : 0.58 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <div style={{ width: 46, height: 46, borderRadius: 8, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid var(--border-muted)', flexShrink: 0 }}>
+                    <Sprite spriteKey={act.spriteKey} filter={act.spriteFilter} size={36} />
+                  </div>
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
+                      <span style={{ fontWeight: 700, fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {act.name}
+                      </span>
+                      <span className="tabular" style={{ fontSize: 11, color: unlocked ? 'var(--gold)' : 'var(--crimson)', flexShrink: 0 }}>
+                        Lv {act.levelReq}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>{act.description}</div>
+                    {(() => {
+                      const outItem = act.outputs[0] ? ITEMS[act.outputs[0].itemId] : null;
+                      if (!outItem) return null;
+                      const primaryTag = getPrimaryItemTag(outItem);
+                      const hasReq = Boolean(outItem.levelReq && outItem.skillReq);
+                      if (!primaryTag && !hasReq) return null;
+                      const met = hasReq && state.skills[outItem.skillReq!].level >= outItem.levelReq!;
+                      return (
+                        <div style={{ marginTop: 3, display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+                          {primaryTag && (
+                            <span className={`equip-tag-badge tag-${primaryTag}`}>
+                              {ITEM_TAG_META[primaryTag].label}
+                            </span>
+                          )}
+                          {hasReq && (
+                            <span className={`badge ${met ? 'badge-safe' : 'badge-lethal'}`} style={{ fontSize: 9, padding: '1px 5px' }}>
+                              GEAR REQ: {SKILLS[outItem.skillReq!].name.slice(0, 3).toUpperCase()} {outItem.levelReq}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })()}
+                  </div>
+                </div>
+
+                {/* Stats row */}
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, marginTop: 8, color: 'var(--text-dim)', gap: 4 }}>
+                  <span className="tabular">+{xpPerAction} XP</span>
+                  <span className="tabular" style={{ color: '#7cc2f5' }}>{formatNumber(xpPerHour)}/hr</span>
+                  <span className="tabular">{(intervalMs / 1000).toFixed(2)}s</span>
+                </div>
+
+                {/* Thieving Gold & Stealth Success Badges */}
+                {skillId === 'thieving' && act.goldMin !== undefined && act.goldMax !== undefined && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginTop: 7 }}>
+                    <span className="badge badge-gold tabular" style={{ fontSize: 10 }}>
+                      {formatNumber(Math.floor(act.goldMin * mods.goldMult))}–{formatNumber(Math.floor(act.goldMax * mods.goldMult))}g
+                    </span>
+                    <span
+                      className={`badge tabular ${getThievingSuccessChance(state, act.levelReq) >= 0.85 ? 'badge-safe' : 'badge-risky'}`}
+                      style={{ fontSize: 10 }}
+                      title={`Boosted by +${(state.skills.agility.level * 0.35).toFixed(1)}% stealth from Wayfaring Lv ${state.skills.agility.level}`}
+                    >
+                      {Math.round(getThievingSuccessChance(state, act.levelReq) * 100)}% Success
+                    </span>
+                  </div>
+                )}
+
+                {/* Clickable Ingredient Chips */}
+                {act.inputs && act.inputs.length > 0 && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 8 }}>
+                    {act.inputs.map((inp) => {
+                      const item = ITEMS[inp.itemId];
+                      const have = getOwnedQty(state, inp.itemId);
+                      const enough = have >= inp.qty;
+                      const srcSkill = findSourceSkillForItem(inp.itemId);
+                      return (
+                        <button
+                          key={inp.itemId}
+                          type="button"
+                          className="ingredient-chip-btn"
+                          onClick={() => srcSkill && setView(srcSkill)}
+                          style={{
+                            background: enough ? 'rgba(52,194,125,0.12)' : 'rgba(207,68,85,0.14)',
+                            border: `1px solid ${enough ? 'rgba(52,194,125,0.35)' : 'rgba(207,68,85,0.4)'}`,
+                            cursor: srcSkill ? 'pointer' : 'default',
+                          }}
+                          title={
+                            srcSkill
+                              ? `${item?.name ?? inp.itemId} — Click to go to ${SKILLS[srcSkill].name}`
+                              : item?.name ?? inp.itemId
+                          }
+                        >
+                          <Sprite spriteKey={item?.spriteKey ?? 'item_ore'} filter={item?.spriteFilter} size={14} />
+                          <span className="tabular">{inp.qty} ({formatNumber(have)})</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Mining Vein HP */}
+                {oreHp !== null && act.veinMaxHp && (
+                  <div style={{ marginTop: 7, fontSize: 10.5, color: respawnMs > 0 ? 'var(--amber)' : 'var(--text-muted)' }}>
+                    {respawnMs > 0 ? `Respawning: ${(respawnMs / 1000).toFixed(1)}s` : `Vein HP: ${oreHp}/${act.veinMaxHp}`}
+                  </div>
+                )}
+
+                {/* Action Progress Bar */}
+                <div className="bar-track" style={{ marginTop: 8, height: 7 }}>
+                  <div
+                    className="bar-fill"
+                    style={{
+                      width: `${progressPct}%`,
+                      background: isSecondary ? '#34c27d' : def.accentColor,
+                    }}
+                  />
+                </div>
+
+                {/* Buttons */}
+                <div style={{ display: 'flex', gap: 6, marginTop: 10 }}>
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${isActive ? 'btn-crimson' : 'btn-gold'}`}
+                    style={{ flex: 1 }}
+                    disabled={!unlocked}
+                    onClick={() => startSkillAction(skillId, act.id)}
+                  >
+                    {isActive ? 'Stop' : unlocked ? (skillId === 'firemaking' ? 'Burn' : 'Train') : `Requires Lv ${act.levelReq}`}
+                  </button>
+                  {dualWcUnlocked && unlocked && !isActive && (
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${isSecondary ? 'btn-emerald' : ''}`}
+                      onClick={() => toggleSecondaryTree(act.id)}
+                      title="Toggle as 2nd simultaneous tree"
+                    >
+                      <TreePine size={12} /> {isSecondary ? '2nd ✓' : '2nd'}
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};

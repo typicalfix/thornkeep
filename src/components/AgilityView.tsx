@@ -1,0 +1,284 @@
+import React, { useMemo } from 'react';
+import { Flame, Heart, Shield, Zap } from 'lucide-react';
+import { AGILITY_TRIALS, STANCE_CONFIG } from '../data/agilityTrials';
+import { ITEMS } from '../data/items';
+import { formatNumber } from '../data/xp';
+import { useGameStore } from '../engine/gameStore';
+import { computeModifiers } from '../engine/modifiers';
+import { calculateSkillingSafety, getOwnedQty, getWayfaringTrapDamage } from '../engine/skillEngine';
+import type { AgilityStance } from '../types/game';
+import { Sprite } from './Sprite';
+import { Tooltip } from './Tooltip';
+
+export const AgilityView: React.FC = () => {
+  const {
+    state,
+    setAgilityTrial,
+    setAgilityStance,
+    agilityQuickDash,
+    startSkillAction,
+    stopActivity,
+    toggleAutoEat,
+    equipFood,
+    manualEat,
+  } = useGameStore();
+
+  const mods = computeModifiers(state);
+  const s = state.skills.agility;
+  const activeTrialId = state.agilityTrialId ?? 'trial_rooftops';
+  const activeTrial = AGILITY_TRIALS.find((t) => t.id === activeTrialId) ?? AGILITY_TRIALS[0];
+  const isRunning = state.activeTask?.skillId === 'agility';
+  const stance = state.agilityStance ?? 'balanced';
+  const stCfg = STANCE_CONFIG[stance];
+  const dashCdMs = state.agilityDashCooldownMs ?? 0;
+  const trialRank = Math.floor((state.agilityTrialsCompleted ?? 0) / 5);
+  const intMs = Math.max(700, Math.floor(activeTrial.baseIntervalMs * mods.intervalMult('agility')));
+  const runPct = isRunning ? Math.min(100, ((state.activeTask?.progressMs ?? 0) / intMs) * 100) : 0;
+
+  const trapDmg = getWayfaringTrapDamage(stance, mods);
+  const safety = calculateSkillingSafety(state, trapDmg, mods);
+  const ownedFoods = useMemo(() => {
+    const ids = new Set<string>([...Object.keys(state.bank), ...Object.keys(state.inventory ?? {})]);
+    return Array.from(ids)
+      .filter((id) => getOwnedQty(state, id) > 0 && Boolean(ITEMS[id]?.healAmount))
+      .sort((a, b) => (ITEMS[b].healAmount ?? 0) - (ITEMS[a].healAmount ?? 0));
+  }, [state.bank, state.inventory]);
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      {/* Header Banner */}
+      <div className="page-header" style={{ flexWrap: 'wrap', marginBottom: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+          <Sprite spriteKey="skill_agility" size={50} />
+          <div>
+            <h1 className="page-title">Shadow Trials</h1>
+            <p className="page-subtitle">
+              Risk/reward parkour gauntlets — pick your stance, build your combo streak, and dash for bonus chests &amp; shiny luck!
+            </p>
+            <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
+              <span className="badge badge-gold tabular">Lv {s.level}/100</span>
+              <span className="badge badge-safe tabular">Combo: {state.agilityCombo ?? 0}/10 (Best {state.agilityBestCombo ?? 0})</span>
+              <span className="badge badge-violet tabular">
+                Dodge Rank {trialRank} (+{Math.min(15, trialRank * 0.5).toFixed(1)}% Eva · -{Math.min(5, trialRank * 0.15).toFixed(1)}% Int)
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <Tooltip
+            title="Quick Dash!"
+            subtitle={dashCdMs > 0 ? `Cooldown: ${(dashCdMs / 1000).toFixed(1)}s` : 'Ready to use'}
+            accent="#c4a4fa"
+            lines={[
+              `Instantly resolves an extra run of ${activeTrial.name} using your active ${stCfg.label} Stance.`,
+              'Great for stacking Combo faster and rolling bonus chests, gold, and shrine blessings!',
+            ]}
+            footer="4.0s cooldown between dashes."
+          >
+            <button
+              type="button"
+              className="btn btn-violet"
+              disabled={dashCdMs > 0 || s.level < activeTrial.levelReq}
+              onClick={agilityQuickDash}
+            >
+              <Zap size={14} />
+              {dashCdMs > 0 ? `Dash (${(dashCdMs / 1000).toFixed(1)}s)` : 'Quick Dash!'}
+            </button>
+          </Tooltip>
+          <Tooltip
+            title={isRunning ? 'Stop Shadow Trial' : 'Start Shadow Trial'}
+            accent={isRunning ? '#f27c8b' : 'var(--gold-bright)'}
+            lines={
+              isRunning
+                ? ['Stops automatic course laps immediately. Your Combo and Dodge Rank are kept.']
+                : [`Begins repeating ${activeTrial.name} every ${(intMs / 1000).toFixed(2)}s for Wayfaring XP, Gold & Chests.`]
+            }
+          >
+            <button
+              type="button"
+              className={`btn ${isRunning ? 'btn-crimson' : 'btn-gold'}`}
+              disabled={s.level < activeTrial.levelReq}
+              onClick={() => (isRunning ? stopActivity() : startSkillAction('agility', activeTrial.id))}
+            >
+              {isRunning ? 'Stop Trial' : 'Run Trial'}
+            </button>
+          </Tooltip>
+        </div>
+      </div>
+
+      {/* Survival & Auto-Heal Bar */}
+      <div
+        className="panel"
+        style={{
+          padding: '10px 14px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 10,
+          flexWrap: 'wrap',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <span className="badge badge-crimson tabular" style={{ fontSize: 11 }}>
+            <Heart size={11} /> HP {state.currentHp}/{mods.maxHp}
+          </span>
+          <span className="badge tabular" style={{ fontSize: 11 }}>
+            Trap Hit: ~{trapDmg} HP
+          </span>
+          <Tooltip
+            title={`Wayfaring Safety: ${safety.status}`}
+            subtitle={`${stCfg.label} Stance · Trap hit ~${trapDmg} HP`}
+            accent={safety.status === 'SAFE' ? '#5ce09d' : safety.status === 'RISKY' ? '#f6d37f' : '#f27c8b'}
+            lines={[
+              mods.autoEatTier > 0
+                ? `Auto-Heal threshold: ${safety.autoEatThresholdHp} HP (${Math.round(mods.autoEatThresholdPct * 100)}%)`
+                : 'Buy Auto-Heal Mastery in the QoL Shop to auto-eat on trap hits.',
+              safety.hasFood
+                ? `Equipped food: ${ITEMS[state.equippedFoodId!]?.name} (×${getOwnedQty(state, state.equippedFoodId!)})`
+                : 'No food equipped — equip food to avoid exhaustion.',
+            ]}
+          >
+            <span
+              className={`badge ${
+                safety.status === 'SAFE' ? 'badge-safe' : safety.status === 'RISKY' ? 'badge-risky' : 'badge-lethal'
+              }`}
+              style={{ fontSize: 11, cursor: 'help' }}
+            >
+              {safety.status}
+            </span>
+          </Tooltip>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className={`btn btn-sm ${state.autoEatEnabled && mods.autoEatTier > 0 ? 'btn-emerald' : ''}`}
+            onClick={toggleAutoEat}
+          >
+            <Heart size={12} /> Auto-Heal{' '}
+            {mods.autoEatTier > 0 ? `T${mods.autoEatTier} (${Math.round(mods.autoEatThresholdPct * 100)}%)` : '(Buy in Shop)'}
+          </button>
+          <select
+            value={state.equippedFoodId ?? ''}
+            onChange={(e) => equipFood(e.target.value)}
+            style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)', borderRadius: 6, padding: '4px 8px', fontSize: 12 }}
+          >
+            <option value="">Select Food</option>
+            {ownedFoods.map((fid) => (
+              <option key={fid} value={fid}>
+                {ITEMS[fid]?.name} (+{ITEMS[fid]?.healAmount} HP) ×{getOwnedQty(state, fid)}
+              </option>
+            ))}
+          </select>
+          <button type="button" className="btn btn-sm btn-crimson" onClick={manualEat}>
+            Eat
+          </button>
+        </div>
+      </div>
+
+      {/* Live Passive Bonuses from Wayfaring Level */}
+      <div className="panel" style={{ padding: '12px 16px' }}>
+        <div style={{ fontWeight: 700, fontSize: 12.5, color: 'var(--gold-bright)', marginBottom: 8 }}>
+          Passive Wayfaring Bonuses (Active Everywhere · Lv {s.level})
+        </div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          <span className="badge badge-safe tabular">+{(s.level * 0.25).toFixed(1)}% Evasion</span>
+          <span className="badge badge-gold tabular">-{(s.level * 0.1).toFixed(1)}% Action Interval</span>
+          <span className="badge badge-violet tabular">+{(s.level * 0.12).toFixed(1)}% Attack Speed</span>
+          <span className="badge badge-gold tabular">+{(s.level * 0.2).toFixed(1)}% Gold Gain</span>
+          <span className="badge badge-safe tabular">+{(s.level * 0.35).toFixed(1)}% Larceny Stealth</span>
+        </div>
+        <div style={{ fontSize: 11.5, color: 'var(--text-dim)', marginTop: 6 }}>
+          Every Wayfaring level permanently boosts all five stats above (stacks with Shadow Trials Dodge Rank &amp; Combo).
+          {' '}
+          <strong style={{ color: s.level >= 100 ? 'var(--emerald)' : 'var(--gold-bright)' }}>
+            {s.level >= 100 ? '★ Lv 100 Master Perk Active:' : 'Lv 100 Master Perk:'}
+          </strong>{' '}
+          -5% Global Interval &amp; +15% Gold (+ Wayfaring Mantle).
+        </div>
+      </div>
+
+      {/* Live Progress Bar */}
+      <div className="panel" style={{ padding: '12px 16px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12.5, marginBottom: 6 }}>
+          <span>
+            Active Course: <strong style={{ color: 'var(--gold-bright)' }}>{activeTrial.name}</strong> ({stCfg.label} Stance)
+          </span>
+          <span className="tabular" style={{ color: 'var(--text-dim)' }}>
+            {(intMs / 1000).toFixed(2)}s / lap · {Math.round(stCfg.successChance * 100)}% success
+          </span>
+        </div>
+        <div className="bar-track" style={{ height: 10 }}>
+          <div className="bar-fill" style={{ width: `${runPct}%`, background: 'linear-gradient(90deg, #3f9ec4, #7cc2f5)' }} />
+        </div>
+      </div>
+
+      {/* Stance Selector (Risk vs Reward!) */}
+      <div className="grid-3">
+        {(['safe', 'balanced', 'reckless'] as AgilityStance[]).map((st) => {
+          const cfg = STANCE_CONFIG[st];
+          const active = stance === st;
+          return (
+            <button
+              key={st}
+              type="button"
+              className={`card ${active ? 'active-card' : ''}`}
+              style={{ textAlign: 'left', cursor: 'pointer', borderColor: active ? cfg.color : undefined }}
+              onClick={() => setAgilityStance(st)}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                {st === 'safe' && <Shield size={16} color={cfg.color} />}
+                {st === 'balanced' && <Zap size={16} color={cfg.color} />}
+                {st === 'reckless' && <Flame size={16} color={cfg.color} />}
+                <span style={{ fontWeight: 700, fontSize: 14, color: cfg.color }}>{cfg.label} Stance</span>
+                {active && <span className="badge badge-gold" style={{ marginLeft: 'auto', fontSize: 9 }}>ACTIVE</span>}
+              </div>
+              <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>{cfg.desc}</div>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* 6 Trial Courses */}
+      <div className="grid-actions">
+        {AGILITY_TRIALS.map((tr) => {
+          const unlocked = s.level >= tr.levelReq;
+          const selected = activeTrialId === tr.id;
+          return (
+            <div key={tr.id} className={`card ${selected ? 'active-card' : ''}`} style={{ opacity: unlocked ? 1 : 0.55 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <Sprite spriteKey={tr.spriteKey} size={42} />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
+                    <span style={{ fontWeight: 700, fontSize: 13 }}>{tr.name}</span>
+                    <span className="tabular" style={{ fontSize: 11, color: unlocked ? 'var(--gold)' : 'var(--crimson)' }}>
+                      Lv {tr.levelReq}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>{tr.description}</div>
+                </div>
+              </div>
+              <div className="tabular" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--text-dim)', marginTop: 9 }}>
+                <span>+{Math.floor(tr.xpReward * stCfg.rewardMult)} XP</span>
+                <span>{formatNumber(Math.floor(tr.goldMin * stCfg.rewardMult))}–{formatNumber(Math.floor(tr.goldMax * stCfg.rewardMult))}g</span>
+                <span>{Math.min(65, Math.round(tr.chestChance * stCfg.lootMult * 100))}% chest</span>
+              </div>
+              <button
+                type="button"
+                className={`btn btn-sm ${selected ? 'btn-emerald' : 'btn-gold'}`}
+                style={{ width: '100%', marginTop: 9 }}
+                disabled={!unlocked}
+                onClick={() => {
+                  setAgilityTrial(tr.id);
+                  startSkillAction('agility', tr.id);
+                }}
+              >
+                {selected && isRunning ? 'Running ✓' : unlocked ? 'Select & Run' : `Requires Lv ${tr.levelReq}`}
+              </button>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};

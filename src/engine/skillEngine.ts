@@ -1,0 +1,1072 @@
+import { ACTIONS_BY_ID } from '../data/actions';
+import { AGILITY_TRIALS_BY_ID, SHRINE_BLESSINGS, STANCE_CONFIG } from '../data/agilityTrials';
+import { getUnlockedCollectionMilestones } from '../data/collectionMilestones';
+import { advanceContracts } from '../data/contracts';
+import { canBeShiny, ITEMS, MAX_INVENTORY_SLOTS, toEternalId, toShinyId } from '../data/items';
+import { PETS } from '../data/realmSystems';
+import { SKILLS } from '../data/skills';
+import { computeCombatLevel, levelForXp, MAX_SKILL_LEVEL } from '../data/xp';
+import type { AdventureLogEntry, AgilityStance, ComputedModifiers, GameState, NonCombatSkillId, SkillId } from '../types/game';
+
+export interface TickEvents {
+  xpGained: Partial<Record<SkillId, number>>;
+  levelsGained: Array<{ skillId: SkillId; from: number; to: number }>;
+  itemsGained: Record<string, number>;
+  itemsConsumed: Record<string, number>;
+  goldGained: number;
+  slayerCoinsGained: number;
+  petsFound: string[];
+  farmHarvests: number;
+  notifications: Array<{ title: string; body?: string; tone: 'gold' | 'emerald' | 'violet' | 'crimson' | 'info'; spriteKey?: string }>;
+  logEntries: Array<{ category: AdventureLogEntry['category']; title: string; body?: string; tone: AdventureLogEntry['tone']; spriteKey?: string }>;
+  sounds: Array<'tick' | 'levelup' | 'loot' | 'pet' | 'hit' | 'crit' | 'death' | 'heal' | 'chest' | 'rebirth'>;
+}
+
+export function createEmptyTickEvents(): TickEvents {
+  return {
+    xpGained: {},
+    levelsGained: [],
+    itemsGained: {},
+    itemsConsumed: {},
+    goldGained: 0,
+    slayerCoinsGained: 0,
+    petsFound: [],
+    farmHarvests: 0,
+    notifications: [],
+    logEntries: [],
+    sounds: [],
+  };
+}
+
+export function checkCollectionMilestoneUnlock(state: GameState, prevUnlockedCount: number, ev?: TickEvents): void {
+  const unlocked = getUnlockedCollectionMilestones(state);
+  if (unlocked.length > prevUnlockedCount) {
+    for (let i = prevUnlockedCount; i < unlocked.length; i++) {
+      const ms = unlocked[i];
+      ev?.sounds.push('levelup');
+      ev?.notifications.push({
+        title: `🏆 Collection Milestone: ${ms.name}!`,
+        body: `Permanent buff unlocked: ${ms.label}`,
+        tone: 'gold',
+        spriteKey: 'sys_chest',
+      });
+    }
+  }
+}
+
+export function recordDiscoveredItem(state: GameState, itemId: string, ev?: TickEvents): void {
+  if (state.discoveredItems.includes(itemId)) return;
+  const prevMs = getUnlockedCollectionMilestones(state).length;
+  state.discoveredItems.push(itemId);
+  const it = ITEMS[itemId];
+  if (ev && it) {
+    ev.logEntries.push({
+      category: 'drop',
+      title: `📖 Collection Log: ${it.name}`,
+      body: `New ${it.rarity} entry unlocked!`,
+      tone: 'violet',
+      spriteKey: it.spriteKey,
+    });
+  }
+  checkCollectionMilestoneUnlock(state, prevMs, ev);
+}
+
+export function addItemToBank(state: GameState, itemId: string, qty: number, ev?: TickEvents): void {
+  if (qty <= 0) return;
+  const rounded = Math.floor(qty);
+  if (rounded <= 0) return;
+  state.bank[itemId] = (state.bank[itemId] ?? 0) + rounded;
+  recordDiscoveredItem(state, itemId, ev);
+  if (ev) {
+    ev.itemsGained[itemId] = (ev.itemsGained[itemId] ?? 0) + rounded;
+  }
+}
+
+export function addItemToInventory(
+  state: GameState,
+  itemId: string,
+  qty: number,
+  ev?: TickEvents,
+): boolean {
+  if (qty <= 0) return false;
+  const rounded = Math.floor(qty);
+  if (rounded <= 0) return false;
+  if (!state.inventory) state.inventory = {};
+  const hasSlot = Boolean(state.inventory[itemId] && state.inventory[itemId] > 0);
+  const usedSlots = Object.keys(state.inventory).length;
+  if (hasSlot || usedSlots < MAX_INVENTORY_SLOTS) {
+    state.inventory[itemId] = (state.inventory[itemId] ?? 0) + rounded;
+    recordDiscoveredItem(state, itemId, ev);
+    if (ev) ev.itemsGained[itemId] = (ev.itemsGained[itemId] ?? 0) + rounded;
+    return true;
+  }
+  // Gracefully overflow to Bank if all 32 stackable inventory slots are full
+  addItemToBank(state, itemId, rounded, ev);
+  return false;
+}
+
+export function addItemToLootBox(state: GameState, itemId: string, qty: number, ev?: TickEvents): void {
+  if (qty <= 0) return;
+  const rounded = Math.floor(qty);
+  if (rounded <= 0) return;
+  if (!state.lootBox) state.lootBox = {};
+  const hasSlot = Boolean(state.lootBox[itemId] && state.lootBox[itemId] > 0);
+  if (hasSlot || Object.keys(state.lootBox).length < MAX_INVENTORY_SLOTS) {
+    state.lootBox[itemId] = (state.lootBox[itemId] ?? 0) + rounded;
+    recordDiscoveredItem(state, itemId, ev);
+    if (ev) ev.itemsGained[itemId] = (ev.itemsGained[itemId] ?? 0) + rounded;
+  } else {
+    // Safety overflow to Bank so rare drops are never lost
+    addItemToBank(state, itemId, rounded, ev);
+  }
+}
+
+export function rollShinyItemId(
+  state: GameState,
+  itemId: string,
+  baseChance: number,
+  mods: ComputedModifiers,
+  rng: () => number,
+  ev?: TickEvents,
+  sourceLabel?: string,
+): string {
+  const baseDef = ITEMS[itemId];
+  if (!canBeShiny(baseDef)) return itemId;
+  const frenzyBonus = state.frenzyRemainingMs > 0 ? 2.0 : 1;
+  const lensBonus = (state.qolUpgrades.qol_shiny_lens ?? 0) * 0.015;
+  const shinyChance = Math.min(
+    0.5,
+    (baseChance + lensBonus) * frenzyBonus * Math.max(1, mods.dropRateMult * 0.65 + 0.35),
+  );
+  // Ultra-rare ∞ Eternal roll (~6.5% of shiny chance — stronger than Shiny & carries over Rebirth!)
+  const eternalChance = Math.min(0.06, shinyChance * 0.065);
+  const roll = rng();
+  if (roll < eternalChance) {
+    const eternalId = toEternalId(itemId);
+    state.eternalFound = (state.eternalFound ?? 0) + 1;
+    if (ev) {
+      ev.sounds.push('rebirth');
+      ev.notifications.push({
+        title: `∞ ETERNAL ${baseDef.name.toUpperCase()}!`,
+        body: `${sourceLabel ? sourceLabel + ' — ' : ''}+40% stats & CARRIES OVER REBIRTH!`,
+        tone: 'gold',
+        spriteKey: baseDef.spriteKey,
+      });
+    }
+    return eternalId;
+  }
+  if (roll < shinyChance) {
+    const shinyId = toShinyId(itemId);
+    state.shinyFound = (state.shinyFound ?? 0) + 1;
+    if (ev) {
+      ev.sounds.push('chest');
+      ev.notifications.push({
+        title: `✨ SHINY ${baseDef.name.toUpperCase()}!`,
+        body: `${sourceLabel ? sourceLabel + ' — ' : ''}+20% stats & matches set bonus!`,
+        tone: 'violet',
+        spriteKey: baseDef.spriteKey,
+      });
+    }
+    return shinyId;
+  }
+  return itemId;
+}
+
+export function rollChestLoot(
+  state: GameState,
+  chestId: string,
+  count: number,
+  mods: ComputedModifiers,
+  rng: () => number,
+  ev?: TickEvents,
+  dest: 'bank' | 'inventory' | 'loot_box' = 'bank',
+  depth = 0,
+): { gold: number; items: Record<string, number> } {
+  const chest = ITEMS[chestId];
+  const itemsOut: Record<string, number> = {};
+  let totalGold = 0;
+  if (!chest || chest.kind !== 'chest' || !chest.chestTable || count <= 0) {
+    return { gold: 0, items: itemsOut };
+  }
+
+  const routeLoot = (id: string, q: number) => {
+    if (dest === 'loot_box') addItemToLootBox(state, id, q, ev);
+    else if (dest === 'inventory') addItemToInventory(state, id, q, ev);
+    else addItemToBank(state, id, q, ev);
+  };
+
+  state.totalChestsOpened += count;
+  advanceContracts(state, 'chest', count);
+  const totalWeight = chest.chestTable.reduce((s, r) => s + r.weight, 0);
+  const autoChain = state.autoOpenChestsEnabled && (state.qolUpgrades.qol_auto_open_chests ?? 0) >= 1 && depth < 3;
+
+  for (let i = 0; i < count; i++) {
+    if (chest.chestGold) {
+      totalGold += Math.floor(
+        (chest.chestGold.min + rng() * (chest.chestGold.max - chest.chestGold.min)) *
+          mods.goldMult *
+          (1 + mods.chestLuckPct / 100),
+      );
+    }
+    const bonusRoll = rng() < 0.1 ? 1 : 0;
+    const rolls = (chest.chestRolls ?? 3) + bonusRoll;
+    for (let r = 0; r < rolls; r++) {
+      let pick = rng() * totalWeight;
+      for (const entry of chest.chestTable) {
+        pick -= entry.weight;
+        if (pick <= 0) {
+          const q = entry.min + Math.floor(rng() * (entry.max - entry.min + 1));
+          const baseIt = ITEMS[entry.itemId];
+          if (autoChain && baseIt?.kind === 'chest') {
+            const nested = rollChestLoot(state, entry.itemId, q, mods, rng, ev, dest, depth + 1);
+            totalGold += nested.gold;
+            for (const [nid, nq] of Object.entries(nested.items)) {
+              itemsOut[nid] = (itemsOut[nid] ?? 0) + nq;
+            }
+          } else if (baseIt?.slot && baseIt.kind !== 'potion') {
+            for (let k = 0; k < q; k++) {
+              const finalId = rollShinyItemId(state, entry.itemId, 0.055, mods, rng, ev, `From ${chest.name}`);
+              itemsOut[finalId] = (itemsOut[finalId] ?? 0) + 1;
+              routeLoot(finalId, 1);
+            }
+          } else {
+            itemsOut[entry.itemId] = (itemsOut[entry.itemId] ?? 0) + q;
+            if (baseIt?.kind === 'bone') {
+              addItemOrAutoOpenChest(state, entry.itemId, q, mods, rng, ev, dest);
+            } else {
+              routeLoot(entry.itemId, q);
+            }
+          }
+          break;
+        }
+      }
+    }
+  }
+
+  if (depth === 0) {
+    state.gold += totalGold;
+    state.totalGoldEarned += totalGold;
+    if (ev) ev.goldGained += totalGold;
+  }
+  return { gold: totalGold, items: itemsOut };
+}
+
+export function addItemOrAutoOpenChest(
+  state: GameState,
+  itemId: string,
+  qty: number,
+  mods: ComputedModifiers,
+  rng: () => number,
+  ev?: TickEvents,
+  dest: 'inventory' | 'bank' | 'loot_box' = 'inventory',
+): void {
+  const item = ITEMS[itemId];
+  // Auto-Bury Bones upgrade (1.5× Prayer Points restore for effortless sustainability!)
+  if (
+    item?.kind === 'bone' &&
+    item.prayerRestore &&
+    state.autoBuryBonesEnabled &&
+    (state.qolUpgrades.qol_auto_bury ?? 0) >= 1
+  ) {
+    const count = Math.floor(qty);
+    if (count > 0) {
+      const gained = Math.ceil(item.prayerRestore * 1.5 * 1.3) * count;
+      state.prayerPoints = Math.min(mods.maxPrayer, state.prayerPoints + gained);
+      const xp = Math.floor(item.prayerRestore * 7.5 * count * mods.skillXpMult('prayer'));
+      addSkillXp(state, 'prayer', xp, ev);
+      recordDiscoveredItem(state, itemId, ev);
+      if (state.activeCombat) {
+        state.activeCombat.recentLogs.unshift(`🔥 Auto-buried ${count}× ${item.name} (+${gained} Devotion)`);
+        if (state.activeCombat.recentLogs.length > 10) state.activeCombat.recentLogs.length = 10;
+      }
+    }
+    return;
+  }
+  const autoOpen = Boolean(
+    item?.kind === 'chest' &&
+      state.autoOpenChestsEnabled &&
+      (state.qolUpgrades.qol_auto_open_chests ?? 0) >= 1,
+  );
+  if (autoOpen) {
+    recordDiscoveredItem(state, itemId, ev);
+    const res = rollChestLoot(state, itemId, qty, mods, rng, ev, dest, 0);
+    ev?.sounds.push('chest');
+    const summary = Object.entries(res.items)
+      .slice(0, 4)
+      .map(([id, q]) => `${q}× ${ITEMS[id]?.name ?? id}`)
+      .join(', ');
+    ev?.notifications.push({
+      title: `🔑 Auto-Opened ${qty}× ${item.name}`,
+      body: `+${res.gold.toLocaleString()}g${summary ? ` · ${summary}` : ''}${dest === 'loot_box' ? ' (in Loot Box)' : ''}`,
+      tone: 'violet',
+      spriteKey: item.spriteKey,
+    });
+    return;
+  }
+  if (dest === 'bank') addItemToBank(state, itemId, qty, ev);
+  else if (dest === 'loot_box') addItemToLootBox(state, itemId, qty, ev);
+  else addItemToInventory(state, itemId, qty, ev);
+}
+
+export function maybeRollShrineBlessing(
+  state: GameState,
+  chance: number,
+  rng: () => number,
+  ev?: TickEvents,
+): void {
+  if (rng() >= chance) return;
+  const pick = SHRINE_BLESSINGS[Math.floor(rng() * SHRINE_BLESSINGS.length)];
+  if (!pick) return;
+  state.activeBlessing = { ...pick, remainingMs: pick.durationMs };
+  ev?.sounds.push('levelup');
+  ev?.notifications.push({
+    title: `🔮 ${pick.name}!`,
+    body: `${pick.label} for ${Math.round(pick.durationMs / 1000)}s!`,
+    tone: 'violet',
+    spriteKey: 'item_rune',
+  });
+}
+
+export function getThievingSuccessChance(state: GameState, levelReq: number): number {
+  const thvLv = state.skills.thieving?.level ?? 1;
+  const agilLv = state.skills.agility?.level ?? 1;
+  const overReq = Math.max(0, thvLv - levelReq);
+  return Math.max(0.62, Math.min(0.98, 0.68 + overReq * 0.0045 + agilLv * 0.0035));
+}
+
+export function getOwnedQty(state: GameState, itemId: string): number {
+  return (state.bank[itemId] ?? 0) + (state.inventory?.[itemId] ?? 0);
+}
+
+export function eatFood(state: GameState, mods: ComputedModifiers, ev?: TickEvents): boolean {
+  const foodId = state.equippedFoodId;
+  if (!foodId) return false;
+  const item = ITEMS[foodId];
+  if (!item || !item.healAmount) return false;
+  if (state.currentHp >= mods.maxHp) return false;
+  if (!consumeOwnedItem(state, foodId, 1, ev)) return false;
+  const heal = Math.floor(item.healAmount * mods.foodHealingMult);
+  state.currentHp = Math.min(mods.maxHp, state.currentHp + heal);
+  if (state.activeCombat) {
+    state.activeCombat.lastHealAmount = heal;
+    state.activeCombat.lastHealSeq += 1;
+  }
+  ev?.sounds.push('heal');
+  return true;
+}
+
+export function tryAutoEat(state: GameState, mods: ComputedModifiers, ev?: TickEvents): boolean {
+  if (
+    !state.autoEatEnabled ||
+    mods.autoEatTier <= 0 ||
+    state.currentHp <= 0 ||
+    state.currentHp > mods.maxHp * mods.autoEatThresholdPct
+  ) {
+    return false;
+  }
+  let ate = false;
+  const targetHp = mods.maxHp * Math.min(0.92, mods.autoEatThresholdPct + 0.35);
+  while (state.currentHp < targetHp) {
+    if (!eatFood(state, mods, ev)) break;
+    ate = true;
+  }
+  return ate;
+}
+
+export function getThievingFailDamage(actionLevelReq: number, mods: ComputedModifiers): number {
+  const raw = Math.max(2, Math.floor(mods.maxHp * (0.04 + actionLevelReq * 0.0014)));
+  return Math.max(1, Math.floor(raw * (1 - mods.damageReduction / 100)));
+}
+
+export function getWayfaringTrapDamage(stance: AgilityStance, mods: ComputedModifiers): number {
+  const stCfg = STANCE_CONFIG[stance];
+  const raw = Math.max(2, Math.floor(mods.maxHp * stCfg.hpLossPct));
+  return Math.max(1, Math.floor(raw * (1 - (mods.damageReduction * 0.5) / 100)));
+}
+
+export interface SkillingSafetyReport {
+  maxHitDmg: number;
+  autoEatThresholdHp: number;
+  hasFood: boolean;
+  status: 'SAFE' | 'RISKY' | 'LETHAL';
+}
+
+export function calculateSkillingSafety(
+  state: GameState,
+  maxHitDmg: number,
+  mods: ComputedModifiers,
+): SkillingSafetyReport {
+  const autoEatThresholdHp = Math.floor(mods.maxHp * mods.autoEatThresholdPct);
+  const hasFood = Boolean(state.equippedFoodId && getOwnedQty(state, state.equippedFoodId) > 0);
+  let status: 'SAFE' | 'RISKY' | 'LETHAL' = 'LETHAL';
+  if (state.autoEatEnabled && hasFood && mods.autoEatTier > 0) {
+    if (maxHitDmg <= autoEatThresholdHp) status = 'SAFE';
+    else if (maxHitDmg <= mods.maxHp * 0.72) status = 'RISKY';
+    else status = 'LETHAL';
+  } else if (maxHitDmg <= mods.maxHp * 0.12) {
+    status = 'RISKY';
+  } else {
+    status = 'LETHAL';
+  }
+  return { maxHitDmg, autoEatThresholdHp, hasFood, status };
+}
+
+export function consumeItemFromBank(state: GameState, itemId: string, qty: number, ev?: TickEvents): boolean {
+  const have = state.bank[itemId] ?? 0;
+  if (have < qty) return false;
+  const remaining = have - qty;
+  if (remaining <= 0) {
+    delete state.bank[itemId];
+    if (state.bankPlaceholdersEnabled) {
+      if (!state.bankPlaceholders) state.bankPlaceholders = [];
+      if (!state.bankPlaceholders.includes(itemId)) state.bankPlaceholders.push(itemId);
+    }
+  } else state.bank[itemId] = remaining;
+  if (ev) {
+    ev.itemsConsumed[itemId] = (ev.itemsConsumed[itemId] ?? 0) + qty;
+  }
+  return true;
+}
+
+export function consumeOwnedItem(state: GameState, itemId: string, qty: number, ev?: TickEvents): boolean {
+  if (getOwnedQty(state, itemId) < qty) return false;
+  let need = qty;
+  const invHave = state.inventory?.[itemId] ?? 0;
+  if (invHave > 0) {
+    const takeInv = Math.min(invHave, need);
+    state.inventory[itemId] -= takeInv;
+    if (state.inventory[itemId] <= 0) delete state.inventory[itemId];
+    need -= takeInv;
+    if (ev) ev.itemsConsumed[itemId] = (ev.itemsConsumed[itemId] ?? 0) + takeInv;
+  }
+  if (need > 0) {
+    consumeItemFromBank(state, itemId, need, ev);
+  }
+  return true;
+}
+
+export function addSkillXp(state: GameState, skillId: SkillId, rawXp: number, ev?: TickEvents): void {
+  if (rawXp <= 0) return;
+  const s = state.skills[skillId];
+  const prevLevel = s.level;
+  s.xp += rawXp;
+  const newLevel = levelForXp(s.xp);
+  s.level = newLevel;
+  if (ev) {
+    ev.xpGained[skillId] = (ev.xpGained[skillId] ?? 0) + rawXp;
+  }
+  if (newLevel > prevLevel) {
+    if (ev) {
+      ev.levelsGained.push({ skillId, from: prevLevel, to: newLevel });
+      ev.sounds.push('levelup');
+      ev.notifications.push({
+        title: `${SKILLS[skillId].name} Level ${newLevel}!`,
+        body: newLevel === MAX_SKILL_LEVEL ? `Master Perk unlocked + Master Mantle awarded!` : undefined,
+        tone: newLevel === MAX_SKILL_LEVEL ? 'gold' : 'emerald',
+        spriteKey: `skill_${skillId}`,
+      });
+    }
+    if (newLevel === MAX_SKILL_LEVEL) {
+      const capeId = SKILLS[skillId].skillcapeId;
+      if (capeId && (state.bank[capeId] ?? 0) === 0) {
+        addItemToBank(state, capeId, 1, ev);
+      }
+      const allMax = Object.values(state.skills).every((sk) => sk.level >= MAX_SKILL_LEVEL);
+      if (allMax && (state.bank.cape_max ?? 0) === 0) {
+        addItemToBank(state, 'cape_max', 1, ev);
+        ev?.notifications.push({
+          title: 'Thornkeep Sovereign Mantle Awarded!',
+          body: 'You have mastered all 20 skills to Level 100!',
+          tone: 'gold',
+          spriteKey: 'item_cape',
+        });
+      }
+    }
+    refreshMetaLevels(state);
+  }
+}
+
+export function refreshMetaLevels(state: GameState): void {
+  state.metaTotalLevel = Object.values(state.skills).reduce((sum, s) => sum + s.level, 0);
+  state.metaCombatLevel = computeCombatLevel({
+    attack: state.skills.attack.level,
+    strength: state.skills.strength.level,
+    defence: state.skills.defence.level,
+    ranged: state.skills.ranged.level,
+    magic: state.skills.magic.level,
+    hitpoints: state.skills.hitpoints.level,
+    prayer: state.skills.prayer.level,
+  });
+}
+
+export function consumeEquippedPotionCharge(state: GameState): void {
+  const potId = state.equipmentSets[state.activeEquipmentSet].potion;
+  if (!potId) return;
+  const cur = state.activePotionCharges[potId] ?? 0;
+  if (cur > 0) {
+    state.activePotionCharges[potId] = cur - 1;
+    if (cur - 1 <= 0) {
+      if ((state.bank[potId] ?? 0) > 0) {
+        consumeItemFromBank(state, potId, 1);
+        state.activePotionCharges[potId] = ITEMS[potId]?.potionCharges ?? 25;
+      } else {
+        state.equipmentSets[state.activeEquipmentSet].potion = null;
+      }
+    }
+  }
+}
+
+export function rollPetDrop(
+  state: GameState,
+  sourceType: 'skill' | 'combat' | 'boss',
+  mods: ComputedModifiers,
+  ev: TickEvents,
+  rng: () => number,
+  opts?: { skillId?: SkillId; zoneId?: string; bossId?: string },
+): void {
+  for (const pet of PETS) {
+    if (state.ownedPets.includes(pet.id)) continue;
+    if (pet.sourceType !== sourceType) continue;
+    if (sourceType === 'skill' && pet.sourceSkill !== opts?.skillId) continue;
+    if (sourceType === 'combat' && pet.sourceZoneId && pet.sourceZoneId !== opts?.zoneId) continue;
+    if (sourceType === 'boss' && pet.sourceBossId && pet.sourceBossId !== opts?.bossId) continue;
+    const chance = Math.min(0.35, pet.dropChance * mods.petChanceMult);
+    if (rng() < chance) {
+      const prevMs = getUnlockedCollectionMilestones(state).length;
+      state.ownedPets.push(pet.id);
+      if (!state.activePetId) state.activePetId = pet.id;
+      ev.petsFound.push(pet.id);
+      ev.sounds.push('pet');
+      ev.notifications.push({
+        title: `Wild Pet Found: ${pet.name}!`,
+        body: `Passive: ${pet.passiveLabel}`,
+        tone: 'violet',
+        spriteKey: pet.spriteKey,
+      });
+      ev.logEntries.push({
+        category: 'drop',
+        title: `📖 Collection Log: ${pet.name}`,
+        body: `New Companion Pet unlocked!`,
+        tone: 'violet',
+        spriteKey: pet.spriteKey,
+      });
+      checkCollectionMilestoneUnlock(state, prevMs, ev);
+    }
+  }
+}
+
+// Parallel Cultivating plots tick EVERY frame regardless of active task/combat
+export function tickCultivatingPlots(
+  state: GameState,
+  dtMs: number,
+  mods: ComputedModifiers,
+  ev: TickEvents,
+  rng: () => number,
+): void {
+  for (const plot of state.cultivatingPlots) {
+    if (!plot.unlocked || !plot.seedId) continue;
+    if (!plot.ready) {
+      plot.elapsedMs += dtMs * mods.farmSpeedMult;
+      if (plot.elapsedMs >= plot.growTimeMs) {
+        plot.elapsedMs = plot.growTimeMs;
+        plot.ready = true;
+        if (state.autoReplantEnabled) {
+          harvestPlotInternal(state, plot, mods, ev, rng, true);
+        }
+      }
+    }
+  }
+}
+
+export function harvestPlotInternal(
+  state: GameState,
+  plot: GameState['cultivatingPlots'][number],
+  mods: ComputedModifiers,
+  ev: TickEvents,
+  rng: () => number,
+  replant: boolean,
+): boolean {
+  if (!plot.ready || !plot.seedId) return false;
+  const seed = ITEMS[plot.seedId];
+  if (!seed || !seed.cropOutputId) return false;
+
+  const minY = seed.yieldMin ?? 3;
+  const maxY = seed.yieldMax ?? 6;
+  const baseQty = minY + Math.floor(rng() * (maxY - minY + 1));
+  const compostMult = plot.compostApplied ? 1.5 : 1;
+  const finalQty = Math.max(1, Math.floor(baseQty * compostMult * mods.farmYieldMult));
+
+  addItemToBank(state, seed.cropOutputId, finalQty, ev);
+  const xp = Math.floor((seed.farmXp ?? 50) * mods.skillXpMult('cultivating') * (plot.compostApplied ? 1.4 : 1));
+  addSkillXp(state, 'cultivating', xp, ev);
+  state.totalFarmHarvests += 1;
+  state.totalActionsCompleted += 1;
+  advanceContracts(state, 'harvest', 1);
+  ev.farmHarvests += 1;
+  ev.sounds.push('loot');
+
+  const prevSeed = plot.seedId;
+  plot.ready = false;
+  plot.elapsedMs = 0;
+  plot.compostApplied = false;
+
+  if (replant && (state.bank[prevSeed] ?? 0) > 0) {
+    consumeItemFromBank(state, prevSeed, 1, ev);
+    plot.seedId = prevSeed;
+    plot.plantedAt = Date.now();
+    plot.growTimeMs = seed.growTimeMs ?? 60_000;
+  } else {
+    plot.seedId = null;
+    plot.plantedAt = null;
+  }
+  return true;
+}
+
+export function hasIngredients(state: GameState, inputs?: Array<{ itemId: string; qty: number }>): boolean {
+  if (!inputs || inputs.length === 0) return true;
+  return inputs.every((inp) => getOwnedQty(state, inp.itemId) >= inp.qty);
+}
+
+function getActionIntervalMs(skillId: NonCombatSkillId, baseMs: number, mods: ComputedModifiers): number {
+  return Math.max(450, Math.floor(baseMs * mods.intervalMult(skillId)));
+}
+
+function runSingleStandardAction(
+  state: GameState,
+  skillId: NonCombatSkillId,
+  actionId: string,
+  mods: ComputedModifiers,
+  ev: TickEvents,
+  rng: () => number,
+): boolean {
+  const action = ACTIONS_BY_ID[actionId];
+  if (!action) return false;
+  if (state.skills[skillId].level < action.levelReq) return false;
+
+  if (skillId === 'mining' && action.veinMaxHp) {
+    const respawn = state.miningOreRespawnMs[actionId] ?? 0;
+    if (respawn > 0) return false;
+  }
+
+  if (!hasIngredients(state, action.inputs)) {
+    return false;
+  }
+
+  // Larceny: stealth success roll boosted by Larceny level + Wayfaring passive, with Auto-Heal!
+  if (skillId === 'thieving') {
+    if (state.currentHp <= mods.maxHp * mods.autoEatThresholdPct) {
+      tryAutoEat(state, mods, ev);
+    }
+    const chance = getThievingSuccessChance(state, action.levelReq);
+    if (rng() >= chance) {
+      const dmg = getThievingFailDamage(action.levelReq, mods);
+      state.currentHp = Math.max(0, state.currentHp - dmg);
+      const pityXp = Math.floor(action.xp * 0.3 * mods.skillXpMult('thieving'));
+      addSkillXp(state, 'thieving', pityXp, ev);
+      if (state.activeTask) state.activeTask.xpGainedSession += pityXp;
+      if (state.currentHp > 0) {
+        tryAutoEat(state, mods, ev);
+        ev.logEntries.push({
+          category: 'skilling',
+          title: `Caught on ${action.name}`,
+          body: `-${dmg} HP · +${pityXp} XP`,
+          tone: 'crimson',
+          spriteKey: 'skill_thieving',
+        });
+      } else {
+        state.activeTask = null;
+        state.currentHp = Math.max(25, Math.floor(mods.maxHp * 0.35));
+        ev.sounds.push('death');
+        ev.notifications.push({
+          title: 'Knocked Out in Larceny!',
+          body: `Retreated safely from ${action.name}. Equip food & enable Auto-Heal to sustain high-tier heists.`,
+          tone: 'crimson',
+          spriteKey: 'skill_thieving',
+        });
+        ev.logEntries.push({
+          category: 'skilling',
+          title: `Knocked out on ${action.name}`,
+          body: 'Retreated safely — equip food & enable Auto-Heal!',
+          tone: 'crimson',
+          spriteKey: 'skill_thieving',
+        });
+      }
+      return true;
+    }
+  }
+
+  const presChance = mods.preservationChance(skillId);
+  const preserved = action.inputs && action.inputs.length > 0 && rng() < presChance;
+  if (action.inputs && !preserved) {
+    for (const inp of action.inputs) {
+      consumeOwnedItem(state, inp.itemId, inp.qty, ev);
+    }
+  }
+
+  const doubleChance = Math.min(1, mods.doublingChance(skillId));
+  let qtyMult = rng() < doubleChance ? 2 : 1;
+  // Critical Gather / Artisan Jackpot (3% chance → ×3 yield!)
+  if (rng() < 0.03) {
+    qtyMult = 3;
+    ev.sounds.push('crit');
+    ev.notifications.push({
+      title: '💥 ×3 JACKPOT!',
+      body: `Triple yield on ${action.name}!`,
+      tone: 'gold',
+      spriteKey: action.spriteKey,
+    });
+  }
+
+  const skillDest: 'bank' | 'inventory' =
+    state.autoBankSkillingEnabled && (state.qolUpgrades.qol_auto_bank_skill ?? 0) >= 1
+      ? 'bank'
+      : 'inventory';
+
+  for (const out of action.outputs) {
+    const outItem = ITEMS[out.itemId];
+    if (canBeShiny(outItem)) {
+      const total = out.qty * qtyMult;
+      for (let i = 0; i < total; i++) {
+        const finalId = rollShinyItemId(state, out.itemId, 0.04, mods, rng, ev, 'Forged Shiny');
+        if (skillDest === 'bank') addItemToBank(state, finalId, 1, ev);
+        else addItemToInventory(state, finalId, 1, ev);
+      }
+    } else {
+      addItemOrAutoOpenChest(state, out.itemId, out.qty * qtyMult, mods, rng, ev, skillDest);
+    }
+    if (state.activeTask) state.activeTask.itemsGainedSession += out.qty * qtyMult;
+  }
+
+  if (action.bonusOutputs) {
+    for (const bonus of action.bonusOutputs) {
+      if (rng() < Math.min(0.95, bonus.chance * mods.dropRateMult)) {
+        addItemOrAutoOpenChest(state, bonus.itemId, bonus.qty, mods, rng, ev, skillDest);
+        const bItem = ITEMS[bonus.itemId];
+        if (bItem) {
+          ev.logEntries.push({
+            category: 'drop',
+            title: `Bonus Drop: ${bonus.qty}× ${bItem.name}`,
+            body: `From ${action.name}`,
+            tone: bItem.kind === 'chest' ? 'violet' : 'emerald',
+            spriteKey: bItem.spriteKey,
+          });
+        }
+        if (state.activeTask) state.activeTask.itemsGainedSession += bonus.qty;
+      }
+    }
+  }
+
+  if (skillId === 'thieving' && action.goldMin !== undefined && action.goldMax !== undefined) {
+    const rawGold = action.goldMin + rng() * (action.goldMax - action.goldMin);
+    const goldGain = Math.max(1, Math.floor(rawGold * qtyMult * mods.goldMult));
+    state.gold += goldGain;
+    state.totalGoldEarned += goldGain;
+    ev.goldGained += goldGain;
+    if (state.activeTask) state.activeTask.itemsGainedSession += 1;
+  }
+
+  if (skillId === 'hunting') {
+    const trophyChance = 0.25 + action.levelReq * 0.004;
+    if (rng() < trophyChance) {
+      const baseTrophies = action.levelReq >= 70 ? 2 : 1;
+      const tQty = baseTrophies * (state.skills.hunting.level >= 100 ? 1.15 : 1) * (rng() < doubleChance ? 2 : 1);
+      state.huntingTrophies += Math.max(1, Math.floor(tQty));
+    }
+  }
+
+  if (skillId === 'firemaking' && action.bonfireDurationMs && action.bonfireXpBonusPct) {
+    const masterBonus = state.skills.firemaking.level >= 100 ? 5 : 0;
+    const bonus = action.bonfireXpBonusPct + masterBonus;
+    if (bonus >= state.bonfireBonusPct) {
+      state.bonfireBonusPct = bonus;
+      state.bonfireRemainingMs = Math.min(4 * 3600_000, state.bonfireRemainingMs + action.bonfireDurationMs);
+    } else {
+      state.bonfireRemainingMs = Math.min(4 * 3600_000, state.bonfireRemainingMs + Math.floor(action.bonfireDurationMs * 0.5));
+    }
+  }
+
+  if (skillId === 'mining' && action.veinMaxHp && state.skills.mining.level < MAX_SKILL_LEVEL) {
+    const curHp = state.miningOreHp[actionId] ?? action.veinMaxHp;
+    const nextHp = curHp - 1;
+    if (nextHp <= 0) {
+      state.miningOreHp[actionId] = action.veinMaxHp;
+      state.miningOreRespawnMs[actionId] = action.veinRespawnMs ?? 4000;
+    } else {
+      state.miningOreHp[actionId] = nextHp;
+    }
+  }
+
+  const xpGain = Math.floor(action.xp * mods.skillXpMult(skillId));
+  addSkillXp(state, skillId, xpGain, ev);
+  if (state.activeTask) state.activeTask.xpGainedSession += xpGain;
+
+  state.totalActionsCompleted += 1;
+  if (skillId === 'smithing' || skillId === 'cooking' || skillId === 'fletching' || skillId === 'crafting' || skillId === 'alchemy') {
+    state.totalCrafts += 1;
+  }
+
+  // Contract progress
+  if (skillId === 'mining') advanceContracts(state, 'mine', 1);
+  else if (skillId === 'woodcutting') advanceContracts(state, 'chop', 1);
+  else if (skillId === 'fishing') advanceContracts(state, 'fish', 1);
+  else if (skillId === 'cooking') advanceContracts(state, 'cook', 1);
+  else if (skillId === 'smithing') {
+    advanceContracts(state, action.category === 'Smelting' ? 'smelt' : 'craft', 1);
+  } else if (skillId === 'thieving') {
+    advanceContracts(state, 'steal', 1);
+  } else if (skillId === 'fletching' || skillId === 'crafting' || skillId === 'alchemy') {
+    advanceContracts(state, 'craft', 1);
+  }
+
+  // Golden Frenzy Surge Meter (accelerated by Kinetic Catalyst upgrade!)
+  if (state.frenzyRemainingMs <= 0) {
+    const chargeGain = Math.round(5 * (1 + (state.qolUpgrades.qol_frenzy_charge ?? 0) * 0.2));
+    state.surgeCharge = Math.min(100, (state.surgeCharge ?? 0) + chargeGain);
+    if (state.surgeCharge >= 100) {
+      state.surgeCharge = 0;
+      state.frenzyRemainingMs = mods.frenzyDurationMs;
+      ev.sounds.push('levelup');
+      ev.notifications.push({
+        title: '⚡ GOLDEN FRENZY!',
+        body: `${Math.round(mods.frenzyDurationMs / 1000)}s: +125% Speed, +75% Double, +45% XP, +35% DMG & 2× Shiny!`,
+        tone: 'gold',
+        spriteKey: 'skill_firemaking',
+      });
+    }
+  }
+
+  // Lucky Find Proc (boosted by Gambler's Die QoL upgrade — toned down for calmer pop-ups!)
+  const luckyChance = 0.022 + (state.qolUpgrades.qol_lucky_charm ?? 0) * 0.01;
+  if (rng() < luckyChance) {
+    state.luckyFinds = (state.luckyFinds ?? 0) + 1;
+    const bonusGold = Math.floor((35 + state.skills[skillId].level * 12) * mods.goldMult);
+    state.gold += bonusGold;
+    state.totalGoldEarned += bonusGold;
+    ev.goldGained += bonusGold;
+    const roll = rng();
+    const bonusItem =
+      roll < 0.28 ? 'mat_refine_stone'
+      : roll < 0.45 ? (state.metaCombatLevel >= 50 ? 'chest_ashen' : state.metaCombatLevel >= 22 ? 'chest_crypt' : 'chest_wood')
+      : roll < 0.76 ? 'mat_emerald'
+      : 'mat_ruby';
+    addItemOrAutoOpenChest(state, bonusItem, 1, mods, rng, ev, skillDest);
+    ev.sounds.push('chest');
+    ev.notifications.push({
+      title: '✦ LUCKY FIND!',
+      body: `+${bonusGold.toLocaleString()}g & 1× ${ITEMS[bonusItem]?.name}!`,
+      tone: 'emerald',
+      spriteKey: ITEMS[bonusItem]?.spriteKey,
+    });
+  }
+
+  // Random Shrine Blessing (calmer popup cadence)
+  maybeRollShrineBlessing(state, 0.006, rng, ev);
+
+  consumeEquippedPotionCharge(state);
+  rollPetDrop(state, 'skill', mods, ev, rng, { skillId });
+  return true;
+}
+
+export function tickSkillTask(
+  state: GameState,
+  dtMs: number,
+  mods: ComputedModifiers,
+  ev: TickEvents,
+  rng: () => number,
+): void {
+  if (state.bonfireRemainingMs > 0) {
+    state.bonfireRemainingMs = Math.max(0, state.bonfireRemainingMs - dtMs);
+    if (state.bonfireRemainingMs === 0) state.bonfireBonusPct = 0;
+  }
+  if (state.frenzyRemainingMs > 0) {
+    state.frenzyRemainingMs = Math.max(0, state.frenzyRemainingMs - dtMs);
+  }
+  if (state.activeBlessing && state.activeBlessing.remainingMs > 0) {
+    state.activeBlessing.remainingMs = Math.max(0, state.activeBlessing.remainingMs - dtMs);
+    if (state.activeBlessing.remainingMs === 0) state.activeBlessing = null;
+  }
+  if (state.agilityDashCooldownMs > 0) {
+    state.agilityDashCooldownMs = Math.max(0, state.agilityDashCooldownMs - dtMs);
+  }
+  for (const [id, ms] of Object.entries(state.miningOreRespawnMs)) {
+    if (ms > 0) {
+      state.miningOreRespawnMs[id] = Math.max(0, ms - dtMs);
+    }
+  }
+
+  tickCultivatingPlots(state, dtMs, mods, ev, rng);
+
+  // Peaceful passive HP recovery while idle or doing non-damaging skills
+  if (
+    !state.activeCombat &&
+    state.activeTask?.skillId !== 'thieving' &&
+    state.activeTask?.skillId !== 'agility' &&
+    state.currentHp > 0 &&
+    state.currentHp < mods.maxHp &&
+    dtMs >= 100
+  ) {
+    const regen = Math.max(1, Math.floor(mods.maxHp * 0.015 * (dtMs / 1000)));
+    state.currentHp = Math.min(mods.maxHp, state.currentHp + regen);
+  }
+
+  const task = state.activeTask;
+  if (!task) return;
+
+  // SHADOW TRIALS AGILITY RUN (Reworked: risk/reward stances + combo + chests!)
+  if (task.skillId === 'agility') {
+    const trial = AGILITY_TRIALS_BY_ID[state.agilityTrialId] ?? AGILITY_TRIALS_BY_ID[task.actionId];
+    if (!trial || state.skills.agility.level < trial.levelReq) {
+      state.activeTask = null;
+      return;
+    }
+    const interval = Math.max(700, Math.floor(trial.baseIntervalMs * mods.intervalMult('agility')));
+    task.progressMs += dtMs;
+    while (task.progressMs >= interval) {
+      task.progressMs -= interval;
+      resolveAgilityTrialRun(state, trial.id, mods, ev, rng);
+    }
+    return;
+  }
+
+  const primaryAction = ACTIONS_BY_ID[task.actionId];
+  if (!primaryAction) {
+    state.activeTask = null;
+    return;
+  }
+  const interval = getActionIntervalMs(task.skillId, primaryAction.baseIntervalMs, mods);
+
+  if (!(task.skillId === 'mining' && (state.miningOreRespawnMs[task.actionId] ?? 0) > 0)) {
+    task.progressMs += dtMs;
+    while (task.progressMs >= interval) {
+      if (!hasIngredients(state, primaryAction.inputs)) {
+        task.progressMs = 0;
+        state.activeTask = null;
+        ev.notifications.push({
+          title: 'Out of Ingredients',
+          body: `Stopped ${primaryAction.name}.`,
+          tone: 'crimson',
+        });
+        return;
+      }
+      task.progressMs -= interval;
+      runSingleStandardAction(state, task.skillId, task.actionId, mods, ev, rng);
+      if (task.skillId === 'mining' && (state.miningOreRespawnMs[task.actionId] ?? 0) > 0) {
+        task.progressMs = 0;
+        break;
+      }
+    }
+  }
+
+  if (task.skillId === 'woodcutting' && task.secondaryActionId && (state.qolUpgrades.qol_dual_wc ?? 0) >= 1) {
+    const secAction = ACTIONS_BY_ID[task.secondaryActionId];
+    if (secAction && secAction.skillId === 'woodcutting') {
+      const secInterval = getActionIntervalMs('woodcutting', secAction.baseIntervalMs, mods);
+      task.secondaryProgressMs = (task.secondaryProgressMs ?? 0) + dtMs;
+      while (task.secondaryProgressMs >= secInterval) {
+        task.secondaryProgressMs -= secInterval;
+        runSingleStandardAction(state, 'woodcutting', secAction.id, mods, ev, rng);
+      }
+    }
+  }
+}
+
+export function resolveAgilityTrialRun(
+  state: GameState,
+  trialId: string,
+  mods: ComputedModifiers,
+  ev: TickEvents,
+  rng: () => number,
+): boolean {
+  const trial = AGILITY_TRIALS_BY_ID[trialId];
+  if (!trial) return false;
+  const stCfg = STANCE_CONFIG[state.agilityStance ?? 'balanced'];
+  const success = rng() < stCfg.successChance;
+
+  state.totalActionsCompleted += 1;
+  if (success) {
+    state.agilityCombo = Math.min(10, (state.agilityCombo ?? 0) + 1);
+    if (state.agilityCombo > (state.agilityBestCombo ?? 0)) state.agilityBestCombo = state.agilityCombo;
+    state.agilityTrialsCompleted = (state.agilityTrialsCompleted ?? 0) + 1;
+
+    const comboMult = 1 + state.agilityCombo * 0.05;
+    const xp = Math.floor(trial.xpReward * stCfg.rewardMult * comboMult * mods.skillXpMult('agility'));
+    const rawGold = trial.goldMin + rng() * (trial.goldMax - trial.goldMin);
+    const gold = Math.max(1, Math.floor(rawGold * stCfg.rewardMult * comboMult * mods.goldMult));
+    addSkillXp(state, 'agility', xp, ev);
+    if (state.activeTask?.skillId === 'agility') {
+      state.activeTask.xpGainedSession += xp;
+      state.activeTask.itemsGainedSession += 1;
+    }
+    state.gold += gold;
+    state.totalGoldEarned += gold;
+    ev.goldGained += gold;
+
+    const agilDest: 'bank' | 'inventory' =
+      state.autoBankSkillingEnabled && (state.qolUpgrades.qol_auto_bank_skill ?? 0) >= 1
+        ? 'bank'
+        : 'inventory';
+    if (rng() < Math.min(0.65, trial.chestChance * stCfg.lootMult * mods.dropRateMult)) {
+      addItemOrAutoOpenChest(state, trial.chestId, 1, mods, rng, ev, agilDest);
+    }
+    if (state.agilityStance === 'reckless' && rng() < 0.05) {
+      if (agilDest === 'bank') addItemToBank(state, 'mat_refine_stone', 1, ev);
+      else addItemToInventory(state, 'mat_refine_stone', 1, ev);
+    }
+    maybeRollShrineBlessing(state, state.agilityStance === 'reckless' ? 0.014 : 0.006, rng, ev);
+    if (state.frenzyRemainingMs <= 0) {
+      const chargeGain = Math.round(4 * (1 + (state.qolUpgrades.qol_frenzy_charge ?? 0) * 0.2));
+      state.surgeCharge = Math.min(100, (state.surgeCharge ?? 0) + chargeGain);
+      if (state.surgeCharge >= 100) {
+        state.surgeCharge = 0;
+        state.frenzyRemainingMs = mods.frenzyDurationMs;
+        ev.sounds.push('levelup');
+        ev.notifications.push({
+          title: '⚡ GOLDEN FRENZY!',
+          body: `${Math.round(mods.frenzyDurationMs / 1000)}s: +125% Speed, +75% Double, +45% XP, +35% DMG & 2× Shiny!`,
+          tone: 'gold',
+          spriteKey: 'skill_firemaking',
+        });
+      }
+    }
+    rollPetDrop(state, 'skill', mods, ev, rng, { skillId: 'agility' });
+    return true;
+  }
+
+  // Trap hit — resets combo and deals stance-scaled HP damage with Auto-Heal support
+  if (state.currentHp <= mods.maxHp * mods.autoEatThresholdPct) {
+    tryAutoEat(state, mods, ev);
+  }
+  state.agilityCombo = 0;
+  const dmg = getWayfaringTrapDamage(state.agilityStance ?? 'balanced', mods);
+  state.currentHp = Math.max(0, state.currentHp - dmg);
+  const pityXp = Math.floor(trial.xpReward * 0.25 * mods.skillXpMult('agility'));
+  addSkillXp(state, 'agility', pityXp, ev);
+  if (state.currentHp > 0) {
+    tryAutoEat(state, mods, ev);
+    ev.logEntries.push({
+      category: 'skilling',
+      title: `Trap on ${trial.name}`,
+      body: `Combo reset · -${dmg} HP · +${pityXp} XP`,
+      tone: 'crimson',
+      spriteKey: 'skill_agility',
+    });
+  } else {
+    state.activeTask = null;
+    state.currentHp = Math.max(25, Math.floor(mods.maxHp * 0.35));
+    ev.sounds.push('death');
+    ev.notifications.push({
+      title: 'Exhausted in Wayfaring!',
+      body: `Stopped ${trial.name}. Equip food & enable Auto-Heal for Balanced/Reckless trials.`,
+      tone: 'crimson',
+      spriteKey: 'skill_agility',
+    });
+    ev.logEntries.push({
+      category: 'skilling',
+      title: `Exhausted on ${trial.name}`,
+      body: 'Stopped safely — equip food & enable Auto-Heal!',
+      tone: 'crimson',
+      spriteKey: 'skill_agility',
+    });
+  }
+  return false;
+}

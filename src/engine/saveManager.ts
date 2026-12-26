@@ -1,0 +1,416 @@
+import { createInitialContracts } from '../data/contracts';
+import { ALL_SKILL_IDS } from '../data/skills';
+import type { CharacterAppearance, EquipmentLoadout, GameState } from '../types/game';
+
+export interface SaveSlotSummary {
+  slot: number;
+  exists: boolean;
+  updatedAt?: number;
+  size?: number;
+  characterName?: string;
+  totalLevel?: number;
+  combatLevel?: number;
+  rebirthCount?: number;
+  gold?: number;
+}
+
+interface ThornkeepNativeBridge {
+  isElectron: boolean;
+  saveSlot: (slot: number, json: string) => Promise<{ ok: boolean; path?: string; error?: string }>;
+  loadSlot: (slot: number) => Promise<{ ok: boolean; data: string | null; recoveredFromBackup?: boolean; error?: string }>;
+  listSlots: () => Promise<SaveSlotSummary[]>;
+  deleteSlot: (slot: number) => Promise<{ ok: boolean; error?: string }>;
+  updateTrayStatus: (tooltip: string) => Promise<{ ok: boolean }>;
+  setMinimizeToTray: (enabled: boolean) => Promise<{ ok: boolean }>;
+  notifyNative: (title: string, body: string) => Promise<{ ok: boolean; error?: string }>;
+  openSavesFolder: () => Promise<{ ok: boolean; path: string }>;
+  getAppInfo: () => Promise<{ version: string; platform: string; savesDir: string; isPackaged: boolean }>;
+  onRequestSave: (cb: () => void) => () => void;
+  notifySaveComplete?: () => void;
+}
+
+declare global {
+  interface Window {
+    thornkeepNative?: ThornkeepNativeBridge;
+  }
+}
+
+export const SAVE_VERSION = 2;
+
+export function defaultAppearance(): CharacterAppearance {
+  return {
+    bodyType: 'masculine',
+    skinTone: '#e2bd9b',
+    hairStyle: 'short',
+    hairColor: '#1d212b',
+    eyeColor: '#f2b84b',
+    origin: 'ironclad',
+  };
+}
+
+function emptyLoadout(): EquipmentLoadout {
+  return {
+    weapon: null, offhand: null, helm: null, body: null, legs: null,
+    ring: null, amulet: null, cape: null, tool: null, potion: null,
+  };
+}
+
+export function createInitialState(slot = 1, characterName = 'Wanderer'): GameState {
+  const skills = Object.fromEntries(ALL_SKILL_IDS.map((id) => [id, { xp: 0, level: 1 }])) as GameState['skills'];
+  const now = Date.now();
+  return {
+    version: SAVE_VERSION,
+    characterName,
+    characterCreated: false,
+    characterAppearance: defaultAppearance(),
+    saveSlot: slot,
+    createdAt: now,
+    lastSavedAt: now,
+    totalPlaytimeMs: 0,
+
+    gold: 250,
+    slayerCoins: 0,
+    huntingTrophies: 0,
+    rebirthShards: 0,
+    rebirthCount: 0,
+    totalGoldEarned: 250,
+
+    skills,
+
+    inventory: {},
+    lootBox: {},
+    lootRouteMode: 'loot_box',
+    bank: {
+      bronze_sword: 1,
+      food_trout: 18,
+      log_oak: 12,
+      seed_turnip: 3,
+      seed_moonleaf: 2,
+      chest_wood: 1,
+    },
+    bankTabs: [],
+    bankPlaceholders: [],
+    bankPlaceholdersEnabled: false,
+    lockedItems: {},
+    maxBankSlots: 80,
+    equipmentSets: [
+      { ...emptyLoadout(), weapon: 'bronze_sword' },
+      emptyLoadout(),
+      emptyLoadout(),
+    ],
+    activeEquipmentSet: 0,
+    itemRefinement: {},
+    activePotionCharges: {},
+    equippedFoodId: 'food_trout',
+
+    currentHp: 100,
+    prayerPoints: 165,
+    combatStyle: 'melee',
+    meleeStance: 'attack',
+    autoEatEnabled: true,
+    autoSpecialEnabled: true,
+    autoSwitchLoadoutEnabled: true,
+    activePrayers: [],
+    activeTask: null,
+    activeCombat: null,
+    slayerTask: null,
+    slayerUpgrades: {},
+    autoSlayerEnabled: false,
+
+    dungeonCheckpoints: { dg_woods: 1, dg_echoes: 1, dg_bastion: 1, dg_drake_ridge: 1, dg_abyss: 1, dg_sanctum: 1 },
+    dungeonBestFloors: {},
+    dungeonAutoExit: {},
+    dungeonHardcoreRepeat: {},
+    dungeonClaimedMilestones: {},
+    bossKills: {},
+    bossFirstCleared: {},
+    monsterKills: {},
+
+    miningOreHp: {},
+    miningOreRespawnMs: {},
+    bonfireRemainingMs: 0,
+    bonfireBonusPct: 0,
+    cultivatingPlots: [
+      { id: 'allot_1', plotType: 'allotment', unlocked: true, unlockCost: 0, seedId: null, plantedAt: null, elapsedMs: 0, growTimeMs: 45_000, compostApplied: false, ready: false },
+      { id: 'allot_2', plotType: 'allotment', unlocked: false, unlockCost: 1200, seedId: null, plantedAt: null, elapsedMs: 0, growTimeMs: 45_000, compostApplied: false, ready: false },
+      { id: 'herb_1', plotType: 'herb', unlocked: true, unlockCost: 0, seedId: null, plantedAt: null, elapsedMs: 0, growTimeMs: 60_000, compostApplied: false, ready: false },
+      { id: 'herb_2', plotType: 'herb', unlocked: false, unlockCost: 2400, seedId: null, plantedAt: null, elapsedMs: 0, growTimeMs: 60_000, compostApplied: false, ready: false },
+      { id: 'spirit_1', plotType: 'spirit', unlocked: false, unlockCost: 8000, seedId: null, plantedAt: null, elapsedMs: 0, growTimeMs: 300_000, compostApplied: false, ready: false },
+      { id: 'spirit_2', plotType: 'spirit', unlocked: false, unlockCost: 18000, seedId: null, plantedAt: null, elapsedMs: 0, growTimeMs: 300_000, compostApplied: false, ready: false },
+    ],
+    autoReplantEnabled: false,
+    autoOpenChestsEnabled: false,
+    autoEquipPetEnabled: false,
+    autoBuryBonesEnabled: false,
+    autoBankSkillingEnabled: false,
+    autoFactionEnabled: false,
+    pinnedViews: [],
+    activeRandomEvent: null,
+    adventureLog: [],
+    randomEventsClaimed: 0,
+    loginStreak: 0,
+    lastDailyClaimDay: null,
+
+    agilityCourse: [null, null, null, null, null, null],
+    agilityTrialId: 'trial_rooftops',
+    agilityStance: 'balanced',
+    agilityCombo: 0,
+    agilityBestCombo: 0,
+    agilityTrialsCompleted: 0,
+    agilityDashCooldownMs: 0,
+
+    factionRep: { valen: 0, thorne: 0, ignis: 0, nyx: 0 },
+    swornFaction: null,
+    factionBountiesCompleted: 0,
+    factionKillBountyBase: {},
+    ownedPets: [],
+    activePetId: null,
+    petTrinketId: null,
+    qolUpgrades: {},
+    huntingUpgrades: {},
+    rebirthTalents: {},
+    claimedQuests: [],
+    unlockedAchievements: [],
+    discoveredItems: ['bronze_sword', 'food_trout', 'log_oak', 'seed_turnip', 'seed_moonleaf', 'chest_wood'],
+
+    totalKills: 0,
+    totalCrafts: 0,
+    totalChestsOpened: 0,
+    totalDeaths: 0,
+    totalActionsCompleted: 0,
+    totalFarmHarvests: 0,
+    totalTimePlayedRebirthMs: 0,
+
+    surgeCharge: 0,
+    frenzyRemainingMs: 0,
+    killStreak: 0,
+    bestKillStreak: 0,
+    luckyFinds: 0,
+    goblinsSlain: 0,
+    shinyFound: 0,
+    eternalFound: 0,
+    activeBlessing: null,
+    contracts: [],
+
+    worldEventSeedOffset: 0,
+
+    metaTotalLevel: ALL_SKILL_IDS.length,
+    metaCombatLevel: 3,
+
+    settings: {
+      theme: 'thornkeep',
+      uiScale: 1,
+      showTooltips: true,
+      showSkillProgressBars: true,
+      enableToasts: true,
+      enableRandomEvents: true,
+      enableAdventureLog: true,
+      soundEnabled: true,
+      soundVolume: 0.35,
+      musicEnabled: true,
+      musicVolume: 0.28,
+      minimizeToTray: false,
+      nativeNotifications: true,
+      autoSaveIntervalSec: 30,
+      compactMode: false,
+    },
+  };
+}
+
+function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
+  const base = createInitialState(slot, parsed.characterName ?? 'Wanderer');
+  const validSkills = { ...base.skills };
+  if (parsed.skills) {
+    for (const sid of ALL_SKILL_IDS) {
+      if (parsed.skills[sid]) validSkills[sid] = parsed.skills[sid];
+    }
+  }
+  const cleanLoadout = (raw?: Partial<EquipmentLoadout>): EquipmentLoadout => ({
+    weapon: raw?.weapon ?? null,
+    offhand: raw?.offhand ?? null,
+    helm: raw?.helm ?? null,
+    body: raw?.body ?? null,
+    legs: raw?.legs ?? null,
+    ring: raw?.ring ?? null,
+    amulet: raw?.amulet ?? null,
+    cape: raw?.cape ?? null,
+    tool: raw?.tool ?? null,
+    potion: raw?.potion ?? null,
+  });
+
+  const merged: GameState = {
+    ...base,
+    ...parsed,
+    version: SAVE_VERSION,
+    saveSlot: slot,
+    characterCreated: parsed.characterCreated ?? false,
+    characterAppearance: { ...base.characterAppearance, ...(parsed.characterAppearance ?? {}) },
+    skills: validSkills,
+    inventory: { ...(parsed.inventory ?? {}) },
+    lootBox: { ...(parsed.lootBox ?? {}) },
+    lootRouteMode: parsed.lootRouteMode ?? 'loot_box',
+    autoOpenChestsEnabled: parsed.autoOpenChestsEnabled ?? false,
+    autoEquipPetEnabled: parsed.autoEquipPetEnabled ?? false,
+    autoBuryBonesEnabled: parsed.autoBuryBonesEnabled ?? false,
+    autoBankSkillingEnabled: parsed.autoBankSkillingEnabled ?? false,
+    autoFactionEnabled: parsed.autoFactionEnabled ?? false,
+    pinnedViews: Array.isArray(parsed.pinnedViews) ? parsed.pinnedViews : [],
+    activeRandomEvent: parsed.activeRandomEvent ?? null,
+    adventureLog: Array.isArray(parsed.adventureLog) ? parsed.adventureLog.slice(-400) : [],
+    autoSpecialEnabled: parsed.autoSpecialEnabled ?? true,
+    autoSwitchLoadoutEnabled: parsed.autoSwitchLoadoutEnabled ?? true,
+    randomEventsClaimed: parsed.randomEventsClaimed ?? 0,
+    loginStreak: parsed.loginStreak ?? 0,
+    lastDailyClaimDay: parsed.lastDailyClaimDay ?? null,
+    bank: { ...(parsed.bank ?? base.bank) },
+    bankPlaceholders: Array.isArray(parsed.bankPlaceholders) ? parsed.bankPlaceholders : [],
+    bankPlaceholdersEnabled: parsed.bankPlaceholdersEnabled ?? false,
+    bankTabs: Array.isArray(parsed.bankTabs)
+      ? parsed.bankTabs.map((t) => ({
+          id: String(t.id),
+          name: String(t.name),
+          itemIds: Array.isArray(t.itemIds) ? t.itemIds : [],
+          rules: Array.isArray(t.rules) ? t.rules : [],
+          ...(Array.isArray(t.itemOrder) && t.itemOrder.length > 0 ? { itemOrder: t.itemOrder } : {}),
+          ...(Array.isArray(t.excludedItemIds) && t.excludedItemIds.length > 0 ? { excludedItemIds: t.excludedItemIds } : {}),
+        }))
+      : [],
+    factionRep: { ...base.factionRep, ...(parsed.factionRep ?? {}) },
+    factionKillBountyBase: { ...(parsed.factionKillBountyBase ?? {}) },
+    settings: {
+      ...base.settings,
+      ...(parsed.settings ?? {}),
+      uiScale: Math.max(0.85, Math.min(1.4, Number(parsed.settings?.uiScale) || 1)),
+    },
+    dungeonCheckpoints: { ...base.dungeonCheckpoints, ...(parsed.dungeonCheckpoints ?? {}) },
+    equipmentSets: [
+      cleanLoadout(parsed.equipmentSets?.[0] ?? base.equipmentSets[0]),
+      cleanLoadout(parsed.equipmentSets?.[1]),
+      cleanLoadout(parsed.equipmentSets?.[2]),
+    ],
+  };
+
+  if (merged.contracts.length === 0) {
+    merged.contracts = createInitialContracts(merged);
+  }
+
+  // Clear any legacy active task referencing removed skills
+  if (merged.activeTask && !ALL_SKILL_IDS.includes(merged.activeTask.skillId)) {
+    merged.activeTask = null;
+  }
+  if (!Array.isArray(merged.agilityCourse) || merged.agilityCourse.length !== 6) {
+    merged.agilityCourse = [null, null, null, null, null, null];
+  }
+  if (!Array.isArray(merged.cultivatingPlots) || merged.cultivatingPlots.length === 0) {
+    merged.cultivatingPlots = base.cultivatingPlots;
+  }
+  // Convert removed legacy rune items into Gold seamlessly on load
+  const legacyRuneIds = ['mat_rune_air', 'mat_rune_fire', 'mat_rune_water', 'mat_rune_astral'];
+  for (const rid of legacyRuneIds) {
+    const qty = (merged.bank[rid] ?? 0) + (merged.inventory[rid] ?? 0) + (merged.lootBox[rid] ?? 0);
+    if (qty > 0) {
+      merged.gold = (merged.gold ?? 0) + qty * 15;
+    }
+    delete merged.bank[rid];
+    delete merged.inventory[rid];
+    delete merged.lootBox[rid];
+  }
+  merged.discoveredItems = (merged.discoveredItems ?? []).filter((id) => !legacyRuneIds.includes(id));
+
+  // Migrate removed 'lucky' monster variant cleanly into merged 'shiny' variant
+  if (merged.activeCombat && (merged.activeCombat.enemyVariant as string) === 'lucky') {
+    merged.activeCombat.enemyVariant = 'shiny';
+  }
+  merged.eternalFound = merged.eternalFound ?? 0;
+
+  return merged;
+}
+
+const lsKey = (slot: number) => `thornkeep_save_slot_${slot}`;
+
+export async function saveGameState(state: GameState): Promise<{ ok: boolean; error?: string }> {
+  state.lastSavedAt = Date.now();
+  const json = JSON.stringify(state);
+  if (typeof window !== 'undefined' && window.thornkeepNative) {
+    return window.thornkeepNative.saveSlot(state.saveSlot, json);
+  }
+  try {
+    localStorage.setItem(lsKey(state.saveSlot), json);
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: String(err) };
+  }
+}
+
+export async function loadGameState(slot: number): Promise<GameState | null> {
+  let raw: string | null = null;
+  if (typeof window !== 'undefined' && window.thornkeepNative) {
+    const res = await window.thornkeepNative.loadSlot(slot);
+    if (res.ok && res.data) raw = res.data;
+  } else {
+    raw = localStorage.getItem(lsKey(slot));
+  }
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<GameState>;
+    return hydrateState(parsed, slot);
+  } catch {
+    return null;
+  }
+}
+
+export async function listSaveSlots(): Promise<SaveSlotSummary[]> {
+  if (typeof window !== 'undefined' && window.thornkeepNative) {
+    return window.thornkeepNative.listSlots();
+  }
+  const out: SaveSlotSummary[] = [];
+  for (let slot = 1; slot <= 3; slot++) {
+    const raw = localStorage.getItem(lsKey(slot));
+    if (!raw) {
+      out.push({ slot, exists: false });
+      continue;
+    }
+    try {
+      const p = JSON.parse(raw) as Partial<GameState>;
+      out.push({
+        slot,
+        exists: true,
+        updatedAt: p.lastSavedAt,
+        size: raw.length,
+        characterName: p.characterName ?? 'Wanderer',
+        totalLevel: p.metaTotalLevel ?? 20,
+        combatLevel: p.metaCombatLevel ?? 3,
+        rebirthCount: p.rebirthCount ?? 0,
+        gold: p.gold ?? 0,
+      });
+    } catch {
+      out.push({ slot, exists: true });
+    }
+  }
+  return out;
+}
+
+export async function deleteSaveSlot(slot: number): Promise<void> {
+  if (typeof window !== 'undefined' && window.thornkeepNative) {
+    await window.thornkeepNative.deleteSlot(slot);
+    return;
+  }
+  localStorage.removeItem(lsKey(slot));
+}
+
+export function exportSaveString(state: GameState): string {
+  const json = JSON.stringify({ ...state, lastSavedAt: Date.now() });
+  const bytes = new TextEncoder().encode(json);
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin);
+}
+
+export function importSaveString(b64: string, slot: number): GameState {
+  const bin = atob(b64.trim());
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const json = new TextDecoder().decode(bytes);
+  const parsed = JSON.parse(json) as Partial<GameState>;
+  return hydrateState(parsed, slot);
+}

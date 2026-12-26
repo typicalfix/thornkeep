@@ -1,0 +1,526 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { FolderOpen, UserCog, X } from 'lucide-react';
+import { ITEMS } from '../data/items';
+import { SKILLS } from '../data/skills';
+import { THEMES } from '../data/themes';
+import { formatDuration, formatNumber } from '../data/xp';
+import { useGameStore } from '../engine/gameStore';
+import { exportSaveString } from '../engine/saveManager';
+import { soundEngine } from '../engine/soundEngine';
+import { Sprite } from './Sprite';
+
+function DialogShell({ open, onClose, children }: { open: boolean; onClose: () => void; children: React.ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (open && !el.open) el.showModal();
+    if (!open && el.open) el.close();
+  }, [open]);
+
+  return (
+    <dialog
+      ref={ref}
+      className="thornkeep-dialog"
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+      onClick={(e) => {
+        if (e.target === ref.current) onClose();
+      }}
+    >
+      {children}
+    </dialog>
+  );
+}
+
+export const ModalsAndToasts: React.FC = () => {
+  const {
+    state,
+    offlineReport,
+    dismissOfflineReport,
+    chestResult,
+    dismissChestResult,
+    showSaveModal,
+    setShowSaveModal,
+    setShowCharacterEditor,
+    saveSlots,
+    switchSaveSlot,
+    resetSlot,
+    importSave,
+    updateSettings,
+    toggleAutoEat,
+    toggleAutoSlayer,
+    toggleAutoReplant,
+    toggleAutoOpenChests,
+    toggleAutoBuryBones,
+    toggleAutoBankSkilling,
+    toggleAutoEquipPet,
+    toggleAutoFaction,
+    toasts,
+    dismissToast,
+  } = useGameStore();
+
+  const [importText, setImportText] = useState('');
+  const [copied, setCopied] = useState(false);
+
+  return (
+    <>
+      {/* Offline Progress Report */}
+      <DialogShell open={Boolean(offlineReport)} onClose={dismissOfflineReport}>
+        {offlineReport && (
+          <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h2 style={{ margin: 0, fontFamily: 'var(--font-display)', color: 'var(--gold-bright)' }}>
+                Welcome Back to Thornkeep
+              </h2>
+              <button type="button" className="btn btn-sm" onClick={dismissOfflineReport}><X size={14} /></button>
+            </div>
+            <p style={{ fontSize: 12.5, color: 'var(--text-dim)', margin: '6px 0 12px' }}>
+              Away for <strong>{formatDuration(offlineReport.elapsedMs)}</strong> (simulated {formatDuration(offlineReport.cappedMs)}) · {offlineReport.activityLabel}
+            </p>
+            {offlineReport.died && (
+              <div className="badge badge-lethal" style={{ marginBottom: 10 }}>You were knocked out while away &amp; retreated safely.</div>
+            )}
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
+              {offlineReport.goldGained > 0 && <span className="badge badge-gold tabular">+{formatNumber(offlineReport.goldGained)} Gold</span>}
+              {offlineReport.kills > 0 && <span className="badge badge-lethal tabular">{offlineReport.kills} Kills</span>}
+              {offlineReport.farmHarvests > 0 && <span className="badge badge-safe tabular">{offlineReport.farmHarvests} Harvests</span>}
+              {offlineReport.floorsCleared > 0 && <span className="badge badge-violet tabular">+{offlineReport.floorsCleared} Dungeon Floors</span>}
+            </div>
+            {Object.keys(offlineReport.xpBySkill).length > 0 && (
+              <div style={{ marginBottom: 12 }}>
+                <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--gold)', marginBottom: 4 }}>XP GAINED</div>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {Object.entries(offlineReport.xpBySkill).map(([sid, xp]) => (
+                    <span key={sid} className="status-chip tabular" style={{ fontSize: 11.5 }}>
+                      <Sprite spriteKey={`skill_${sid}`} size={16} /> +{formatNumber(xp ?? 0)} {SKILLS[sid as keyof typeof SKILLS]?.name}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+            {Object.keys(offlineReport.itemsGained).length > 0 && (
+              <div style={{ maxHeight: 160, overflowY: 'auto', marginBottom: 14 }}>
+                <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--emerald)', marginBottom: 4 }}>LOOT & RESOURCES</div>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {Object.entries(offlineReport.itemsGained).slice(0, 24).map(([id, qty]) => {
+                    const it = ITEMS[id];
+                    return (
+                      <span key={id} className="status-chip tabular" style={{ fontSize: 11 }}>
+                        <Sprite spriteKey={it?.spriteKey ?? 'item_ore'} filter={it?.spriteFilter} size={16} />
+                        {it?.name} ×{formatNumber(qty)}
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+            <button type="button" className="btn btn-gold" style={{ width: '100%' }} onClick={dismissOfflineReport}>
+              Continue Adventure
+            </button>
+          </div>
+        )}
+      </DialogShell>
+
+      {/* Chest Open Result */}
+      <DialogShell open={Boolean(chestResult)} onClose={dismissChestResult}>
+        {chestResult && (
+          <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h2 style={{ margin: 0, fontFamily: 'var(--font-display)', color: 'var(--gold-bright)' }}>
+                Opened {chestResult.opened}× {ITEMS[chestResult.chestId]?.name}
+              </h2>
+              <button type="button" className="btn btn-sm" onClick={dismissChestResult}><X size={14} /></button>
+            </div>
+            <div style={{ margin: '12px 0', display: 'flex', alignItems: 'center', gap: 8, color: 'var(--gold-bright)', fontWeight: 700 }}>
+              <Sprite spriteKey="item_gold" size={24} /> +{formatNumber(chestResult.gold)} Gold
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
+              {Object.entries(chestResult.items).map(([id, qty]) => {
+                const it = ITEMS[id];
+                return (
+                  <div key={id} className={`card rarity-${it?.rarity ?? 'common'}`} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 10px' }}>
+                    <Sprite spriteKey={it?.spriteKey ?? 'item_ore'} filter={it?.spriteFilter} size={24} />
+                    <span style={{ fontSize: 12 }}><strong>{it?.name}</strong> ×{formatNumber(qty)}</span>
+                  </div>
+                );
+              })}
+            </div>
+            <button type="button" className="btn btn-gold" style={{ width: '100%' }} onClick={dismissChestResult}>
+              Claim Loot
+            </button>
+          </div>
+        )}
+      </DialogShell>
+
+      {/* Saves & Settings Modal */}
+      <DialogShell open={showSaveModal} onClose={() => setShowSaveModal(false)}>
+        <div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+            <h2 style={{ margin: 0, fontFamily: 'var(--font-display)', color: 'var(--gold-bright)' }}>
+              Saves & Desktop Settings
+            </h2>
+            <button type="button" className="btn btn-sm" onClick={() => setShowSaveModal(false)}><X size={14} /></button>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 14 }}>
+            {[1, 2, 3].map((slot) => {
+              const info = saveSlots.find((s) => s.slot === slot);
+              const isCurrent = state.saveSlot === slot;
+              return (
+                <div key={slot} className={`card ${isCurrent ? 'active-card' : ''}`} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div>
+                    <div style={{ fontWeight: 700 }}>
+                      Slot {slot} {isCurrent ? '(Active)' : ''}
+                    </div>
+                    <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>
+                      {info?.exists
+                        ? `${info.characterName} · Total Lv ${info.totalLevel} · R${info.rebirthCount ?? 0} · ${formatNumber(info.gold ?? 0)}g`
+                        : 'Empty Slot'}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    {!isCurrent && (
+                      <button type="button" className="btn btn-sm btn-gold" onClick={() => void switchSaveSlot(slot)}>
+                        {info?.exists ? 'Load' : 'Create'}
+                      </button>
+                    )}
+                    {info?.exists && (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-crimson"
+                        onClick={() => {
+                          if (window.confirm(`Permanently delete Slot ${slot}?`)) void resetSlot(slot);
+                        }}
+                      >
+                        Reset
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="panel" style={{ padding: 12, marginBottom: 14 }}>
+            <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--gold-bright)', marginBottom: 8 }}>
+              Visual Theme
+            </div>
+            <div className="theme-picker-grid" style={{ marginBottom: 12 }}>
+              {THEMES.map((t) => {
+                const active = (state.settings.theme ?? 'thornkeep') === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    className={`theme-swatch-btn ${active ? 'active' : ''}`}
+                    onClick={() => updateSettings({ theme: t.id })}
+                    title={t.description}
+                  >
+                    <span className="theme-swatch-dots">
+                      {t.swatches.map((hex, i) => (
+                        <span key={i} style={{ background: hex }} />
+                      ))}
+                    </span>
+                    <span style={{ fontSize: 11, fontWeight: 600 }}>{t.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--gold-bright)', marginBottom: 6 }}>
+              UI Size / Scale ({Math.round((state.settings.uiScale || 1) * 100)}%)
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginBottom: 14 }}>
+              <div className="scale-preset-row">
+                {[0.9, 1, 1.1, 1.2, 1.3].map((s) => {
+                  const active = Math.abs((state.settings.uiScale || 1) - s) < 0.01;
+                  return (
+                    <button
+                      key={s}
+                      type="button"
+                      className={`scale-preset-btn tabular ${active ? 'active' : ''}`}
+                      onClick={() => updateSettings({ uiScale: s })}
+                    >
+                      {Math.round(s * 100)}%
+                    </button>
+                  );
+                })}
+              </div>
+              <input
+                type="range"
+                min={0.85}
+                max={1.4}
+                step={0.05}
+                value={state.settings.uiScale || 1}
+                aria-label="UI scale slider"
+                onChange={(e) => updateSettings({ uiScale: Number(e.target.value) })}
+              />
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5 }}>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>Compact Mode</span>
+                <input
+                  type="checkbox"
+                  checked={Boolean(state.settings.compactMode)}
+                  onChange={(e) => updateSettings({ compactMode: e.target.checked })}
+                />
+              </label>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>Show Hover Tooltips</span>
+                <input
+                  type="checkbox"
+                  checked={state.settings.showTooltips !== false}
+                  onChange={(e) => updateSettings({ showTooltips: e.target.checked })}
+                />
+              </label>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>Show Sidebar XP Progress Bars</span>
+                <input
+                  type="checkbox"
+                  checked={state.settings.showSkillProgressBars !== false}
+                  onChange={(e) => updateSettings({ showSkillProgressBars: e.target.checked })}
+                />
+              </label>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>Toast Pop-Up Notifications</span>
+                <input
+                  type="checkbox"
+                  checked={state.settings.enableToasts !== false}
+                  onChange={(e) => updateSettings({ enableToasts: e.target.checked })}
+                />
+              </label>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>Interactive Random Events</span>
+                <input
+                  type="checkbox"
+                  checked={state.settings.enableRandomEvents !== false}
+                  onChange={(e) => updateSettings({ enableRandomEvents: e.target.checked })}
+                />
+              </label>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>Record Adventure Log</span>
+                <input
+                  type="checkbox"
+                  checked={state.settings.enableAdventureLog !== false}
+                  onChange={(e) => updateSettings({ enableAdventureLog: e.target.checked })}
+                />
+              </label>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>Auto-Save Interval</span>
+                <select
+                  className="sort-select"
+                  style={{ flex: '0 0 auto', width: 100 }}
+                  value={state.settings.autoSaveIntervalSec ?? 30}
+                  onChange={(e) => updateSettings({ autoSaveIntervalSec: Number(e.target.value) })}
+                >
+                  <option value={15}>15 sec</option>
+                  <option value={30}>30 sec</option>
+                  <option value={60}>60 sec</option>
+                  <option value={120}>2 min</option>
+                </select>
+              </label>
+
+              <div style={{ borderTop: '1px solid var(--border-muted)', marginTop: 4, paddingTop: 8, fontWeight: 700, fontSize: 11.5, color: 'var(--gold-bright)' }}>
+                Gameplay &amp; Automation Toggles
+              </div>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>Auto-Heal Food (Combat, Larceny &amp; Wayfaring)</span>
+                <input type="checkbox" checked={state.autoEatEnabled} onChange={toggleAutoEat} />
+              </label>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>Auto-Accept Bounty Contracts</span>
+                <input
+                  type="checkbox"
+                  disabled={(state.slayerUpgrades.autoSlayer ?? 0) < 1}
+                  checked={state.autoSlayerEnabled}
+                  onChange={toggleAutoSlayer}
+                />
+              </label>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>Auto-Replant Cultivating Seeds</span>
+                <input
+                  type="checkbox"
+                  disabled={(state.qolUpgrades.qol_auto_replant ?? 0) < 1}
+                  checked={state.autoReplantEnabled}
+                  onChange={toggleAutoReplant}
+                />
+              </label>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>Auto-Open Chests (Skeleton Key)</span>
+                <input
+                  type="checkbox"
+                  disabled={(state.qolUpgrades.qol_auto_open_chests ?? 0) < 1}
+                  checked={state.autoOpenChestsEnabled}
+                  onChange={toggleAutoOpenChests}
+                />
+              </label>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>Auto-Bury Bones (Bonekeeper&apos;s Urn)</span>
+                <input
+                  type="checkbox"
+                  disabled={(state.qolUpgrades.qol_auto_bury ?? 0) < 1}
+                  checked={state.autoBuryBonesEnabled}
+                  onChange={toggleAutoBuryBones}
+                />
+              </label>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>Auto-Bank Skilling (Courier&apos;s Satchel)</span>
+                <input
+                  type="checkbox"
+                  disabled={(state.qolUpgrades.qol_auto_bank_skill ?? 0) < 1}
+                  checked={state.autoBankSkillingEnabled}
+                  onChange={toggleAutoBankSkilling}
+                />
+              </label>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>Auto-Equip Pets (Beastcaller&apos;s Collar)</span>
+                <input
+                  type="checkbox"
+                  disabled={(state.qolUpgrades.qol_auto_pet ?? 0) < 1}
+                  checked={state.autoEquipPetEnabled}
+                  onChange={toggleAutoEquipPet}
+                />
+              </label>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>Auto-Switch Houses (Envoy&apos;s Signet)</span>
+                <input
+                  type="checkbox"
+                  disabled={(state.qolUpgrades.qol_auto_faction ?? 0) < 1}
+                  checked={state.autoFactionEnabled}
+                  onChange={toggleAutoFaction}
+                />
+              </label>
+
+              <div style={{ borderTop: '1px solid var(--border-muted)', marginTop: 4, paddingTop: 8, fontWeight: 700, fontSize: 11.5, color: 'var(--gold-bright)' }}>
+                Audio &amp; System
+              </div>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>Ambient Fantasy Music</span>
+                <input
+                  type="checkbox"
+                  checked={state.settings.musicEnabled}
+                  onChange={(e) => updateSettings({ musicEnabled: e.target.checked })}
+                />
+              </label>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>Music Volume ({Math.round(state.settings.musicVolume * 100)}%)</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={state.settings.musicVolume}
+                  onChange={(e) => updateSettings({ musicVolume: Number(e.target.value) })}
+                />
+              </label>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>Sound Effects</span>
+                <input
+                  type="checkbox"
+                  checked={state.settings.soundEnabled}
+                  onChange={(e) => updateSettings({ soundEnabled: e.target.checked })}
+                />
+              </label>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <span>SFX Volume ({Math.round(state.settings.soundVolume * 100)}%)</span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={state.settings.soundVolume}
+                    onChange={(e) => updateSettings({ soundVolume: Number(e.target.value) })}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    style={{ padding: '2px 7px', fontSize: 10.5 }}
+                    onClick={() => soundEngine.play('loot')}
+                    title="Preview pleasant kalimba chime"
+                  >
+                    Test
+                  </button>
+                </span>
+              </label>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>Minimize to Windows Tray on Close</span>
+                <input
+                  type="checkbox"
+                  checked={state.settings.minimizeToTray}
+                  onChange={(e) => updateSettings({ minimizeToTray: e.target.checked })}
+                />
+              </label>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>Native Windows Rare-Drop Notifications</span>
+                <input
+                  type="checkbox"
+                  checked={state.settings.nativeNotifications}
+                  onChange={(e) => updateSettings({ nativeNotifications: e.target.checked })}
+                />
+              </label>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => {
+                setShowSaveModal(false);
+                setShowCharacterEditor(true);
+              }}
+            >
+              <UserCog size={12} /> Customize Hero
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-gold"
+              onClick={() => {
+                const str = exportSaveString(state);
+                void navigator.clipboard?.writeText(str);
+                setCopied(true);
+                setTimeout(() => setCopied(false), 2000);
+              }}
+            >
+              {copied ? 'Copied Backup!' : 'Copy Save Export'}
+            </button>
+            {window.thornkeepNative && (
+              <button type="button" className="btn btn-sm" onClick={() => void window.thornkeepNative?.openSavesFolder()}>
+                <FolderOpen size={12} /> Open Saves Folder
+              </button>
+            )}
+          </div>
+
+          <div style={{ display: 'flex', gap: 6 }}>
+            <input
+              type="text"
+              placeholder="Paste Base64 save string to import..."
+              value={importText}
+              onChange={(e) => setImportText(e.target.value)}
+              style={{ flex: 1, padding: '5px 8px', borderRadius: 6, background: 'var(--bg-deep)', border: '1px solid var(--border-subtle)', fontSize: 12 }}
+            />
+            <button type="button" className="btn btn-sm btn-emerald" disabled={!importText.trim()} onClick={() => void importSave(importText)}>
+              Import
+            </button>
+          </div>
+        </div>
+      </DialogShell>
+
+      {/* Toasts */}
+      <div className="toast-stack">
+        {toasts.map((t) => (
+          <div key={t.id} className={`toast toast-${t.tone}`} onClick={() => dismissToast(t.id)} style={{ cursor: 'pointer' }}>
+            {t.spriteKey && <Sprite spriteKey={t.spriteKey} size={28} />}
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 700, fontSize: 12.5 }}>{t.title}</div>
+              {t.body && <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>{t.body}</div>}
+            </div>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+};

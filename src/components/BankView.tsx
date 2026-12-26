@@ -1,0 +1,1119 @@
+import React, { useMemo, useState } from 'react';
+import {
+  ArrowUpDown,
+  Bookmark,
+  Check,
+  Hammer,
+  KeyRound,
+  Lock,
+  Pencil,
+  Plus,
+  Search,
+  Sparkles,
+  Tag,
+  Trash2,
+  Unlock,
+  UserCog,
+  X,
+} from 'lucide-react';
+import {
+  BANK_TAB_RULES,
+  getBankTabIcon,
+  getOrderedBankTabItemIds,
+} from '../data/bankTabRules';
+import {
+  ARMOR_SETS,
+  EQUIPMENT_TAG_META,
+  getEquipmentStyleTag,
+  getItemTags,
+  getItemTierKey,
+  getPrimaryItemTag,
+  ITEM_TAG_META,
+  ITEMS,
+} from '../data/items';
+import { SORT_MODE_LABELS } from '../data/itemSort';
+import { buildItemModifierBadges, buildItemStatBadges, buildItemTooltipLines } from '../data/itemTooltip';
+import { SKILLS } from '../data/skills';
+import { formatNumber } from '../data/xp';
+import { useGameStore } from '../engine/gameStore';
+import { computeModifiers } from '../engine/modifiers';
+import type { BankTabRule, EquipmentSlot, EquipmentTag, ItemDef, SortMode } from '../types/game';
+import { resolveHeroPortraitSrc } from './CharacterCreator';
+import { Sprite } from './Sprite';
+import { Tooltip } from './Tooltip';
+
+const EQUIP_SLOTS: Array<{ key: EquipmentSlot; label: string }> = [
+  { key: 'weapon', label: 'Weapon' },
+  { key: 'offhand', label: 'Offhand' },
+  { key: 'helm', label: 'Helm' },
+  { key: 'body', label: 'Body' },
+  { key: 'legs', label: 'Legs' },
+  { key: 'ring', label: 'Ring' },
+  { key: 'amulet', label: 'Amulet' },
+  { key: 'cape', label: 'Cape' },
+  { key: 'tool', label: 'Tool' },
+  { key: 'potion', label: 'Potion' },
+];
+
+function buildStatComparison(
+  item: ItemDef,
+  itemRefine: number,
+  equippedItem: ItemDef | null,
+  equippedRefine: number,
+) {
+  const sMult = 1 + itemRefine * 0.05;
+  const eMult = 1 + equippedRefine * 0.05;
+  const getStat = (it: ItemDef | null, key: keyof NonNullable<ItemDef['stats']>, mult: number): number => {
+    const raw = it?.stats?.[key];
+    return typeof raw === 'number' ? Math.round(raw * mult) : 0;
+  };
+  const keys: Array<{ key: keyof NonNullable<ItemDef['stats']>; label: string; suffix?: string }> = [
+    { key: 'attackBonus', label: 'ATK' },
+    { key: 'strengthBonus', label: 'STR' },
+    { key: 'rangedAttack', label: 'R.ATK' },
+    { key: 'rangedStrength', label: 'R.STR' },
+    { key: 'magicAttack', label: 'M.ATK' },
+    { key: 'magicDamagePct', label: 'M.DMG', suffix: '%' },
+    { key: 'defenceBonus', label: 'DEF' },
+    { key: 'damageReduction', label: 'DR', suffix: '%' },
+    { key: 'maxHpBonus', label: 'Max HP' },
+    { key: 'hazardResist', label: 'HazRes', suffix: '%' },
+  ];
+  const rows: Array<{ label: string; val: number; delta: number | null; suffix?: string }> = [];
+  for (const k of keys) {
+    const v = getStat(item, k.key, sMult);
+    const e = equippedItem ? getStat(equippedItem, k.key, eMult) : 0;
+    if (v === 0 && e === 0) continue;
+    rows.push({
+      label: k.label,
+      val: v,
+      delta: equippedItem && equippedItem.id !== item.id ? v - e : null,
+      suffix: k.suffix,
+    });
+  }
+  return rows;
+}
+
+export const BankView: React.FC = () => {
+  const {
+    state,
+    setView,
+    equipItem,
+    unequipSlot,
+    setEquipmentSet,
+    setShowCharacterEditor,
+    toggleLockItem,
+    sellItem,
+    sellAllUnlockedTrash,
+    openChest,
+    toggleAutoOpenChests,
+    equipFood,
+    moveBankToInventory,
+    sortBank,
+    createBankTab,
+    renameBankTab,
+    deleteBankTab,
+    reorderBankTabs,
+    reorderBankItem,
+    setBankTabRules,
+    assignItemToBankTab,
+    toggleBankPlaceholders,
+    clearBankPlaceholder,
+    clearAllBankPlaceholders,
+  } = useGameStore();
+
+  const [activeTabId, setActiveTabId] = useState<string>('main');
+  const [query, setQuery] = useState('');
+  const [sortMode, setSortMode] = useState<SortMode>('rarity');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [pickerSlot, setPickerSlot] = useState<EquipmentSlot | null>(null);
+  const [pickerStyleFilter, setPickerStyleFilter] = useState<'all' | EquipmentTag>('all');
+
+  // Drag-and-drop state (items onto tabs, items onto items, tabs onto tabs)
+  const [dragItemId, setDragItemId] = useState<string | null>(null);
+  const [dragTabId, setDragTabId] = useState<string | null>(null);
+  const [dropTargetTab, setDropTargetTab] = useState<string | null>(null);
+
+  // Inline tab rename & tag editor state
+  const [renamingTabId, setRenamingTabId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
+  const [showTagPicker, setShowTagPicker] = useState(false);
+
+  // Local Bank loadout editor index — changing gear or browsing sets in Bank NEVER changes the active combat loadout!
+  const [editingSetIdx, setEditingSetIdx] = useState<0 | 1 | 2>(state.activeEquipmentSet);
+
+  const maxSets = 1 + (state.qolUpgrades.qol_equip_sets ?? 0);
+  const safeEditingIdx = (editingSetIdx < maxSets ? editingSetIdx : state.activeEquipmentSet) as 0 | 1 | 2;
+  const isEditingActiveSet = safeEditingIdx === state.activeEquipmentSet;
+  const mods = useMemo(
+    () =>
+      isEditingActiveSet
+        ? computeModifiers(state)
+        : computeModifiers({ ...state, activeEquipmentSet: safeEditingIdx }),
+    [state, isEditingActiveSet, safeEditingIdx],
+  );
+  const loadout = state.equipmentSets[safeEditingIdx];
+  const heroPortrait = resolveHeroPortraitSrc(state.characterAppearance);
+  const bankTabs = state.bankTabs ?? [];
+  const autoOpenOwned = (state.qolUpgrades.qol_auto_open_chests ?? 0) >= 1;
+
+  // Placeholder IDs whose qty is currently 0
+  const placeholderSet = useMemo(
+    () => new Set((state.bankPlaceholders ?? []).filter((id) => (state.bank[id] ?? 0) <= 0 && Boolean(ITEMS[id]))),
+    [state.bankPlaceholders, state.bank],
+  );
+  const placeholderCount = placeholderSet.size;
+
+  const effectiveTabId =
+    activeTabId === 'main' || bankTabs.some((t) => t.id === activeTabId) ? activeTabId : 'main';
+  const activeCustomTab = effectiveTabId === 'main' ? null : bankTabs.find((t) => t.id === effectiveTabId) ?? null;
+
+  // Resolve ordered item IDs for Main and every custom tab (manual drag + auto-routed tags!)
+  const tabItemIdsMap = useMemo(() => {
+    const map: Record<string, string[]> = {
+      main: getOrderedBankTabItemIds(state.bank, state.bankPlaceholders, bankTabs, null),
+    };
+    for (const tab of bankTabs) {
+      map[tab.id] = getOrderedBankTabItemIds(state.bank, state.bankPlaceholders, bankTabs, tab.id);
+    }
+    return map;
+  }, [state.bank, state.bankPlaceholders, bankTabs]);
+
+  // Count how many bank items currently match each tag (for helpful counts inside the Tag Picker)
+  const bankTagCounts = useMemo(() => {
+    const counts: Partial<Record<BankTabRule, number>> = {};
+    for (const [id, qty] of Object.entries(state.bank)) {
+      if (qty <= 0) continue;
+      const it = ITEMS[id];
+      if (!it) continue;
+      for (const tag of getItemTags(it)) {
+        counts[tag] = (counts[tag] ?? 0) + 1;
+      }
+    }
+    return counts;
+  }, [state.bank]);
+
+  // Compute visible entries for current tab (or across ALL tabs while searching)
+  const visibleEntries = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (q) {
+      // Search across entire bank + placeholders regardless of active tab
+      const allIds = new Set<string>([
+        ...Object.keys(state.bank).filter((id) => (state.bank[id] ?? 0) > 0),
+        ...placeholderSet,
+      ]);
+      const out: Array<[string, number]> = [];
+      for (const id of allIds) {
+        const it = ITEMS[id];
+        if (!it) continue;
+        const tagWords = getItemTags(it)
+          .map((t) => `${t} ${ITEM_TAG_META[t].label} ${ITEM_TAG_META[t].short} ${ITEM_TAG_META[t].searchAliases ?? ''}`)
+          .join(' ');
+        if (`${it.name} ${it.description} ${tagWords}`.toLowerCase().includes(q)) {
+          out.push([id, state.bank[id] ?? 0]);
+        }
+      }
+      return out;
+    }
+
+    const ids = tabItemIdsMap[effectiveTabId] ?? [];
+    return ids.map((id) => [id, state.bank[id] ?? 0] as [string, number]);
+  }, [state.bank, placeholderSet, tabItemIdsMap, effectiveTabId, query]);
+
+  const mainTabCount = tabItemIdsMap.main?.length ?? 0;
+
+  const toggleTagOnActiveTab = (rule: BankTabRule) => {
+    if (!activeCustomTab) return;
+    const cur = activeCustomTab.rules ?? [];
+    const next = cur.includes(rule) ? cur.filter((r) => r !== rule) : [...cur, rule];
+    setBankTabRules(activeCustomTab.id, next);
+  };
+
+  const pickerCandidates = useMemo(() => {
+    if (!pickerSlot) return [];
+    const counts: Record<string, number> = {};
+    for (const [id, q] of Object.entries(state.bank)) {
+      if (q > 0 && ITEMS[id]?.slot === pickerSlot) counts[id] = (counts[id] ?? 0) + q;
+    }
+    for (const [id, q] of Object.entries(state.inventory ?? {})) {
+      if (q > 0 && ITEMS[id]?.slot === pickerSlot) counts[id] = (counts[id] ?? 0) + q;
+    }
+    return Object.entries(counts).sort((a, b) => (ITEMS[b[0]]?.levelReq ?? 0) - (ITEMS[a[0]]?.levelReq ?? 0));
+  }, [pickerSlot, state.bank, state.inventory]);
+
+  const pickerStyleCounts = useMemo(() => {
+    const counts: Record<EquipmentTag, number> = { melee: 0, ranged: 0, magic: 0, hybrid: 0 };
+    for (const [cid] of pickerCandidates) {
+      const tag = getEquipmentStyleTag(ITEMS[cid]);
+      if (tag) counts[tag] += 1;
+    }
+    return counts;
+  }, [pickerCandidates]);
+
+  const filteredPickerCandidates = useMemo(() => {
+    if (pickerStyleFilter === 'all') return pickerCandidates;
+    return pickerCandidates.filter(([cid]) => getEquipmentStyleTag(ITEMS[cid]) === pickerStyleFilter);
+  }, [pickerCandidates, pickerStyleFilter]);
+
+  const totalItems = Object.values(state.bank).filter((q) => q > 0).length;
+  const selectedItem = selectedId ? ITEMS[selectedId] : null;
+  const selectedQty = selectedId ? state.bank[selectedId] ?? 0 : 0;
+  const selectedRef = selectedId ? state.itemRefinement[selectedId] ?? 0 : 0;
+  const selectedLocked = selectedId ? Boolean(state.lockedItems[selectedId]) : false;
+  const selectedSlotEquip = selectedItem?.slot ? loadout[selectedItem.slot] : null;
+  const equippedItemObj = selectedSlotEquip ? ITEMS[selectedSlotEquip] : null;
+  const equippedRef = selectedSlotEquip ? state.itemRefinement[selectedSlotEquip] ?? 0 : 0;
+  const reqMet = (item: ItemDef | null) =>
+    !item?.levelReq || !item?.skillReq || (state.skills[item.skillReq]?.level ?? 1) >= item.levelReq;
+
+  const handleCreateTab = (initialItemId?: string) => {
+    const num = bankTabs.length + 1;
+    const id = createBankTab(`Tab ${num}`, []);
+    if (id) {
+      if (initialItemId) assignItemToBankTab(initialItemId, id);
+      setActiveTabId(id);
+    }
+  };
+
+  return (
+    <div className="bank-layout">
+      {/* Left Panel: Equipment Loadout, Hero Card & Interactive Slot Picker */}
+      <div className="panel" style={{ minWidth: 0, overflow: 'hidden' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, gap: 6, flexWrap: 'wrap' }}>
+          <h3 style={{ margin: 0, color: 'var(--gold-bright)', fontSize: 16 }}>
+            Equipment Set #{safeEditingIdx + 1}
+          </h3>
+          <div style={{ display: 'flex', gap: 4 }}>
+            {[0, 1, 2].map((idx) => (
+              <button
+                key={idx}
+                type="button"
+                className={`btn btn-sm ${safeEditingIdx === idx ? 'btn-gold' : ''}`}
+                disabled={idx >= maxSets}
+                onClick={() => setEditingSetIdx(idx as 0 | 1 | 2)}
+                title={
+                  idx >= maxSets
+                    ? 'Unlock extra sets in the QoL Shop'
+                    : `Inspect & edit Equipment Set #${idx + 1} (does not change active combat loadout)`
+                }
+              >
+                {idx + 1}
+                {state.activeEquipmentSet === idx ? ' ★' : ''}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginBottom: 10, fontSize: 11 }}>
+          {isEditingActiveSet ? (
+            <span className="badge badge-safe" style={{ fontSize: 9.5 }}>★ Active Combat Loadout</span>
+          ) : (
+            <>
+              <span className="badge badge-gold" style={{ fontSize: 9.5 }}>
+                Editing Set #{safeEditingIdx + 1} (Combat still uses Set #{state.activeEquipmentSet + 1})
+              </span>
+              <button
+                type="button"
+                className="btn btn-sm btn-emerald"
+                style={{ padding: '2px 7px', fontSize: 10 }}
+                onClick={() => setEquipmentSet(safeEditingIdx)}
+              >
+                Use in Combat
+              </button>
+            </>
+          )}
+        </div>
+
+        <div className="card" style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
+          <img
+            src={heroPortrait}
+            alt={state.characterName}
+            style={{ width: 64, height: 64, borderRadius: 10, objectFit: 'cover', border: '1px solid var(--border-gold)', flexShrink: 0 }}
+          />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontWeight: 800, color: 'var(--gold-bright)', fontSize: 15 }}>{state.characterName}</div>
+            <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>
+              Cb Lv {state.metaCombatLevel} · Total Lv {state.metaTotalLevel}
+            </div>
+            <button type="button" className="btn btn-sm" style={{ marginTop: 6 }} onClick={() => setShowCharacterEditor(true)}>
+              <UserCog size={12} /> Change Hero
+            </button>
+          </div>
+        </div>
+
+        <div style={{ fontSize: 10.5, color: 'var(--text-muted)', marginBottom: 6 }}>
+          Click any slot to browse &amp; equip matching gear.
+        </div>
+
+        <div className="paper-doll-grid">
+          {EQUIP_SLOTS.map(({ key, label }) => {
+            const id = loadout[key];
+            const item = id ? ITEMS[id] : null;
+            const ref = id ? state.itemRefinement[id] ?? 0 : 0;
+            const tierKey = id ? getItemTierKey(id) : null;
+            const styleTag = getEquipmentStyleTag(item);
+            const isPicking = pickerSlot === key;
+            return (
+              <Tooltip
+                key={key}
+                title={item ? `${item.name}${ref > 0 ? ` +${ref}` : ''}` : `${label} (Empty)`}
+                lines={item ? buildItemTooltipLines(item, 1, ref) : ['Click to browse available gear for this slot.']}
+                footer="Click to choose equipment · Right-click to unequip."
+              >
+                <button
+                  type="button"
+                  className={`card paper-doll-slot ${item ? `rarity-${item.rarity}` : ''} ${item?.isEternal ? 'eternal-frame' : item?.isShiny ? 'shiny-frame' : ''} ${tierKey ? `tier-${tierKey}` : ''}`}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    padding: '8px 9px',
+                    textAlign: 'left',
+                    cursor: 'pointer',
+                    width: '100%',
+                    outline: isPicking ? '2px solid var(--gold-bright)' : undefined,
+                  }}
+                  onClick={() => {
+                    setPickerSlot(isPicking ? null : key);
+                    setPickerStyleFilter('all');
+                  }}
+                  onContextMenu={(e) => {
+                    if (id) {
+                      e.preventDefault();
+                      unequipSlot(key, safeEditingIdx);
+                    }
+                  }}
+                >
+                  {item ? (
+                    <Sprite spriteKey={item.spriteKey} filter={item.spriteFilter} size={30} />
+                  ) : (
+                    <div style={{ width: 30, height: 30, borderRadius: 6, background: 'rgba(255,255,255,0.04)', flexShrink: 0 }} />
+                  )}
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
+                      <span style={{ fontSize: 9.5, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)' }}>
+                        {label}
+                      </span>
+                      {styleTag && (
+                        <span className={`equip-tag-badge tag-${styleTag}`} style={{ fontSize: 8, padding: '0px 4px' }}>
+                          {EQUIPMENT_TAG_META[styleTag].label}
+                        </span>
+                      )}
+                    </div>
+                    <div style={{ fontSize: 11.5, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: item ? (item.isEternal ? '#7cf6ff' : `var(--rarity-${item.rarity})`) : 'var(--text-muted)' }}>
+                      {item ? `${item.isEternal ? '∞ ' : ''}${item.name}${ref > 0 ? ` +${ref}` : ''}` : '—'}
+                    </div>
+                  </div>
+                </button>
+              </Tooltip>
+            );
+          })}
+        </div>
+
+        {/* Inline Slot Picker */}
+        {pickerSlot && (
+          <div className="card" style={{ marginTop: 12, borderColor: 'var(--gold-bright)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+              <strong style={{ color: 'var(--gold-bright)', fontSize: 12.5, textTransform: 'capitalize' }}>
+                Equip {pickerSlot} ({filteredPickerCandidates.length}{pickerStyleFilter !== 'all' ? `/${pickerCandidates.length}` : ''})
+              </strong>
+              <div style={{ display: 'flex', gap: 4 }}>
+                {loadout[pickerSlot] && (
+                  <button type="button" className="btn btn-sm btn-crimson" onClick={() => unequipSlot(pickerSlot, safeEditingIdx)}>
+                    Unequip
+                  </button>
+                )}
+                <button type="button" className="btn btn-sm" onClick={() => setPickerSlot(null)}>
+                  <X size={12} />
+                </button>
+              </div>
+            </div>
+            {pickerSlot !== 'tool' && pickerSlot !== 'potion' && pickerCandidates.length > 0 && (
+              <div className="style-filter-bar">
+                <button
+                  type="button"
+                  className={`style-filter-pill ${pickerStyleFilter === 'all' ? 'active' : ''}`}
+                  onClick={() => setPickerStyleFilter('all')}
+                >
+                  All ({pickerCandidates.length})
+                </button>
+                {(['melee', 'ranged', 'magic', 'hybrid'] as EquipmentTag[]).map((tag) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    className={`style-filter-pill tag-${tag} ${pickerStyleFilter === tag ? 'active' : ''}`}
+                    onClick={() => setPickerStyleFilter(tag)}
+                  >
+                    {EQUIPMENT_TAG_META[tag].label} ({pickerStyleCounts[tag]})
+                  </button>
+                ))}
+              </div>
+            )}
+            {filteredPickerCandidates.length === 0 ? (
+              <div style={{ fontSize: 11.5, color: 'var(--text-muted)', padding: '12px 4px', textAlign: 'center' }}>
+                {pickerCandidates.length === 0
+                  ? `No available ${pickerSlot} items in Vault or Inventory.`
+                  : `No ${pickerStyleFilter} ${pickerSlot} items found.`}
+              </div>
+            ) : (
+              <div className="slot-picker-list">
+                {filteredPickerCandidates.map(([cid, qty]) => {
+                  const it = ITEMS[cid];
+                  if (!it) return null;
+                  const ref = state.itemRefinement[cid] ?? 0;
+                  const curEq = loadout[pickerSlot] ? ITEMS[loadout[pickerSlot]!] : null;
+                  const curRef = loadout[pickerSlot] ? state.itemRefinement[loadout[pickerSlot]!] ?? 0 : 0;
+                  const ok = reqMet(it);
+                  const tierKey = getItemTierKey(cid);
+                  const styleTag = getEquipmentStyleTag(it);
+                  const sBadges = buildItemStatBadges(it, ref);
+                  const mBadges = buildItemModifierBadges(it);
+                  const cmp = buildStatComparison(it, ref, curEq, curRef);
+                  return (
+                    <div
+                      key={`pick-${cid}`}
+                      className={`slot-picker-item rarity-${it.rarity} ${tierKey ? `tier-${tierKey}` : ''} ${it.isEternal ? 'eternal-frame' : it.isShiny ? 'shiny-frame' : ''}`}
+                    >
+                      <Sprite spriteKey={it.spriteKey} filter={it.spriteFilter} size={36} />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+                          <span style={{ fontWeight: 700, fontSize: 12, color: it.isEternal ? '#7cf6ff' : `var(--rarity-${it.rarity})` }}>
+                            {it.isEternal ? '∞ ' : it.isShiny ? '✨ ' : ''}{it.name}{ref > 0 ? ` +${ref}` : ''}
+                          </span>
+                          {styleTag && (
+                            <span className={`equip-tag-badge tag-${styleTag}`}>
+                              {EQUIPMENT_TAG_META[styleTag].label}
+                            </span>
+                          )}
+                          <span className="tabular" style={{ fontSize: 10, color: 'var(--text-muted)' }}>×{qty}</span>
+                          {it.levelReq && (
+                            <span className={`badge ${ok ? 'badge-safe' : 'badge-lethal'}`} style={{ fontSize: 9, padding: '1px 5px' }}>
+                              L{it.levelReq}
+                            </span>
+                          )}
+                        </div>
+                        <div className="item-stat-pills" style={{ marginTop: 3 }}>
+                          {sBadges.slice(0, 4).map((b) => (
+                            <span key={b} className="item-stat-pill tabular">{b}</span>
+                          ))}
+                          {mBadges.slice(0, 4).map((b) => (
+                            <span key={b} className="item-stat-pill mod tabular">{b}</span>
+                          ))}
+                        </div>
+                        {cmp.some((r) => r.delta !== null && r.delta !== 0) && (
+                          <div style={{ fontSize: 9.5, color: 'var(--text-dim)', marginTop: 3, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                            {cmp.filter((r) => r.delta !== null && r.delta !== 0).slice(0, 4).map((r) => (
+                              <span key={r.label} style={{ color: r.delta! > 0 ? 'var(--emerald)' : '#ff7c8a' }}>
+                                {r.label} {r.delta! > 0 ? '+' : ''}{r.delta}{r.suffix ?? ''}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                        {it.uniqueEffect && (
+                          <div style={{ fontSize: 10, color: '#d4b8ff', marginTop: 2 }}>
+                            ⚡ {it.uniqueEffect.name}: {it.uniqueEffect.description}
+                          </div>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-gold"
+                        disabled={!ok}
+                        onClick={() => equipItem(cid, pickerSlot, safeEditingIdx)}
+                        style={{ flexShrink: 0 }}
+                      >
+                        Equip
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {mods.activeSetBonuses.length > 0 && (
+          <div className="card" style={{ marginTop: 12, borderColor: 'var(--border-gold)' }}>
+            <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--gold-bright)', marginBottom: 4 }}>Active Set Bonuses</div>
+            {mods.activeSetBonuses.map((sb, i) => (
+              <div key={i} style={{ fontSize: 11.5, color: 'var(--emerald)', marginTop: 2 }}>
+                <strong>{sb.name}</strong> ({sb.count}-pc): {sb.label}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Right Panel: Traditional Drag-and-Drop Bank (Main + Custom Tabs + Sorting + Placeholders) */}
+      <div className="panel" style={{ minWidth: 0, overflow: 'hidden' }}>
+        {/* Header Toolbar */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <h3 style={{ margin: 0, color: 'var(--gold-bright)', fontSize: 18 }}>
+              Bank ({totalItems}/{state.maxBankSlots})
+            </h3>
+            <button type="button" className="btn btn-sm" onClick={() => setView('forge')} title="Open The Forge to refine gear">
+              <Hammer size={12} /> The Forge
+            </button>
+          </div>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+            <select
+              value={sortMode}
+              onChange={(e) => {
+                const next = e.target.value as SortMode;
+                setSortMode(next);
+                sortBank(next, activeCustomTab?.id ?? null);
+              }}
+              className="sort-select"
+              style={{ width: 'auto', minWidth: 104 }}
+              aria-label="Bank sort order"
+            >
+              {(Object.keys(SORT_MODE_LABELS) as SortMode[]).map((m) => (
+                <option key={m} value={m}>{SORT_MODE_LABELS[m]}</option>
+              ))}
+            </select>
+            <button type="button" className="btn btn-sm" onClick={() => sortBank(sortMode, activeCustomTab?.id ?? null)}>
+              <ArrowUpDown size={12} /> Sort Tab
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${state.bankPlaceholdersEnabled ? 'btn-emerald' : ''}`}
+              onClick={toggleBankPlaceholders}
+              title="Leave a ghost placeholder slot when withdrawing the last copy of an item"
+            >
+              <Bookmark size={12} /> Placeholders: {state.bankPlaceholdersEnabled ? 'ON' : 'OFF'}
+            </button>
+            {placeholderCount > 0 && (
+              <button type="button" className="btn btn-sm" onClick={clearAllBankPlaceholders} title="Clear all empty placeholders">
+                Clear ({placeholderCount})
+              </button>
+            )}
+            {autoOpenOwned && (
+              <button
+                type="button"
+                className={`btn btn-sm ${state.autoOpenChestsEnabled ? 'btn-violet' : ''}`}
+                onClick={toggleAutoOpenChests}
+              >
+                <KeyRound size={12} /> Auto-Open: {state.autoOpenChestsEnabled ? 'ON' : 'OFF'}
+              </button>
+            )}
+            <button type="button" className="btn btn-sm btn-crimson" onClick={sellAllUnlockedTrash}>
+              <Trash2 size={12} /> Sell Trash
+            </button>
+          </div>
+        </div>
+
+        {/* Traditional Bank Tab Strip (Main + Player Tabs + Drag-to-Create "+") */}
+        <div className="trad-tab-strip">
+          {/* Tab 0: Main Vault */}
+          <button
+            type="button"
+            className={`trad-bank-tab ${effectiveTabId === 'main' ? 'active' : ''} ${dropTargetTab === 'main' ? 'drag-over' : ''}`}
+            onClick={() => {
+              setQuery('');
+              setActiveTabId('main');
+              setShowTagPicker(false);
+            }}
+            onDragOver={(e) => {
+              if (dragItemId) {
+                e.preventDefault();
+                setDropTargetTab('main');
+              }
+            }}
+            onDragLeave={() => setDropTargetTab((cur) => (cur === 'main' ? null : cur))}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDropTargetTab(null);
+              if (dragItemId) {
+                assignItemToBankTab(dragItemId, null);
+                setDragItemId(null);
+              }
+            }}
+            title="Main Bank Tab · Drop any item here to return it to Main"
+          >
+            <Sprite spriteKey="sys_chest" size={22} />
+            <span className="trad-tab-name">Main</span>
+            <span className="trad-tab-count tabular">{mainTabCount}</span>
+          </button>
+
+          {/* Player-Created Tabs */}
+          {bankTabs.map((tab) => {
+            const tabIds = tabItemIdsMap[tab.id] ?? [];
+            const tabIcon = getBankTabIcon(tab, tabIds);
+            const tabTags = tab.rules ?? [];
+            const isActive = effectiveTabId === tab.id;
+            const isRenaming = renamingTabId === tab.id;
+            return (
+              <div
+                key={tab.id}
+                draggable={!isRenaming}
+                onDragStart={() => setDragTabId(tab.id)}
+                onDragEnd={() => {
+                  setDragTabId(null);
+                  setDropTargetTab(null);
+                }}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDropTargetTab(tab.id);
+                }}
+                onDragLeave={() => setDropTargetTab((cur) => (cur === tab.id ? null : cur))}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDropTargetTab(null);
+                  if (dragItemId) {
+                    assignItemToBankTab(dragItemId, tab.id);
+                    setDragItemId(null);
+                  } else if (dragTabId && dragTabId !== tab.id) {
+                    reorderBankTabs(dragTabId, tab.id);
+                    setDragTabId(null);
+                  }
+                }}
+                className={`trad-bank-tab ${isActive ? 'active' : ''} ${dropTargetTab === tab.id ? 'drag-over' : ''}`}
+                onClick={() => {
+                  if (!isRenaming) {
+                    setQuery('');
+                    setActiveTabId(tab.id);
+                  }
+                }}
+                onDoubleClick={() => {
+                  setRenamingTabId(tab.id);
+                  setRenameDraft(tab.name);
+                }}
+                title={`${tab.name} (${tabIds.length})${tabTags.length > 0 ? ` · Tags: ${tabTags.map((t) => ITEM_TAG_META[t].label).join(', ')}` : ''} · Drop items here · Drag tab to reorder · Double-click to rename`}
+              >
+                <Sprite
+                  spriteKey={tabIcon.spriteKey}
+                  filter={tabIcon.spriteFilter}
+                  size={22}
+                  style={tabIds.length === 0 && tabTags.length === 0 ? { opacity: 0.45 } : undefined}
+                />
+                {isRenaming ? (
+                  <form
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      renameBankTab(tab.id, renameDraft);
+                      setRenamingTabId(null);
+                    }}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <input
+                      type="text"
+                      autoFocus
+                      value={renameDraft}
+                      maxLength={18}
+                      onChange={(e) => setRenameDraft(e.target.value)}
+                      onBlur={() => {
+                        if (renameDraft.trim()) renameBankTab(tab.id, renameDraft);
+                        setRenamingTabId(null);
+                      }}
+                      style={{ width: 78, padding: '1px 5px', fontSize: 11.5, borderRadius: 4, border: '1px solid var(--border-gold)', background: 'var(--bg-deep)', color: 'var(--text-main)' }}
+                    />
+                    <button type="submit" className="trad-tab-mini-btn" title="Save name">
+                      <Check size={11} />
+                    </button>
+                  </form>
+                ) : (
+                  <>
+                    <span className="trad-tab-name">{tab.name}</span>
+                    {tabTags.length > 0 && (
+                      <span className="trad-tab-tag-dots" title={`Auto-collect tags: ${tabTags.map((t) => ITEM_TAG_META[t].label).join(', ')}`}>
+                        {tabTags.slice(0, 3).map((t) => (
+                          <span key={t} className="trad-tab-tag-dot" style={{ background: ITEM_TAG_META[t].color }} />
+                        ))}
+                      </span>
+                    )}
+                    <span className="trad-tab-count tabular">{tabIds.length}</span>
+                    {isActive && (
+                      <button
+                        type="button"
+                        className="trad-tab-mini-btn"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setRenamingTabId(tab.id);
+                          setRenameDraft(tab.name);
+                        }}
+                        title="Rename tab"
+                      >
+                        <Pencil size={10} />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="trad-tab-mini-btn danger"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (activeTabId === tab.id) {
+                          setActiveTabId('main');
+                          setShowTagPicker(false);
+                        }
+                        deleteBankTab(tab.id);
+                      }}
+                      title={`Delete "${tab.name}" (items return to Main)`}
+                    >
+                      <X size={11} />
+                    </button>
+                  </>
+                )}
+              </div>
+            );
+          })}
+
+          {/* "+" Create New Tab (Click OR drop an item onto "+" to create a tab with that item!) */}
+          <button
+            type="button"
+            className={`trad-bank-tab trad-bank-add ${dropTargetTab === '__new__' ? 'drag-over' : ''}`}
+            onClick={() => handleCreateTab()}
+            onDragOver={(e) => {
+              if (dragItemId) {
+                e.preventDefault();
+                setDropTargetTab('__new__');
+              }
+            }}
+            onDragLeave={() => setDropTargetTab((cur) => (cur === '__new__' ? null : cur))}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDropTargetTab(null);
+              if (dragItemId) {
+                handleCreateTab(dragItemId);
+                setDragItemId(null);
+              }
+            }}
+            title="Click to add a new bank tab — or drop any item onto + to create a tab for it!"
+          >
+            <Plus size={15} />
+          </button>
+        </div>
+
+        {/* Auto-Collect Tab Tags Bar (for any player-created tab) */}
+        {activeCustomTab && (
+          <>
+            <div className="bank-tab-tags-bar">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', flex: 1, minWidth: 0 }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, fontWeight: 700, color: 'var(--text-dim)' }}>
+                  <Tag size={12} color="var(--gold)" /> Tab Tags:
+                </span>
+                {(activeCustomTab.rules ?? []).length === 0 ? (
+                  <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                    None — add tags to auto-route matching items into &ldquo;{activeCustomTab.name}&rdquo;
+                  </span>
+                ) : (
+                  (activeCustomTab.rules ?? []).map((rule) => (
+                    <button
+                      key={rule}
+                      type="button"
+                      className={`equip-tag-badge tag-${rule} bank-tab-tag-chip`}
+                      onClick={() => toggleTagOnActiveTab(rule)}
+                      title={`Click to remove ${ITEM_TAG_META[rule].label} tag from this tab`}
+                    >
+                      {ITEM_TAG_META[rule].label}
+                      <X size={9} />
+                    </button>
+                  ))
+                )}
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
+                {(activeCustomTab.rules ?? []).length > 1 && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => setBankTabRules(activeCustomTab.id, [])}
+                    title="Clear all auto-collect tags from this tab"
+                  >
+                    Clear Tags
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={`btn btn-sm ${showTagPicker ? 'btn-gold' : ''}`}
+                  onClick={() => setShowTagPicker((v) => !v)}
+                >
+                  <Tag size={11} /> {showTagPicker ? 'Done' : '+ Add Tags'}
+                </button>
+              </div>
+            </div>
+
+            {showTagPicker && (
+              <div className="bank-tag-picker">
+                <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>
+                  Select tags to automatically route all matching items into <strong style={{ color: 'var(--gold-bright)' }}>{activeCustomTab.name}</strong> (you can still drag &amp; drop items manually anytime):
+                </div>
+                {(
+                  [
+                    { key: 'combat', label: 'Combat & Gear' },
+                    { key: 'material', label: 'Materials' },
+                    { key: 'consumable', label: 'Consumables' },
+                    { key: 'special', label: 'Special' },
+                  ] as const
+                ).map((grp) => (
+                  <div key={grp.key} className="bank-tag-group-row">
+                    <span className="bank-tag-group-label">{grp.label}</span>
+                    {BANK_TAB_RULES.filter((r) => r.group === grp.key).map((ruleDef) => {
+                      const isOn = (activeCustomTab.rules ?? []).includes(ruleDef.id);
+                      const count = bankTagCounts[ruleDef.id] ?? 0;
+                      const otherTab = !isOn
+                        ? bankTabs.find((t) => t.id !== activeCustomTab.id && (t.rules ?? []).includes(ruleDef.id))
+                        : null;
+                      return (
+                        <button
+                          key={ruleDef.id}
+                          type="button"
+                          className={`bank-tag-toggle ${isOn ? 'active' : ''}`}
+                          onClick={() => toggleTagOnActiveTab(ruleDef.id)}
+                          title={`${ruleDef.description}${otherTab ? ` (Also on "${otherTab.name}")` : ''}`}
+                        >
+                          <Sprite spriteKey={ruleDef.defaultSprite} size={14} />
+                          <span>{ruleDef.label}</span>
+                          <span className="tabular" style={{ fontSize: 10, opacity: 0.75 }}>({count})</span>
+                          {otherTab && (
+                            <span style={{ fontSize: 9, opacity: 0.65 }}>· {otherTab.name}</span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+
+        {/* Search & Subtle Hint Row */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+          <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+            {query.trim()
+              ? `Searching all tabs (${visibleEntries.length} match${visibleEntries.length === 1 ? '' : 'es'})`
+              : 'Drag items onto any tab (or +) · Add tags to auto-collect · Drag items to reorder'}
+          </span>
+          <div style={{ position: 'relative' }}>
+            <Search size={14} style={{ position: 'absolute', left: 9, top: 8, color: 'var(--text-muted)' }} />
+            <input
+              type="text"
+              placeholder="Search item or tag (metals, melee, crafting...)"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              style={{ padding: '5px 10px 5px 30px', borderRadius: 6, border: '1px solid var(--border-subtle)', background: 'var(--bg-deep)', color: 'var(--text-main)', fontSize: 12, width: 265 }}
+            />
+          </div>
+        </div>
+
+        {/* Traditional Bank Grid */}
+        {visibleEntries.length === 0 ? (
+          <div
+            style={{ textAlign: 'center', color: 'var(--text-dim)', padding: 44, border: '1px dashed var(--border-subtle)', borderRadius: 10 }}
+            onDragOver={(e) => {
+              if (dragItemId && activeCustomTab) e.preventDefault();
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              if (dragItemId && activeCustomTab) {
+                assignItemToBankTab(dragItemId, activeCustomTab.id);
+                setDragItemId(null);
+              }
+            }}
+          >
+            {activeCustomTab
+              ? `"${activeCustomTab.name}" is empty. Drag items onto this tab or click "+ Add Tags" above to auto-collect matching items.`
+              : 'No items match.'}
+          </div>
+        ) : (
+          <div className="bank-grid">
+            {visibleEntries.map(([id, qty]) => {
+              const item = ITEMS[id];
+              const isPlaceholder = qty <= 0;
+              const isSelected = selectedId === id;
+              const isLocked = Boolean(state.lockedItems[id]);
+              const tierKey = getItemTierKey(id);
+              const primaryTag = getPrimaryItemTag(item);
+              const ref = state.itemRefinement[id] ?? 0;
+              return (
+                <Tooltip
+                  key={id}
+                  title={`${item.name}${ref > 0 ? ` +${ref}` : ''}${isPlaceholder ? ' (Placeholder)' : ''}`}
+                  subtitle={`${item.rarity.toUpperCase()}${primaryTag ? ` · ${ITEM_TAG_META[primaryTag].label.toUpperCase()}` : ''} · ×${formatNumber(qty)}`}
+                  lines={buildItemTooltipLines(item, qty, ref)}
+                  footer={
+                    isPlaceholder
+                      ? 'Placeholder slot · Click or right-click to clear · Drag onto a tab to move.'
+                      : item.kind === 'chest'
+                        ? 'Right-click to Open All · Drag onto any tab to organize.'
+                        : 'Click to inspect · Drag onto a tab or another item.'
+                  }
+                >
+                  <button
+                    type="button"
+                    draggable
+                    onDragStart={() => setDragItemId(id)}
+                    onDragEnd={() => {
+                      setDragItemId(null);
+                      setDropTargetTab(null);
+                    }}
+                    onDragOver={(e) => {
+                      if (dragItemId && dragItemId !== id && !query.trim()) {
+                        e.preventDefault();
+                      }
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      if (dragItemId && dragItemId !== id && !query.trim()) {
+                        reorderBankItem(dragItemId, id, activeCustomTab?.id ?? null);
+                        setDragItemId(null);
+                      }
+                    }}
+                    className={`bank-slot rarity-${item.rarity} ${isSelected ? 'selected' : ''} ${isPlaceholder ? 'placeholder' : ''} ${item.isEternal ? 'eternal-frame' : item.isShiny ? 'shiny-frame' : ''} ${tierKey ? `tier-${tierKey}` : ''}`}
+                    onClick={() => {
+                      if (isPlaceholder) clearBankPlaceholder(id);
+                      else setSelectedId(id);
+                    }}
+                    onContextMenu={(e) => {
+                      if (isPlaceholder) {
+                        e.preventDefault();
+                        clearBankPlaceholder(id);
+                      } else if (item.kind === 'chest') {
+                        e.preventDefault();
+                        openChest(id, qty);
+                      }
+                    }}
+                  >
+                    <Sprite spriteKey={item.spriteKey} filter={item.spriteFilter} size={40} />
+                    <span className="bank-slot-qty tabular" style={isPlaceholder ? { color: '#ff9aa6' } : undefined}>
+                      {isPlaceholder ? '0' : formatNumber(qty)}
+                    </span>
+                    {primaryTag && (
+                      <span className={`slot-style-chip tag-${primaryTag}`}>
+                        {ITEM_TAG_META[primaryTag].short}
+                      </span>
+                    )}
+                    {((isLocked && !isPlaceholder) || item.isShiny || item.isEternal) && (
+                      <span style={{ position: 'absolute', top: 3, right: 4, display: 'inline-flex', alignItems: 'center', gap: 2, pointerEvents: 'none' }}>
+                        {item.isEternal && <span style={{ fontSize: 11, fontWeight: 900, color: '#7cf6ff', lineHeight: 1 }} title="Eternal (+40% stats, keeps across Rebirth)">∞</span>}
+                        {item.isShiny && !item.isEternal && <Sparkles size={10} color="#ffe57f" />}
+                        {isLocked && !isPlaceholder && <Lock size={11} color="var(--gold-bright)" />}
+                      </span>
+                    )}
+                    {item.levelReq && (
+                      <span style={{ position: 'absolute', top: 2, left: 4, fontSize: 9, fontWeight: 700, color: item.skillReq && state.skills[item.skillReq].level < item.levelReq ? '#ff7c8a' : 'var(--text-dim)' }}>
+                        L{item.levelReq}
+                      </span>
+                    )}
+                  </button>
+                </Tooltip>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Selected Item Inspector & Forge */}
+        {selectedItem && selectedQty > 0 && (
+          <div className="card" style={{ marginTop: 14, borderColor: 'var(--border-gold)' }}>
+            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14, flexWrap: 'wrap' }}>
+              <Sprite spriteKey={selectedItem.spriteKey} filter={selectedItem.spriteFilter} size={54} />
+              <div style={{ flex: 1, minWidth: 200 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                  <span style={{ fontWeight: 800, fontSize: 15, color: selectedItem.isEternal ? '#7cf6ff' : `var(--rarity-${selectedItem.rarity})` }}>
+                    {selectedItem.isEternal ? '∞ ' : selectedItem.isShiny ? '✨ ' : ''}{selectedItem.name}{selectedRef > 0 ? ` +${selectedRef}` : ''}
+                  </span>
+                  {getItemTags(selectedItem).map((tag) => (
+                    <span key={tag} className={`equip-tag-badge tag-${tag}`}>
+                      {ITEM_TAG_META[tag].label}
+                    </span>
+                  ))}
+                </div>
+                <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>{selectedItem.description}</div>
+                <div style={{ fontSize: 11, color: 'var(--gold)', marginTop: 3 }}>
+                  Qty: <strong>{formatNumber(selectedQty)}</strong> · Value: {formatNumber(selectedItem.value)}g ea ({formatNumber(selectedItem.value * selectedQty)}g stack)
+                  {selectedItem.levelReq && selectedItem.skillReq && (
+                    <span style={{ marginLeft: 8, color: reqMet(selectedItem) ? 'var(--emerald)' : '#ff7c8a' }}>
+                      Req: {SKILLS[selectedItem.skillReq].name} Lv {selectedItem.levelReq}
+                    </span>
+                  )}
+                </div>
+
+                <div className="item-stat-pills">
+                  {buildItemStatBadges(selectedItem, selectedRef).map((b) => (
+                    <span key={b} className="item-stat-pill tabular">{b}</span>
+                  ))}
+                  {buildItemModifierBadges(selectedItem).map((b) => (
+                    <span key={b} className="item-stat-pill mod tabular">{b}</span>
+                  ))}
+                  {selectedItem.healAmount && (
+                    <span className="item-stat-pill mod tabular">Restores {selectedItem.healAmount} HP</span>
+                  )}
+                  {selectedItem.prayerRestore && (
+                    <span className="item-stat-pill mod tabular">+{Math.ceil(selectedItem.prayerRestore * 1.3)} Dev (Auto: {Math.ceil(selectedItem.prayerRestore * 1.5 * 1.3)})</span>
+                  )}
+                </div>
+
+                {selectedItem.setId && ARMOR_SETS[selectedItem.setId] && (
+                  <div style={{ fontSize: 11, color: 'var(--gold)', marginTop: 5 }}>
+                    <strong>Set: {ARMOR_SETS[selectedItem.setId].name}</strong> — 2-pc: {ARMOR_SETS[selectedItem.setId].twoPieceLabel} · 4-pc: {ARMOR_SETS[selectedItem.setId].fourPieceLabel}
+                  </div>
+                )}
+                {selectedItem.uniqueEffect && (
+                  <div style={{ fontSize: 11.5, color: '#c4a4fa', marginTop: 3 }}>
+                    ⚡ <strong>{selectedItem.uniqueEffect.name}:</strong> {selectedItem.uniqueEffect.description}
+                  </div>
+                )}
+              </div>
+
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                {selectedItem.slot && (
+                  <button type="button" className="btn btn-sm btn-gold" disabled={!reqMet(selectedItem)} onClick={() => equipItem(selectedItem.id, undefined, safeEditingIdx)}>
+                    Equip to Set #{safeEditingIdx + 1}
+                  </button>
+                )}
+                {selectedItem.kind === 'food' && (
+                  <button type="button" className="btn btn-sm btn-emerald" onClick={() => equipFood(selectedItem.id)}>
+                    Equip Food
+                  </button>
+                )}
+                {selectedItem.kind === 'chest' && (
+                  <>
+                    <button type="button" className="btn btn-sm btn-violet" onClick={() => openChest(selectedItem.id, 1)}>Open 1</button>
+                    <button type="button" className="btn btn-sm btn-gold" onClick={() => openChest(selectedItem.id, selectedQty)}>Open All ({selectedQty})</button>
+                  </>
+                )}
+                {selectedItem.slot && selectedItem.kind !== 'potion' && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-violet"
+                    onClick={() => setView('forge')}
+                    title="Refine & temper this item in The Forge"
+                  >
+                    <Hammer size={12} /> Forge
+                  </button>
+                )}
+                <button type="button" className="btn btn-sm" onClick={() => moveBankToInventory(selectedItem.id, selectedQty)}>
+                  To Inv
+                </button>
+                <button type="button" className="btn btn-sm" onClick={() => toggleLockItem(selectedItem.id)}>
+                  {selectedLocked ? <Unlock size={12} /> : <Lock size={12} />} {selectedLocked ? 'Unlock' : 'Lock'}
+                </button>
+                {!selectedLocked && (
+                  <>
+                    <button type="button" className="btn btn-sm btn-crimson" onClick={() => sellItem(selectedItem.id, 1)}>Sell 1</button>
+                    <button type="button" className="btn btn-sm btn-crimson" onClick={() => sellItem(selectedItem.id, selectedQty)}>Sell All</button>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {selectedItem.stats && (
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 10, paddingTop: 8, borderTop: '1px solid var(--border-muted)' }}>
+                {buildStatComparison(selectedItem, selectedRef, equippedItemObj, equippedRef).map((r) => (
+                  <span key={r.label} className="status-chip tabular" style={{ fontSize: 11.5 }}>
+                    {r.label}: <strong>{r.val}{r.suffix ?? ''}</strong>
+                    {r.delta !== null && r.delta !== 0 && (
+                      <span style={{ color: r.delta > 0 ? 'var(--emerald)' : '#ff7c8a', marginLeft: 4 }}>
+                        ({r.delta > 0 ? '+' : ''}{r.delta}{r.suffix ?? ''})
+                      </span>
+                    )}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
