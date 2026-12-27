@@ -17,6 +17,7 @@ import {
 } from '../data/luckyDropTable';
 import { PETS } from '../data/realmSystems';
 import { formatNumber } from '../data/xp';
+import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../engine/gameStore';
 import { getCachedUiModifiers } from '../engine/modifiers';
 import type { ItemKind } from '../types/game';
@@ -26,7 +27,14 @@ import { Tooltip } from './Tooltip';
 type LogTab = 'overview' | 'monsters' | 'bosses' | 'uniques' | 'lucky' | 'shiny' | 'eternal' | 'pets' | 'items';
 
 export const CollectionLogView: React.FC = () => {
-  const { state, setView, startZoneCombat, startWorldBoss } = useGameStore();
+  const { state, setView, startZoneCombat, startWorldBoss } = useGameStore(
+    useShallow((s) => ({
+      state: s.state,
+      setView: s.setView,
+      startZoneCombat: s.startZoneCombat,
+      startWorldBoss: s.startWorldBoss,
+    })),
+  );
   const mods = getCachedUiModifiers(state);
   const [tab, setTab] = useState<LogTab>('overview');
   const [query, setQuery] = useState('');

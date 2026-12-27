@@ -2,11 +2,19 @@ import React from 'react';
 import { HelpCircle } from 'lucide-react';
 import { getPetBondInfo } from '../data/progressionSystems';
 import { PETS } from '../data/realmSystems';
+import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../engine/gameStore';
 import { Sprite } from './Sprite';
 
 export const PetsView: React.FC = () => {
-  const { state, setActivePet, setSecondaryPet, toggleAutoEquipPet } = useGameStore();
+  const { state, setActivePet, setSecondaryPet, toggleAutoEquipPet } = useGameStore(
+    useShallow((s) => ({
+      state: s.state,
+      setActivePet: s.setActivePet,
+      setSecondaryPet: s.setSecondaryPet,
+      toggleAutoEquipPet: s.toggleAutoEquipPet,
+    })),
+  );
   const autoUnlocked = (state.qolUpgrades.qol_auto_pet ?? 0) >= 1;
   const secondSlotUnlocked = state.rebirthCount >= 3;
 
@@ -18,7 +26,7 @@ export const PetsView: React.FC = () => {
           <div>
             <h1 className="page-title">Pets &amp; Combat Companions</h1>
             <p className="page-subtitle">
-              Every owned pet grants its passive bonus <strong>permanently — even when NOT equipped!</strong> Equip 1 pet as your Active Companion to strike or heal beside you in battle. All pets survive Rebirth.
+              Active Companion Pet(s) grant <strong>100%</strong> of their passive bonus &amp; fight beside you. Inactive owned pets grant a <strong>30% Collection Aura</strong> permanently — all pets survive Rebirth.
             </p>
             <div style={{ display: 'flex', gap: 8, marginTop: 6, flexWrap: 'wrap', alignItems: 'center' }}>
               <span className="badge badge-violet tabular">Collected: {state.ownedPets.length} / {PETS.length}</span>
@@ -53,9 +61,11 @@ export const PetsView: React.FC = () => {
         {PETS.map((pet) => {
           const owned = state.ownedPets.includes(pet.id);
           const active = state.activePetId === pet.id;
+          const isSecond = secondSlotUnlocked && state.secondaryPetId === pet.id;
+          const isFullActive = active || isSecond;
           const bond = getPetBondInfo(state.petBondXp?.[pet.id] ?? 0);
           return (
-            <div key={pet.id} className={`card ${active ? 'active-card' : ''} ${owned ? 'rarity-epic' : ''}`} style={{ opacity: owned ? 1 : 0.72 }}>
+            <div key={pet.id} className={`card ${isFullActive ? 'active-card' : ''} ${owned ? 'rarity-epic' : ''}`} style={{ opacity: owned ? 1 : 0.72 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                 <div style={{ width: 64, height: 64, borderRadius: 10, background: 'rgba(0,0,0,0.48)', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid var(--border-subtle)', flexShrink: 0 }}>
                   {owned ? (
@@ -65,8 +75,15 @@ export const PetsView: React.FC = () => {
                   )}
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 700, color: owned ? '#d6baff' : 'var(--text-muted)' }}>
-                    {owned ? pet.name : 'Undiscovered Pet'}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <div style={{ fontWeight: 700, color: owned ? '#d6baff' : 'var(--text-muted)' }}>
+                      {owned ? pet.name : 'Undiscovered Pet'}
+                    </div>
+                    {owned && (
+                      <span className={`badge ${isFullActive ? 'badge-safe' : 'badge-violet'}`} style={{ fontSize: 10.5 }}>
+                        {isFullActive ? '100% Active' : '30% Aura'}
+                      </span>
+                    )}
                   </div>
                   <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>Source: {pet.sourceLabel}</div>
                   <div style={{ fontSize: 13, color: owned ? '#5ce09d' : 'var(--text-muted)', marginTop: 3 }}>

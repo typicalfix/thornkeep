@@ -5,6 +5,7 @@ import { ALL_ITEMS, ITEMS, UNIQUE_DROP_ITEMS } from '../data/items';
 import { CHALLENGES, getChallengeProgress } from '../data/rebirthMechanics';
 import { ACHIEVEMENTS, getQuestProgress, QUESTS } from '../data/realmSystems';
 import { formatNumber } from '../data/xp';
+import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../engine/gameStore';
 import type { ItemDef } from '../types/game';
 import { Sprite } from './Sprite';
@@ -31,7 +32,17 @@ function uniqueStatsPreview(item: ItemDef): string {
 }
 
 export const QuestsCodexView: React.FC = () => {
-  const { state, claimQuest, claimChallenge, claimAllReadyChallenges, startZoneCombat, startWorldBoss, updateSettings } = useGameStore();
+  const { state, claimQuest, claimChallenge, claimAllReadyChallenges, startZoneCombat, startWorldBoss, updateSettings } = useGameStore(
+    useShallow((s) => ({
+      state: s.state,
+      claimQuest: s.claimQuest,
+      claimChallenge: s.claimChallenge,
+      claimAllReadyChallenges: s.claimAllReadyChallenges,
+      startZoneCombat: s.startZoneCombat,
+      startWorldBoss: s.startWorldBoss,
+      updateSettings: s.updateSettings,
+    })),
+  );
   const [tab, setTab] = useState<'quests' | 'challenges' | 'uniques' | 'achievements' | 'codex'>('quests');
   const [questFilter, setQuestFilter] = useState<'all' | 'ready' | 'active' | 'claimed'>('all');
   const [chFilter, setChFilter] = useState<'all' | 'ready' | 'combat' | 'skilling' | 'economy' | 'rebirth'>('all');

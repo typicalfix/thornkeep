@@ -2,13 +2,22 @@ import React from 'react';
 import { SlidersHorizontal } from 'lucide-react';
 import { ARTISAN_THREAD_EXCHANGE_COST, SKILLING_PIECE_IDS } from '../data/luckyDropTable';
 import { ITEMS } from '../data/items';
-import { SHOP_UPGRADES, upgradeCost } from '../data/realmSystems';
+import { getTreasuryOfferCost, ROYAL_TREASURY_OFFERS, SHOP_UPGRADES, upgradeCost } from '../data/realmSystems';
 import { formatNumber } from '../data/xp';
+import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../engine/gameStore';
 import { Sprite } from './Sprite';
 
 export const ShopView: React.FC = () => {
-  const { state, buyShopUpgrade, setShowAutoLootModal, claimSkillingPieceWithThreads } = useGameStore();
+  const { state, buyShopUpgrade, buyTreasuryOffer, setShowAutoLootModal, claimSkillingPieceWithThreads } = useGameStore(
+    useShallow((s) => ({
+      state: s.state,
+      buyShopUpgrade: s.buyShopUpgrade,
+      buyTreasuryOffer: s.buyTreasuryOffer,
+      setShowAutoLootModal: s.setShowAutoLootModal,
+      claimSkillingPieceWithThreads: s.claimSkillingPieceWithThreads,
+    })),
+  );
   const qol = SHOP_UPGRADES.filter((u) => u.store === 'qol');
   const hunting = SHOP_UPGRADES.filter((u) => u.store === 'hunting');
   const threads = state.artisanThreads ?? 0;
@@ -111,6 +120,76 @@ export const ShopView: React.FC = () => {
               );
             })}
           </div>
+        </div>
+      </div>
+
+      {/* Royal Treasury (Endgame Gold Sink) */}
+      <div className="panel" style={{ marginTop: 14, borderColor: 'rgba(242,204,118,0.45)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+          <div>
+            <h3 style={{ margin: 0, color: 'var(--gold-bright)' }}>Royal Treasury (Endgame Gold Sink)</h3>
+            <p style={{ fontSize: 13, color: 'var(--text-dim)', margin: '2px 0 0' }}>
+              Invest surplus Gold into Refinement Stones, Void Crystals, caches, instant Golden Frenzy, or scaling Rebirth Shard tributes.
+            </p>
+          </div>
+          <span className="badge badge-gold tabular" style={{ fontSize: 13 }}>
+            {formatNumber(state.gold)}g
+          </span>
+        </div>
+        <div className="grid-3">
+          {ROYAL_TREASURY_OFFERS.map((offer) => {
+            const locked = Boolean(offer.rebirthReq && state.rebirthCount < offer.rebirthReq);
+            const tithes = state.treasuryTithesThisRebirth ?? 0;
+            const unitCost = getTreasuryOfferCost(offer, tithes);
+            return (
+              <div key={offer.id} className="card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 8 }}>
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                    <strong style={{ fontSize: 13.5, color: 'var(--gold-bright)' }}>{offer.name}</strong>
+                    {offer.kind === 'shard_tithe' && (
+                      <span className="badge badge-violet tabular" style={{ fontSize: 10.5 }}>
+                        Tithes: {tithes}
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ fontSize: 12.5, color: 'var(--text-dim)', marginTop: 4 }}>{offer.description}</div>
+                </div>
+                <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-gold"
+                    style={{ flex: 1 }}
+                    disabled={locked || state.gold < unitCost}
+                    onClick={() => buyTreasuryOffer(offer.id, 1)}
+                  >
+                    {locked ? `Requires R${offer.rebirthReq}` : `Buy (${formatNumber(unitCost)}g)`}
+                  </button>
+                  {offer.allowBulk && !locked && (
+                    <>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        disabled={state.gold < unitCost * 5}
+                        onClick={() => buyTreasuryOffer(offer.id, 5)}
+                        title={`Buy ×5 (${formatNumber(unitCost * 5)}g)`}
+                      >
+                        ×5
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        disabled={state.gold < unitCost * 10}
+                        onClick={() => buyTreasuryOffer(offer.id, 10)}
+                        title={`Buy ×10 (${formatNumber(unitCost * 10)}g)`}
+                      >
+                        ×10
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
 

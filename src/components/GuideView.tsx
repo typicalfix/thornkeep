@@ -14,13 +14,19 @@ import {
 } from 'lucide-react';
 import { EARLY_GAME_STEPS } from '../data/guideSteps';
 import { ITEMS } from '../data/items';
+import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../engine/gameStore';
 import { Sprite } from './Sprite';
 
 type GuideTab = 'checklist' | 'loop' | 'combat' | 'loot' | 'endgame';
 
 export const GuideView: React.FC = () => {
-  const { state, setView } = useGameStore();
+  const { state, setView } = useGameStore(
+    useShallow((s) => ({
+      state: s.state,
+      setView: s.setView,
+    })),
+  );
   const [tab, setTab] = useState<GuideTab>('checklist');
 
   const completedCount = EARLY_GAME_STEPS.filter((st) => st.done(state)).length;

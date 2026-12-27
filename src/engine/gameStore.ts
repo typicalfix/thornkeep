@@ -10,10 +10,12 @@ import {
   DEFAULT_STARTER_KIT,
   FACTIONS,
   factionRankFromRep,
+  getTreasuryOfferCost,
   PETS,
   QUESTS,
   REBIRTH_TALENTS,
   rebirthTalentCost,
+  ROYAL_TREASURY_OFFERS,
   SHOP_UPGRADES_BY_ID,
   upgradeCost,
 } from '../data/realmSystems';
@@ -22,6 +24,7 @@ import {
   EMBER_ECHOES_BY_ID,
   getChallengeProgress,
   getMaxRefinementForRebirth,
+  getRefinementCost,
   getUnlockedEchoSlots,
   REBIRTH_TRIALS_BY_ID,
 } from '../data/rebirthMechanics';
@@ -66,6 +69,7 @@ import type {
   ViewId,
 } from '../types/game';
 import {
+  activateCombatGuard,
   assignSlayerTask,
   autoSwitchEquipmentSetForEnemy,
   COMBAT_XP_OPTIONS_BY_STYLE,
@@ -112,21 +116,23 @@ import {
   tickSkillTask,
   type TickEvents,
 } from './skillEngine';
+import {
+  autoBuryExistingBones,
+  autoSwitchMatchingFaction,
+  checkAchievements,
+  cloneTickState,
+  collectAllReadyInState,
+  inferLogCategory,
+  syncMusicMood,
+} from './storeHelpers';
 import { soundEngine } from './soundEngine';
 
 export { autoEquipMatchingPet } from './skillEngine';
+export { autoSwitchMatchingFaction } from './storeHelpers';
 
 let toastSeq = 1;
 const toastTimers = new Map<number, ReturnType<typeof setTimeout>>();
 let logSeq = 1;
-
-function inferLogCategory(title: string): AdventureLogEntry['category'] {
-  const t = title.toLowerCase();
-  if (t.includes('drop') || t.includes('shiny') || t.includes('eternal') || t.includes('opened') || t.includes('chest') || t.includes('goblin') || t.includes('lucky find') || t.includes('jackpot') || t.includes('pet')) return 'drop';
-  if (t.includes('fell') || t.includes('slayer') || t.includes('boss') || t.includes('floor') || t.includes('dungeon') || t.includes('caught') || t.includes('trap')) return 'combat';
-  if (t.includes('event:') || t.includes('claimed:') || t.includes('daily') || t.includes('frenzy') || t.includes('shrine') || t.includes('quest') || t.includes('rebirth') || t.includes('achievement') || t.includes('level') || t.includes('oath') || t.includes('sworn')) return 'event';
-  return 'skilling';
-}
 let tickInterval: ReturnType<typeof setInterval> | null = null;
 let lastTickWallMs = Date.now();
 let lastSaveWallMs = Date.now();
@@ -137,130 +143,6 @@ let lastIdleTickMs = 0;
 let isTickRunning = false;
 let saveInFlight: Promise<void> | null = null;
 let saveQueued = false;
-
-function cloneTickState(s: GameState): GameState {
-  const skills: GameState['skills'] = { ...s.skills };
-  for (const k of Object.keys(skills) as SkillId[]) {
-    skills[k] = { ...skills[k] };
-  }
-  return {
-    ...s,
-    skills,
-    inventory: { ...s.inventory },
-    lootBox: { ...s.lootBox },
-    bank: { ...s.bank },
-    activePotionCharges: { ...s.activePotionCharges },
-    activeTask: s.activeTask ? { ...s.activeTask } : null,
-    activeCombat: s.activeCombat ? { ...s.activeCombat, recentLogs: [...s.activeCombat.recentLogs] } : null,
-    slayerTask: s.slayerTask ? { ...s.slayerTask } : null,
-    monsterKills: { ...s.monsterKills },
-    bossKills: { ...s.bossKills },
-    bossFirstCleared: { ...s.bossFirstCleared },
-    dungeonCheckpoints: { ...s.dungeonCheckpoints },
-    dungeonBestFloors: { ...s.dungeonBestFloors },
-    dungeonClaimedMilestones: { ...s.dungeonClaimedMilestones },
-    miningOreHp: { ...s.miningOreHp },
-    miningOreRespawnMs: { ...s.miningOreRespawnMs },
-    cultivatingPlots: s.cultivatingPlots.map((p) => ({ ...p })),
-    factionRep: { ...s.factionRep },
-    challengeStats: { ...(s.challengeStats ?? {}) },
-    ownedPets: [...s.ownedPets],
-    discoveredItems: [...s.discoveredItems],
-    unlockedAchievements: [...s.unlockedAchievements],
-    adventureLog: s.adventureLog ? [...s.adventureLog] : [],
-    contracts: s.contracts ? s.contracts.map((c) => ({ ...c })) : [],
-    autoLootRules: {
-      ...s.autoLootRules,
-      gearByRarity: { ...s.autoLootRules.gearByRarity },
-      itemOverrides: { ...s.autoLootRules.itemOverrides },
-    },
-  };
-}
-
-function autoBuryExistingBones(state: GameState, mods: ReturnType<typeof computeModifiers>): { bones: number; prayer: number } {
-  if (!state.autoBuryBonesEnabled || (state.qolUpgrades.qol_auto_bury ?? 0) < 1) return { bones: 0, prayer: 0 };
-  let totalBones = 0;
-  let totalPrayer = 0;
-  const containers: Array<Record<string, number>> = [state.lootBox, state.inventory, state.bank];
-  for (const bag of containers) {
-    for (const id of Object.keys(bag)) {
-      const it = ITEMS[id];
-      if (!it || it.kind !== 'bone' || !it.prayerRestore) continue;
-      if (bag === state.bank && state.lockedItems?.[id]) continue;
-      const qty = Math.floor(bag[id] ?? 0);
-      if (qty <= 0) continue;
-      delete bag[id];
-      const restore = Math.ceil(it.prayerRestore * 1.5 * 1.3) * qty;
-      state.prayerPoints = Math.min(mods.maxPrayer, state.prayerPoints + restore);
-      addSkillXp(state, 'prayer', Math.floor(it.prayerRestore * 7.5 * qty * mods.skillXpMult('prayer')));
-      totalBones += qty;
-      totalPrayer += restore;
-    }
-  }
-  return { bones: totalBones, prayer: totalPrayer };
-}
-
-export function autoSwitchMatchingFaction(
-  state: GameState,
-  opts: { skillId?: SkillId; isCombat?: boolean; isBoss?: boolean },
-): FactionId | null {
-  if ((state.qolUpgrades.qol_auto_faction ?? 0) < 1 || !state.autoFactionEnabled) return null;
-  let target: FactionId = 'valen';
-  if (opts.isBoss || opts.isCombat) {
-    target = state.combatStyle === 'magic' ? 'nyx' : 'ignis';
-  } else if (opts.skillId) {
-    if (opts.skillId === 'woodcutting' || opts.skillId === 'fishing' || opts.skillId === 'hunting' || opts.skillId === 'cultivating') {
-      target = 'thorne';
-    } else if (opts.skillId === 'firemaking' || opts.skillId === 'alchemy' || opts.skillId === 'agility') {
-      target = 'nyx';
-    } else {
-      target = 'valen'; // mining, smithing, crafting, cooking, fletching, thieving
-    }
-  }
-  if (state.swornFaction === target) return null;
-  state.swornFaction = target;
-  return target;
-}
-
-function syncMusicMood(state: GameState): void {
-  const c = state.activeCombat;
-  if (!c) {
-    soundEngine.setMusicMood('explore');
-  } else if (c.mode === 'boss' || (c.mode === 'dungeon' && (c.dungeonFloor ?? 0) % 10 === 0)) {
-    soundEngine.setMusicMood('boss');
-  } else {
-    soundEngine.setMusicMood('combat');
-  }
-}
-
-function checkAchievements(state: GameState, ev: TickEvents): void {
-  const bestDg = Math.max(0, ...Object.values(state.dungeonBestFloors));
-  const stats: Record<string, number> = {
-    totalKills: state.totalKills,
-    totalActionsCompleted: state.totalActionsCompleted,
-    totalFarmHarvests: state.totalFarmHarvests,
-    totalChestsOpened: state.totalChestsOpened,
-    totalGoldEarned: state.totalGoldEarned,
-    ownedPetsCount: state.ownedPets.length,
-    discoveredItemsCount: state.discoveredItems.length,
-    totalLevel: state.metaTotalLevel,
-    bestDungeonFloor: bestDg,
-    rebirthCount: state.rebirthCount,
-  };
-  for (const ach of ACHIEVEMENTS) {
-    if (state.unlockedAchievements.includes(ach.id)) continue;
-    if ((stats[ach.statKey] ?? 0) >= ach.target) {
-      state.unlockedAchievements.push(ach.id);
-      ev.sounds.push('levelup');
-      ev.notifications.push({
-        title: `Achievement: ${ach.title}`,
-        body: `Reward: ${ach.bonusLabel}`,
-        tone: 'gold',
-        spriteKey: 'sys_factions',
-      });
-    }
-  }
-}
 
 export interface GameStore {
   state: GameState;
@@ -320,6 +202,8 @@ export interface GameStore {
   toggleAutoEat: () => void;
   toggleAutoSpecial: () => void;
   triggerSpecialAttack: () => void;
+  triggerCombatGuard: () => void;
+  collectAllReady: () => void;
   manualEat: () => void;
   equipFood: (itemId: string) => void;
   togglePrayer: (prayerId: string) => void;
@@ -393,6 +277,7 @@ export interface GameStore {
 
   // Realm Systems
   buyShopUpgrade: (upgradeId: string) => void;
+  buyTreasuryOffer: (offerId: string, qty?: number) => void;
   swearFaction: (factionId: FactionId) => void;
   completeFactionBounty: (factionId: FactionId, bountyId: string) => void;
   setActivePet: (petId: string | null) => void;
@@ -557,6 +442,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       state.settings.soundVolume,
       state.settings.musicEnabled,
       state.settings.musicVolume,
+      Boolean(state.settings.muteWhenMinimized),
     );
     syncMusicMood(state);
     window.thornkeepNative?.setMinimizeToTray(state.settings.minimizeToTray);
@@ -704,22 +590,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
         for (const sfx of ev.sounds.slice(0, 2)) soundEngine.play(sfx);
 
-        // Flush continuous Adventure Feed entries (kills, drops, collection log — no toast spam!)
-        const logEnabled = state.settings.enableAdventureLog !== false;
-        if (logEnabled && ev.logEntries.length > 0) {
-          for (const le of ev.logEntries) {
-            state.adventureLog.push({
-              id: logSeq++,
-              atMs: now,
-              category: le.category,
-              title: le.title,
-              body: le.body,
-              tone: le.tone,
-              spriteKey: le.spriteKey,
-            });
-          }
-        }
-
+        // Auto-equip best tools BEFORE flushing ev.logEntries so the log entry actually appears!
         if (
           state.autoEquipBestToolUnlocked &&
           state.autoEquipBestToolEnabled !== false &&
@@ -733,6 +604,22 @@ export const useGameStore = create<GameStore>((set, get) => ({
               title: '🔧 Auto-Equipped Best Tool',
               body: swapped.join(', '),
               tone: 'emerald',
+            });
+          }
+        }
+
+        // Flush continuous Adventure Feed entries (kills, drops, collection log — no toast spam!)
+        const logEnabled = state.settings.enableAdventureLog !== false;
+        if (logEnabled && ev.logEntries.length > 0) {
+          for (const le of ev.logEntries) {
+            state.adventureLog.push({
+              id: logSeq++,
+              atMs: now,
+              category: le.category,
+              title: le.title,
+              body: le.body,
+              tone: le.tone,
+              spriteKey: le.spriteKey,
             });
           }
         }
@@ -885,6 +772,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       state.settings.soundVolume,
       state.settings.musicEnabled,
       state.settings.musicVolume,
+      Boolean(state.settings.muteWhenMinimized),
     );
     window.thornkeepNative?.setMinimizeToTray(state.settings.minimizeToTray);
     set({ state });
@@ -1258,6 +1146,34 @@ export const useGameStore = create<GameStore>((set, get) => ({
       for (const n of ev.notifications) get().pushToast(n.title, n.body, n.tone, n.spriteKey);
       set({ state });
     }
+  },
+
+  triggerCombatGuard: () => {
+    const state = structuredClone(get().state);
+    if (activateCombatGuard(state)) {
+      soundEngine.play('tick');
+      set({ state });
+    }
+  },
+
+  collectAllReady: () => {
+    const state = structuredClone(get().state);
+    const mods = computeModifiers(state);
+    const ev = createEmptyTickEvents();
+    const res = collectAllReadyInState(state, mods, ev, Math.random);
+    const total = res.plots + res.contracts + res.quests + res.challenges;
+    if (total === 0) {
+      get().pushToast('All Caught Up', 'No ready crops, contracts, quests, or challenges right now.', 'info');
+      return;
+    }
+    const parts: string[] = [];
+    if (res.plots > 0) parts.push(`${res.plots} crop${res.plots > 1 ? 's' : ''}`);
+    if (res.contracts > 0) parts.push(`${res.contracts} contract${res.contracts > 1 ? 's' : ''}`);
+    if (res.quests > 0) parts.push(`${res.quests} quest${res.quests > 1 ? 's' : ''}`);
+    if (res.challenges > 0) parts.push(`${res.challenges} challenge${res.challenges > 1 ? 's' : ''}`);
+    soundEngine.play('chest');
+    get().pushToast(`Collected All Ready (${total})`, parts.join(' · '), 'emerald', 'item_gold');
+    set({ state });
   },
 
   manualEat: () => {
@@ -1972,10 +1888,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (cur >= maxRank) return;
     let applied = 0;
     for (let i = 0; i < Math.max(1, steps) && cur < maxRank; i++) {
-      const overforgeExtra = cur >= 20 ? 1 + (cur - 19) : 0;
-      const tomeDiscount = Math.min(0.45, (state.sovereignUpgrades?.sovOverforgeTome ?? 0) * 0.15);
-      const stonesNeeded = Math.max(1, Math.round((1 + Math.floor(cur / 4) + overforgeExtra) * (1 - tomeDiscount)));
-      const goldNeeded = (cur + 1) * (cur >= 20 ? 900 : 450);
+      const { stones: stonesNeeded, gold: goldNeeded } = getRefinementCost(cur, state.sovereignUpgrades?.sovOverforgeTome ?? 0);
       if (getOwnedQty(state, 'mat_refine_stone') < stonesNeeded || state.gold < goldNeeded) {
         if (applied === 0) {
           get().pushToast('Missing Forge Materials', `Need ${stonesNeeded} Refinement Stone(s) & ${goldNeeded.toLocaleString()}g.`, 'crimson');
@@ -2466,6 +2379,53 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
     soundEngine.play('chest');
     get().pushToast(`Upgraded: ${def.name}`, `Level ${cur + 1}/${def.maxLevel}`, 'gold');
+    set({ state });
+  },
+
+  buyTreasuryOffer: (offerId, qty = 1) => {
+    const state = structuredClone(get().state);
+    const offer = ROYAL_TREASURY_OFFERS.find((o) => o.id === offerId);
+    if (!offer) return;
+    if (offer.rebirthReq && state.rebirthCount < offer.rebirthReq) {
+      get().pushToast(`Requires Rebirth ${offer.rebirthReq}`, 'Ascend at the Altar of Rebirth to unlock this tribute.', 'crimson');
+      return;
+    }
+    const count = offer.allowBulk ? Math.max(1, Math.min(100, Math.floor(qty))) : 1;
+    const unitCost = getTreasuryOfferCost(offer, state.treasuryTithesThisRebirth ?? 0);
+    const totalCost = unitCost * count;
+    if (state.gold < totalCost) {
+      get().pushToast('Not Enough Gold', `Need ${totalCost.toLocaleString()}g.`, 'crimson');
+      return;
+    }
+    if (offer.kind === 'frenzy') {
+      const mods = computeModifiers(state);
+      if (mods.disableFrenzy) {
+        get().pushToast('Golden Frenzy Disabled', 'Disable the Ascetic Rush trial to ignite Golden Frenzy.', 'crimson');
+        return;
+      }
+      if (state.frenzyRemainingMs > 0) {
+        get().pushToast('Golden Frenzy Already Active', 'Wait for the current surge to end first.', 'gold');
+        return;
+      }
+      state.gold -= totalCost;
+      state.surgeCharge = 0;
+      state.frenzyRemainingMs = mods.frenzyDurationMs;
+      soundEngine.play('levelup');
+      get().pushToast('⚡ Gilded Frenzy Spark!', `${Math.round(mods.frenzyDurationMs / 1000)}s of 2× speed, +50% Double Loot & +35% XP!`, 'gold', 'skill_firemaking');
+    } else if (offer.kind === 'shard_tithe') {
+      state.gold -= totalCost;
+      state.treasuryTithesThisRebirth = (state.treasuryTithesThisRebirth ?? 0) + 1;
+      const shards = offer.shardsGranted ?? 5;
+      state.rebirthShards += shards;
+      soundEngine.play('rebirth');
+      get().pushToast('Imperial Shard Tribute!', `+${shards} Rebirth Shards (-${totalCost.toLocaleString()}g).`, 'violet', 'sys_rebirth');
+    } else if (offer.kind === 'item' && offer.itemId) {
+      const totalItems = (offer.itemQty ?? 1) * count;
+      state.gold -= totalCost;
+      addItemToBank(state, offer.itemId, totalItems);
+      soundEngine.play('chest');
+      get().pushToast(`Royal Treasury: ${totalItems}× ${ITEMS[offer.itemId]?.name ?? offer.itemId}`, `-${totalCost.toLocaleString()}g deposited to Bank.`, 'gold', ITEMS[offer.itemId]?.spriteKey);
+    }
     set({ state });
   },
 

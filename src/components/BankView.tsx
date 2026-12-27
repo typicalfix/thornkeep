@@ -39,6 +39,7 @@ import { buildItemModifierBadges, buildItemStatBadges, buildItemTooltipLines } f
 import { SKILLS } from '../data/skills';
 import { formatNumber } from '../data/xp';
 import { EQUIPMENT_SET_META, isItemAllowedInSet } from '../engine/combatEngine';
+import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../engine/gameStore';
 import { computeModifiers, getCachedUiModifiers } from '../engine/modifiers';
 import { formatSalvagePreviewLines, isSalvageableItem, ownsEternalVariant, ownsShinyOrEternalVariant } from '../engine/salvageEngine';
@@ -153,7 +154,39 @@ export const BankView: React.FC = () => {
     toggleBankPlaceholders,
     clearBankPlaceholder,
     clearAllBankPlaceholders,
-  } = useGameStore();
+  } = useGameStore(
+    useShallow((s) => ({
+      state: s.state,
+      setView: s.setView,
+      equipItem: s.equipItem,
+      unequipSlot: s.unequipSlot,
+      setEquipmentSet: s.setEquipmentSet,
+      setShowCharacterEditor: s.setShowCharacterEditor,
+      toggleLockItem: s.toggleLockItem,
+      sellItem: s.sellItem,
+      sellAllUnlockedTrash: s.sellAllUnlockedTrash,
+      salvageItem: s.salvageItem,
+      salvageAllUnlockedSpareGear: s.salvageAllUnlockedSpareGear,
+      setAutoLootItemOverride: s.setAutoLootItemOverride,
+      setShowAutoLootModal: s.setShowAutoLootModal,
+      updateSettings: s.updateSettings,
+      openChest: s.openChest,
+      toggleAutoOpenChests: s.toggleAutoOpenChests,
+      equipFood: s.equipFood,
+      moveBankToInventory: s.moveBankToInventory,
+      sortBank: s.sortBank,
+      createBankTab: s.createBankTab,
+      renameBankTab: s.renameBankTab,
+      deleteBankTab: s.deleteBankTab,
+      reorderBankTabs: s.reorderBankTabs,
+      reorderBankItem: s.reorderBankItem,
+      setBankTabRules: s.setBankTabRules,
+      assignItemToBankTab: s.assignItemToBankTab,
+      toggleBankPlaceholders: s.toggleBankPlaceholders,
+      clearBankPlaceholder: s.clearBankPlaceholder,
+      clearAllBankPlaceholders: s.clearAllBankPlaceholders,
+    })),
+  );
 
   const [activeTabId, setActiveTabId] = useState<string>('main');
   const [query, setQuery] = useState('');

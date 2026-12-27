@@ -161,6 +161,7 @@ export function executeRebirth(state: GameState): {
   state.frenzyRemainingMs = 0;
   state.surgeCharge = 0;
   state.killStreak = 0;
+  state.treasuryTithesThisRebirth = 0;
 
   // Preserve: characterCreated, characterAppearance, ownedPets, activePetId,
   // factionRep, swornFaction, huntingUpgrades, huntingTrophies, qolUpgrades,

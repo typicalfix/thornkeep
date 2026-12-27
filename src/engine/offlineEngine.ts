@@ -99,5 +99,10 @@ export function simulateOfflineProgress(
     petsFound: ev.petsFound,
     died,
     farmHarvests: ev.farmHarvests,
+    sovereignSealsGained: ev.sovereignSealsGained,
+    autoSoldCount: ev.autoSoldCount,
+    autoSoldGold: ev.autoSoldGold,
+    autoSalvagedCount: ev.autoSalvagedCount,
+    rareHighlights: ev.rareHighlights,
   };
 }

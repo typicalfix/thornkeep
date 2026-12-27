@@ -3,12 +3,22 @@ import { Award, Check, Lock, Sprout } from 'lucide-react';
 import { ALL_ITEMS, ITEMS } from '../data/items';
 import { getSkillPassiveSummary } from '../data/skillPassives';
 import { formatDuration, formatNumber } from '../data/xp';
+import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../engine/gameStore';
 import { computeModifiers } from '../engine/modifiers';
 import { Sprite } from './Sprite';
 
 export const CultivatingView: React.FC = () => {
-  const { state, plantSeed, harvestPlot, harvestAllPlots, unlockPlot, toggleAutoReplant } = useGameStore();
+  const { state, plantSeed, harvestPlot, harvestAllPlots, unlockPlot, toggleAutoReplant } = useGameStore(
+    useShallow((s) => ({
+      state: s.state,
+      plantSeed: s.plantSeed,
+      harvestPlot: s.harvestPlot,
+      harvestAllPlots: s.harvestAllPlots,
+      unlockPlot: s.unlockPlot,
+      toggleAutoReplant: s.toggleAutoReplant,
+    })),
+  );
   const mods = computeModifiers(state);
   const s = state.skills.cultivating;
   const seeds = ALL_ITEMS.filter((i) => i.kind === 'seed');

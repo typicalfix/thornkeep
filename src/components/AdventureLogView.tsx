@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollText, Search, Trash2 } from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../engine/gameStore';
 import type { AdventureLogEntry } from '../types/game';
 import { Sprite } from './Sprite';
@@ -15,7 +16,13 @@ const FILTER_LABELS: Array<{ id: LogFilter; label: string }> = [
 ];
 
 export const AdventureLogView: React.FC = () => {
-  const { state, clearAdventureLog, updateSettings } = useGameStore();
+  const { state, clearAdventureLog, updateSettings } = useGameStore(
+    useShallow((s) => ({
+      state: s.state,
+      clearAdventureLog: s.clearAdventureLog,
+      updateSettings: s.updateSettings,
+    })),
+  );
   const [filter, setFilter] = useState<LogFilter>('all');
   const [query, setQuery] = useState('');
   const [followBottom, setFollowBottom] = useState(true);

@@ -3,6 +3,7 @@ import { Flame, Heart, Shield, Zap } from 'lucide-react';
 import { AGILITY_TRIALS, STANCE_CONFIG } from '../data/agilityTrials';
 import { ITEMS } from '../data/items';
 import { formatNumber } from '../data/xp';
+import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../engine/gameStore';
 import { computeModifiers } from '../engine/modifiers';
 import { calculateSkillingSafety, getOwnedQty, getWayfaringTrapDamage } from '../engine/skillEngine';
@@ -21,7 +22,19 @@ export const AgilityView: React.FC = () => {
     toggleAutoEat,
     equipFood,
     manualEat,
-  } = useGameStore();
+  } = useGameStore(
+    useShallow((s) => ({
+      state: s.state,
+      setAgilityTrial: s.setAgilityTrial,
+      setAgilityStance: s.setAgilityStance,
+      agilityQuickDash: s.agilityQuickDash,
+      startSkillAction: s.startSkillAction,
+      stopActivity: s.stopActivity,
+      toggleAutoEat: s.toggleAutoEat,
+      equipFood: s.equipFood,
+      manualEat: s.manualEat,
+    })),
+  );
 
   const mods = computeModifiers(state);
   const s = state.skills.agility;

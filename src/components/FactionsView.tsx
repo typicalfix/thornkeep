@@ -3,11 +3,19 @@ import { Crown } from 'lucide-react';
 import { FACTION_IDS, FACTION_MILESTONES, FACTIONS, factionRankFromRep, MAX_FACTION_RANK } from '../data/realmSystems';
 import { ITEMS } from '../data/items';
 import { formatNumber } from '../data/xp';
+import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../engine/gameStore';
 import { Sprite } from './Sprite';
 
 export const FactionsView: React.FC = () => {
-  const { state, swearFaction, completeFactionBounty, toggleAutoFaction } = useGameStore();
+  const { state, swearFaction, completeFactionBounty, toggleAutoFaction } = useGameStore(
+    useShallow((s) => ({
+      state: s.state,
+      swearFaction: s.swearFaction,
+      completeFactionBounty: s.completeFactionBounty,
+      toggleAutoFaction: s.toggleAutoFaction,
+    })),
+  );
   const hasAutoFaction = (state.qolUpgrades.qol_auto_faction ?? 0) >= 1;
 
   return (

@@ -4,6 +4,7 @@ import {
   ipcMain,
   Menu,
   nativeImage,
+  net,
   Notification,
   shell,
   Tray,
@@ -264,6 +265,14 @@ function registerIpcHandlers(): void {
 
       fs.writeFileSync(tmpPath, json, 'utf-8');
       if (readValidSaveFile(filePath) !== null) {
+        const bak2Path = `${filePath}.bak2`;
+        const bak3Path = `${filePath}.bak3`;
+        try {
+          if (fs.existsSync(bak2Path)) fs.copyFileSync(bak2Path, bak3Path);
+          if (fs.existsSync(bakPath)) fs.copyFileSync(bakPath, bak2Path);
+        } catch {
+          // keep rotating primary backup even if older rotation fails
+        }
         fs.copyFileSync(filePath, bakPath);
       }
       replaceFileSafely(tmpPath, filePath);
@@ -273,7 +282,7 @@ function registerIpcHandlers(): void {
     }
   });
 
-  // Load with automatic JSON validation & .bak backup recovery
+  // Load with automatic JSON validation & rolling 3-backup (.bak, .bak2, .bak3) recovery
   ipcMain.handle('thornkeep:load-slot', async (_event, slot: number) => {
     try {
       const filePath = getSlotPath(slot);
@@ -281,15 +290,17 @@ function registerIpcHandlers(): void {
       if (primary !== null) {
         return { ok: true, data: primary };
       }
-      const bakPath = `${filePath}.bak`;
-      const backup = readValidSaveFile(bakPath);
-      if (backup !== null) {
-        try {
-          fs.copyFileSync(bakPath, filePath);
-        } catch {
-          // ignore restore write failure; still return recovered data
+      for (const suffix of ['.bak', '.bak2', '.bak3']) {
+        const bakPath = `${filePath}${suffix}`;
+        const backup = readValidSaveFile(bakPath);
+        if (backup !== null) {
+          try {
+            fs.copyFileSync(bakPath, filePath);
+          } catch {
+            // ignore restore write failure; still return recovered data
+          }
+          return { ok: true, data: backup, recoveredFromBackup: true };
         }
-        return { ok: true, data: backup, recoveredFromBackup: true };
       }
       return { ok: true, data: null };
     } catch (err) {
@@ -312,7 +323,11 @@ function registerIpcHandlers(): void {
 
     for (let slot = 1; slot <= 3; slot++) {
       const filePath = getSlotPath(slot);
-      const raw = readValidSaveFile(filePath) ?? readValidSaveFile(`${filePath}.bak`);
+      const raw =
+        readValidSaveFile(filePath) ??
+        readValidSaveFile(`${filePath}.bak`) ??
+        readValidSaveFile(`${filePath}.bak2`) ??
+        readValidSaveFile(`${filePath}.bak3`);
       if (!raw) {
         results.push({ slot, exists: false });
         continue;
@@ -342,7 +357,7 @@ function registerIpcHandlers(): void {
   ipcMain.handle('thornkeep:delete-slot', async (_event, slot: number) => {
     try {
       const filePath = getSlotPath(slot);
-      for (const target of [filePath, `${filePath}.bak`, `${filePath}.tmp`]) {
+      for (const target of [filePath, `${filePath}.bak`, `${filePath}.bak2`, `${filePath}.bak3`, `${filePath}.tmp`]) {
         if (fs.existsSync(target)) fs.unlinkSync(target);
       }
       return { ok: true };
@@ -399,6 +414,44 @@ function registerIpcHandlers(): void {
       savesDir: getSavesDir(),
       isPackaged: app.isPackaged,
     };
+  });
+
+  // Opt-in only: checks latest GitHub Release only when explicitly clicked by the user
+  ipcMain.handle('thornkeep:check-updates', async () => {
+    try {
+      const res = await net.fetch('https://api.github.com/repos/typicalfix/thornkeep/releases/latest', {
+        headers: {
+          'User-Agent': `Thornkeep-Age-of-Embers/${app.getVersion()}`,
+          Accept: 'application/vnd.github+json',
+        },
+      });
+      if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+      const data = (await res.json()) as {
+        tag_name?: string;
+        html_url?: string;
+        published_at?: string;
+        assets?: Array<{ browser_download_url?: string; name?: string }>;
+      };
+      const exeAsset = data.assets?.find((a) => a.name?.endsWith('.exe'));
+      return {
+        ok: true,
+        latestTag: data.tag_name ?? '',
+        releaseUrl: data.html_url ?? 'https://github.com/typicalfix/thornkeep/releases/latest',
+        downloadUrl: exeAsset?.browser_download_url,
+        publishedAt: data.published_at,
+      };
+    } catch (err) {
+      return { ok: false, error: String(err) };
+    }
+  });
+
+  ipcMain.handle('thornkeep:open-external', async (_event, url: string) => {
+    const safeUrl = String(url ?? '');
+    if (!safeUrl.startsWith('https://github.com/typicalfix/thornkeep')) {
+      return { ok: false, error: 'Blocked external URL' };
+    }
+    await shell.openExternal(safeUrl);
+    return { ok: true };
   });
 }
 

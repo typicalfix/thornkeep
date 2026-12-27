@@ -38,6 +38,7 @@ import {
   getOwnedQty,
   grantPetBondXp,
   maybeRollShrineBlessing,
+  recordRareHighlight,
   rollPetDrop,
   rollShinyItemId,
   tryAutoEat,
@@ -358,6 +359,8 @@ export interface CombatSafetyReport {
   lifestealHps: number;
   netDrainHps: number;
   foodPerMin: number;
+  playerDps: number;
+  estKillTimeSec: number;
 }
 
 export function calculateCombatSafety(state: GameState, enemy: MonsterDef, mods: ComputedModifiers): CombatSafetyReport {
@@ -410,6 +413,9 @@ export function calculateCombatSafety(state: GameState, enemy: MonsterDef, mods:
   const pHitChance = calculateHitChance(computePlayerAccuracy(state, mods) * tri.accuracyMult, enemy.defence);
   const pMax = Math.floor(computePlayerMaxHit(state, mods) * tri.damageMult);
   const avgPlayerDmg = Math.max(1, 0.675 * pMax * (1 - Math.min(80, enemy.damageReduction + wt.enemyDrBonus) / 100));
+  const playerDps = Math.round(((avgPlayerDmg * pHitChance) / Math.max(0.5, mods.attackIntervalMs / 1000)) * 10) / 10;
+  const scaledEnemyHp = Math.max(1, Math.round(enemy.maxHp * variantHit * (mods.trialEnemyHpMult ?? 1) * wt.enemyHpMult));
+  const estKillTimeSec = Math.round((scaledEnemyHp / Math.max(0.1, playerDps)) * 10) / 10;
   const perHitLsCap = Math.max(1, Math.floor(mods.maxHp * (enemy.isBoss ? 0.02 : 0.04)));
   const avgHealPerHit = mods.lifestealPct > 0 ? Math.min(perHitLsCap, avgPlayerDmg * (mods.lifestealPct / 100)) : 0;
   const lifestealHps = Math.round((avgHealPerHit * pHitChance) / Math.max(0.6, mods.attackIntervalMs / 1000) * 10) / 10;
@@ -431,6 +437,8 @@ export function calculateCombatSafety(state: GameState, enemy: MonsterDef, mods:
     lifestealHps,
     netDrainHps,
     foodPerMin,
+    playerDps,
+    estKillTimeSec,
   };
 }
 
@@ -505,6 +513,7 @@ function grantSlayerProgress(
       const crownBonus = mods.uniqueEffects.has('aeon_sovereign') ? 1 : 0;
       const seals = Math.max(1, (task.rewardSeals ?? 3) + wt.bonusSeals + titheBonus + crownBonus);
       state.sovereignSeals = (state.sovereignSeals ?? 0) + seals;
+      ev.sovereignSealsGained += seals;
       addSkillXp(state, 'slayer', Math.floor(seals * 4200 * mods.skillXpMult('slayer')), ev);
       const chestId = state.rebirthCount >= 1 || state.metaCombatLevel >= 110 ? 'chest_void' : 'chest_ashen';
       addItemToBank(state, chestId, 1, ev);
@@ -774,8 +783,9 @@ function handleEnemyDefeat(
         if (isPin) {
           state.lockedItems[drop.itemId] = true;
           deliverCombatDrop(state, drop.itemId, 1, mods, rng, ev);
+          recordRareHighlight(ev, drop.itemId);
           droppedSummary.push(`❖ 1× ${baseItem?.name ?? drop.itemId}`);
-          ev.sounds.push('levelup');
+          ev.sounds.push('pinnacle');
           ev.notifications.push({
             title: '❖ PINNACLE ULTRA-UNIQUE!',
             body: `${baseItem?.name ?? drop.itemId} dropped by ${displayEnemyName}! (Locked & Rebirth-Safe)`,
@@ -813,6 +823,7 @@ function handleEnemyDefeat(
   if (awakenedBonusRoll > 0) {
     state.awakenedBossCharges = Math.max(0, (state.awakenedBossCharges ?? 0) - 1);
     state.sovereignSeals = (state.sovereignSeals ?? 0) + 1;
+    ev.sovereignSealsGained += 1;
     pushLog(state, `👑 Awakened Boss slain! +1 bonus loot roll & +1 Sovereign Seal.`);
   }
   const totalExtraRolls =
@@ -902,6 +913,26 @@ function handleEnemyDefeat(
         state,
         `✦ ${spireAffix.name} F${clearedFloor} bonus: ${spireAffix.bonusStoneOnF5}× Refine Stone${spireAffix.bonusCrystalOnF5 > 0 ? `, ${spireAffix.bonusCrystalOnF5}× Void Crystal` : ''}`,
       );
+    }
+    // Endless Dungeon -> Sovereign Seal tie-in on milestone floors (F30 / F50 / F100+)
+    const dgSealBonus =
+      clearedFloor === 30 ? 1 : clearedFloor === 50 ? 2 : clearedFloor >= 100 && clearedFloor % 50 === 0 ? 4 : 0;
+    if (dgSealBonus > 0) {
+      state.sovereignSeals = (state.sovereignSeals ?? 0) + dgSealBonus;
+      ev.sovereignSealsGained += dgSealBonus;
+      ev.notifications.push({
+        title: `👑 Dungeon Milestone: +${dgSealBonus} Sovereign Seal${dgSealBonus > 1 ? 's' : ''}!`,
+        body: `Cleared ${dg.name} Floor ${clearedFloor}.`,
+        tone: 'gold',
+        spriteKey: 'skill_slayer',
+      });
+      ev.logEntries.push({
+        category: 'event',
+        title: `👑 +${dgSealBonus} Sovereign Seal${dgSealBonus > 1 ? 's' : ''} (${dg.name} F${clearedFloor})`,
+        body: 'Major dungeon milestone reward!',
+        tone: 'gold',
+        spriteKey: 'skill_slayer',
+      });
     }
     if (clearedFloor % 10 === 0) {
       const prevCp = state.dungeonCheckpoints[dg.id] ?? 1;
@@ -1090,6 +1121,16 @@ export function gainCombatSurge(
   }
 }
 
+export function activateCombatGuard(state: GameState): boolean {
+  const c = state.activeCombat;
+  if (!c || c.respawnTimerMs > 0) return false;
+  if (c.guardActive || (c.guardCooldownMs ?? 0) > 0) return false;
+  c.guardActive = true;
+  c.guardCooldownMs = 8_000;
+  pushLog(state, '🛡 Guard raised! Next enemy special attack will be countered (-50% DMG).');
+  return true;
+}
+
 export function triggerCombatSpecial(
   state: GameState,
   mods: ComputedModifiers,
@@ -1203,6 +1244,9 @@ export function tickCombat(
   }
   if ((c.specialCooldownMs ?? 0) > 0) {
     c.specialCooldownMs = Math.max(0, (c.specialCooldownMs ?? 0) - dtMs);
+  }
+  if ((c.guardCooldownMs ?? 0) > 0) {
+    c.guardCooldownMs = Math.max(0, (c.guardCooldownMs ?? 0) - dtMs);
   }
   if (state.autoSpecialEnabled !== false && (c.specialCooldownMs ?? 0) <= 0 && c.enemyHp > 0) {
     triggerCombatSpecial(state, mods, ev, rng);
@@ -1444,6 +1488,15 @@ export function tickCombat(
         (mods.trialEnemyHitMult ?? 1) *
         (activeAffixHit?.enemyHitMult ?? 1);
       if (isSpecial && fx.has('granite_shell')) raw *= 0.75;
+      if (isSpecial && c.guardActive) {
+        c.guardActive = false;
+        c.lastCounterSeq = (c.lastCounterSeq ?? 0) + 1;
+        raw *= 0.5;
+        c.specialCooldownMs = Math.max(0, (c.specialCooldownMs ?? 0) - 2_500);
+        gainCombatSurge(state, 25, ev, mods);
+        ev.sounds.push('heal');
+        pushLog(state, `🛡 Countered ${enemy.special?.name ?? 'Special'}! (-50% DMG, +25 Surge & -2.5s Special CD)`);
+      }
       if (c.nextEnemyChilled) {
         raw *= 0.5;
         c.nextEnemyChilled = false;

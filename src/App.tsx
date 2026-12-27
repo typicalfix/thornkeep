@@ -1,7 +1,6 @@
 import React, { lazy, Suspense, useEffect } from 'react';
 import { AutoLootModal } from './components/AutoLootModal';
 import { CharacterCreator } from './components/CharacterCreator';
-import { CombatView } from './components/CombatView';
 import { HeaderStatusBar } from './components/HeaderStatusBar';
 import { HomeView } from './components/HomeView';
 import { InventorySidebar } from './components/InventorySidebar';
@@ -15,11 +14,12 @@ import { useGameStore } from './engine/gameStore';
 import { soundEngine } from './engine/soundEngine';
 import type { NonCombatSkillId } from './types/game';
 
-// Lazy-load secondary views so initial launch mounts fast
+// Lazy-load heavy views so initial launch mounts fast and main chunk stays lean
 const AdventureLogView = lazy(() => import('./components/AdventureLogView').then((m) => ({ default: m.AdventureLogView })));
 const AgilityView = lazy(() => import('./components/AgilityView').then((m) => ({ default: m.AgilityView })));
 const BankView = lazy(() => import('./components/BankView').then((m) => ({ default: m.BankView })));
 const CollectionLogView = lazy(() => import('./components/CollectionLogView').then((m) => ({ default: m.CollectionLogView })));
+const CombatView = lazy(() => import('./components/CombatView').then((m) => ({ default: m.CombatView })));
 const CultivatingView = lazy(() => import('./components/CultivatingView').then((m) => ({ default: m.CultivatingView })));
 const FactionsView = lazy(() => import('./components/FactionsView').then((m) => ({ default: m.FactionsView })));
 const ForgeView = lazy(() => import('./components/ForgeView').then((m) => ({ default: m.ForgeView })));
@@ -28,6 +28,7 @@ const PetsView = lazy(() => import('./components/PetsView').then((m) => ({ defau
 const QuestsCodexView = lazy(() => import('./components/QuestsCodexView').then((m) => ({ default: m.QuestsCodexView })));
 const RebirthView = lazy(() => import('./components/RebirthView').then((m) => ({ default: m.RebirthView })));
 const ShopView = lazy(() => import('./components/ShopView').then((m) => ({ default: m.ShopView })));
+const StatsView = lazy(() => import('./components/StatsView').then((m) => ({ default: m.StatsView })));
 
 const CharacterCreatorHost: React.FC = React.memo(() => {
   const characterCreated = useGameStore((s) => s.state.characterCreated);
@@ -89,18 +90,21 @@ export const App: React.FC = () => {
     document.documentElement.style.zoom = String(scale);
   }, [theme, oledBlack, compactMode, uiScale]);
 
-  // Unlock Web Audio + start gentle ambient soundtrack on first user gesture
+  // Unlock Web Audio + start gentle ambient soundtrack on first user gesture; respect mute-when-minimized
   useEffect(() => {
     const unlock = () => {
       soundEngine.unlockAudio();
       window.removeEventListener('pointerdown', unlock);
       window.removeEventListener('keydown', unlock);
     };
+    const onVisibility = () => soundEngine.setWindowHidden(document.hidden);
     window.addEventListener('pointerdown', unlock, { passive: true });
     window.addEventListener('keydown', unlock, { passive: true });
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       window.removeEventListener('pointerdown', unlock);
       window.removeEventListener('keydown', unlock);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, []);
 
@@ -127,6 +131,7 @@ export const App: React.FC = () => {
         case 'f': setView('forge'); break;
         case 'm': setView('mining'); break;
         case 's': setView('smithing'); break;
+        case 't': setView('stats'); break;
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -172,6 +177,7 @@ export const App: React.FC = () => {
       case 'factions': return <FactionsView />;
       case 'pets': return <PetsView />;
       case 'quests': return <QuestsCodexView />;
+      case 'stats': return <StatsView />;
       case 'rebirth': return <RebirthView />;
       case 'cultivating': return <CultivatingView />;
       case 'agility': return <AgilityView />;

@@ -11,6 +11,7 @@ import {
   skillProgressPct,
   xpForLevel,
 } from '../data/xp';
+import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../engine/gameStore';
 import { getCachedUiModifiers } from '../engine/modifiers';
 import {
@@ -33,7 +34,18 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
     equipFood,
     manualEat,
     togglePrayer,
-  } = useGameStore();
+  } = useGameStore(
+    useShallow((s) => ({
+      state: s.state,
+      setView: s.setView,
+      startSkillAction: s.startSkillAction,
+      toggleSecondaryTree: s.toggleSecondaryTree,
+      toggleAutoEat: s.toggleAutoEat,
+      equipFood: s.equipFood,
+      manualEat: s.manualEat,
+      togglePrayer: s.togglePrayer,
+    })),
+  );
   const [category, setCategory] = useState<string>('All');
   const [craftableOnly, setCraftableOnly] = useState(false);
   const [hideLocked, setHideLocked] = useState(false);
@@ -100,8 +112,18 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
             <p className="page-subtitle" style={{ fontSize: 13 }}>{def.description}</p>
             <div style={{ display: 'flex', gap: 6, marginTop: 5, flexWrap: 'wrap' }}>
               <span className="badge badge-gold tabular">Lv {s.level} / 100</span>
-              <Tooltip title="Double Loot Chance" lines={[`${dblPct}% chance to gain 2× outputs on every action.`]} accent="#5ce09d">
-                <span className="badge badge-safe tabular" style={{ cursor: 'help' }}>Double: {dblPct}%</span>
+              <Tooltip
+                title={dblPct > 100 ? 'Double & Triple Loot Chance' : 'Double Loot Chance'}
+                lines={[
+                  dblPct > 100
+                    ? `Guaranteed 2× outputs + ${dblPct - 100}% chance for 3× Triple Loot (cap 200%)!`
+                    : `${dblPct}% chance to gain 2× outputs on every action (overflow >100% rolls Triple Loot!).`,
+                ]}
+                accent="#5ce09d"
+              >
+                <span className="badge badge-safe tabular" style={{ cursor: 'help' }}>
+                  {dblPct > 100 ? `Double: 100% · Triple: ${dblPct - 100}%` : `Double: ${dblPct}%`}
+                </span>
               </Tooltip>
               <Tooltip title="Resource Preservation" lines={[`${presPct}% chance to keep your input ingredients when crafting.`]} accent="#c4a4fa">
                 <span className="badge badge-violet tabular" style={{ cursor: 'help' }}>Preserve: {presPct}%</span>

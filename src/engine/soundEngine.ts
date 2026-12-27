@@ -40,6 +40,8 @@ class SoundEngine {
   private soundVolume = 0.35;
   private musicEnabled = true;
   private musicVolume = 0.28;
+  private muteWhenMinimized = false;
+  private windowHidden = false;
   private mood: MusicMood = 'explore';
 
   private chordTimer: ReturnType<typeof setInterval> | null = null;
@@ -48,24 +50,41 @@ class SoundEngine {
   private chordIndex = 0;
   private unlocked = false;
 
+  private applyGains(): void {
+    const mutedByHide = this.muteWhenMinimized && this.windowHidden;
+    if (this.ctx && this.sfxBus) {
+      this.sfxBus.gain.setTargetAtTime(this.soundEnabled && !mutedByHide ? this.soundVolume : 0, this.ctx.currentTime, 0.06);
+    }
+    if (this.ctx && this.musicBus) {
+      const target = this.musicEnabled && !mutedByHide ? this.musicVolume * 0.62 : 0;
+      this.musicBus.gain.setTargetAtTime(target, this.ctx.currentTime, 0.28);
+    }
+  }
+
+  setMuteWhenMinimized(enabled: boolean): void {
+    this.muteWhenMinimized = enabled;
+    this.applyGains();
+  }
+
+  setWindowHidden(hidden: boolean): void {
+    this.windowHidden = hidden;
+    this.applyGains();
+  }
+
   setConfig(
     soundEnabled: boolean,
     soundVolume: number,
     musicEnabled?: boolean,
     musicVolume?: number,
+    muteWhenMinimized?: boolean,
   ): void {
     this.soundEnabled = soundEnabled;
     this.soundVolume = Math.max(0, Math.min(1, soundVolume));
     if (musicEnabled !== undefined) this.musicEnabled = musicEnabled;
     if (musicVolume !== undefined) this.musicVolume = Math.max(0, Math.min(1, musicVolume));
+    if (muteWhenMinimized !== undefined) this.muteWhenMinimized = muteWhenMinimized;
 
-    if (this.ctx && this.sfxBus) {
-      this.sfxBus.gain.setTargetAtTime(this.soundEnabled ? this.soundVolume : 0, this.ctx.currentTime, 0.06);
-    }
-    if (this.ctx && this.musicBus) {
-      const target = this.musicEnabled ? this.musicVolume * 0.62 : 0;
-      this.musicBus.gain.setTargetAtTime(target, this.ctx.currentTime, 0.28);
-    }
+    this.applyGains();
 
     if (this.musicEnabled && this.unlocked) {
       this.startMusicLoops();
@@ -296,8 +315,8 @@ class SoundEngine {
     osc.stop(now + 0.4);
   }
 
-  play(kind: 'tick' | 'levelup' | 'loot' | 'pet' | 'hit' | 'crit' | 'death' | 'heal' | 'chest' | 'rebirth'): void {
-    if (!this.soundEnabled) return;
+  play(kind: 'tick' | 'levelup' | 'loot' | 'pet' | 'hit' | 'crit' | 'death' | 'heal' | 'chest' | 'rebirth' | 'pinnacle'): void {
+    if (!this.soundEnabled || (this.muteWhenMinimized && this.windowHidden)) return;
     const ctx = this.ensureGraph();
     if (!ctx || !this.sfxBus) return;
     if (ctx.state === 'suspended') {
@@ -358,6 +377,14 @@ class SoundEngine {
         this.softTone(ctx, now, 146.83, 146.83, 1.9, 'sine', 0.15);
         [220.0, 293.66, 369.99, 440.0, 587.33, 739.99].forEach((f, i) => {
           this.kalimba(ctx, now + i * 0.11, f, 0.14, 1.2);
+        });
+        break;
+      case 'pinnacle':
+        // Shimmering celestial ultra-unique fanfare (D4 -> F#4 -> A4 -> C#5 -> E5 -> A5)
+        this.softTone(ctx, now, 146.83, 146.83, 2.2, 'sine', 0.16);
+        this.softTone(ctx, now + 0.08, 220.0, 220.0, 1.9, 'triangle', 0.08);
+        [293.66, 369.99, 440.0, 554.37, 659.25, 880.0].forEach((f, i) => {
+          this.kalimba(ctx, now + i * 0.09, f, 0.15, 1.35);
         });
         break;
       default:

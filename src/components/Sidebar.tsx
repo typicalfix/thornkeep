@@ -83,6 +83,7 @@ export const Sidebar: React.FC = React.memo(() => {
       badge: claimableQuests > 0 ? `${claimableQuests}` : undefined,
       badgeClass: 'badge-safe',
     },
+    { id: 'stats', label: 'Stats & Caps', sprite: 'skill_attack', tip: 'Full stat source breakdown, diminishing returns, caps & combat DPS (T)' },
   ];
 
   const filterLabel = (label: string) => !q || label.toLowerCase().includes(q);

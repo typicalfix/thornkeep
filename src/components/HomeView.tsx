@@ -11,6 +11,8 @@ import {
   Swords,
   Trophy,
 } from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
+import { CHALLENGES, getChallengeProgress } from '../data/rebirthMechanics';
 import { ACTIONS_BY_ID } from '../data/actions';
 import { MONSTERS } from '../data/combat';
 import { ITEMS, UNIQUE_DROP_ITEMS } from '../data/items';
@@ -36,7 +38,18 @@ const QUICK_SKILLS: NonCombatSkillId[] = [
 ];
 
 export const HomeView: React.FC = () => {
-  const { state, setView, stopActivity, harvestAllPlots, startZoneCombat, claimContract } = useGameStore();
+  const { state, setView, stopActivity, harvestAllPlots, startZoneCombat, startWorldBoss, claimContract, collectAllReady } = useGameStore(
+    useShallow((s) => ({
+      state: s.state,
+      setView: s.setView,
+      stopActivity: s.stopActivity,
+      harvestAllPlots: s.harvestAllPlots,
+      startZoneCombat: s.startZoneCombat,
+      startWorldBoss: s.startWorldBoss,
+      claimContract: s.claimContract,
+      collectAllReady: s.collectAllReady,
+    })),
+  );
   const [hideQuickGuide, setHideQuickGuide] = useState(false);
 
   const heroPortrait = resolveHeroPortraitSrc(state.characterAppearance);
@@ -49,8 +62,13 @@ export const HomeView: React.FC = () => {
     Object.entries(state.inventory ?? {}).reduce((sum, [id, qty]) => (qty > 0 && ITEMS[id]?.kind === 'chest' ? sum + qty : sum), 0);
 
   const claimableQuests = QUESTS.filter(
-    (q) => !state.claimedQuests.includes(q.id) && getQuestProgress(state, q) >= q.target,
+    (q) => !state.claimedQuests.includes(q.id) && (!q.rebirthReq || state.rebirthCount >= q.rebirthReq) && getQuestProgress(state, q) >= q.target,
   ).length;
+  const claimableChallenges = CHALLENGES.filter(
+    (ch) => !(state.claimedChallenges ?? []).includes(ch.id) && (!ch.rebirthReq || state.rebirthCount >= ch.rebirthReq) && getChallengeProgress(state, ch) >= ch.target,
+  ).length;
+  const claimableContracts = (state.contracts ?? []).filter((c) => !c.claimed && c.progress >= c.target).length;
+  const collectReadyCount = readyPlots + claimableQuests + claimableChallenges + claimableContracts;
 
   const rebirthReady = canRebirth(state).ready;
   const uniquesFound = UNIQUE_DROP_ITEMS.filter((u) => state.discoveredItems.includes(u.id)).length;
@@ -207,13 +225,20 @@ export const HomeView: React.FC = () => {
 
       {/* Actionable Alerts */}
       <div className="panel" style={{ padding: '12px 16px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: hasAlerts ? 10 : 0 }}>
-          <Compass size={15} color="var(--gold-bright)" />
-          <span style={{ fontWeight: 700, fontSize: 12.5, color: 'var(--gold-bright)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-            Action Alerts
-          </span>
-          {!hasAlerts && (
-            <span className="badge badge-safe" style={{ marginLeft: 4 }}>All Caught Up</span>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', marginBottom: hasAlerts ? 10 : 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Compass size={15} color="var(--gold-bright)" />
+            <span style={{ fontWeight: 700, fontSize: 12.5, color: 'var(--gold-bright)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+              Action Alerts
+            </span>
+            {!hasAlerts && collectReadyCount === 0 && (
+              <span className="badge badge-safe" style={{ marginLeft: 4 }}>All Caught Up</span>
+            )}
+          </div>
+          {collectReadyCount > 0 && (
+            <button type="button" className="btn btn-sm btn-emerald" onClick={collectAllReady}>
+              <Sparkles size={12} /> Collect All Ready ({collectReadyCount})
+            </button>
           )}
         </div>
 
@@ -276,21 +301,33 @@ export const HomeView: React.FC = () => {
 
             {state.slayerTask && (() => {
               const target = MONSTERS[state.slayerTask.monsterId];
+              const isBoss = Boolean(state.slayerTask.isBossContract);
               return (
                 <div className="card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <Trophy size={18} color="#e089b4" />
                     <div>
                       <div style={{ fontWeight: 700, fontSize: 12.5 }}>
-                        Bounty: {target?.name ?? 'Monster'} ({state.slayerTask.progress}/{state.slayerTask.required})
+                        {isBoss ? 'Boss Contract' : 'Bounty'}: {target?.name ?? 'Monster'} ({state.slayerTask.progress}/{state.slayerTask.required})
                       </div>
-                      <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>Reward: {state.slayerTask.rewardCoins} Bounty Marks</div>
+                      <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>
+                        Reward:{' '}
+                        {isBoss
+                          ? `👑 ${state.slayerTask.rewardSeals ?? 3} Sovereign Seals`
+                          : `${state.slayerTask.rewardCoins} Bounty Marks`}
+                      </div>
                     </div>
                   </div>
                   <button
                     type="button"
                     className="btn btn-sm btn-gold"
-                    onClick={() => target && startZoneCombat(target.zoneId, target.id)}
+                    onClick={() => {
+                      if (state.slayerTask?.isBossContract && state.slayerTask.bossId) {
+                        startWorldBoss(state.slayerTask.bossId);
+                      } else if (target) {
+                        startZoneCombat(target.zoneId, target.id);
+                      }
+                    }}
                   >
                     Hunt
                   </button>

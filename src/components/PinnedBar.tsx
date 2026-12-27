@@ -19,6 +19,7 @@ const VIEW_META: Partial<Record<ViewId, { label: string; sprite: string }>> = {
   factions: { label: 'Factions', sprite: 'sys_factions' },
   pets: { label: 'Pets', sprite: 'pet_ember_fox' },
   quests: { label: 'Quests', sprite: 'item_rune' },
+  stats: { label: 'Stats & Caps', sprite: 'skill_attack' },
   rebirth: { label: 'Rebirth Altar', sprite: 'sys_rebirth' },
 };
 

@@ -37,6 +37,7 @@ import {
   getMonsterVariantStats,
   hasAutoSwitchLoadout,
 } from '../engine/combatEngine';
+import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../engine/gameStore';
 import { getCachedUiModifiers } from '../engine/modifiers';
 import { REBIRTH_TRIALS_BY_ID, EMBER_ECHOES_BY_ID } from '../data/rebirthMechanics';
@@ -92,6 +93,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
     toggleAutoSpecial,
     toggleAutoSwitchLoadout,
     triggerSpecialAttack,
+    triggerCombatGuard,
     manualEat,
     equipFood,
     togglePrayer,
@@ -113,7 +115,44 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
     setLootCategoryRouting,
     applyLootRoutePreset,
     updateSettings,
-  } = useGameStore();
+  } = useGameStore(
+    useShallow((s) => ({
+      state: s.state,
+      setView: s.setView,
+      startZoneCombat: s.startZoneCombat,
+      startDungeon: s.startDungeon,
+      startWorldBoss: s.startWorldBoss,
+      stopActivity: s.stopActivity,
+      toggleCombatXpSkill: s.toggleCombatXpSkill,
+      setEquipmentSet: s.setEquipmentSet,
+      toggleAutoEat: s.toggleAutoEat,
+      toggleAutoSpecial: s.toggleAutoSpecial,
+      toggleAutoSwitchLoadout: s.toggleAutoSwitchLoadout,
+      triggerSpecialAttack: s.triggerSpecialAttack,
+      triggerCombatGuard: s.triggerCombatGuard,
+      manualEat: s.manualEat,
+      equipFood: s.equipFood,
+      togglePrayer: s.togglePrayer,
+      buryBones: s.buryBones,
+      setDungeonAutoExit: s.setDungeonAutoExit,
+      toggleDungeonHardcore: s.toggleDungeonHardcore,
+      takeSlayerTask: s.takeSlayerTask,
+      buySlayerItem: s.buySlayerItem,
+      buySovereignItem: s.buySovereignItem,
+      setAttunedBoss: s.setAttunedBoss,
+      setWorldTier: s.setWorldTier,
+      toggleAutoSlayer: s.toggleAutoSlayer,
+      lootItemFromBox: s.lootItemFromBox,
+      lootAllFromBox: s.lootAllFromBox,
+      salvageLootBoxGear: s.salvageLootBoxGear,
+      setShowAutoLootModal: s.setShowAutoLootModal,
+      clearLootBox: s.clearLootBox,
+      setLootRouteMode: s.setLootRouteMode,
+      setLootCategoryRouting: s.setLootCategoryRouting,
+      applyLootRoutePreset: s.applyLootRoutePreset,
+      updateSettings: s.updateSettings,
+    })),
+  );
 
   const [tab, setTab] = useState<'zones' | 'dungeons' | 'bosses' | 'slayer' | 'prayer'>(initialTab);
   const [selectedZoneId, setSelectedZoneId] = useState(COMBAT_ZONES[0].id);
@@ -342,7 +381,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                   lines={[
                     `Raw Stacked Damage: +${mods.rawStatSummary.damageRawPct}%`,
                     `Effective Multiplier: ${mods.rawStatSummary.damageEffectiveMult}× (sqrt soft-cap >60%)`,
-                    `Attack Interval: ${(mods.attackIntervalMs / 1000).toFixed(2)}s (min 1.10s)`,
+                    `Attack Interval: ${(mods.attackIntervalMs / 1000).toFixed(2)}s (relative floor per weapon · ASPD soft-cap >80%)`,
                   ]}
                 >
                   <span style={{ cursor: 'help', borderBottom: '1px dotted var(--border-subtle)' }}>Max: {computePlayerMaxHit(state, mods)}</span>
@@ -491,7 +530,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                 lines={[
                   `Raw Stacked Damage: +${mods.rawStatSummary.damageRawPct}%`,
                   `Effective Multiplier: ${mods.rawStatSummary.damageEffectiveMult}× (sqrt soft-cap >60%)`,
-                  `Attack Interval: ${(mods.attackIntervalMs / 1000).toFixed(2)}s (min 1.10s)`,
+                  `Attack Interval: ${(mods.attackIntervalMs / 1000).toFixed(2)}s (relative floor per weapon · ASPD soft-cap >80%)`,
                 ]}
               >
                 <span style={{ cursor: 'help', borderBottom: '1px dotted var(--border-subtle)' }}>Max Hit: {computePlayerMaxHit(state, mods)}</span>
@@ -704,7 +743,29 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                 </div>
               </div>
             </div>
-            <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0 }}>
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0, flexWrap: 'wrap' }}>
+              {(enemy?.special || c.guardActive) && (() => {
+                const gCd = Math.max(0, c.guardCooldownMs ?? 0);
+                const gReady = gCd <= 0 && !c.guardActive && c.respawnTimerMs <= 0;
+                return (
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${c.guardActive ? 'btn-emerald' : c.enemyTelegraph && gReady ? 'btn-crimson' : ''}`}
+                    disabled={!gReady && !c.guardActive}
+                    onClick={triggerCombatGuard}
+                    title="Optional active counterplay (100% AFK-safe): halve the next enemy Special Attack damage, gain +25 Surge & trim Special CD by 2.5s."
+                  >
+                    <Shield size={12} />{' '}
+                    {c.guardActive
+                      ? 'GUARDING!'
+                      : gReady
+                        ? c.enemyTelegraph
+                          ? 'COUNTER!'
+                          : 'Guard'
+                        : `Guard (${(gCd / 1000).toFixed(1)}s)`}
+                  </button>
+                );
+              })()}
               <button
                 type="button"
                 className={`btn btn-sm ${specReady ? 'btn-gold' : ''}`}
@@ -1130,7 +1191,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
             )}
             {safety && (
               <span className="tabular" style={{ marginLeft: 'auto', color: 'var(--text-dim)', fontSize: 12 }}>
-                In: <strong style={{ color: '#ff8da8' }}>{safety.enemyDps} DPS</strong> · Leech: <strong style={{ color: '#5ce09d' }}>{safety.lifestealHps} HP/s</strong> · Food: <strong style={{ color: safety.foodPerMin > 0 ? '#f6d37f' : '#5ce09d' }}>{safety.foodPerMin}/min</strong>
+                DPS: <strong style={{ color: '#f2cc76' }}>{safety.playerDps}</strong> (~{safety.estKillTimeSec}s/kill) · In: <strong style={{ color: '#ff8da8' }}>{safety.enemyDps} DPS</strong> · Leech: <strong style={{ color: '#5ce09d' }}>{safety.lifestealHps} HP/s</strong> · Food: <strong style={{ color: safety.foodPerMin > 0 ? '#f6d37f' : '#5ce09d' }}>{safety.foodPerMin}/min</strong>
               </span>
             )}
           </div>
@@ -1226,6 +1287,9 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                             <div style={{ display: 'flex', gap: 4, marginTop: 4, flexWrap: 'wrap' }}>
                               <span className={`badge ${sInfo.status === 'SAFE' ? 'badge-safe' : sInfo.status === 'RISKY' ? 'badge-risky' : 'badge-lethal'}`} style={{ fontSize: 11 }}>
                                 {sInfo.status}
+                              </span>
+                              <span className="badge tabular" style={{ fontSize: 11, color: '#f2cc76' }} title={`Est. ${sInfo.playerDps} DPS`}>
+                                ~{sInfo.estKillTimeSec}s
                               </span>
                               <span className="badge tabular" style={{ fontSize: 11 }}>
                                 Kills: {state.monsterKills[mid] ?? 0}
@@ -1344,6 +1408,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
             const mon = MONSTERS[wb.monsterId];
             const locked = Boolean(wb.rebirthReq && state.rebirthCount < wb.rebirthReq);
             const kills = state.bossKills[wb.id] ?? 0;
+            const bossSafety = calculateCombatSafety(state, mon, mods);
             const uniqDrop = mon.drops.map((d) => ITEMS[d.itemId]).find((it) => it?.uniqueDropFrom);
             const uniqFound = uniqDrop ? state.discoveredItems.includes(uniqDrop.id) : false;
             return (
@@ -1356,6 +1421,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                     <div style={{ display: 'flex', gap: 5, marginTop: 6, flexWrap: 'wrap' }}>
                       <span className="badge badge-lethal tabular">HP {formatNumber(mon.maxHp)}</span>
                       <span className="badge badge-gold tabular">Kills: {kills}</span>
+                      <span className="badge tabular" style={{ color: '#f2cc76' }} title={`Est. ${bossSafety.playerDps} DPS`}>~{bossSafety.estKillTimeSec}s</span>
                     </div>
                   </div>
                 </div>

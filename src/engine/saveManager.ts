@@ -28,6 +28,15 @@ interface ThornkeepNativeBridge {
   notifyNative: (title: string, body: string) => Promise<{ ok: boolean; error?: string }>;
   openSavesFolder: () => Promise<{ ok: boolean; path: string }>;
   getAppInfo: () => Promise<{ version: string; platform: string; savesDir: string; isPackaged: boolean }>;
+  checkUpdates?: () => Promise<{
+    ok: boolean;
+    latestTag?: string;
+    releaseUrl?: string;
+    downloadUrl?: string;
+    publishedAt?: string;
+    error?: string;
+  }>;
+  openExternal?: (url: string) => Promise<{ ok: boolean; error?: string }>;
   onRequestSave: (cb: () => void) => () => void;
   notifySaveComplete?: () => void;
 }
@@ -189,6 +198,7 @@ export function createInitialState(slot = 1, characterName = 'Wanderer'): GameSt
     qolUpgrades: {},
     huntingUpgrades: {},
     rebirthTalents: {},
+    treasuryTithesThisRebirth: 0,
     equippedEmberEchoes: [],
     activeRebirthTrials: [],
     claimedChallenges: [],
@@ -251,6 +261,7 @@ export function createInitialState(slot = 1, characterName = 'Wanderer'): GameSt
       hideCompletedChallenges: false,
       hideFoundUniques: false,
       hideUnlockedAchievements: false,
+      muteWhenMinimized: false,
     },
   };
 }
@@ -369,6 +380,7 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
       hideCompletedChallenges: Boolean(parsed.settings?.hideCompletedChallenges),
       hideFoundUniques: Boolean(parsed.settings?.hideFoundUniques),
       hideUnlockedAchievements: Boolean(parsed.settings?.hideUnlockedAchievements),
+      muteWhenMinimized: Boolean(parsed.settings?.muteWhenMinimized),
     },
     equippedEmberEchoes: Array.isArray(parsed.equippedEmberEchoes) ? parsed.equippedEmberEchoes : [],
     activeRebirthTrials: Array.isArray(parsed.activeRebirthTrials) ? parsed.activeRebirthTrials : [],
@@ -376,6 +388,7 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
     challengeStats: { ...(parsed.challengeStats ?? {}) },
     sovereignSeals: Math.max(0, Number(parsed.sovereignSeals) || 0),
     sovereignUpgrades: { ...(parsed.sovereignUpgrades ?? {}) },
+    treasuryTithesThisRebirth: Math.max(0, Number(parsed.treasuryTithesThisRebirth) || 0),
     attunedBossId: parsed.attunedBossId ?? null,
     awakenedBossCharges: Math.max(0, Number(parsed.awakenedBossCharges) || 0),
     emberbornLureCharges: Math.max(0, Number(parsed.emberbornLureCharges) || 0),

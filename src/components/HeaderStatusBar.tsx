@@ -33,7 +33,7 @@ export const HeaderStatusBar: React.FC = React.memo(() => {
     } else {
       const act = ACTIONS_BY_ID[t.actionId];
       taskLabel = `${SKILLS[t.skillId].name}: ${act?.name ?? 'Training'}`;
-      taskPct = act ? (t.progressMs / Math.max(450, act.baseIntervalMs * mods.intervalMult(t.skillId))) * 100 : 0;
+      taskPct = act ? (t.progressMs / Math.max(350, act.baseIntervalMs * mods.intervalMult(t.skillId))) * 100 : 0;
     }
   } else if (state.activeCombat) {
     const m = MONSTERS[state.activeCombat.monsterId];

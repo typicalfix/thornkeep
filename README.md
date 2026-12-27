@@ -1,6 +1,6 @@
 # Thornkeep: Age of Embers
 
-> **Beta Status (`v2.1.0-beta`):** *Thornkeep: Age of Embers* is currently in active **Beta**. Gameplay systems, tier balance, and drop rates are actively being tuned based on feedback, and existing saves remain compatible across updates.
+> **Beta Status (`v2.2.0-beta`):** *Thornkeep: Age of Embers* is currently in active **Beta**. Gameplay systems, tier balance, and drop rates are actively being tuned based on feedback, and existing saves remain compatible across updates.
 
 **Thornkeep: Age of Embers** is a dark-fantasy native Windows idle RPG **inspired by Melvor Idle**, built with **Electron 35**, **Three.js (WebGL2)**, **React 18**, **Vite 6**, **Zustand 5**, and **TypeScript**.
 
@@ -27,13 +27,13 @@ When you download and run **`Thornkeep-Age-of-Embers-Portable.exe`**, Windows De
 ### Why this download is safe
 - **100% open source:** Every single line of game code, Electron shell logic, and packaging configuration is publicly auditable right here in this repository.
 - **Fully offline:** The game has **zero telemetry, zero ads, zero analytics, and zero external network requests**. All save data stays locally on your machine in `%APPDATA%\thornkeep-age-of-embers\saves\`.
-- **Verify the file hash (v2.1.0-beta):** Run this in PowerShell to confirm your download matches the official release asset:
+- **Verify the file hash (v2.2.0-beta):** Run this in PowerShell to confirm your download matches the official release asset:
   ```powershell
   Get-FileHash .\Thornkeep-Age-of-Embers-Portable.exe -Algorithm SHA256
   ```
   Expected SHA-256:
   ```text
-  4a29fdd62f2c97722ed7bc79a72e387844d90853a5dd211c1f451cb1c75046a9
+  184fa8abaebefdc6c356b1c299a335a51992c6fce8bf3d1cd41e271a4f8be1cd
   ```
 - **Or build it yourself:** You can inspect the code and run directly from source using `npm install && npm start`, or build your own executable with `npm run package:portable`.
 - **Patch Notes:** See [CHANGELOG.md](CHANGELOG.md) or browse every version on the [GitHub Releases](https://github.com/typicalfix/thornkeep/releases) page.
@@ -60,10 +60,10 @@ When you download and run **`Thornkeep-Age-of-Embers-Portable.exe`**, Windows De
 | ![Altar of Rebirth](docs/screenshots/rebirth.png) | ![Overview Dashboard](docs/screenshots/overview.png) |
 | *R1–R20 Ascension Milestones, Auto-Equip Best Tool, Overforge `+25/+30`, Dual Companion Pets, Emberforged Infusion, and Auto-Claim Events.* | *Track active battles, unopened chests, ready quests, Boss Bounties, and Instant Contracts at a glance.* |
 
-| Classless 18-Portrait Character Creator |
-| :---: |
-| ![Character Creator](docs/screenshots/character-creator.png) |
-| *10 warrior + 8 artisan/folk portraits with filter tabs — zero class stat bias, and your chosen silhouette matches your full-body combat hero.* |
+| Character Stats & Caps Breakdown | Classless 18-Portrait Character Creator |
+| :---: | :---: |
+| ![Character Stats and Caps Breakdown](docs/screenshots/stats.png) | ![Character Creator](docs/screenshots/character-creator.png) |
+| *Live combat DPS, weapon tempo & relative speed floor, Diminishing-Returns & Caps matrix, Active vs 30% Aura pets, and full Per-Source Modifier table.* | *10 warrior + 8 artisan/folk portraits with filter tabs — zero class stat bias, and your chosen silhouette matches your full-body combat hero.* |
 
 ---
 
@@ -81,7 +81,7 @@ Every skill shows its **live scaling passives** at the top of its screen, culmin
 ### Tactical Combat & Unified Auto-Heal
 
 - **HD-2.5D Three.js Animated Combat Arena & Full-Body Heroes:** WebGL2 perspective arena with full-bleed zone lighting, dynamic floor & rune circle, drifting ambient particles, dashes, weapon slash arcs, arrow volleys, arcane orbs, pet darts, hit recoil, Boss Phase 2 enrage shockwaves, and camera shake — plus **6 bespoke full-body painted combat heroes** (Masculine & Feminine × Melee / Ranged / Magic) that automatically match your active combat style and Character Creator silhouette. Includes instant **`3D` / `2D`** and **`Full-Body Hero` / `Portrait`** toggles in Settings, auto-pauses when minimized, and falls back gracefully to Classic 2D if WebGL is unavailable.
-- **Balanced Max-Hit, DR/Lifesteal Caps & Transparent Diminishing Returns:** Smooth square-root soft-caps on stacked **Damage (`>60%`)**, **Global XP (`>150%`)**, **Gold (`>150%`)**, and **Drop Rate (`>100%`)**, **`70%` DR hard cap** (`74%` vs bosses), **`12%` Lifesteal cap** (`4%` HP/hit, `2%` vs bosses), split Forge refinement (`+2.5%` Offense / `+4%` Defence & HP / `+0.12%` DR), hover **Raw → Effective** tooltips, and a live **Sustain Readout** (`In DPS · Leech HP/s · Food/min`).
+- **Balanced Max-Hit, DR/Lifesteal Caps, Active Boss Counterplay & `Stats & Caps` (`T`):** Smooth sqrt soft-caps on **Damage (`>60%`)**, **Global XP (`>150%`)**, **Gold (`>150%`)**, **Drop Rate (`>100%`)**, and **ASPD (`>80%`)** with per-weapon relative speed floors, **`70%` DR hard cap** (`74%` vs bosses), **`12%` Lifesteal cap** (`4%` HP/hit, `2%` vs bosses), optional **`🛡 Guard / Counter!`** during boss telegraphs, live **`TTK` / `DPS` / Sustain Readouts**, and a dedicated **Stats & Caps Breakdown** screen (`T`).
 - **Strict Combat Triangle:** Melee > Ranged > Magic > Melee, awarding accuracy, damage, and damage-reduction advantages/disadvantages.
 - **Shared Combat XP Training:** Click any combination of combat skills directly in the Combat bar (`TRAIN XP:`) to split XP evenly — **Attack / Strength / Defense** for Melee, **Ranged / Defense** for Ranged, and **Magic / Defense** for Magic. Every combat style remembers its own split independently.
 - **5 Equipment Loadouts (3 Fixed + 1 Flex + `#5 Skilling`) & 3 Dedicated Tool Slots:** Sets `#1 Melee`, `#2 Ranged`, and `#3 Magic` only accept matching style or Hybrid gear, Set `#4 Flex` accepts any style and is never overridden by Auto-Switch, and **Set `#5 Skilling`** holds **7 balanced 4-piece skilling outfits** (28 pieces with 2pc/4pc bonuses, earned via Lucky Drops & Chests + Artisan Thread pity) and utility gear. Every loadout has **3 separate tool slots (`Pickaxe`, `Hatchet`, `Fishing Rod`)** with an optional **Sync Tools** toggle in Bank, inline tool pills on Mining, Logging, and Fishing headers, and an **R1+ Auto-Equip Best Tool** upgrade!
@@ -97,8 +97,8 @@ Every skill shows its **live scaling passives** at the top of its screen, culmin
 - **6 Combat Zones & 55 Bespoke Monsters:** Whispering Woods, Sunken Bone Crypts, Ashen Citadel, Dreadspire Ridge, Shattered Void, and Astral Sanctum — every monster has its own painted WebP sprite and dedicated drop table.
 - **Opt-In World Tiers I–V:** Unlock *Emberforged* (R1), *Ashen* (R2), *Abyssal* (R3), and *Sovereign* (R5) to scale enemy HP, Hit, and DR for higher Gold/XP, extra Void Crystals, bonus Sovereign Seals, and improved `<1%` Pinnacle luck.
 - **✦ Emberborn Monsters:** Rare glowing variants with higher HP/damage that drop `3×` Gold, `2.25×` XP, `2.5×` Drop Rate, `3×` Emberforged/Eternal gear odds, and `+2` bonus loot rolls.
-- **6 Zone-Cycling Endless Dungeons (F20+ Spire Affixes):** Climb infinite scaled floors with floor-10 guardians, persistent checkpoints, auto-exit targets, **Auto-Retry on KO**, milestone caches, and **5 rotating Spire Floor Affixes** from Floor 20+ awarding bonus Refinement Stones & Void Crystals every 5 floors.
-- **12 Two-Phase World Bosses (incl. 3 Pinnacle Sovereigns):** Including 3 apex set bosses (*Kaelor*, *Veyla*, *Thalor*) and 3 **❖ Pinnacle** bosses (*Malakor* R2+, *Nyxara* R3+, *Aurelion* R4+) dropping sub-1% Rebirth-safe ultra-uniques.
+- **6 Zone-Cycling Endless Dungeons (F20+ Spire Affixes & Sovereign Seals):** Climb infinite scaled floors cycling **all monsters in each zone**, with floor-10 guardians, checkpoints, **Auto-Retry on KO**, **F20+ rotating Spire Affixes**, and bonus **👑 Sovereign Seals** on F30 / F50 / F100+ milestones.
+- **12 Two-Phase World Bosses & 29 Pets (Active 100% / Collection 30% Aura):** Including 3 apex set bosses (*Kaelor*, *Veyla*, *Thalor*) and 3 **❖ Pinnacle** bosses (*Malakor* R2+, *Nyxara* R3+, *Aurelion* R4+) — every single World Boss now drops a dedicated companion pet!
 - **Altar of Rebirth (R1–R20 Ascension Ladder), Ember Echoes & Ascended Trials:** Ascend once all 21 skills hit Lv 100 and eligible quests are claimed. Unlock **20 named Rebirth milestones** with tiered mechanics: **R1** *Ember Herald's Seal* (auto-claim Random Events) & *Artisan's Toolbelt Sigil* (Auto-Equip Best Tool), **R2** Overforge `+25`, **R3** **Dual Active Companion Pets**, **R4** **World Event Attunement (`+25%`)**, **R5** *Emberforged Infusion* & Rebirth Headstart (`Lv 10 → 30`), **R10** Overforge `+30`, **R12** `4.5%` Eternal cap, **R15** 5th Echo Slot, and **R20** `2×` Shards — alongside **4 stackable Ascended Trials**, **56 Quests**, **18 permanent Challenges**, a **16-node Talent Tree**, Pets (**Bond Ranks Lv 1–10**), Factions (up to Rank 20), and permanent **∞ Eternal Gear** carry-over.
 
 ### Inventory, Bank, Gear Salvaging, Upgrade Forge & Rare Gear Chase
@@ -120,14 +120,14 @@ Every skill shows its **live scaling passives** at the top of its screen, culmin
 - **Collection Log (`L`) & Top-Bar Guide (`G`):** Quick-access buttons beside **Rebirth** tracking 10 permanent stacking milestone buffs, Bestiary kills, **Lucky Drop Table odds**, and **7 Skilling Outfits** (undiscovered pets stay hidden as `???`).
 - **11 UI Themes, OLED Black Mode & Live UI Scaling:** Switch across 11 curated dark & light themes, toggle true **`#000` OLED Black**, and scale `85%–140%` live from the top title bar.
 - **Top-Center Click-Through Toasts:** Notifications stack cleanly at the top center with duplicate coalescing (`×N`) and full click-through so they never block buttons.
-- **Offline Simulation:** Simulates up to 24h (expandable to 72h) of skilling, cultivating, and combat while closed.
+- **Offline Simulation, Royal Treasury & Rolling Backups:** Simulates up to 24h (expandable to 72h) with a rich Welcome Back summary (**Sovereign Seals**, **Auto-Sold/Salvaged** totals, and **Rare Highlights**), **Royal Treasury** endgame Gold sink in Upgrade Shop, **3 rotating `.bak/.bak2/.bak3` save backups**, **Mute When Minimized**, **`❖ Pinnacle` drop fanfare**, **1-click `Collect All Ready`** on Overview, and an opt-in **Check for Updates** button in Settings.
 - **Interactive Gameplay Guide (`G`):** Built-in 10-step early-game roadmap and mechanics reference, plus horizontal Pinned Favorites bar and keyboard shortcuts (`H`, `G`, `C`, `B`, `F`, `M`, `S`).
 
 ---
 
 ## Tech Stack
 
-- **Desktop:** Electron 35 (system tray, atomic JSON saves with `.bak` recovery, custom Windows icon & PE metadata)
+- **Desktop:** Electron 35 (system tray, atomic JSON saves with 3 rolling `.bak` backups, opt-in GitHub Release update checker, custom Windows icon & PE metadata)
 - **3D Graphics:** Three.js (lazy-loaded WebGL2 HD-2.5D combat arena)
 - **UI:** React 18, TypeScript 5.7, Vite 6, Lucide Icons
 - **State:** Zustand 5

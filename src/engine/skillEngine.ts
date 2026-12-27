@@ -29,11 +29,16 @@ export interface TickEvents {
   itemsConsumed: Record<string, number>;
   goldGained: number;
   slayerCoinsGained: number;
+  sovereignSealsGained: number;
+  autoSoldCount: number;
+  autoSoldGold: number;
+  autoSalvagedCount: number;
+  rareHighlights: string[];
   petsFound: string[];
   farmHarvests: number;
   notifications: Array<{ title: string; body?: string; tone: 'gold' | 'emerald' | 'violet' | 'crimson' | 'info'; spriteKey?: string }>;
   logEntries: Array<{ category: AdventureLogEntry['category']; title: string; body?: string; tone: AdventureLogEntry['tone']; spriteKey?: string }>;
-  sounds: Array<'tick' | 'levelup' | 'loot' | 'pet' | 'hit' | 'crit' | 'death' | 'heal' | 'chest' | 'rebirth'>;
+  sounds: Array<'tick' | 'levelup' | 'loot' | 'pet' | 'hit' | 'crit' | 'death' | 'heal' | 'chest' | 'rebirth' | 'pinnacle'>;
 }
 
 export function createEmptyTickEvents(): TickEvents {
@@ -44,12 +49,26 @@ export function createEmptyTickEvents(): TickEvents {
     itemsConsumed: {},
     goldGained: 0,
     slayerCoinsGained: 0,
+    sovereignSealsGained: 0,
+    autoSoldCount: 0,
+    autoSoldGold: 0,
+    autoSalvagedCount: 0,
+    rareHighlights: [],
     petsFound: [],
     farmHarvests: 0,
     notifications: [],
     logEntries: [],
     sounds: [],
   };
+}
+
+export function recordRareHighlight(ev: TickEvents | undefined, itemId: string): void {
+  if (!ev) return;
+  const it = ITEMS[itemId];
+  if (!it) return;
+  if (!it.isPinnacle && !it.isEternal && !it.isShiny && !it.uniqueDropFrom) return;
+  if (ev.rareHighlights.includes(itemId) || ev.rareHighlights.length >= 16) return;
+  ev.rareHighlights.push(itemId);
 }
 
 export function checkCollectionMilestoneUnlock(state: GameState, prevUnlockedCount: number, ev?: TickEvents): void {
@@ -93,6 +112,7 @@ export function addItemToBank(state: GameState, itemId: string, qty: number, ev?
   recordDiscoveredItem(state, itemId, ev);
   if (ev) {
     ev.itemsGained[itemId] = (ev.itemsGained[itemId] ?? 0) + rounded;
+    recordRareHighlight(ev, itemId);
   }
 }
 
@@ -111,7 +131,10 @@ export function addItemToInventory(
   if (hasSlot || usedSlots < MAX_INVENTORY_SLOTS) {
     state.inventory[itemId] = (state.inventory[itemId] ?? 0) + rounded;
     recordDiscoveredItem(state, itemId, ev);
-    if (ev) ev.itemsGained[itemId] = (ev.itemsGained[itemId] ?? 0) + rounded;
+    if (ev) {
+      ev.itemsGained[itemId] = (ev.itemsGained[itemId] ?? 0) + rounded;
+      recordRareHighlight(ev, itemId);
+    }
     return true;
   }
   // Gracefully overflow to Bank if all 32 stackable inventory slots are full
@@ -128,7 +151,10 @@ export function addItemToLootBox(state: GameState, itemId: string, qty: number, 
   if (hasSlot || Object.keys(state.lootBox).length < MAX_LOOT_BOX_SLOTS) {
     state.lootBox[itemId] = (state.lootBox[itemId] ?? 0) + rounded;
     recordDiscoveredItem(state, itemId, ev);
-    if (ev) ev.itemsGained[itemId] = (ev.itemsGained[itemId] ?? 0) + rounded;
+    if (ev) {
+      ev.itemsGained[itemId] = (ev.itemsGained[itemId] ?? 0) + rounded;
+      recordRareHighlight(ev, itemId);
+    }
   } else {
     // Safety overflow to Bank so rare drops are never lost
     addItemToBank(state, itemId, rounded, ev);
@@ -214,7 +240,11 @@ export function tryAutoHandleLootDrop(
     const gold = item.value * count;
     state.gold += gold;
     state.totalGoldEarned += gold;
-    if (ev) ev.goldGained += gold;
+    if (ev) {
+      ev.goldGained += gold;
+      ev.autoSoldCount += count;
+      ev.autoSoldGold += gold;
+    }
     if (state.activeCombat) {
       state.activeCombat.goldThisSession += gold;
       state.activeCombat.recentLogs.unshift(`💰 Auto-sold ${count}× ${item.name} (+${gold.toLocaleString()}g)`);
@@ -236,6 +266,7 @@ export function tryAutoHandleLootDrop(
   const extraUpgChance = state.equippedEmberEchoes?.includes('echo_prismatic_anvil') && state.rebirthCount >= 1 ? 0.1 : 0;
   const out = rollSalvageOutput(itemId, count, mastery, rng, extraMatPct, extraUpgChance);
   state.totalItemsSalvaged = (state.totalItemsSalvaged ?? 0) + count;
+  if (ev) ev.autoSalvagedCount += count;
   const threadsGained = item.isSkillingGear ? count : 0;
   if (threadsGained > 0) state.artisanThreads = (state.artisanThreads ?? 0) + threadsGained;
   const summaryParts: string[] = [];
@@ -962,7 +993,7 @@ export function hasIngredients(state: GameState, inputs?: Array<{ itemId: string
 }
 
 function getActionIntervalMs(skillId: NonCombatSkillId, baseMs: number, mods: ComputedModifiers): number {
-  return Math.max(450, Math.floor(baseMs * mods.intervalMult(skillId)));
+  return Math.max(350, Math.floor(baseMs * mods.intervalMult(skillId)));
 }
 
 function runSingleStandardAction(
@@ -1037,11 +1068,11 @@ function runSingleStandardAction(
     }
   }
 
-  const doubleChance = Math.min(1, mods.doublingChance(skillId));
-  let qtyMult = rng() < doubleChance ? 2 : 1;
+  const rawDouble = Math.max(0, Math.min(2, mods.doublingChance(skillId)));
+  let qtyMult = rawDouble >= 1 ? (rng() < rawDouble - 1 ? 3 : 2) : (rng() < rawDouble ? 2 : 1);
   // Critical Gather / Artisan Jackpot (3% chance → ×3 yield!)
   if (rng() < 0.03) {
-    qtyMult = 3;
+    qtyMult = Math.max(qtyMult, 3);
     ev.sounds.push('crit');
     ev.notifications.push({
       title: '💥 ×3 JACKPOT!',
@@ -1109,7 +1140,7 @@ function runSingleStandardAction(
         baseTrophies *
         (state.skills.hunting.level >= 100 ? 1.15 : 1) *
         (mods.huntingTrophyMult ?? 1) *
-        (rng() < doubleChance ? 2 : 1);
+        (rawDouble >= 1 ? (rng() < rawDouble - 1 ? 3 : 2) : rng() < rawDouble ? 2 : 1);
       state.huntingTrophies += Math.max(1, Math.floor(tQty));
     }
   }

@@ -31,6 +31,15 @@ export function getRebirthHeadstartLevel(rebirthCount: number): number {
   return 1;
 }
 
+export function getRefinementCost(currentRank: number, tomeRank = 0): { stones: number; gold: number } {
+  const overforgeStep = currentRank >= 20 ? currentRank - 19 : 0;
+  const overforgeExtra = overforgeStep > 0 ? 1 + overforgeStep : 0;
+  const tomeDiscount = Math.min(0.45, Math.max(0, tomeRank) * 0.15);
+  const stones = Math.max(1, Math.round((1 + Math.floor(currentRank / 4) + overforgeExtra) * (1 - tomeDiscount)));
+  const gold = overforgeStep > 0 ? 25_000 * overforgeStep * overforgeStep : (currentRank + 1) * 450;
+  return { stones, gold };
+}
+
 // ============ EMBER ECHOES (Slottable Post-Rebirth Powers — Unlocks R1+) ============
 export const EMBER_ECHOES: EmberEchoDef[] = [
   {
@@ -224,10 +233,10 @@ export const CHALLENGES: ChallengeDef[] = [
     description: 'Refine any piece of gear to max rank (+20) in the Upgrade Forge.',
     category: 'economy',
     target: 20,
-    rewardLabel: '+10% All Damage & +5% Damage Reduction',
+    rewardLabel: '+8% All Damage & +2.5% Damage Reduction',
     rewardGold: 35000,
     rewardItems: [{ itemId: 'chest_void', qty: 2 }, { itemId: 'mat_refine_stone', qty: 8 }],
-    modifiers: { damagePct: 10, damageReductionPct: 5 },
+    modifiers: { damagePct: 8, damageReductionPct: 2.5 },
   },
   {
     id: 'ch_shiny_10',
@@ -260,10 +269,10 @@ export const CHALLENGES: ChallengeDef[] = [
     category: 'rebirth',
     rebirthReq: 1,
     target: 50,
-    rewardLabel: '+6% Lifesteal & +5% Damage Reduction',
+    rewardLabel: '+2.5% Lifesteal & +2.5% Damage Reduction',
     rewardGold: 45000,
     rewardRebirthShards: 35,
-    modifiers: { lifestealPct: 6, damageReductionPct: 5 },
+    modifiers: { lifestealPct: 2.5, damageReductionPct: 2.5 },
   },
   {
     id: 'ch_rb_glass_100',
@@ -296,11 +305,11 @@ export const CHALLENGES: ChallengeDef[] = [
     category: 'rebirth',
     rebirthReq: 1,
     target: 1,
-    rewardLabel: '+20% All Damage & +5% DR',
+    rewardLabel: '+12% All Damage & +2.5% DR',
     rewardGold: 95000,
     rewardRebirthShards: 80,
     rewardItems: [{ itemId: 'chest_void', qty: 3 }],
-    modifiers: { damagePct: 20, damageReductionPct: 5 },
+    modifiers: { damagePct: 12, damageReductionPct: 2.5 },
   },
   {
     id: 'ch_rb_ascetic_250',
@@ -333,11 +342,11 @@ export const CHALLENGES: ChallengeDef[] = [
     category: 'rebirth',
     rebirthReq: 1,
     target: 3,
-    rewardLabel: '+25% All Damage & +15% Drop Rate',
+    rewardLabel: '+15% All Damage & +10% Drop Rate',
     rewardGold: 150000,
     rewardRebirthShards: 120,
     rewardItems: [{ itemId: 'chest_void', qty: 4 }],
-    modifiers: { damagePct: 25, dropRatePct: 15 },
+    modifiers: { damagePct: 15, dropRatePct: 10 },
   },
   {
     id: 'ch_rb_triple_ascend',
@@ -346,10 +355,10 @@ export const CHALLENGES: ChallengeDef[] = [
     category: 'rebirth',
     rebirthReq: 1,
     target: 3,
-    rewardLabel: '+35% Global XP & +25% Gold',
+    rewardLabel: '+22% Global XP & +18% Gold',
     rewardGold: 200000,
     rewardRebirthShards: 150,
-    modifiers: { globalXpPct: 35, goldPct: 25 },
+    modifiers: { globalXpPct: 22, goldPct: 18 },
   },
   {
     id: 'ch_lucky_5',

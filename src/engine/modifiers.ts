@@ -34,6 +34,8 @@ import type {
   ModifierBundle,
   RebirthTrialId,
   SkillId,
+  StatBreakdown,
+  StatSourceRow,
 } from '../types/game';
 
 interface Acc {
@@ -347,10 +349,10 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     acc.lifestealPct += 3 + slOdPow * 1;
   }
 
-  // Golden Frenzy Surge (+100% Speed, +50% Double Loot, +35% XP, +30% DMG & 1.45× Emberforged, max 60s)
-  if (!disableFrenzy && state.frenzyRemainingMs > 0) {
+  // Golden Frenzy Surge (+100% multiplicative speed applied in intervalMult, +50% Double Loot, +35% XP, +30% DMG, max 60s)
+  const frenzyActive = !disableFrenzy && state.frenzyRemainingMs > 0;
+  if (frenzyActive) {
     acc.globalXpPct += 35;
-    acc.intervalReductionPct += 50; // exact 2.0x (+100%) speed
     acc.doublingPct += 50;
     acc.damagePct += 30;
   }
@@ -472,12 +474,16 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     }
   }
 
-  // 8. Owned Pets (scaled by Pet Bond Rank Lv 1–10: +5% power per rank above 1!)
+  // 8. Owned Pets — Active Companion(s) grant 100%; inactive owned pets grant 30% Collection Aura!
+  const activePetSet = new Set<string>();
+  if (state.activePetId) activePetSet.add(state.activePetId);
+  if (state.rebirthCount >= 3 && state.secondaryPetId) activePetSet.add(state.secondaryPetId);
   for (const petId of state.ownedPets) {
     const pet = PETS_BY_ID[petId];
     if (!pet) continue;
     const bondMult = getPetBondInfo(state.petBondXp?.[petId] ?? 0).bonusMult;
-    merge(acc, pet.passiveModifiers, bondMult);
+    const petAuraMult = activePetSet.has(petId) ? 1.0 : 0.3;
+    merge(acc, pet.passiveModifiers, bondMult * petAuraMult);
   }
 
   // 9. Active Prayers / Blessings (Combat + Skilling vows!)
@@ -634,8 +640,9 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
   const totalDr = Math.max(0, Math.min(70, drRawPct));
   const lifestealRawPct = Math.max(0, Math.round(acc.lifestealPct * 10) / 10);
   const lifestealEffPct = Math.max(0, Math.min(12, lifestealRawPct));
+  const bossMaxHpBonusPct = state.activeCombat?.mode === 'boss' ? (sov.sovBossResilience ?? 0) * 4 : 0;
   const rawHp = 100 + (state.skills.hitpoints.level - 1) * 8 + maxHpItem + acc.maxHpFlat;
-  const maxHp = Math.max(50, Math.floor(rawHp * (1 + Math.min(85, acc.maxHpPct) / 100)));
+  const maxHp = Math.max(50, Math.floor(rawHp * (1 + Math.min(85 + bossMaxHpBonusPct, acc.maxHpPct + bossMaxHpBonusPct) / 100)));
   const maxPrayer = (50 + state.skills.prayer.level * 5 + prayerBonus) * 3;
   const autoEatTier = state.qolUpgrades.qol_autoeat ?? 0;
   const autoEatThresholdPct = autoEatTier === 0 ? 0 : autoEatTier === 1 ? 0.25 : autoEatTier === 2 ? 0.35 : 0.45;
@@ -674,15 +681,16 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     skillXpMult: (skillId) => Math.max(0.25, globalXpMult * (1 + (acc.skillXpPct[skillId] ?? 0) / 100)),
     intervalMult: (skillId) => {
       const pct = Math.min(
-        70,
+        65,
         acc.intervalReductionPct + (acc.skillIntervalReductionPct[skillId] ?? 0) + (toolSpeed[skillId] ?? 0),
       );
-      return Math.max(0.3, 1 - pct / 100);
+      const baseMult = Math.max(0.35, 1 - pct / 100);
+      return baseMult * (frenzyActive ? 0.5 : 1);
     },
     preservationChance: (skillId) =>
       Math.max(0, Math.min(0.8, (acc.preservationPct + (acc.skillPreservationPct[skillId] ?? 0)) / 100)),
     doublingChance: (skillId) =>
-      Math.max(0, Math.min(1.0, (acc.doublingPct + (acc.skillDoublingPct[skillId] ?? 0) + (toolYield[skillId] ?? 0)) / 100)),
+      Math.max(0, Math.min(2.0, (acc.doublingPct + (acc.skillDoublingPct[skillId] ?? 0) + (toolYield[skillId] ?? 0)) / 100)),
     goldMult,
     dropRateMult,
     petChanceMult: Math.max(0.5, 1 + acc.petChancePct / 100),
@@ -705,7 +713,12 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     damageReduction: totalDr,
     maxHp,
     maxPrayer,
-    attackIntervalMs: Math.max(1100, Math.floor(weaponIntervalMs / (1 + Math.max(-0.5, acc.attackSpeedPct / 100)))),
+    attackIntervalMs: (() => {
+      const effAspdPct =
+        acc.attackSpeedPct <= 80 ? acc.attackSpeedPct : 80 + Math.sqrt((acc.attackSpeedPct - 80) * 20);
+      const relFloorMs = Math.max(950, Math.floor(weaponIntervalMs * 0.48));
+      return Math.max(relFloorMs, Math.floor(weaponIntervalMs / (1 + Math.max(-0.5, effAspdPct / 100))));
+    })(),
     critChance: Math.max(0.02, Math.min(0.75, 0.05 + acc.critChancePct / 100)),
     critDamageMult: 1.4 + Math.min(0.85, acc.critDamagePct / 140),
     lifestealPct: lifestealEffPct,
@@ -795,4 +808,231 @@ export function getCachedUiModifiers(state: GameState, nowMs = Date.now()): Comp
   const mods = computeModifiers(state, nowMs);
   uiModCache.set(state, { slot, offset: state.worldEventSeedOffset, mods });
   return mods;
+}
+
+function emptySourceRow(source: string): StatSourceRow {
+  return {
+    source,
+    damagePct: 0,
+    damageReductionPct: 0,
+    lifestealPct: 0,
+    attackSpeedPct: 0,
+    critChancePct: 0,
+    globalXpPct: 0,
+    goldPct: 0,
+    dropRatePct: 0,
+    doublingPct: 0,
+    intervalReductionPct: 0,
+  };
+}
+
+function addBundleToRow(row: StatSourceRow, b: ModifierBundle | undefined, mult = 1): void {
+  if (!b) return;
+  row.damagePct += (b.damagePct ?? 0) * mult;
+  row.damageReductionPct += (b.damageReductionPct ?? 0) * mult;
+  row.lifestealPct += (b.lifestealPct ?? 0) * mult;
+  row.attackSpeedPct += (b.attackSpeedPct ?? 0) * mult;
+  row.critChancePct += (b.critChancePct ?? 0) * mult;
+  row.globalXpPct += (b.globalXpPct ?? 0) * mult;
+  row.goldPct += (b.goldPct ?? 0) * mult;
+  row.dropRatePct += (b.dropRatePct ?? 0) * mult;
+  row.doublingPct += (b.doublingPct ?? 0) * mult;
+  row.intervalReductionPct += (b.intervalReductionPct ?? 0) * mult;
+}
+
+export function computeStatBreakdown(state: GameState, nowMs = Date.now()): StatBreakdown {
+  const eq = state.equipmentSets[state.activeEquipmentSet];
+  const rEquip = emptySourceRow('Equipment & Forge');
+  const rSets = emptySourceRow('Armor Set Bonuses');
+  const rPets = emptySourceRow('Pets & Bond (100% / 30%)');
+  const rHouses = emptySourceRow('Great Houses');
+  const rRebirth = emptySourceRow('Rebirth & Talents');
+  const rEchoes = emptySourceRow('Echoes & Trials');
+  const rShop = emptySourceRow('Bounty / QoL / Hunting / Challenges');
+  const rTemp = emptySourceRow('Blessings, Bonfire, Event & Agility');
+
+  let weaponIntervalMs = 2400;
+  const setCounts: Partial<Record<ArmorSetId, number>> = {};
+  let wildcardUniqueCount = 0;
+
+  for (const itemId of Object.values(eq)) {
+    if (!itemId) continue;
+    const item = ITEMS[itemId];
+    if (!item) continue;
+    if (item.kind === 'potion' && (state.activePotionCharges[itemId] ?? 0) <= 0) continue;
+    if (item.levelReq && item.skillReq && (state.skills[item.skillReq]?.level ?? 1) < item.levelReq) continue;
+    const ref = state.itemRefinement[itemId] ?? 0;
+    if (item.setId) setCounts[item.setId] = (setCounts[item.setId] ?? 0) + 1;
+    else if (item.uniqueDropFrom && item.kind !== 'tool' && item.kind !== 'potion') wildcardUniqueCount += 1;
+    if (item.stats) {
+      rEquip.damageReductionPct += (item.stats.damageReduction ?? 0) * (1 + ref * 0.04) + ref * 0.12;
+      if (item.slot === 'weapon' && item.stats.attackIntervalMs) weaponIntervalMs = item.stats.attackIntervalMs;
+    }
+    addBundleToRow(rEquip, item.modifiers, 1);
+  }
+
+  let bestSetId: ArmorSetId | null = null;
+  let bestSetCount = 0;
+  for (const [sid, cnt] of Object.entries(setCounts) as Array<[ArmorSetId, number]>) {
+    if (cnt > bestSetCount) {
+      bestSetCount = cnt;
+      bestSetId = sid;
+    }
+  }
+  for (const [setId, rawCount] of Object.entries(setCounts) as Array<[ArmorSetId, number]>) {
+    const def = ARMOR_SETS[setId];
+    if (!def) continue;
+    const count = setId === bestSetId ? Math.min(4, rawCount + wildcardUniqueCount) : rawCount;
+    if (count >= 2) addBundleToRow(rSets, def.twoPieceMods, 1);
+    if (count >= 4) addBundleToRow(rSets, def.fourPieceMods, 1);
+  }
+
+  const activePetSet = new Set<string>();
+  if (state.activePetId) activePetSet.add(state.activePetId);
+  if (state.rebirthCount >= 3 && state.secondaryPetId) activePetSet.add(state.secondaryPetId);
+  let activePetCount = 0;
+  let inactivePetCount = 0;
+  for (const petId of state.ownedPets) {
+    const pet = PETS_BY_ID[petId];
+    if (!pet) continue;
+    const bondMult = getPetBondInfo(state.petBondXp?.[petId] ?? 0).bonusMult;
+    const isAct = activePetSet.has(petId);
+    if (isAct) activePetCount += 1;
+    else inactivePetCount += 1;
+    addBundleToRow(rPets, pet.passiveModifiers, bondMult * (isAct ? 1.0 : 0.3));
+  }
+
+  for (const [fid, def] of Object.entries(FACTIONS)) {
+    const rep = state.factionRep[fid as keyof typeof FACTIONS] ?? 0;
+    const { rank } = factionRankFromRep(rep);
+    if (rank > 1) addBundleToRow(rHouses, def.rankModifiersPerLevel, rank - 1);
+    for (const ms of FACTION_MILESTONES) {
+      if (rank >= ms.rank) addBundleToRow(rHouses, ms.modifiers, 1);
+    }
+    if (state.swornFaction === fid) addBundleToRow(rHouses, def.oathModifiers, 1);
+  }
+
+  if (state.rebirthCount > 0) {
+    rRebirth.globalXpPct += state.rebirthCount * 18;
+    rRebirth.goldPct += state.rebirthCount * 15;
+    rRebirth.dropRatePct += state.rebirthCount * 10;
+    rRebirth.damagePct += state.rebirthCount * 4;
+    rRebirth.doublingPct += state.rebirthCount * 5;
+    for (const ms of REBIRTH_MILESTONES) {
+      if (state.rebirthCount >= ms.count) addBundleToRow(rRebirth, ms.modifiers, 1);
+    }
+  }
+  for (const talent of REBIRTH_TALENTS) {
+    const rank = state.rebirthTalents[talent.id] ?? 0;
+    if (rank > 0) addBundleToRow(rRebirth, talent.modifiersPerRank, rank);
+  }
+
+  let disableFrenzy = false;
+  const echoCap = getUnlockedEchoSlots(state.rebirthCount);
+  if (echoCap > 0 && Array.isArray(state.equippedEmberEchoes)) {
+    for (const eid of state.equippedEmberEchoes.slice(0, echoCap)) {
+      const def = EMBER_ECHOES_BY_ID[eid];
+      if (def && state.rebirthCount >= def.rebirthReq) addBundleToRow(rEchoes, def.modifiers, 1);
+    }
+  }
+  if (state.rebirthCount >= 1 && Array.isArray(state.activeRebirthTrials)) {
+    for (const tid of state.activeRebirthTrials) {
+      const def = REBIRTH_TRIALS_BY_ID[tid];
+      if (!def) continue;
+      if (def.disableFrenzy) disableFrenzy = true;
+      addBundleToRow(rEchoes, def.modifiers, 1);
+    }
+  }
+
+  for (const [uid, rank] of Object.entries(state.qolUpgrades)) {
+    const def = SHOP_UPGRADES_BY_ID[uid];
+    if (def?.modifiersPerLevel && rank > 0) addBundleToRow(rShop, def.modifiersPerLevel, rank);
+  }
+  for (const [uid, rank] of Object.entries(state.huntingUpgrades)) {
+    const def = SHOP_UPGRADES_BY_ID[uid];
+    if (def?.modifiersPerLevel && rank > 0) addBundleToRow(rShop, def.modifiersPerLevel, rank);
+  }
+  rShop.damagePct += (state.slayerUpgrades.slayerDamage ?? 0) * 6;
+  rShop.attackSpeedPct += (state.slayerUpgrades.slayerSpeed ?? 0) * 5;
+  rShop.critChancePct += (state.slayerUpgrades.slayerSpeed ?? 0) * 3 + (state.slayerUpgrades.slayerCritDmg ?? 0) * 2;
+  rShop.dropRatePct += (state.slayerUpgrades.slayerDrop ?? 0) * 8;
+  rShop.goldPct += (state.slayerUpgrades.slayerDrop ?? 0) * 10;
+  rShop.damageReductionPct += (state.slayerUpgrades.slayerWard ?? 0) * 3;
+  rShop.lifestealPct += (state.slayerUpgrades.slayerLifesteal ?? 0) * 1.5;
+  rShop.doublingPct += (state.slayerUpgrades.slayerChestLuck ?? 0) * 5;
+  for (const ms of getUnlockedCollectionMilestones(state)) addBundleToRow(rShop, ms.modifiers, 1);
+  for (const achId of state.unlockedAchievements) {
+    const ach = ACHIEVEMENTS_BY_ID[achId];
+    if (ach) addBundleToRow(rShop, ach.modifiers, 1);
+  }
+  for (const chId of state.claimedChallenges ?? []) {
+    const ch = CHALLENGES_BY_ID[chId];
+    if (ch) addBundleToRow(rShop, ch.modifiers, 1);
+  }
+
+  const frenzyActive = !disableFrenzy && state.frenzyRemainingMs > 0;
+  if (frenzyActive) {
+    rTemp.globalXpPct += 35;
+    rTemp.doublingPct += 50;
+    rTemp.damagePct += 30;
+  }
+  if (state.bonfireRemainingMs > 0) rTemp.globalXpPct += state.bonfireBonusPct;
+  if (state.activeBlessing && state.activeBlessing.remainingMs > 0) addBundleToRow(rTemp, state.activeBlessing.modifiers, 1);
+  const { event: worldEvent } = getActiveWorldEvent(nowMs, state.worldEventSeedOffset, state.attunedWorldEventId, state.rebirthCount);
+  addBundleToRow(rTemp, worldEvent.modifiers, 1);
+  const agilLv = Math.max(0, state.skills.agility.level);
+  rTemp.intervalReductionPct += agilLv * 0.1;
+  rTemp.attackSpeedPct += agilLv * 0.12;
+  rTemp.goldPct += agilLv * 0.2;
+  for (const obsId of state.agilityCourse) {
+    if (obsId && AGILITY_OBSTACLES_BY_ID[obsId]) addBundleToRow(rTemp, AGILITY_OBSTACLES_BY_ID[obsId].modifiers, 1);
+  }
+  if (state.prayerPoints > 0) {
+    for (const pid of state.activePrayers) {
+      const pr = PRAYERS_BY_ID[pid];
+      if (!pr) continue;
+      if (pr.category === 'skilling' && !state.activeCombat) addBundleToRow(rTemp, pr.modifiers, 1);
+      else if (pr.category !== 'skilling' && (state.activeCombat || !state.activeTask)) addBundleToRow(rTemp, pr.modifiers, 1);
+    }
+  }
+
+  const rows = [rEquip, rSets, rPets, rHouses, rRebirth, rEchoes, rShop, rTemp];
+  const totals = emptySourceRow('Total Raw Stacked');
+  for (const r of rows) {
+    totals.damagePct += r.damagePct;
+    totals.damageReductionPct += r.damageReductionPct;
+    totals.lifestealPct += r.lifestealPct;
+    totals.attackSpeedPct += r.attackSpeedPct;
+    totals.critChancePct += r.critChancePct;
+    totals.globalXpPct += r.globalXpPct;
+    totals.goldPct += r.goldPct;
+    totals.dropRatePct += r.dropRatePct;
+    totals.doublingPct += r.doublingPct;
+    totals.intervalReductionPct += r.intervalReductionPct;
+  }
+  const roundRow = (r: StatSourceRow) => {
+    r.damagePct = Math.round(r.damagePct * 10) / 10;
+    r.damageReductionPct = Math.round(r.damageReductionPct * 10) / 10;
+    r.lifestealPct = Math.round(r.lifestealPct * 10) / 10;
+    r.attackSpeedPct = Math.round(r.attackSpeedPct * 10) / 10;
+    r.critChancePct = Math.round(r.critChancePct * 10) / 10;
+    r.globalXpPct = Math.round(r.globalXpPct * 10) / 10;
+    r.goldPct = Math.round(r.goldPct * 10) / 10;
+    r.dropRatePct = Math.round(r.dropRatePct * 10) / 10;
+    r.doublingPct = Math.round(r.doublingPct * 10) / 10;
+    r.intervalReductionPct = Math.round(r.intervalReductionPct * 10) / 10;
+  };
+  rows.forEach(roundRow);
+  roundRow(totals);
+
+  return {
+    rows,
+    totals,
+    activePetCount,
+    inactivePetCount,
+    totalOwnedPets: state.ownedPets.length,
+    frenzyActive,
+    weaponIntervalMs,
+    relativeFloorMs: Math.max(950, Math.floor(weaponIntervalMs * 0.48)),
+  };
 }

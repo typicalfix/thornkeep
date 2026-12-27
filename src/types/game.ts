@@ -184,6 +184,7 @@ export type ViewId =
   | 'factions'
   | 'pets'
   | 'quests'
+  | 'stats'
   | 'rebirth'
   | SkillId;
 
@@ -816,6 +817,9 @@ export interface ActiveCombatState {
   combatSurgeCharge?: number;
   combatOverdriveMs?: number;
   specialCooldownMs?: number;
+  guardActive?: boolean;
+  guardCooldownMs?: number;
+  lastCounterSeq?: number;
   recentLogs: string[];
 }
 
@@ -845,6 +849,11 @@ export interface OfflineReport {
   petsFound: string[];
   died: boolean;
   farmHarvests: number;
+  sovereignSealsGained: number;
+  autoSoldCount: number;
+  autoSoldGold: number;
+  autoSalvagedCount: number;
+  rareHighlights: string[];
 }
 
 export interface ChestOpenResult {
@@ -894,6 +903,7 @@ export interface GameSettings {
   hideCompletedChallenges?: boolean;
   hideFoundUniques?: boolean;
   hideUnlockedAchievements?: boolean;
+  muteWhenMinimized?: boolean;
 }
 
 export interface EquipmentLoadout {
@@ -1094,6 +1104,7 @@ export interface GameState {
   qolUpgrades: Record<string, number>;
   huntingUpgrades: Record<string, number>;
   rebirthTalents: Record<string, number>;
+  treasuryTithesThisRebirth?: number;
   equippedEmberEchoes: EmberEchoId[];
   activeRebirthTrials: RebirthTrialId[];
   claimedChallenges: string[];
@@ -1225,4 +1236,43 @@ export interface ComputedModifiers {
     lifestealRawPct: number;
     lifestealEffectivePct: number;
   };
+}
+
+export interface RoyalTreasuryOfferDef {
+  id: string;
+  name: string;
+  description: string;
+  baseGoldCost: number;
+  costScale?: number;
+  rebirthReq?: number;
+  kind: 'item' | 'frenzy' | 'shard_tithe';
+  itemId?: string;
+  itemQty?: number;
+  shardsGranted?: number;
+  allowBulk?: boolean;
+}
+
+export interface StatSourceRow {
+  source: string;
+  damagePct: number;
+  damageReductionPct: number;
+  lifestealPct: number;
+  attackSpeedPct: number;
+  critChancePct: number;
+  globalXpPct: number;
+  goldPct: number;
+  dropRatePct: number;
+  doublingPct: number;
+  intervalReductionPct: number;
+}
+
+export interface StatBreakdown {
+  rows: StatSourceRow[];
+  totals: StatSourceRow;
+  activePetCount: number;
+  inactivePetCount: number;
+  totalOwnedPets: number;
+  frenzyActive: boolean;
+  weaponIntervalMs: number;
+  relativeFloorMs: number;
 }

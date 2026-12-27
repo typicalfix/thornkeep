@@ -3,6 +3,7 @@ import { FolderOpen, UserCog, X } from 'lucide-react';
 import { ITEMS } from '../data/items';
 import { SKILLS } from '../data/skills';
 import { THEMES } from '../data/themes';
+import { APP_VERSION } from '../data/version';
 import { formatDuration, formatNumber } from '../data/xp';
 import { useGameStore } from '../engine/gameStore';
 import { exportSaveString } from '../engine/saveManager';
@@ -60,7 +61,40 @@ const OfflineReportDialog: React.FC = React.memo(() => {
               {offlineReport.kills > 0 && <span className="badge badge-lethal tabular">{offlineReport.kills} Kills</span>}
               {offlineReport.farmHarvests > 0 && <span className="badge badge-safe tabular">{offlineReport.farmHarvests} Harvests</span>}
               {offlineReport.floorsCleared > 0 && <span className="badge badge-violet tabular">+{offlineReport.floorsCleared} Dungeon Floors</span>}
+              {offlineReport.sovereignSealsGained > 0 && (
+                <span className="badge badge-gold tabular">👑 +{offlineReport.sovereignSealsGained} Sovereign Seals</span>
+              )}
+              {offlineReport.autoSoldCount > 0 && (
+                <span className="badge badge-gold tabular">
+                  Auto-Sold {offlineReport.autoSoldCount} (+{formatNumber(offlineReport.autoSoldGold)}g)
+                </span>
+              )}
+              {offlineReport.autoSalvagedCount > 0 && (
+                <span className="badge badge-safe tabular">Auto-Salvaged {offlineReport.autoSalvagedCount}</span>
+              )}
             </div>
+            {offlineReport.rareHighlights && offlineReport.rareHighlights.length > 0 && (
+              <div style={{ marginBottom: 12 }}>
+                <div style={{ fontSize: 13, fontWeight: 700, color: '#ff9de8', marginBottom: 4 }}>RARE HIGHLIGHTS</div>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {offlineReport.rareHighlights.map((id) => {
+                    const it = ITEMS[id];
+                    if (!it) return null;
+                    return (
+                      <span
+                        key={id}
+                        className={`status-chip ${it.isPinnacle ? 'badge-pinnacle' : ''}`}
+                        style={{ fontSize: 12.5, borderColor: it.isPinnacle ? '#ff9de8' : it.isEternal ? '#7cf6ff' : 'var(--border-gold)' }}
+                      >
+                        <Sprite spriteKey={it.spriteKey} filter={it.spriteFilter} size={16} />
+                        {it.isPinnacle ? '❖ ' : it.isEternal ? '∞ ' : it.isShiny ? '✨ ' : '★ '}
+                        {it.name}
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             {Object.keys(offlineReport.xpBySkill).length > 0 && (
               <div style={{ marginBottom: 12 }}>
                 <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--gold)', marginBottom: 4 }}>XP GAINED</div>
@@ -154,6 +188,36 @@ const SaveSettingsDialogContent: React.FC = () => {
   const toggleAutoFaction = useGameStore((s) => s.toggleAutoFaction);
   const [importText, setImportText] = useState('');
   const [copied, setCopied] = useState(false);
+  const [updateStatus, setUpdateStatus] = useState<{ checking: boolean; message: string; url?: string; isNewer?: boolean } | null>(null);
+
+  const handleCheckUpdates = async () => {
+    setUpdateStatus({ checking: true, message: 'Checking GitHub Releases...' });
+    try {
+      const res = window.thornkeepNative?.checkUpdates
+        ? await window.thornkeepNative.checkUpdates()
+        : await fetch('https://api.github.com/repos/typicalfix/thornkeep/releases/latest', {
+            headers: { Accept: 'application/vnd.github+json' },
+          }).then(async (r) => {
+            if (!r.ok) return { ok: false, error: `HTTP ${r.status}` };
+            const d = (await r.json()) as { tag_name?: string; html_url?: string };
+            return { ok: true, latestTag: d.tag_name ?? '', releaseUrl: d.html_url };
+          });
+      if (!res.ok || !res.latestTag) {
+        setUpdateStatus({ checking: false, message: `Could not check (${res.error ?? 'offline'}).` });
+        return;
+      }
+      const latest = res.latestTag.replace(/^v/, '');
+      const isNewer = latest !== APP_VERSION;
+      setUpdateStatus({
+        checking: false,
+        message: isNewer ? `New version available: ${res.latestTag} (you have v${APP_VERSION})` : `You're up to date (v${APP_VERSION}).`,
+        url: res.releaseUrl ?? 'https://github.com/typicalfix/thornkeep/releases/latest',
+        isNewer,
+      });
+    } catch {
+      setUpdateStatus({ checking: false, message: 'Offline or GitHub unreachable.' });
+    }
+  };
 
   return (
     <DialogShell open onClose={() => setShowSaveModal(false)}>
@@ -181,7 +245,13 @@ const SaveSettingsDialogContent: React.FC = () => {
                         : 'Empty Slot'}
                     </div>
                   </div>
-                  <div style={{ display: 'flex', gap: 6 }}>
+                  {updateStatus && (
+            <div style={{ fontSize: 12, color: updateStatus.isNewer ? '#5ce09d' : 'var(--text-dim)', marginBottom: 8 }}>
+              {updateStatus.message}
+            </div>
+          )}
+
+          <div style={{ display: 'flex', gap: 6 }}>
                     {!isCurrent && (
                       <button type="button" className="btn btn-sm btn-gold" onClick={() => void switchSaveSlot(slot)}>
                         {info?.exists ? 'Load' : 'Create'}
@@ -446,6 +516,14 @@ const SaveSettingsDialogContent: React.FC = () => {
                 </span>
               </label>
               <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>Mute Audio When Minimized / Hidden</span>
+                <input
+                  type="checkbox"
+                  checked={Boolean(state.settings.muteWhenMinimized)}
+                  onChange={(e) => updateSettings({ muteWhenMinimized: e.target.checked })}
+                />
+              </label>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span>Minimize to Windows Tray on Close</span>
                 <input
                   type="checkbox"
@@ -520,6 +598,27 @@ const SaveSettingsDialogContent: React.FC = () => {
             <button
               type="button"
               className="btn btn-sm"
+              onClick={() => void handleCheckUpdates()}
+              disabled={Boolean(updateStatus?.checking)}
+              title="Opt-in check against GitHub Releases (game makes zero automatic network calls)"
+            >
+              Check for Updates (v{APP_VERSION})
+            </button>
+            {updateStatus?.isNewer && updateStatus.url && (
+              <button
+                type="button"
+                className="btn btn-sm btn-emerald"
+                onClick={() => {
+                  if (window.thornkeepNative?.openExternal) void window.thornkeepNative.openExternal(updateStatus.url!);
+                  else window.open(updateStatus.url!, '_blank', 'noopener');
+                }}
+              >
+                Open Release Page
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn btn-sm"
               onClick={() => {
                 setShowSaveModal(false);
                 setShowCharacterEditor(true);
@@ -545,6 +644,12 @@ const SaveSettingsDialogContent: React.FC = () => {
               </button>
             )}
           </div>
+
+          {updateStatus && (
+            <div style={{ fontSize: 12, color: updateStatus.isNewer ? '#5ce09d' : 'var(--text-dim)', marginBottom: 8 }}>
+              {updateStatus.message}
+            </div>
+          )}
 
           <div style={{ display: 'flex', gap: 6 }}>
             <input

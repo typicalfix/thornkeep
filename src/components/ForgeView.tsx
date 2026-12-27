@@ -9,7 +9,9 @@ import {
   ITEMS,
 } from '../data/items';
 import { buildItemModifierBadges, buildItemStatBadges, buildItemTooltipLines } from '../data/itemTooltip';
+import { getRefinementCost } from '../data/rebirthMechanics';
 import { formatNumber } from '../data/xp';
+import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../engine/gameStore';
 import { getOwnedQty } from '../engine/skillEngine';
 import type { EquipmentTag } from '../types/game';
@@ -19,7 +21,15 @@ import { Tooltip } from './Tooltip';
 type ForgeFilter = 'all' | 'equipped' | 'weapon' | 'armor' | 'accessory' | 'tool';
 
 export const ForgeView: React.FC = () => {
-  const { state, refineItem, infuseItemToEmberforged, equipItem, setView } = useGameStore();
+  const { state, refineItem, infuseItemToEmberforged, equipItem, setView } = useGameStore(
+    useShallow((s) => ({
+      state: s.state,
+      refineItem: s.refineItem,
+      infuseItemToEmberforged: s.infuseItemToEmberforged,
+      equipItem: s.equipItem,
+      setView: s.setView,
+    })),
+  );
   const [filter, setFilter] = useState<ForgeFilter>('all');
   const [variantFilter, setVariantFilter] = useState<'all' | 'shiny_plus' | 'eternal' | 'unmaxed'>('all');
   const [sortBy, setSortBy] = useState<'default' | 'rarity' | 'level' | 'power' | 'name'>('default');
@@ -261,9 +271,7 @@ export const ForgeView: React.FC = () => {
             if (!item) return null;
             const ref = state.itemRefinement[id] ?? 0;
             const maxed = ref >= maxRef;
-            const overforgeExtra = ref >= 20 ? 1 + (ref - 19) : 0;
-            const stonesCost = 1 + Math.floor(ref / 4) + overforgeExtra;
-            const goldCost = (ref + 1) * (ref >= 20 ? 900 : 450);
+            const { stones: stonesCost, gold: goldCost } = getRefinementCost(ref, state.sovereignUpgrades?.sovOverforgeTome ?? 0);
             const canAfford1 = !maxed && stones >= stonesCost && state.gold >= goldCost;
             const canInfuse = state.rebirthCount >= 5 && !item.isShiny && !item.isEternal && Boolean(ITEMS[`shiny_${id}`]);
             const tierKey = getItemTierKey(id);
@@ -346,13 +354,13 @@ export const ForgeView: React.FC = () => {
                 <div style={{ marginTop: 'auto', paddingTop: 6, borderTop: '1px solid var(--border-muted)' }}>
                   {maxed ? (
                     <div style={{ fontSize: 13, color: 'var(--emerald)', fontWeight: 700, textAlign: 'center', padding: '4px 0' }}>
-                      ★ Masterfully Forged (+{maxRef * 5}% Base Stats)
+                      ★ Masterfully Forged (+{(maxRef * 2.5).toFixed(1)}% Off / +{maxRef * 4}% Def &amp; HP)
                     </div>
                   ) : (
                     <>
                       <div className="tabular" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: 'var(--text-dim)', marginBottom: 6 }}>
                         <span>
-                          Next (+{ref + 1}): <strong style={{ color: 'var(--emerald)' }}>+{(ref + 1) * 5}% stats</strong>
+                          Next (+{ref + 1}): <strong style={{ color: 'var(--emerald)' }}>+{((ref + 1) * 2.5).toFixed(1)}% Off / +{(ref + 1) * 4}% Def</strong>
                         </span>
                         <span>
                           <strong style={{ color: stones >= stonesCost ? 'var(--gold-bright)' : '#ff7c8a' }}>{stonesCost} Stone{stonesCost > 1 ? 's' : ''}</strong>

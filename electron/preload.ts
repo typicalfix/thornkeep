@@ -59,6 +59,20 @@ const thornkeepNative = {
       savesDir: string;
       isPackaged: boolean;
     }>,
+  checkUpdates: () =>
+    ipcRenderer.invoke('thornkeep:check-updates') as Promise<{
+      ok: boolean;
+      latestTag?: string;
+      releaseUrl?: string;
+      downloadUrl?: string;
+      publishedAt?: string;
+      error?: string;
+    }>,
+  openExternal: (url: string) =>
+    ipcRenderer.invoke('thornkeep:open-external', url) as Promise<{
+      ok: boolean;
+      error?: string;
+    }>,
   onRequestSave: (cb: () => void) => {
     const handler = () => cb();
     ipcRenderer.on('thornkeep:request-save', handler);

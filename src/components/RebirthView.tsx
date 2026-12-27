@@ -3,6 +3,7 @@ import { CheckCircle2, Flame, ShieldAlert, Sparkles } from 'lucide-react';
 import { EMBER_ECHOES, getUnlockedEchoSlots, REBIRTH_TRIALS } from '../data/rebirthMechanics';
 import { REBIRTH_MILESTONES, REBIRTH_TALENTS, rebirthTalentCost } from '../data/realmSystems';
 import { calculateRebirthShards, canRebirth, countOwnedEternalItems } from '../engine/rebirthEngine';
+import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../engine/gameStore';
 import { Sprite } from './Sprite';
 
@@ -17,7 +18,20 @@ export const RebirthView: React.FC = () => {
   const {
     state, setView, performRebirth, buyRebirthTalent, toggleEmberEcho, toggleRebirthTrial,
     buyAutoClaimRandomEvents, toggleAutoClaimRandomEvents, buyAutoEquipBestTool, toggleAutoEquipBestTool,
-  } = useGameStore();
+  } = useGameStore(
+    useShallow((s) => ({
+      state: s.state,
+      setView: s.setView,
+      performRebirth: s.performRebirth,
+      buyRebirthTalent: s.buyRebirthTalent,
+      toggleEmberEcho: s.toggleEmberEcho,
+      toggleRebirthTrial: s.toggleRebirthTrial,
+      buyAutoClaimRandomEvents: s.buyAutoClaimRandomEvents,
+      toggleAutoClaimRandomEvents: s.toggleAutoClaimRandomEvents,
+      buyAutoEquipBestTool: s.buyAutoEquipBestTool,
+      toggleAutoEquipBestTool: s.toggleAutoEquipBestTool,
+    })),
+  );
   const check = canRebirth(state);
   const shardsPending = calculateRebirthShards(state);
   const ownedEternals = countOwnedEternalItems(state);

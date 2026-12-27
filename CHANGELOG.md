@@ -4,6 +4,36 @@ All notable changes to **Thornkeep: Age of Embers** are documented here. Release
 
 ---
 
+## [2.2.0-beta] — 2026-12-27
+
+> **Polish, Balance & Architecture Update:** Rolls up **all 6 balance upgrades** (Pet 30% Collection Aura, per-weapon relative Attack Speed floor, multiplicative Golden Frenzy speed + Triple Loot overflow, World Tier IV–V tuning + Sovereign Bulwark Boss HP, Overforge Gold scaling + **Royal Treasury Gold Sink**, and 12 dungeon monsters + 3 Pinnacle Boss Pets) alongside the **Character Stats & Caps Breakdown**, **Active Boss Guard/Counterplay**, **Estimated Kill Time (`TTK`) & Player DPS**, **1-Click Collect All Ready**, **Richer Offline Report**, **Rolling 3-Backup Save Rotation**, **Opt-In Update Checker**, **Mute When Minimized**, **`❖ Pinnacle` Drop Fanfare**, **GitHub Actions CI**, **`autoEquipBestTools` log fix**, and **targeted `useShallow` selectors + lazy `CombatView` code-splitting**.
+
+### Added — UX, Build-Crafting & Endgame Polish
+- **Character Stats & Caps Breakdown (`Stats & Caps`, hotkey `T`):** Dedicated page showing live DPS, weapon tempo & relative floor, Diminishing-Returns & Caps progress matrix, Active vs `30%` Aura pet counts, and a full **Per-Source Modifier Table** (`Equipment & Forge`, `Set Bonuses`, `Pets & Bond`, `Great Houses`, `Rebirth & Talents`, `Echoes & Trials`, `Bounty/QoL/Hunting/Challenges`, `Blessings/Bonfire/Event/Agility`).
+- **Active Boss Counterplay (`🛡 Guard / Counter!`, 100% AFK-Safe):** Optional active button during World Boss / special telegraphs — halves the next enemy Special Attack damage, grants `+25` Battle Surge, and cuts Special cooldown by `2.5s` (8s cooldown).
+- **Estimated Kill Time (`TTK`) & Player DPS:** Displayed live in the Combat Session bar (`DPS · ~Xs/kill`) and as compact `~Xs` badges on Zone Monster and World Boss cards.
+- **1-Click `Collect All Ready` on Overview:** Harvests ready Farming plots and claims completed Instant Contracts, Quests, and Challenges in a single click.
+- **Endless Dungeon → Sovereign Seal Tie-In:** Major Dungeon milestone floors now award bonus **👑 Sovereign Seals** (`F30`: +1, `F50`: +2, `F100+` every 50 floors: +4).
+- **Richer Offline "Welcome Back" Report:** Now surfaces **👑 Sovereign Seals gained**, **Auto-Sold** count/gold, **Auto-Salvaged** count, and a highlighted **Rare Highlights** (`❖ / ∞ / ★ / ✨`) strip.
+- **Royal Treasury (Endgame Gold Sink) in Upgrade Shop:** Bulk Refinement Stone Crates (`75k`), Void Crystal Vaults (`180k`), Void Sovereign Caches (`450k`), instant Gilded Frenzy Spark (`120k`), and scaling R1+ Imperial Shard Tributes (`+5` Shards, cost scales `×2.2`, resets on Rebirth).
+- **3 Pinnacle Sovereign Pets (29 Total Pets):** Added **Caldera Wyrmling** (*Malakor*), **Veilshade Moth** (*Nyxara*), and **Chrono Seraph** (*Aurelion*) with utility/boss-focused passives (all 12 World Bosses now have dedicated pets).
+- **12 New Zone Monsters Added to Endless Dungeons:** All 6 Endless Dungeons now cycle through every monster in their matching combat zone.
+
+### Changed — Deep Balance Tuning
+- **Active vs Collection Pet Split & Naked DR/LS Trim:** Active companion pet(s) grant **100%** of their passives; inactive owned pets grant a **30% Collection Aura**. Trimmed Boss Pet Lifesteal (`2.5%–4%`) & DR (`2%–3.5%`), Great House R20 DR (`10% → 3%`), and oversized Challenge DR/LS/DMG rewards.
+- **Per-Weapon Relative Attack Speed Floor & Soft-Cap:** Replaced flat `1.10s` floor with `Math.max(950, weaponIntervalMs * 0.48)` and a sqrt soft-cap on Attack Speed above `+80%` so fast weapons stay faster than slow 2H weapons.
+- **World Tier IV–V Tuning & Sovereign Bulwark HP:** Trimmed WT IV/V hit multipliers (`1.60 → 1.45` and `1.85 → 1.60`) and wired the `+4% Max HP vs World Bosses / rank` effect on `sov_boss_resilience`.
+- **Multiplicative Golden Frenzy Speed & Triple Loot Overflow:** Regular interval reduction caps at `65%`, then **Golden Frenzy applies `0.5×` (2× speed) multiplicatively** down to `350ms`. `doublingChance` now scales to **`200%`**, rolling **Triple Loot (`3×`)** on overflow above `100%` (including Hunting Trophies).
+- **Overforge Gold Scaling:** Shared `getRefinementCost()` scales `+21..+30` Gold costs (`25,000g × step²`) and syncs Forge UI (also corrected Forge display to `+2.5% Off / +4% Def & HP`).
+
+### Added — Desktop, Audio, Performance & CI
+- **Rolling 3-Backup Save Rotation:** Electron now rotates `.bak`, `.bak2`, and `.bak3` snapshots on every save and recovers automatically from the newest valid backup.
+- **Opt-In "Check for Updates" Button:** Zero automatic network requests — clicking in Settings checks GitHub Releases for a newer version and offers a link to open it.
+- **Audio Polish:** Added **Mute Audio When Minimized / Hidden** toggle and a distinct celestial shimmer fanfare for **`❖ Pinnacle`** drops.
+- **Performance & Bug Fixes:** Fixed `autoEquipBestTools` Adventure Feed flush order bug; extracted modular `src/engine/storeHelpers.ts`; converted all 15 view components to targeted `useShallow` Zustand selectors; lazy-loaded `CombatView` (`60.6 kB` chunk) and `StatsView` (`10.4 kB` chunk); added `.github/workflows/ci.yml` (`typecheck` + `vitest` + `build`).
+
+---
+
 ## [2.1.0-beta] — 2026-12-27
 
 > **Major Expansion & Firm Rebalance:** Adds **12 new zone monsters** (55 total), **3 Pinnacle World Bosses** (12 total), **6 Rebirth-safe `❖ Pinnacle` Ultra-Uniques (`<1%` drop)**, **`👑 Sovereign Seals` & the Sovereign Vault**, **World Tiers I–V**, **Selective Per-Category Auto-Loot Routing**, and a firm **DR/Lifesteal/Diminishing-Returns rebalance** with transparent tooltips and live combat sustain telemetry. Existing saves migrate seamlessly.

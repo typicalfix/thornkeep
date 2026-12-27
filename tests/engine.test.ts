@@ -16,13 +16,14 @@ import { sortRecordByMode } from '../src/data/itemSort';
 import { buildItemModifierBadges, buildItemTooltipLines } from '../src/data/itemTooltip';
 import { rollContract } from '../src/data/contracts';
 import { rollRandomEvent } from '../src/data/randomEvents';
-import { factionRankFromRep, getQuestProgress, MAX_FACTION_RANK, PETS, QUESTS, REBIRTH_MILESTONES, REBIRTH_TALENTS, rebirthTalentCost, SHOP_UPGRADES, upgradeCost } from '../src/data/realmSystems';
+import { FACTION_MILESTONES, factionRankFromRep, getQuestProgress, getTreasuryOfferCost, MAX_FACTION_RANK, PETS, QUESTS, REBIRTH_MILESTONES, REBIRTH_TALENTS, rebirthTalentCost, ROYAL_TREASURY_OFFERS, SHOP_UPGRADES, upgradeCost } from '../src/data/realmSystems';
 import { PRAYERS, SLAYER_SHOP, SLAYER_TIERS, SOVEREIGN_SHOP } from '../src/data/supportSystems';
 import { THEMES } from '../src/data/themes';
 import { getActiveWorldEvent, WORLD_EVENTS } from '../src/data/realmSystems';
 import { ALL_SKILL_IDS } from '../src/data/skills';
 import { levelForXp, MAX_SKILL_LEVEL, xpForLevel } from '../src/data/xp';
 import {
+  activateCombatGuard,
   assignSlayerTask,
   autoSwitchEquipmentSetForEnemy,
   calculateCombatSafety,
@@ -41,10 +42,12 @@ import {
   tickCombat,
   triggerCombatSpecial,
 } from '../src/engine/combatEngine';
-import { CHALLENGES, EMBER_ECHOES, getChallengeProgress, getMaxRefinementForRebirth, getRebirthHeadstartLevel, getUnlockedEchoSlots, REBIRTH_TRIALS } from '../src/data/rebirthMechanics';
+import { CHALLENGES, EMBER_ECHOES, getChallengeProgress, getMaxRefinementForRebirth, getRebirthHeadstartLevel, getRefinementCost, getUnlockedEchoSlots, REBIRTH_TRIALS } from '../src/data/rebirthMechanics';
 import { autoEquipMatchingPet, autoSwitchMatchingFaction, useGameStore } from '../src/engine/gameStore';
-import { computeModifiers, getCachedUiModifiers, GLOBAL_XP_PACE } from '../src/engine/modifiers';
+import { computeModifiers, computeStatBreakdown, getCachedUiModifiers, GLOBAL_XP_PACE } from '../src/engine/modifiers';
 import { simulateOfflineProgress } from '../src/engine/offlineEngine';
+import { soundEngine } from '../src/engine/soundEngine';
+import { collectAllReadyInState } from '../src/engine/storeHelpers';
 import { calculateRebirthShards, canRebirth, countOwnedEternalItems, executeRebirth } from '../src/engine/rebirthEngine';
 import { createInitialState, exportSaveString, importSaveString, saveGameState } from '../src/engine/saveManager';
 import {
@@ -893,9 +896,8 @@ describe('Rebirth Retention, Offline Simulation & Save Serialization', () => {
     addItemOrAutoOpenChest(state, 'mat_bones', 1, computeModifiers(state), fixedRng(0.5), createEmptyTickEvents(), 'inventory');
     expect(state.prayerPoints).toBe(Math.ceil((ITEMS.mat_bones.prayerRestore ?? 0) * 1.5 * 1.3));
 
-    // Original 9 world bosses have dedicated boss pets (Pinnacle bosses wb_malakor/wb_nyxara/wb_aurelion drop <1% Pinnacle ultra-uniques instead)
-    const pinnacleBossIds = new Set(['wb_malakor', 'wb_nyxara', 'wb_aurelion']);
-    for (const wb of WORLD_BOSSES.filter((b) => !pinnacleBossIds.has(b.id))) {
+    // All 12 world bosses now have dedicated boss pets (including 3 Pinnacle Boss Pets)
+    for (const wb of WORLD_BOSSES) {
       expect(PETS.some((p) => p.sourceType === 'boss' && p.sourceBossId === wb.monsterId)).toBe(true);
     }
     // Every skill pet has a skill-specific modifier bonus
@@ -972,8 +974,8 @@ describe('Rebirth Retention, Offline Simulation & Save Serialization', () => {
 
     expect(DUNGEONS.length).toBe(COMBAT_ZONES.length);
     for (const z of COMBAT_ZONES) {
-      const hasCore = DUNGEONS.some((dg) => dg.monsterPool.every((mid) => z.monsterIds.includes(mid)));
-      expect(hasCore).toBe(true);
+      const hasAll = DUNGEONS.some((dg) => z.monsterIds.every((mid) => dg.monsterPool.includes(mid)));
+      expect(hasAll).toBe(true);
     }
 
     const voidChestIds = new Set((ITEMS.chest_void.chestTable ?? []).map((e) => e.itemId));
@@ -2291,9 +2293,9 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     expect(affix20!.name.length).toBeGreaterThan(0);
   });
 
-  it('keeps APP_VERSION in sync with package.json (2.1.0-beta)', () => {
+  it('keeps APP_VERSION in sync with package.json (2.2.0-beta)', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8')) as { version: string };
-    expect(APP_VERSION).toBe('2.1.0-beta');
+    expect(APP_VERSION).toBe('2.2.0-beta');
     expect(pkg.version).toBe(APP_VERSION);
   });
 
@@ -2929,5 +2931,169 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     expect(restored.settings.hideCompletedChallenges).toBe(true);
     expect(restored.settings.hideFoundUniques).toBe(true);
     expect(restored.settings.hideUnlockedAchievements).toBe(true);
+  });
+
+  it('implements v2.1.1-beta balance upgrades: Pet 30% aura, weapon ASPD floor, multiplicative Frenzy, Triple Loot, Boss HP & Gold Sink', () => {
+    // 1. Active vs Collection Pet Split (100% active vs 30% inactive aura) + Pinnacle pets + trimmed R20 DR
+    const base = createInitialState(1);
+    base.ownedPets = ['pet_kaelor'];
+    base.activePetId = null;
+    const baseDmg = computeModifiers(base).damageMult('melee');
+    const baseNeutral = computeModifiers(createInitialState(1)).damageMult('melee');
+    base.activePetId = 'pet_kaelor';
+    const activeDmg = computeModifiers(base).damageMult('melee');
+    expect(activeDmg - baseNeutral).toBeGreaterThan((baseDmg - baseNeutral) * 3);
+    expect(PETS.some((p) => p.id === 'pet_malakor')).toBe(true);
+    expect(PETS.some((p) => p.id === 'pet_nyxara')).toBe(true);
+    expect(PETS.some((p) => p.id === 'pet_aurelion')).toBe(true);
+    expect(FACTION_MILESTONES.find((m) => m.rank === 20)?.modifiers.damageReductionPct).toBe(3);
+
+    // 2. Per-weapon relative attack speed floor keeps fast weapons faster than heavy slow weapons
+    const fastSt = createInitialState(1);
+    fastSt.slayerUpgrades.slayerSpeed = 60;
+    fastSt.equipmentSets[0].weapon = 'shadow_bow';
+    const slowSt = structuredClone(fastSt);
+    slowSt.equipmentSets[0].weapon = 'void_greatsword';
+    const fastMs = computeModifiers(fastSt).attackIntervalMs;
+    const slowMs = computeModifiers(slowSt).attackIntervalMs;
+    if ((ITEMS.shadow_bow.stats?.attackIntervalMs ?? 2400) < (ITEMS.void_greatsword.stats?.attackIntervalMs ?? 2400)) {
+      expect(fastMs).toBeLessThan(slowMs);
+    }
+
+    // 3. Multiplicative Golden Frenzy cuts interval in half even at maxed regular reduction
+    const frBase = createInitialState(1);
+    frBase.rebirthTalents.rt_speed = 6;
+    frBase.skills.agility.level = 100;
+    frBase.skills.mining.level = 100;
+    frBase.equipmentSets[0].toolPickaxe = 'tool_pick_void';
+    const frOn = structuredClone(frBase);
+    frOn.frenzyRemainingMs = 20_000;
+    expect(computeModifiers(frOn).intervalMult('mining') / computeModifiers(frBase).intervalMult('mining')).toBeCloseTo(0.5, 4);
+
+    // 4. Double Loot overflow (>100%) rolls Triple Loot (up to 200%)
+    const tpl = createInitialState(1);
+    tpl.rebirthCount = 10;
+    tpl.rebirthTalents.rt_double = 8;
+    tpl.frenzyRemainingMs = 20_000;
+    tpl.skills.woodcutting.level = 100;
+    tpl.equipmentSets[0].toolHatchet = 'tool_axe_void';
+    const tplMods = computeModifiers(tpl);
+    expect(tplMods.doublingChance('woodcutting')).toBeGreaterThan(1.0);
+    expect(tplMods.doublingChance('woodcutting')).toBeLessThanOrEqual(2.0);
+    tpl.activeTask = { skillId: 'woodcutting', actionId: 'wc_oak', progressMs: 0, startedAt: Date.now(), xpGainedSession: 0, itemsGainedSession: 0 };
+    const prevLogs = tpl.inventory.log_oak ?? 0;
+    tickSkillTask(tpl, 5000, tplMods, createEmptyTickEvents(), () => 0.05);
+    expect((tpl.inventory.log_oak ?? 0) + (tpl.bank.log_oak ?? 0) - prevLogs).toBeGreaterThanOrEqual(3);
+
+    // 5. Sovereign Bulwark +4% Boss Max HP/rank + trimmed WT IV/V hit multipliers
+    expect(getWorldTierDef(4, 5).enemyHitMult).toBe(1.45);
+    expect(getWorldTierDef(5, 5).enemyHitMult).toBe(1.6);
+    const bossHpSt = createInitialState(1);
+    bossHpSt.sovereignUpgrades = { sovBossResilience: 4 };
+    const nonBossHp = computeModifiers(bossHpSt).maxHp;
+    bossHpSt.activeCombat = {
+      mode: 'boss', bossId: 'wb_kaelith', monsterId: 'boss_kaelith', enemyVariant: 'normal',
+      enemyHp: 3600, enemyMaxHp: 3600, enemyPhase: 1, enemyAttackProgressMs: 0, enemyAttackCount: 0,
+      enemyTelegraph: null, playerAttackProgressMs: 0, petCooldownProgressMs: 0, startedAt: Date.now(),
+      respawnTimerMs: 0, killsThisSession: 0, goldThisSession: 0, xpThisSession: 0,
+      lastDamageDealt: 0, lastDamageTaken: 0, lastHitSeq: 0, lastHitCrit: false, lastPlayerHitSeq: 0,
+      lastHealSeq: 0, lastHealAmount: 0, lastPetEvent: null, lastPetEventSeq: 0, recentLogs: [],
+    };
+    expect(computeModifiers(bossHpSt).maxHp).toBeGreaterThan(nonBossHp);
+
+    // 6. Overforge Gold scaling + Royal Treasury Gold Sink (items, Frenzy spark, scaling Shard Tribute reset on Rebirth)
+    expect(getRefinementCost(20, 0).gold).toBe(25_000);
+    expect(getRefinementCost(24, 0).gold).toBe(25_000 * 25);
+    expect(ROYAL_TREASURY_OFFERS).toHaveLength(5);
+    const tr = createInitialState(1);
+    tr.gold = 5_000_000;
+    tr.rebirthCount = 1;
+    useGameStore.setState({ state: tr });
+    useGameStore.getState().buyTreasuryOffer('treasury_refine_pack', 2);
+    expect(useGameStore.getState().state.bank.mat_refine_stone).toBe(10);
+    useGameStore.getState().buyTreasuryOffer('treasury_frenzy_spark', 1);
+    expect(useGameStore.getState().state.frenzyRemainingMs).toBeGreaterThan(0);
+    const titheOffer = ROYAL_TREASURY_OFFERS.find((o) => o.id === 'treasury_shard_tithe')!;
+    const firstCost = getTreasuryOfferCost(titheOffer, 0);
+    useGameStore.getState().buyTreasuryOffer('treasury_shard_tithe', 1);
+    const afterTithe = useGameStore.getState().state;
+    expect(afterTithe.rebirthShards).toBe(5);
+    expect(afterTithe.treasuryTithesThisRebirth).toBe(1);
+    expect(getTreasuryOfferCost(titheOffer, afterTithe.treasuryTithesThisRebirth)).toBeGreaterThan(firstCost);
+    executeRebirth(afterTithe);
+    expect(afterTithe.treasuryTithesThisRebirth).toBe(0);
+  });
+
+  it('implements v2.2.0-beta features: StatBreakdown, CollectAllReady, Boss Guard/Counter, TTK/DPS, Dungeon Seals, Offline Report & Audio Mute', () => {
+    // 1. computeStatBreakdown accurately separates active vs 30% aura pets & totals
+    const bdSt = createInitialState(1);
+    bdSt.ownedPets = ['pet_kaelor', 'pet_veyla'];
+    bdSt.activePetId = 'pet_kaelor';
+    const bd = computeStatBreakdown(bdSt);
+    expect(bd.activePetCount).toBe(1);
+    expect(bd.inactivePetCount).toBe(1);
+    expect(bd.rows.length).toBeGreaterThanOrEqual(8);
+    expect(bd.totals.damagePct).toBeCloseTo(
+      bd.rows.reduce((s, r) => s + r.damagePct, 0),
+      1,
+    );
+
+    // 2. collectAllReadyInState harvests ready plots & claims ready contracts/quests/challenges
+    const crSt = createInitialState(1);
+    crSt.cultivatingPlots[0].unlocked = true;
+    crSt.cultivatingPlots[0].seedId = 'seed_turnip';
+    crSt.cultivatingPlots[0].ready = true;
+    crSt.contracts = [{ id: 'ct_test_1', kind: 'mine', title: 'Test Contract', target: 5, progress: 5, rewardGold: 500, claimed: false }];
+    crSt.bestKillStreak = 30; // completes ch_streak_25
+    const crRes = collectAllReadyInState(crSt, computeModifiers(crSt), createEmptyTickEvents(), fixedRng(0.5));
+    expect(crRes.plots).toBe(1);
+    expect(crRes.contracts).toBe(1);
+    expect(crRes.challenges).toBeGreaterThanOrEqual(1);
+
+    // 3. TTK & Player DPS in calculateCombatSafety
+    const safety = calculateCombatSafety(bdSt, MONSTERS.boss_kaelith, computeModifiers(bdSt));
+    expect(safety.playerDps).toBeGreaterThan(0);
+    expect(safety.estKillTimeSec).toBeGreaterThan(0);
+
+    // 4. Active Boss Guard / Counter halves special attack damage, adds +25 Surge & trims special CD
+    const gSt = createInitialState(1);
+    gSt.skills.hitpoints.level = 100;
+    gSt.currentHp = 2000;
+    const boss = MONSTERS.boss_kaelith;
+    gSt.activeCombat = {
+      mode: 'boss', bossId: 'wb_kaelith', monsterId: boss.id, enemyVariant: 'normal',
+      enemyHp: boss.maxHp, enemyMaxHp: boss.maxHp, enemyPhase: 1,
+      enemyAttackProgressMs: boss.attackIntervalMs - 100, enemyAttackCount: (boss.special?.intervalAttacks ?? 4) - 1,
+      enemyTelegraph: boss.special?.telegraph ?? null, playerAttackProgressMs: 0, petCooldownProgressMs: 0,
+      startedAt: Date.now(), respawnTimerMs: 0, killsThisSession: 0, goldThisSession: 0, xpThisSession: 0,
+      lastDamageDealt: 0, lastDamageTaken: 0, lastHitSeq: 0, lastHitCrit: false, lastPlayerHitSeq: 0,
+      lastHealSeq: 0, lastHealAmount: 0, lastPetEvent: null, lastPetEventSeq: 0,
+      combatSurgeCharge: 0, specialCooldownMs: 10_000, recentLogs: [],
+    };
+    expect(activateCombatGuard(gSt)).toBe(true);
+    expect(gSt.activeCombat.guardActive).toBe(true);
+    const gMods = computeModifiers(gSt);
+    tickCombat(gSt, 150, gMods, createEmptyTickEvents(), () => 0.5);
+    expect(gSt.activeCombat?.guardActive).toBe(false);
+    expect(gSt.activeCombat?.lastCounterSeq).toBe(1);
+    expect(gSt.activeCombat?.combatSurgeCharge).toBeGreaterThanOrEqual(25);
+    expect(gSt.activeCombat?.specialCooldownMs ?? 10_000).toBeLessThan(8_000);
+
+    // 5. Richer OfflineReport includes new telemetry fields
+    const offSt = createInitialState(1);
+    offSt.activeTask = { skillId: 'woodcutting', actionId: 'wc_oak', progressMs: 0, startedAt: Date.now(), xpGainedSession: 0, itemsGainedSession: 0 };
+    const report = simulateOfflineProgress(offSt, 600_000, Date.now());
+    expect(report).not.toBeNull();
+    expect(typeof report!.sovereignSealsGained).toBe('number');
+    expect(typeof report!.autoSoldCount).toBe('number');
+    expect(typeof report!.autoSalvagedCount).toBe('number');
+    expect(Array.isArray(report!.rareHighlights)).toBe(true);
+
+    // 6. muteWhenMinimized persists on save round-trip & 'pinnacle' sound call is safe in Node
+    offSt.settings.muteWhenMinimized = true;
+    const restored = importSaveString(exportSaveString(offSt), 1);
+    expect(restored.settings.muteWhenMinimized).toBe(true);
+    expect(() => soundEngine.play('pinnacle')).not.toThrow();
+    expect(() => soundEngine.setWindowHidden(true)).not.toThrow();
   });
 });
