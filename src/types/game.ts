@@ -38,6 +38,12 @@ export type CombatStyle = 'melee' | 'ranged' | 'magic';
 export type EquipmentTag = 'melee' | 'ranged' | 'magic' | 'hybrid';
 export type MonsterVariant = 'normal' | 'shiny';
 export type MeleeStance = 'attack' | 'strength' | 'defence';
+export type CombatXpSkill = 'attack' | 'strength' | 'defence' | 'ranged' | 'magic';
+export interface CombatXpTargets {
+  melee: MeleeStance[];
+  ranged: Array<'ranged' | 'defence'>;
+  magic: Array<'magic' | 'defence'>;
+}
 
 export type CharacterOriginId = 'ironclad' | 'grovestalker' | 'riftscholar' | 'nomad';
 export type HairStyleId = 'short' | 'long' | 'braided' | 'ponytail' | 'hooded' | 'bald';
@@ -907,6 +913,7 @@ export interface GameState {
   prayerPoints: number;
   combatStyle: CombatStyle;
   meleeStance: MeleeStance;
+  combatXpTargets: CombatXpTargets;
   autoEatEnabled: boolean;
   autoSpecialEnabled?: boolean;
   autoSwitchLoadoutEnabled?: boolean;

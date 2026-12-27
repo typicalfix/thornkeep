@@ -24,6 +24,7 @@ export const Sprite: React.FC<SpriteProps> = ({
       alt={alt}
       width={size}
       height={size}
+      decoding="async"
       draggable={false}
       className={`sprite-img ${className}`}
       style={{

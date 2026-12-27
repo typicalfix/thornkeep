@@ -35,41 +35,13 @@ function DialogShell({ open, onClose, children }: { open: boolean; onClose: () =
   );
 }
 
-export const ModalsAndToasts: React.FC = () => {
-  const {
-    state,
-    offlineReport,
-    dismissOfflineReport,
-    chestResult,
-    dismissChestResult,
-    showSaveModal,
-    setShowSaveModal,
-    setShowCharacterEditor,
-    saveSlots,
-    switchSaveSlot,
-    resetSlot,
-    importSave,
-    updateSettings,
-    toggleAutoEat,
-    toggleAutoSlayer,
-    toggleAutoReplant,
-    toggleAutoOpenChests,
-    toggleAutoBuryBones,
-    toggleAutoBankSkilling,
-    toggleAutoEquipPet,
-    toggleAutoFaction,
-    toasts,
-    dismissToast,
-  } = useGameStore();
-
-  const [importText, setImportText] = useState('');
-  const [copied, setCopied] = useState(false);
+const OfflineReportDialog: React.FC = React.memo(() => {
+  const offlineReport = useGameStore((s) => s.offlineReport);
+  const dismissOfflineReport = useGameStore((s) => s.dismissOfflineReport);
 
   return (
-    <>
-      {/* Offline Progress Report */}
-      <DialogShell open={Boolean(offlineReport)} onClose={dismissOfflineReport}>
-        {offlineReport && (
+    <DialogShell open={Boolean(offlineReport)} onClose={dismissOfflineReport}>
+      {offlineReport && (
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h2 style={{ margin: 0, fontFamily: 'var(--font-display)', color: 'var(--gold-bright)' }}>
@@ -91,10 +63,10 @@ export const ModalsAndToasts: React.FC = () => {
             </div>
             {Object.keys(offlineReport.xpBySkill).length > 0 && (
               <div style={{ marginBottom: 12 }}>
-                <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--gold)', marginBottom: 4 }}>XP GAINED</div>
+                <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--gold)', marginBottom: 4 }}>XP GAINED</div>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                   {Object.entries(offlineReport.xpBySkill).map(([sid, xp]) => (
-                    <span key={sid} className="status-chip tabular" style={{ fontSize: 11.5 }}>
+                    <span key={sid} className="status-chip tabular" style={{ fontSize: 13 }}>
                       <Sprite spriteKey={`skill_${sid}`} size={16} /> +{formatNumber(xp ?? 0)} {SKILLS[sid as keyof typeof SKILLS]?.name}
                     </span>
                   ))}
@@ -103,12 +75,12 @@ export const ModalsAndToasts: React.FC = () => {
             )}
             {Object.keys(offlineReport.itemsGained).length > 0 && (
               <div style={{ maxHeight: 160, overflowY: 'auto', marginBottom: 14 }}>
-                <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--emerald)', marginBottom: 4 }}>LOOT & RESOURCES</div>
+                <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--emerald)', marginBottom: 4 }}>LOOT & RESOURCES</div>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                   {Object.entries(offlineReport.itemsGained).slice(0, 24).map(([id, qty]) => {
                     const it = ITEMS[id];
                     return (
-                      <span key={id} className="status-chip tabular" style={{ fontSize: 11 }}>
+                      <span key={id} className="status-chip tabular" style={{ fontSize: 13 }}>
                         <Sprite spriteKey={it?.spriteKey ?? 'item_ore'} filter={it?.spriteFilter} size={16} />
                         {it?.name} ×{formatNumber(qty)}
                       </span>
@@ -121,12 +93,18 @@ export const ModalsAndToasts: React.FC = () => {
               Continue Adventure
             </button>
           </div>
-        )}
-      </DialogShell>
+      )}
+    </DialogShell>
+  );
+});
 
-      {/* Chest Open Result */}
-      <DialogShell open={Boolean(chestResult)} onClose={dismissChestResult}>
-        {chestResult && (
+const ChestResultDialog: React.FC = React.memo(() => {
+  const chestResult = useGameStore((s) => s.chestResult);
+  const dismissChestResult = useGameStore((s) => s.dismissChestResult);
+
+  return (
+    <DialogShell open={Boolean(chestResult)} onClose={dismissChestResult}>
+      {chestResult && (
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h2 style={{ margin: 0, fontFamily: 'var(--font-display)', color: 'var(--gold-bright)' }}>
@@ -143,7 +121,7 @@ export const ModalsAndToasts: React.FC = () => {
                 return (
                   <div key={id} className={`card rarity-${it?.rarity ?? 'common'}`} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 10px' }}>
                     <Sprite spriteKey={it?.spriteKey ?? 'item_ore'} filter={it?.spriteFilter} size={24} />
-                    <span style={{ fontSize: 12 }}><strong>{it?.name}</strong> ×{formatNumber(qty)}</span>
+                    <span style={{ fontSize: 13 }}><strong>{it?.name}</strong> ×{formatNumber(qty)}</span>
                   </div>
                 );
               })}
@@ -152,12 +130,34 @@ export const ModalsAndToasts: React.FC = () => {
               Claim Loot
             </button>
           </div>
-        )}
-      </DialogShell>
+      )}
+    </DialogShell>
+  );
+});
 
-      {/* Saves & Settings Modal */}
-      <DialogShell open={showSaveModal} onClose={() => setShowSaveModal(false)}>
-        <div>
+const SaveSettingsDialogContent: React.FC = () => {
+  const state = useGameStore((s) => s.state);
+  const setShowSaveModal = useGameStore((s) => s.setShowSaveModal);
+  const setShowCharacterEditor = useGameStore((s) => s.setShowCharacterEditor);
+  const saveSlots = useGameStore((s) => s.saveSlots);
+  const switchSaveSlot = useGameStore((s) => s.switchSaveSlot);
+  const resetSlot = useGameStore((s) => s.resetSlot);
+  const importSave = useGameStore((s) => s.importSave);
+  const updateSettings = useGameStore((s) => s.updateSettings);
+  const toggleAutoEat = useGameStore((s) => s.toggleAutoEat);
+  const toggleAutoSlayer = useGameStore((s) => s.toggleAutoSlayer);
+  const toggleAutoReplant = useGameStore((s) => s.toggleAutoReplant);
+  const toggleAutoOpenChests = useGameStore((s) => s.toggleAutoOpenChests);
+  const toggleAutoBuryBones = useGameStore((s) => s.toggleAutoBuryBones);
+  const toggleAutoBankSkilling = useGameStore((s) => s.toggleAutoBankSkilling);
+  const toggleAutoEquipPet = useGameStore((s) => s.toggleAutoEquipPet);
+  const toggleAutoFaction = useGameStore((s) => s.toggleAutoFaction);
+  const [importText, setImportText] = useState('');
+  const [copied, setCopied] = useState(false);
+
+  return (
+    <DialogShell open onClose={() => setShowSaveModal(false)}>
+      <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
             <h2 style={{ margin: 0, fontFamily: 'var(--font-display)', color: 'var(--gold-bright)' }}>
               Saves & Desktop Settings
@@ -175,7 +175,7 @@ export const ModalsAndToasts: React.FC = () => {
                     <div style={{ fontWeight: 700 }}>
                       Slot {slot} {isCurrent ? '(Active)' : ''}
                     </div>
-                    <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>
+                    <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>
                       {info?.exists
                         ? `${info.characterName} · Total Lv ${info.totalLevel} · R${info.rebirthCount ?? 0} · ${formatNumber(info.gold ?? 0)}g`
                         : 'Empty Slot'}
@@ -205,7 +205,7 @@ export const ModalsAndToasts: React.FC = () => {
           </div>
 
           <div className="panel" style={{ padding: 12, marginBottom: 14 }}>
-            <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--gold-bright)', marginBottom: 8 }}>
+            <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--gold-bright)', marginBottom: 8 }}>
               Visual Theme
             </div>
             <div className="theme-picker-grid" style={{ marginBottom: 12 }}>
@@ -224,12 +224,12 @@ export const ModalsAndToasts: React.FC = () => {
                         <span key={i} style={{ background: hex }} />
                       ))}
                     </span>
-                    <span style={{ fontSize: 11, fontWeight: 600 }}>{t.name}</span>
+                    <span style={{ fontSize: 13, fontWeight: 600 }}>{t.name}</span>
                   </button>
                 );
               })}
             </div>
-            <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--gold-bright)', marginBottom: 6 }}>
+            <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--gold-bright)', marginBottom: 6 }}>
               UI Size / Scale ({Math.round((state.settings.uiScale || 1) * 100)}%)
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginBottom: 14 }}>
@@ -322,7 +322,7 @@ export const ModalsAndToasts: React.FC = () => {
                 </select>
               </label>
 
-              <div style={{ borderTop: '1px solid var(--border-muted)', marginTop: 4, paddingTop: 8, fontWeight: 700, fontSize: 11.5, color: 'var(--gold-bright)' }}>
+              <div style={{ borderTop: '1px solid var(--border-muted)', marginTop: 4, paddingTop: 8, fontWeight: 700, fontSize: 13, color: 'var(--gold-bright)' }}>
                 Gameplay &amp; Automation Toggles
               </div>
               <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -393,7 +393,7 @@ export const ModalsAndToasts: React.FC = () => {
                 />
               </label>
 
-              <div style={{ borderTop: '1px solid var(--border-muted)', marginTop: 4, paddingTop: 8, fontWeight: 700, fontSize: 11.5, color: 'var(--gold-bright)' }}>
+              <div style={{ borderTop: '1px solid var(--border-muted)', marginTop: 4, paddingTop: 8, fontWeight: 700, fontSize: 13, color: 'var(--gold-bright)' }}>
                 Audio &amp; System
               </div>
               <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -437,7 +437,7 @@ export const ModalsAndToasts: React.FC = () => {
                   <button
                     type="button"
                     className="btn btn-sm"
-                    style={{ padding: '2px 7px', fontSize: 10.5 }}
+                    style={{ padding: '2px 7px', fontSize: 12 }}
                     onClick={() => soundEngine.play('loot')}
                     title="Preview pleasant kalimba chime"
                   >
@@ -500,27 +500,47 @@ export const ModalsAndToasts: React.FC = () => {
               placeholder="Paste Base64 save string to import..."
               value={importText}
               onChange={(e) => setImportText(e.target.value)}
-              style={{ flex: 1, padding: '5px 8px', borderRadius: 6, background: 'var(--bg-deep)', border: '1px solid var(--border-subtle)', fontSize: 12 }}
+              style={{ flex: 1, padding: '5px 8px', borderRadius: 6, background: 'var(--bg-deep)', border: '1px solid var(--border-subtle)', fontSize: 13 }}
             />
             <button type="button" className="btn btn-sm btn-emerald" disabled={!importText.trim()} onClick={() => void importSave(importText)}>
               Import
             </button>
           </div>
-        </div>
-      </DialogShell>
-
-      {/* Toasts */}
-      <div className="toast-stack">
-        {toasts.map((t) => (
-          <div key={t.id} className={`toast toast-${t.tone}`} onClick={() => dismissToast(t.id)} style={{ cursor: 'pointer' }}>
-            {t.spriteKey && <Sprite spriteKey={t.spriteKey} size={28} />}
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 700, fontSize: 12.5 }}>{t.title}</div>
-              {t.body && <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>{t.body}</div>}
-            </div>
-          </div>
-        ))}
       </div>
-    </>
+    </DialogShell>
   );
 };
+
+const SaveSettingsDialog: React.FC = React.memo(() => {
+  const showSaveModal = useGameStore((s) => s.showSaveModal);
+  if (!showSaveModal) return null;
+  return <SaveSettingsDialogContent />;
+});
+
+const ToastStack: React.FC = React.memo(() => {
+  const toasts = useGameStore((s) => s.toasts);
+  const dismissToast = useGameStore((s) => s.dismissToast);
+  if (toasts.length === 0) return null;
+  return (
+    <div className="toast-stack">
+      {toasts.map((t) => (
+        <div key={t.id} className={`toast toast-${t.tone}`} onClick={() => dismissToast(t.id)} style={{ cursor: 'pointer' }}>
+          {t.spriteKey && <Sprite spriteKey={t.spriteKey} size={28} />}
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontWeight: 700, fontSize: 12.5 }}>{t.title}</div>
+            {t.body && <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>{t.body}</div>}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+});
+
+export const ModalsAndToasts: React.FC = React.memo(() => (
+  <>
+    <OfflineReportDialog />
+    <ChestResultDialog />
+    <SaveSettingsDialog />
+    <ToastStack />
+  </>
+));

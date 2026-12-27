@@ -173,10 +173,10 @@ export const QuestsCodexView: React.FC = () => {
                     <div>
                       <div style={{ fontWeight: 700, color: claimed ? 'var(--emerald)' : 'var(--gold-bright)' }}>
                         {q.title} {claimed ? '✓' : ''}
-                        {q.rebirthReq && <span className="badge badge-violet" style={{ marginLeft: 6, fontSize: 9 }}>R{q.rebirthReq}+</span>}
+                        {q.rebirthReq && <span className="badge badge-violet" style={{ marginLeft: 6, fontSize: 11 }}>R{q.rebirthReq}+</span>}
                       </div>
-                      <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>{q.description}</div>
-                      <div className="tabular" style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
+                      <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>{q.description}</div>
+                      <div className="tabular" style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4 }}>
                         Progress: {Math.min(prog, q.target)} / {q.target} · Reward: {formatNumber(q.rewardGold)}g
                         {q.rewardSlayerCoins ? ` + ${q.rewardSlayerCoins} BM` : ''}
                         {q.rewardRebirthShards ? ` + ${q.rewardRebirthShards} Shards` : ''}
@@ -242,9 +242,9 @@ export const QuestsCodexView: React.FC = () => {
                     <div>
                       <div style={{ fontWeight: 700, color: claimed ? 'var(--emerald)' : ch.category === 'rebirth' ? '#d8c0ff' : 'var(--gold-bright)' }}>
                         {ch.title} {claimed ? '✓' : ''}
-                        {ch.rebirthReq && <span className="badge badge-violet" style={{ marginLeft: 6, fontSize: 9 }}>R{ch.rebirthReq}+</span>}
+                        {ch.rebirthReq && <span className="badge badge-violet" style={{ marginLeft: 6, fontSize: 11 }}>R{ch.rebirthReq}+</span>}
                       </div>
-                      <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>{ch.description}</div>
+                      <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>{ch.description}</div>
                     </div>
                     <button type="button" className={`btn btn-sm ${ready ? 'btn-emerald' : ''}`} disabled={!ready} onClick={() => claimChallenge(ch.id)}>
                       {claimed ? 'Claimed' : !unlocked ? `R${ch.rebirthReq}+` : ready ? 'Claim!' : `${pct}%`}
@@ -259,7 +259,7 @@ export const QuestsCodexView: React.FC = () => {
                       }}
                     />
                   </div>
-                  <div className="tabular" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--text-muted)', flexWrap: 'wrap', gap: 6 }}>
+                  <div className="tabular" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: 'var(--text-muted)', flexWrap: 'wrap', gap: 6 }}>
                     <span>{Math.min(prog, ch.target)} / {ch.target}</span>
                     <span style={{ color: '#5ce09d' }}>
                       Permanent: {ch.rewardLabel} · +{formatNumber(ch.rewardGold)}g
@@ -287,15 +287,15 @@ export const QuestsCodexView: React.FC = () => {
                     <div style={{ fontWeight: 700, fontSize: 13.5, color: `var(--rarity-${item.rarity})` }}>
                       ★ {item.name}
                     </div>
-                    <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>
+                    <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>
                       From: <strong>{srcName}</strong>
                     </div>
                     <div style={{ display: 'flex', gap: 4, marginTop: 4, flexWrap: 'wrap' }}>
-                      <span className={`badge ${found ? 'badge-safe' : 'badge-unique'}`} style={{ fontSize: 9.5 }}>
+                      <span className={`badge ${found ? 'badge-safe' : 'badge-unique'}`} style={{ fontSize: 11 }}>
                         {found ? 'Collected ✓' : 'Not Found'}
                       </span>
                       {item.levelReq && item.skillReq && (
-                        <span className={`badge ${state.skills[item.skillReq].level >= item.levelReq ? 'badge-safe' : 'badge-lethal'}`} style={{ fontSize: 9.5 }}>
+                        <span className={`badge ${state.skills[item.skillReq].level >= item.levelReq ? 'badge-safe' : 'badge-lethal'}`} style={{ fontSize: 11 }}>
                           REQ: {item.skillReq.slice(0, 3).toUpperCase()} {item.levelReq}
                         </span>
                       )}
@@ -303,17 +303,17 @@ export const QuestsCodexView: React.FC = () => {
                   </div>
                 </div>
                 {preview && (
-                  <div style={{ fontSize: 11, color: '#f6d37f', marginTop: 8 }}>{preview}</div>
+                  <div style={{ fontSize: 13, color: '#f6d37f', marginTop: 8 }}>{preview}</div>
                 )}
                 {item.uniqueEffect && (
-                  <div style={{ fontSize: 11, color: '#d4b8ff', marginTop: 4 }}>
+                  <div style={{ fontSize: 13, color: '#d4b8ff', marginTop: 4 }}>
                     ⚡ <strong>{item.uniqueEffect.name}:</strong> {item.uniqueEffect.description}
                   </div>
                 )}
-                <div style={{ fontSize: 10.5, color: 'var(--emerald)', marginTop: 3 }}>
+                <div style={{ fontSize: 12, color: 'var(--emerald)', marginTop: 3 }}>
                   ★ Wildcard Set piece (never breaks set bonuses)
                 </div>
-                <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>{item.description}</div>
+                <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4 }}>{item.description}</div>
                 <button
                   type="button"
                   className="btn btn-sm btn-gold"
@@ -337,8 +337,8 @@ export const QuestsCodexView: React.FC = () => {
                 <div style={{ fontWeight: 700, color: unlocked ? 'var(--gold-bright)' : 'var(--text-dim)' }}>
                   {unlocked ? '★ ' : ''}{ach.title}
                 </div>
-                <div style={{ fontSize: 11.5, color: 'var(--text-dim)', margin: '4px 0' }}>{ach.description}</div>
-                <div style={{ fontSize: 11, color: '#5ce09d' }}>{ach.bonusLabel}</div>
+                <div style={{ fontSize: 13, color: 'var(--text-dim)', margin: '4px 0' }}>{ach.description}</div>
+                <div style={{ fontSize: 13, color: '#5ce09d' }}>{ach.bonusLabel}</div>
               </div>
             );
           })}
@@ -361,7 +361,7 @@ export const QuestsCodexView: React.FC = () => {
                   filter={found ? item.spriteFilter : 'brightness(0.1) saturate(0)'}
                   size={38}
                 />
-                <div style={{ fontSize: 9.5, color: found ? 'var(--text-dim)' : 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                <div style={{ fontSize: 11, color: found ? 'var(--text-dim)' : 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                   {found ? item.name : '???'}
                 </div>
               </div>

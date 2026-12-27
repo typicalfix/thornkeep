@@ -95,7 +95,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
           </div>
           <div>
             <h1 className="page-title" style={{ fontSize: 18 }}>{def.name}</h1>
-            <p className="page-subtitle" style={{ fontSize: 12 }}>{def.description}</p>
+            <p className="page-subtitle" style={{ fontSize: 13 }}>{def.description}</p>
             <div style={{ display: 'flex', gap: 6, marginTop: 5, flexWrap: 'wrap' }}>
               <span className="badge badge-gold tabular">Lv {s.level} / 100</span>
               <Tooltip title="Double Loot Chance" lines={[`${dblPct}% chance to gain 2× outputs on every action.`]} accent="#5ce09d">
@@ -124,13 +124,13 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
         </div>
 
         <div style={{ minWidth: 215, textAlign: 'right' }}>
-          <div className="tabular" style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>
+          <div className="tabular" style={{ fontSize: 13, color: 'var(--text-dim)' }}>
             {formatNumber(s.xp)} / {formatNumber(nextXp)} XP ({xpPct.toFixed(1)}%)
           </div>
           <div className="bar-track" style={{ marginTop: 4, height: 9 }}>
             <div className="bar-fill" style={{ width: `${xpPct}%`, background: def.accentColor }} />
           </div>
-          <div style={{ fontSize: 10.5, color: s.level >= 100 ? 'var(--gold-bright)' : 'var(--text-muted)', marginTop: 4 }}>
+          <div style={{ fontSize: 12, color: s.level >= 100 ? 'var(--gold-bright)' : 'var(--text-muted)', marginTop: 4 }}>
             {s.level >= 100 ? `★ Master Perk Active: ${def.masterPerk}` : `Lv 100 Perk: ${def.masterPerk}`}
           </div>
         </div>
@@ -142,19 +142,19 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
         return (
           <div className="skill-passive-bar">
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', flex: 1 }}>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, fontWeight: 800, color: 'var(--gold-bright)' }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 13, fontWeight: 800, color: 'var(--gold-bright)' }}>
                 <Award size={13} /> Level Passives:
               </span>
               {pInfo.liveBadges.map((b) => (
                 <span key={b} className="item-stat-pill mod tabular">{b}</span>
               ))}
               {pInfo.nextUnlockLabel && (
-                <span className="badge badge-gold" style={{ fontSize: 10 }}>
+                <span className="badge badge-gold" style={{ fontSize: 12 }}>
                   Next Unlock: {pInfo.nextUnlockLabel}
                 </span>
               )}
             </div>
-            <div style={{ fontSize: 11, color: pInfo.masterUnlocked ? 'var(--emerald)' : 'var(--text-dim)' }}>
+            <div style={{ fontSize: 13, color: pInfo.masterUnlocked ? 'var(--emerald)' : 'var(--text-dim)' }}>
               <strong>{pInfo.masterUnlocked ? '★ Lv 100 Master Perk Active:' : 'Lv 100 Master Perk:'}</strong> {pInfo.masterPerk}
               {pInfo.skillcapeName ? ` (+ ${pInfo.skillcapeName})` : ''}
             </div>
@@ -178,7 +178,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
         }}
       >
         <Zap size={15} color={state.frenzyRemainingMs > 0 ? '#f6d37f' : 'var(--gold)'} />
-        <span style={{ fontSize: 12, fontWeight: 700, color: state.frenzyRemainingMs > 0 ? '#f6d37f' : 'var(--text-main)', whiteSpace: 'nowrap' }}>
+        <span style={{ fontSize: 13, fontWeight: 700, color: state.frenzyRemainingMs > 0 ? '#f6d37f' : 'var(--text-main)', whiteSpace: 'nowrap' }}>
           {state.frenzyRemainingMs > 0
             ? `⚡ GOLDEN FRENZY (${formatDuration(state.frenzyRemainingMs)}) — +125% Speed · +75% Double · +45% XP · +35% DMG`
             : `Frenzy Charge (${Math.round(mods.frenzyDurationMs / 1000)}s duration)`}
@@ -196,7 +196,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
             }}
           />
         </div>
-        <span className="tabular" style={{ fontSize: 11.5, color: 'var(--text-dim)', whiteSpace: 'nowrap' }}>
+        <span className="tabular" style={{ fontSize: 13, color: 'var(--text-dim)', whiteSpace: 'nowrap' }}>
           {state.frenzyRemainingMs > 0 ? 'ACTIVE' : `${state.surgeCharge ?? 0}%`}
         </span>
       </div>
@@ -211,7 +211,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
               className={`tab-btn ${activeCat === cat ? 'active' : ''}`}
               style={{
                 padding: '4px 10px',
-                fontSize: 11.5,
+                fontSize: 13,
                 borderColor: cat === 'Smelting' && activeCat !== cat ? 'rgba(240,124,46,0.45)' : undefined,
               }}
               onClick={() => setCategory(cat)}
@@ -270,10 +270,10 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <span className="badge badge-crimson tabular" style={{ fontSize: 11 }}>
+              <span className="badge badge-crimson tabular" style={{ fontSize: 13 }}>
                 <Heart size={11} /> HP {state.currentHp}/{mods.maxHp}
               </span>
-              <span className="badge tabular" style={{ fontSize: 11 }}>
+              <span className="badge tabular" style={{ fontSize: 13 }}>
                 Guard Hit: ~{guardDmg} HP ({targetAct?.name ?? 'Heist'})
               </span>
               <Tooltip
@@ -293,7 +293,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
                   className={`badge ${
                     safety.status === 'SAFE' ? 'badge-safe' : safety.status === 'RISKY' ? 'badge-risky' : 'badge-lethal'
                   }`}
-                  style={{ fontSize: 11, cursor: 'help' }}
+                  style={{ fontSize: 13, cursor: 'help' }}
                 >
                   {safety.status}
                 </span>
@@ -311,7 +311,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
               <select
                 value={state.equippedFoodId ?? ''}
                 onChange={(e) => equipFood(e.target.value)}
-                style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)', borderRadius: 6, padding: '4px 8px', fontSize: 12 }}
+                style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)', borderRadius: 6, padding: '4px 8px', fontSize: 13 }}
               >
                 <option value="">Select Food</option>
                 {ownedFoods.map((fid) => (
@@ -361,11 +361,11 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
                       <span style={{ fontWeight: 700, fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {act.name}
                       </span>
-                      <span className="tabular" style={{ fontSize: 11, color: unlocked ? 'var(--gold)' : 'var(--crimson)', flexShrink: 0 }}>
+                      <span className="tabular" style={{ fontSize: 13, color: unlocked ? 'var(--gold)' : 'var(--crimson)', flexShrink: 0 }}>
                         Lv {act.levelReq}
                       </span>
                     </div>
-                    <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>{act.description}</div>
+                    <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>{act.description}</div>
                     {(() => {
                       const outItem = act.outputs[0] ? ITEMS[act.outputs[0].itemId] : null;
                       if (!outItem) return null;
@@ -381,7 +381,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
                             </span>
                           )}
                           {hasReq && (
-                            <span className={`badge ${met ? 'badge-safe' : 'badge-lethal'}`} style={{ fontSize: 9, padding: '1px 5px' }}>
+                            <span className={`badge ${met ? 'badge-safe' : 'badge-lethal'}`} style={{ fontSize: 11, padding: '1px 5px' }}>
                               GEAR REQ: {SKILLS[outItem.skillReq!].name.slice(0, 3).toUpperCase()} {outItem.levelReq}
                             </span>
                           )}
@@ -392,7 +392,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
                 </div>
 
                 {/* Stats row */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, marginTop: 8, color: 'var(--text-dim)', gap: 4 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginTop: 8, color: 'var(--text-dim)', gap: 4 }}>
                   <span className="tabular">+{xpPerAction} XP</span>
                   <span className="tabular" style={{ color: '#7cc2f5' }}>{formatNumber(xpPerHour)}/hr</span>
                   <span className="tabular">{(intervalMs / 1000).toFixed(2)}s</span>
@@ -401,12 +401,12 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
                 {/* Thieving Gold & Stealth Success Badges */}
                 {skillId === 'thieving' && act.goldMin !== undefined && act.goldMax !== undefined && (
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginTop: 7 }}>
-                    <span className="badge badge-gold tabular" style={{ fontSize: 10 }}>
+                    <span className="badge badge-gold tabular" style={{ fontSize: 12 }}>
                       {formatNumber(Math.floor(act.goldMin * mods.goldMult))}–{formatNumber(Math.floor(act.goldMax * mods.goldMult))}g
                     </span>
                     <span
                       className={`badge tabular ${getThievingSuccessChance(state, act.levelReq) >= 0.85 ? 'badge-safe' : 'badge-risky'}`}
-                      style={{ fontSize: 10 }}
+                      style={{ fontSize: 12 }}
                       title={`Boosted by +${(state.skills.agility.level * 0.35).toFixed(1)}% stealth from Acrobatics Lv ${state.skills.agility.level}`}
                     >
                       {Math.round(getThievingSuccessChance(state, act.levelReq) * 100)}% Success
@@ -449,7 +449,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
 
                 {/* Mining Vein HP */}
                 {oreHp !== null && act.veinMaxHp && (
-                  <div style={{ marginTop: 7, fontSize: 10.5, color: respawnMs > 0 ? 'var(--amber)' : 'var(--text-muted)' }}>
+                  <div style={{ marginTop: 7, fontSize: 12, color: respawnMs > 0 ? 'var(--amber)' : 'var(--text-muted)' }}>
                     {respawnMs > 0 ? `Respawning: ${(respawnMs / 1000).toFixed(1)}s` : `Vein HP: ${oreHp}/${act.veinMaxHp}`}
                   </div>
                 )}

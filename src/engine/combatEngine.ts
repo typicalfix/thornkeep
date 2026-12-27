@@ -11,11 +11,14 @@ import { PETS_BY_ID } from '../data/realmSystems';
 import { PRAYERS_BY_ID, SLAYER_TIERS } from '../data/supportSystems';
 import type {
   CombatStyle,
+  CombatXpSkill,
+  CombatXpTargets,
   ComputedModifiers,
   EquipmentLoadout,
   EquipmentSetIndex,
   GameState,
   ItemDef,
+  MeleeStance,
   MonsterDef,
   MonsterVariant,
   SlayerTierDef,
@@ -37,6 +40,82 @@ import {
 } from './skillEngine';
 
 export { eatFood } from './skillEngine';
+
+export const COMBAT_XP_OPTIONS_BY_STYLE: Record<CombatStyle, readonly CombatXpSkill[]> = {
+  melee: ['attack', 'strength', 'defence'],
+  ranged: ['ranged', 'defence'],
+  magic: ['magic', 'defence'],
+};
+
+export function createDefaultCombatXpTargets(): CombatXpTargets {
+  return {
+    melee: ['attack'],
+    ranged: ['ranged'],
+    magic: ['magic'],
+  };
+}
+
+export function sanitizeCombatXpTargets(
+  raw?: Partial<CombatXpTargets> | null,
+  legacyMeleeStance?: MeleeStance,
+): CombatXpTargets {
+  const validMelee: MeleeStance[] = ['attack', 'strength', 'defence'];
+  const fallbackMelee: MeleeStance =
+    legacyMeleeStance && validMelee.includes(legacyMeleeStance) ? legacyMeleeStance : 'attack';
+
+  const meleeFiltered = Array.isArray(raw?.melee)
+    ? validMelee.filter((s) => raw.melee!.includes(s))
+    : [];
+  const rangedFiltered = Array.isArray(raw?.ranged)
+    ? (['ranged', 'defence'] as Array<'ranged' | 'defence'>).filter((s) => raw.ranged!.includes(s))
+    : [];
+  const magicFiltered = Array.isArray(raw?.magic)
+    ? (['magic', 'defence'] as Array<'magic' | 'defence'>).filter((s) => raw.magic!.includes(s))
+    : [];
+
+  return {
+    melee: meleeFiltered.length > 0 ? meleeFiltered : [fallbackMelee],
+    ranged: rangedFiltered.length > 0 ? rangedFiltered : ['ranged'],
+    magic: magicFiltered.length > 0 ? magicFiltered : ['magic'],
+  };
+}
+
+export function getActiveCombatXpSkills(
+  state: GameState,
+  style: CombatStyle = state.combatStyle,
+): CombatXpSkill[] {
+  const allowed = COMBAT_XP_OPTIONS_BY_STYLE[style];
+  const rawList = state.combatXpTargets?.[style];
+  if (Array.isArray(rawList) && rawList.length > 0) {
+    const filtered = allowed.filter((s) => (rawList as CombatXpSkill[]).includes(s));
+    if (filtered.length > 0) return filtered;
+  }
+  if (style === 'melee') {
+    const ms = state.meleeStance;
+    return [ms === 'attack' || ms === 'strength' || ms === 'defence' ? ms : 'attack'];
+  }
+  return [style];
+}
+
+export function grantCombatStyleXp(
+  state: GameState,
+  style: CombatStyle,
+  totalMainXp: number,
+  ev?: TickEvents,
+): number {
+  if (totalMainXp <= 0) return 0;
+  const targets = getActiveCombatXpSkills(state, style);
+  const n = targets.length;
+  const base = Math.floor(totalMainXp / n);
+  const rem = totalMainXp % n;
+  const offset = n > 1 ? ((state.activeCombat?.lastHitSeq ?? 0) % n) : 0;
+  for (let i = 0; i < n; i++) {
+    const sid = targets[(i + offset) % n];
+    const share = base + (i < rem ? 1 : 0);
+    if (share > 0) addSkillXp(state, sid, share, ev);
+  }
+  return totalMainXp;
+}
 
 export const EQUIPMENT_SET_META: Array<{
   idx: EquipmentSetIndex;
@@ -153,7 +232,7 @@ export function getMonsterVariantStats(variant?: MonsterVariant): {
 } {
   if (variant === 'shiny') {
     return {
-      label: '✨ Shiny',
+      label: '✦ Emberborn',
       hpMult: 1.38,
       hitMult: 1.2,
       goldMult: 3.0,
@@ -470,13 +549,7 @@ function handleEnemyDefeat(
   if (vStats.xpMult > 1) {
     const bonusXp = Math.floor(enemy.xpReward * (vStats.xpMult - 1) * mods.combatXpMult);
     if (bonusXp > 0) {
-      const xpSkill =
-        state.combatStyle === 'melee'
-          ? state.meleeStance
-          : state.combatStyle === 'ranged'
-            ? 'ranged'
-            : 'magic';
-      addSkillXp(state, xpSkill, bonusXp, ev);
+      grantCombatStyleXp(state, state.combatStyle, bonusXp, ev);
       c.xpThisSession += bonusXp;
     }
   }
@@ -848,9 +921,7 @@ export function triggerCombatSpecial(
 
   const mainXp = Math.floor(dmg * 1.65 * mods.combatXpMult);
   const hpXp = Math.floor(mainXp * 0.33);
-  if (state.combatStyle === 'melee') addSkillXp(state, state.meleeStance, mainXp, ev);
-  else if (state.combatStyle === 'ranged') addSkillXp(state, 'ranged', mainXp, ev);
-  else addSkillXp(state, 'magic', mainXp, ev);
+  grantCombatStyleXp(state, state.combatStyle, mainXp, ev);
   addSkillXp(state, 'hitpoints', hpXp, ev);
   c.xpThisSession += mainXp + hpXp;
 
@@ -1002,13 +1073,7 @@ export function tickCombat(
       const xpPerDmg = 1.65 * mods.combatXpMult;
       const mainXp = Math.floor(dmg * xpPerDmg);
       const hpXp = Math.floor(dmg * xpPerDmg * 0.33);
-      if (state.combatStyle === 'melee') {
-        addSkillXp(state, state.meleeStance, mainXp, ev);
-      } else if (state.combatStyle === 'ranged') {
-        addSkillXp(state, 'ranged', mainXp, ev);
-      } else {
-        addSkillXp(state, 'magic', mainXp, ev);
-      }
+      grantCombatStyleXp(state, state.combatStyle, mainXp, ev);
       addSkillXp(state, 'hitpoints', hpXp, ev);
       if (state.prayerPoints > 0 && state.activePrayers.length > 0) {
         addSkillXp(state, 'prayer', Math.max(1, Math.floor(mainXp * 0.14)), ev);

@@ -76,7 +76,7 @@ export const SLAYER_SHOP: SlayerShopItemDef[] = [
   { id: 'sl_overdrive_dur', name: 'Overdrive Resonator', description: '+3s Battle Overdrive duration per rank (14s up to 29s!).', cost: 1250, maxPurchases: 5, upgradeKey: 'slayerOverdriveDur' },
   { id: 'sl_overdrive_pow', name: 'Apex Overdrive Core', description: '+10% DMG, +8% ASPD, +4% Crit & +2% Lifesteal while Battle Overdrive is active per rank.', cost: 1600, maxPurchases: 4, upgradeKey: 'slayerOverdrivePow' },
   { id: 'sl_spec_haste', name: 'Chrono Special Mastery', description: '-1.25s Style Special Attack cooldown per rank (12s down to 7s).', cost: 1350, maxPurchases: 4, upgradeKey: 'slayerSpecCd' },
-  { id: 'sl_variant_lure', name: 'Prismatic Monster Lure', description: '+1.5% Shiny monster spawn chance per rank (stronger foes with 3× Gold, 2.5× Drops & +2 bonus loot!).', cost: 1400, maxPurchases: 5, upgradeKey: 'slayerVariantLure' },
+  { id: 'sl_variant_lure', name: 'Emberborn Monster Lure', description: '+1.5% Emberborn monster spawn chance per rank (stronger foes with 3× Gold, 2.5× Drops & +2 bonus loot!).', cost: 1400, maxPurchases: 5, upgradeKey: 'slayerVariantLure' },
   { id: 'sl_scroll', name: 'Bounty Mastery Scroll', description: '+25% Bounty Marks & +10% Bounties XP permanently per rank.', cost: 1700, maxPurchases: 5, upgradeKey: 'slayerScroll' },
   { id: 'sl_blood_tome', name: "Executioner's Codex", description: '+6% All Combat Damage permanently per rank.', cost: 1100, maxPurchases: 5, upgradeKey: 'slayerDamage' },
   { id: 'sl_boss_hunter', name: 'Sovereign Hunter Brand', description: '+8% Damage vs World Bosses & Dungeon Guardians per rank.', cost: 1750, maxPurchases: 4, upgradeKey: 'slayerBossDmg' },

@@ -380,18 +380,18 @@ export const BankView: React.FC = () => {
             ))}
           </div>
         </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginBottom: 10, fontSize: 11 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginBottom: 10, fontSize: 13 }}>
           {isEditingActiveSet ? (
-            <span className="badge badge-safe" style={{ fontSize: 9.5 }}>★ Active Combat Loadout</span>
+            <span className="badge badge-safe" style={{ fontSize: 11 }}>★ Active Combat Loadout</span>
           ) : (
             <>
-              <span className="badge badge-gold" style={{ fontSize: 9.5 }}>
+              <span className="badge badge-gold" style={{ fontSize: 11 }}>
                 Editing Set #{safeEditingIdx + 1} (Combat still uses Set #{state.activeEquipmentSet + 1})
               </span>
               <button
                 type="button"
                 className="btn btn-sm btn-emerald"
-                style={{ padding: '2px 7px', fontSize: 10 }}
+                style={{ padding: '2px 7px', fontSize: 12 }}
                 onClick={() => setEquipmentSet(safeEditingIdx)}
               >
                 Use in Combat
@@ -408,7 +408,7 @@ export const BankView: React.FC = () => {
           />
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontWeight: 800, color: 'var(--gold-bright)', fontSize: 15 }}>{state.characterName}</div>
-            <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>
+            <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>
               Cb Lv {state.metaCombatLevel} · Total Lv {state.metaTotalLevel}
             </div>
             <button type="button" className="btn btn-sm" style={{ marginTop: 6 }} onClick={() => setShowCharacterEditor(true)}>
@@ -417,7 +417,7 @@ export const BankView: React.FC = () => {
           </div>
         </div>
 
-        <div style={{ fontSize: 10.5, color: 'var(--text-muted)', marginBottom: 6 }}>
+        <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 6 }}>
           Click any slot to browse &amp; equip matching gear.
         </div>
 
@@ -467,16 +467,16 @@ export const BankView: React.FC = () => {
                   )}
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
-                      <span style={{ fontSize: 9.5, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)' }}>
+                      <span style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)' }}>
                         {label}
                       </span>
                       {styleTag && (
-                        <span className={`equip-tag-badge tag-${styleTag}`} style={{ fontSize: 8, padding: '0px 4px' }}>
+                        <span className={`equip-tag-badge tag-${styleTag}`} style={{ fontSize: 10, padding: '0px 4px' }}>
                           {EQUIPMENT_TAG_META[styleTag].label}
                         </span>
                       )}
                     </div>
-                    <div style={{ fontSize: 11.5, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: item ? (item.isEternal ? '#7cf6ff' : `var(--rarity-${item.rarity})`) : 'var(--text-muted)' }}>
+                    <div style={{ fontSize: 13, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: item ? (item.isEternal ? '#7cf6ff' : `var(--rarity-${item.rarity})`) : 'var(--text-muted)' }}>
                       {item ? `${item.isEternal ? '∞ ' : ''}${item.name}${ref > 0 ? ` +${ref}` : ''}` : '—'}
                     </div>
                   </div>
@@ -506,10 +506,10 @@ export const BankView: React.FC = () => {
             </div>
             {pickerSlot !== 'tool' && pickerSlot !== 'potion' && editingMeta.fixedStyle !== null && (
               <div style={{ marginTop: 6, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                <span className={`equip-tag-badge tag-${editingMeta.fixedStyle}`} style={{ fontSize: 9.5 }}>
+                <span className={`equip-tag-badge tag-${editingMeta.fixedStyle}`} style={{ fontSize: 11 }}>
                   Showing {editingMeta.label} + Hybrid Only
                 </span>
-                <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                   (Use Set #4 Flex for mixed styles)
                 </span>
               </div>
@@ -536,8 +536,8 @@ export const BankView: React.FC = () => {
               </div>
             )}
             {/* Persistent Slot Picker Filters (remembered in Settings!) */}
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginTop: 7, paddingTop: 6, borderTop: '1px solid var(--border-muted)', fontSize: 10.5, color: 'var(--text-dim)' }}>
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, cursor: 'pointer' }} title="Hide normal gear if you already own its Shiny or ∞ Eternal variant">
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginTop: 7, paddingTop: 6, borderTop: '1px solid var(--border-muted)', fontSize: 12, color: 'var(--text-dim)' }}>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, cursor: 'pointer' }} title="Hide normal gear if you already own its Emberforged or ∞ Eternal variant">
                 <input
                   type="checkbox"
                   checked={pickerHideSupersededNormal}
@@ -545,7 +545,7 @@ export const BankView: React.FC = () => {
                 />
                 Hide Normal if ✨/∞ Owned
               </label>
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, cursor: 'pointer' }} title="Hide Shiny gear if you already own its ∞ Eternal variant">
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, cursor: 'pointer' }} title="Hide Emberforged gear if you already own its ∞ Eternal variant">
                 <input
                   type="checkbox"
                   checked={pickerHideSupersededShiny}
@@ -563,7 +563,7 @@ export const BankView: React.FC = () => {
               </label>
               <select
                 className="sort-select"
-                style={{ width: 'auto', minWidth: 82, fontSize: 10.5, padding: '2px 6px', marginLeft: 'auto' }}
+                style={{ width: 'auto', minWidth: 82, fontSize: 12, padding: '2px 6px', marginLeft: 'auto' }}
                 value={pickerSortMode}
                 aria-label="Slot picker sort"
                 onChange={(e) => updateSettings({ pickerSortMode: e.target.value as 'level' | 'power' | 'rarity' })}
@@ -574,7 +574,7 @@ export const BankView: React.FC = () => {
               </select>
             </div>
             {filteredPickerCandidates.length === 0 ? (
-              <div style={{ fontSize: 11.5, color: 'var(--text-muted)', padding: '12px 4px', textAlign: 'center' }}>
+              <div style={{ fontSize: 13, color: 'var(--text-muted)', padding: '12px 4px', textAlign: 'center' }}>
                 {pickerCandidates.length === 0
                   ? `No available ${pickerSlot} items in Vault or Inventory.`
                   : `No ${pickerStyleFilter} ${pickerSlot} items found.`}
@@ -601,7 +601,7 @@ export const BankView: React.FC = () => {
                       <Sprite spriteKey={it.spriteKey} filter={it.spriteFilter} size={36} />
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
-                          <span style={{ fontWeight: 700, fontSize: 12, color: it.isEternal ? '#7cf6ff' : `var(--rarity-${it.rarity})` }}>
+                          <span style={{ fontWeight: 700, fontSize: 13, color: it.isEternal ? '#7cf6ff' : `var(--rarity-${it.rarity})` }}>
                             {it.isEternal ? '∞ ' : it.isShiny ? '✨ ' : ''}{it.name}{ref > 0 ? ` +${ref}` : ''}
                           </span>
                           {styleTag && (
@@ -609,9 +609,9 @@ export const BankView: React.FC = () => {
                               {EQUIPMENT_TAG_META[styleTag].label}
                             </span>
                           )}
-                          <span className="tabular" style={{ fontSize: 10, color: 'var(--text-muted)' }}>×{qty}</span>
+                          <span className="tabular" style={{ fontSize: 12, color: 'var(--text-muted)' }}>×{qty}</span>
                           {it.levelReq && (
-                            <span className={`badge ${ok ? 'badge-safe' : 'badge-lethal'}`} style={{ fontSize: 9, padding: '1px 5px' }}>
+                            <span className={`badge ${ok ? 'badge-safe' : 'badge-lethal'}`} style={{ fontSize: 11, padding: '1px 5px' }}>
                               L{it.levelReq}
                             </span>
                           )}
@@ -625,7 +625,7 @@ export const BankView: React.FC = () => {
                           ))}
                         </div>
                         {cmp.some((r) => r.delta !== null && r.delta !== 0) && (
-                          <div style={{ fontSize: 9.5, color: 'var(--text-dim)', marginTop: 3, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                          <div style={{ fontSize: 11, color: 'var(--text-dim)', marginTop: 3, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                             {cmp.filter((r) => r.delta !== null && r.delta !== 0).slice(0, 4).map((r) => (
                               <span key={r.label} style={{ color: r.delta! > 0 ? 'var(--emerald)' : '#ff7c8a' }}>
                                 {r.label} {r.delta! > 0 ? '+' : ''}{r.delta}{r.suffix ?? ''}
@@ -634,7 +634,7 @@ export const BankView: React.FC = () => {
                           </div>
                         )}
                         {it.uniqueEffect && (
-                          <div style={{ fontSize: 10, color: '#d4b8ff', marginTop: 2 }}>
+                          <div style={{ fontSize: 12, color: '#d4b8ff', marginTop: 2 }}>
                             ⚡ {it.uniqueEffect.name}: {it.uniqueEffect.description}
                           </div>
                         )}
@@ -658,9 +658,9 @@ export const BankView: React.FC = () => {
 
         {mods.activeSetBonuses.length > 0 && (
           <div className="card" style={{ marginTop: 12, borderColor: 'var(--border-gold)' }}>
-            <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--gold-bright)', marginBottom: 4 }}>Active Set Bonuses</div>
+            <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--gold-bright)', marginBottom: 4 }}>Active Set Bonuses</div>
             {mods.activeSetBonuses.map((sb, i) => (
-              <div key={i} style={{ fontSize: 11.5, color: 'var(--emerald)', marginTop: 2 }}>
+              <div key={i} style={{ fontSize: 13, color: 'var(--emerald)', marginTop: 2 }}>
                 <strong>{sb.name}</strong> ({sb.count}-pc): {sb.label}
               </div>
             ))}
@@ -739,7 +739,7 @@ export const BankView: React.FC = () => {
               type="button"
               className="btn btn-sm btn-emerald"
               onClick={salvageAllUnlockedSpareGear}
-              title="Salvage unlocked, unequipped Common–Epic spare gear into crafting materials & Refinement Stones (never touches Shiny, Unique, Eternal, Tools, or Legendary/Mythic gear)"
+              title="Salvage unlocked, unequipped Common–Epic spare gear into crafting materials & Refinement Stones (never touches Emberforged, Unique, Eternal, Tools, or Legendary/Mythic gear)"
             >
               <Recycle size={12} /> Salvage Spare
             </button>
@@ -754,7 +754,7 @@ export const BankView: React.FC = () => {
           </div>
         </div>
 
-        <div style={{ fontSize: 11, color: 'var(--text-dim)', marginBottom: 8 }}>
+        <div style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 8 }}>
           Click any gear slot to compare &amp; equip · Drag items onto <strong>+</strong> to make Auto-Tag tabs · Editing another Equipment Set never changes active combat until you click <strong>Use in Combat</strong>.
         </div>
 
@@ -862,7 +862,7 @@ export const BankView: React.FC = () => {
                         if (renameDraft.trim()) renameBankTab(tab.id, renameDraft);
                         setRenamingTabId(null);
                       }}
-                      style={{ width: 78, padding: '1px 5px', fontSize: 11.5, borderRadius: 4, border: '1px solid var(--border-gold)', background: 'var(--bg-deep)', color: 'var(--text-main)' }}
+                      style={{ width: 78, padding: '1px 5px', fontSize: 13, borderRadius: 4, border: '1px solid var(--border-gold)', background: 'var(--bg-deep)', color: 'var(--text-main)' }}
                     />
                     <button type="submit" className="trad-tab-mini-btn" title="Save name">
                       <Check size={11} />
@@ -945,11 +945,11 @@ export const BankView: React.FC = () => {
           <>
             <div className="bank-tab-tags-bar">
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', flex: 1, minWidth: 0 }}>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, fontWeight: 700, color: 'var(--text-dim)' }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 13, fontWeight: 700, color: 'var(--text-dim)' }}>
                   <Tag size={12} color="var(--gold)" /> Tab Tags:
                 </span>
                 {(activeCustomTab.rules ?? []).length === 0 ? (
-                  <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                  <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>
                     None — add tags to auto-route matching items into &ldquo;{activeCustomTab.name}&rdquo;
                   </span>
                 ) : (
@@ -990,7 +990,7 @@ export const BankView: React.FC = () => {
 
             {showTagPicker && (
               <div className="bank-tag-picker">
-                <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>
+                <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>
                   Select tags to automatically route all matching items into <strong style={{ color: 'var(--gold-bright)' }}>{activeCustomTab.name}</strong> (you can still drag &amp; drop items manually anytime):
                 </div>
                 {(
@@ -1019,9 +1019,9 @@ export const BankView: React.FC = () => {
                         >
                           <Sprite spriteKey={ruleDef.defaultSprite} size={14} />
                           <span>{ruleDef.label}</span>
-                          <span className="tabular" style={{ fontSize: 10, opacity: 0.75 }}>({count})</span>
+                          <span className="tabular" style={{ fontSize: 12, opacity: 0.75 }}>({count})</span>
                           {otherTab && (
-                            <span style={{ fontSize: 9, opacity: 0.65 }}>· {otherTab.name}</span>
+                            <span style={{ fontSize: 11, opacity: 0.65 }}>· {otherTab.name}</span>
                           )}
                         </button>
                       );
@@ -1035,7 +1035,7 @@ export const BankView: React.FC = () => {
 
         {/* Search & Subtle Hint Row */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
-          <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+          <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>
             {query.trim()
               ? `Searching all tabs (${visibleEntries.length} match${visibleEntries.length === 1 ? '' : 'es'})`
               : 'Drag items onto any tab (or +) · Add tags to auto-collect · Drag items to reorder'}
@@ -1047,7 +1047,7 @@ export const BankView: React.FC = () => {
               placeholder="Search item or tag (metals, melee, crafting...)"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              style={{ padding: '5px 10px 5px 30px', borderRadius: 6, border: '1px solid var(--border-subtle)', background: 'var(--bg-deep)', color: 'var(--text-main)', fontSize: 12, width: 265 }}
+              style={{ padding: '5px 10px 5px 30px', borderRadius: 6, border: '1px solid var(--border-subtle)', background: 'var(--bg-deep)', color: 'var(--text-main)', fontSize: 13, width: 265 }}
             />
           </div>
         </div>
@@ -1141,13 +1141,13 @@ export const BankView: React.FC = () => {
                     )}
                     {((isLocked && !isPlaceholder) || item.isShiny || item.isEternal) && (
                       <span style={{ position: 'absolute', top: 3, right: 4, display: 'inline-flex', alignItems: 'center', gap: 2, pointerEvents: 'none' }}>
-                        {item.isEternal && <span style={{ fontSize: 11, fontWeight: 900, color: '#7cf6ff', lineHeight: 1 }} title="Eternal (+40% stats, keeps across Rebirth)">∞</span>}
+                        {item.isEternal && <span style={{ fontSize: 13, fontWeight: 900, color: '#7cf6ff', lineHeight: 1 }} title="Eternal (+40% stats, keeps across Rebirth)">∞</span>}
                         {item.isShiny && !item.isEternal && <Sparkles size={10} color="#ffe57f" />}
                         {isLocked && !isPlaceholder && <Lock size={11} color="var(--gold-bright)" />}
                       </span>
                     )}
                     {item.levelReq && (
-                      <span style={{ position: 'absolute', top: 2, left: 4, fontSize: 9, fontWeight: 700, color: item.skillReq && state.skills[item.skillReq].level < item.levelReq ? '#ff7c8a' : 'var(--text-dim)' }}>
+                      <span style={{ position: 'absolute', top: 2, left: 4, fontSize: 11, fontWeight: 700, color: item.skillReq && state.skills[item.skillReq].level < item.levelReq ? '#ff7c8a' : 'var(--text-dim)' }}>
                         L{item.levelReq}
                       </span>
                     )}
@@ -1174,8 +1174,8 @@ export const BankView: React.FC = () => {
                     </span>
                   ))}
                 </div>
-                <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>{selectedItem.description}</div>
-                <div style={{ fontSize: 11, color: 'var(--gold)', marginTop: 3 }}>
+                <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 2 }}>{selectedItem.description}</div>
+                <div style={{ fontSize: 13, color: 'var(--gold)', marginTop: 3 }}>
                   Qty: <strong>{formatNumber(selectedQty)}</strong> · Value: {formatNumber(selectedItem.value)}g ea ({formatNumber(selectedItem.value * selectedQty)}g stack)
                   {selectedItem.levelReq && selectedItem.skillReq && (
                     <span style={{ marginLeft: 8, color: reqMet(selectedItem) ? 'var(--emerald)' : '#ff7c8a' }}>
@@ -1200,17 +1200,17 @@ export const BankView: React.FC = () => {
                 </div>
 
                 {selectedItem.setId && ARMOR_SETS[selectedItem.setId] && (
-                  <div style={{ fontSize: 11, color: 'var(--gold)', marginTop: 5 }}>
+                  <div style={{ fontSize: 13, color: 'var(--gold)', marginTop: 5 }}>
                     <strong>Set: {ARMOR_SETS[selectedItem.setId].name}</strong> — 2-pc: {ARMOR_SETS[selectedItem.setId].twoPieceLabel} · 4-pc: {ARMOR_SETS[selectedItem.setId].fourPieceLabel}
                   </div>
                 )}
                 {selectedItem.uniqueEffect && (
-                  <div style={{ fontSize: 11.5, color: '#c4a4fa', marginTop: 3 }}>
+                  <div style={{ fontSize: 13, color: '#c4a4fa', marginTop: 3 }}>
                     ⚡ <strong>{selectedItem.uniqueEffect.name}:</strong> {selectedItem.uniqueEffect.description}
                   </div>
                 )}
                 {isSalvageableItem(selectedItem) && !selectedLocked && (
-                  <div style={{ fontSize: 10.5, color: '#7ceab0', marginTop: 4 }}>
+                  <div style={{ fontSize: 12, color: '#7ceab0', marginTop: 4 }}>
                     ♻ <strong>Salvage returns:</strong> {formatSalvagePreviewLines(selectedItem.id, salvageMastery).join(' · ')}
                   </div>
                 )}
@@ -1280,7 +1280,7 @@ export const BankView: React.FC = () => {
                 {(autoSellOwned || autoSalvageOwned) && !selectedItem.isEternal && !selectedItem.stats?.isSkillcape && !selectedItem.stats?.isMaxCape && (
                   <select
                     className="sort-select"
-                    style={{ width: 'auto', minWidth: 112, fontSize: 11 }}
+                    style={{ width: 'auto', minWidth: 112, fontSize: 13 }}
                     aria-label="Per-item auto-loot rule"
                     value={state.autoLootRules.itemOverrides?.[selectedItem.id] ?? ''}
                     onChange={(e) => {
@@ -1300,7 +1300,7 @@ export const BankView: React.FC = () => {
             {selectedItem.stats && (
               <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 10, paddingTop: 8, borderTop: '1px solid var(--border-muted)' }}>
                 {buildStatComparison(selectedItem, selectedRef, equippedItemObj, equippedRef).map((r) => (
-                  <span key={r.label} className="status-chip tabular" style={{ fontSize: 11.5 }}>
+                  <span key={r.label} className="status-chip tabular" style={{ fontSize: 13 }}>
                     {r.label}: <strong>{r.val}{r.suffix ?? ''}</strong>
                     {r.delta !== null && r.delta !== 0 && (
                       <span style={{ color: r.delta > 0 ? 'var(--emerald)' : '#ff7c8a', marginLeft: 4 }}>

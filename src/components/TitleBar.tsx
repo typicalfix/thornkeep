@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Minus, Music, Palette, Plus, Save, Settings, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import { getActiveWorldEvent } from '../data/realmSystems';
 import { THEMES, THEMES_BY_ID } from '../data/themes';
@@ -22,8 +22,16 @@ function formatEventEffects(mods: Record<string, number | undefined>): string[] 
   return lines;
 }
 
-export const TitleBar: React.FC = () => {
-  const state = useGameStore((s) => s.state);
+export const TitleBar: React.FC = React.memo(() => {
+  const worldEventSeedOffset = useGameStore((s) => s.state.worldEventSeedOffset);
+  const themeId = useGameStore((s) => s.state.settings.theme);
+  const uiScale = useGameStore((s) => s.state.settings.uiScale);
+  const musicEnabled = useGameStore((s) => s.state.settings.musicEnabled);
+  const soundEnabled = useGameStore((s) => s.state.settings.soundEnabled);
+  const rebirthCount = useGameStore((s) => s.state.rebirthCount);
+  const rebirthShards = useGameStore((s) => s.state.rebirthShards);
+  const metaTotalLevel = useGameStore((s) => s.state.metaTotalLevel);
+  const claimedQuestsLen = useGameStore((s) => s.state.claimedQuests.length);
   const view = useGameStore((s) => s.view);
   const setView = useGameStore((s) => s.setView);
   const lastSavedAtUi = useGameStore((s) => s.lastSavedAtUi);
@@ -37,9 +45,9 @@ export const TitleBar: React.FC = () => {
     return () => clearInterval(id);
   }, []);
 
-  const { event, remainingMs } = getActiveWorldEvent(now, state.worldEventSeedOffset);
+  const { event, remainingMs } = getActiveWorldEvent(now, worldEventSeedOffset);
   const secsAgo = Math.max(0, Math.floor((now - lastSavedAtUi) / 1000));
-  const curTheme = THEMES_BY_ID[state.settings.theme ?? 'thornkeep'] ?? THEMES[0];
+  const curTheme = THEMES_BY_ID[themeId ?? 'thornkeep'] ?? THEMES[0];
 
   const cycleTheme = () => {
     const idx = THEMES.findIndex((t) => t.id === curTheme.id);
@@ -47,12 +55,15 @@ export const TitleBar: React.FC = () => {
     updateSettings({ theme: next.id });
   };
 
-  const curScale = Math.max(0.85, Math.min(1.4, Number(state.settings.uiScale) || 1));
+  const curScale = Math.max(0.85, Math.min(1.4, Number(uiScale) || 1));
   const bumpScale = (delta: number) => {
     const next = Math.round(Math.max(0.85, Math.min(1.4, curScale + delta)) * 100) / 100;
     updateSettings({ uiScale: next });
   };
-  const rebirthCheck = canRebirth(state);
+  const rebirthCheck = useMemo(
+    () => canRebirth(useGameStore.getState().state),
+    [metaTotalLevel, claimedQuestsLen, rebirthCount],
+  );
 
   return (
     <header className="titlebar">
@@ -88,7 +99,7 @@ export const TitleBar: React.FC = () => {
           subtitle={
             rebirthCheck.ready
               ? 'READY TO ASCEND!'
-              : `Rebirth Tier R${state.rebirthCount} · ${state.rebirthShards} Shards`
+              : `Rebirth Tier R${rebirthCount} · ${rebirthShards} Shards`
           }
           accent="#c4a4fa"
           lines={[
@@ -118,12 +129,12 @@ export const TitleBar: React.FC = () => {
           >
             <Sprite spriteKey="sys_rebirth" size={16} />
             <span>Rebirth</span>
-            {(rebirthCheck.ready || state.rebirthCount > 0) && (
+            {(rebirthCheck.ready || rebirthCount > 0) && (
               <span
                 className={`badge tabular ${rebirthCheck.ready ? 'badge-gold' : 'badge-violet'}`}
-                style={{ fontSize: 9, padding: '1px 5px' }}
+                style={{ fontSize: 11, padding: '1px 5px' }}
               >
-                {rebirthCheck.ready ? 'READY' : `R${state.rebirthCount}`}
+                {rebirthCheck.ready ? 'READY' : `R${rebirthCount}`}
               </span>
             )}
           </button>
@@ -192,20 +203,20 @@ export const TitleBar: React.FC = () => {
         <button
           type="button"
           className="titlebar-btn"
-          onClick={() => updateSettings({ musicEnabled: !state.settings.musicEnabled })}
+          onClick={() => updateSettings({ musicEnabled: !musicEnabled })}
           title="Toggle Ambient Music"
-          style={{ color: state.settings.musicEnabled ? 'var(--gold-bright)' : undefined }}
+          style={{ color: musicEnabled ? 'var(--gold-bright)' : undefined }}
         >
           <Music size={15} />
-          <span>{state.settings.musicEnabled ? 'Music' : 'Muted'}</span>
+          <span>{musicEnabled ? 'Music' : 'Muted'}</span>
         </button>
         <button
           type="button"
           className="titlebar-btn"
-          onClick={() => updateSettings({ soundEnabled: !state.settings.soundEnabled })}
+          onClick={() => updateSettings({ soundEnabled: !soundEnabled })}
           title="Toggle Sound Effects"
         >
-          {state.settings.soundEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
+          {soundEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
         </button>
         <button
           type="button"
@@ -219,4 +230,4 @@ export const TitleBar: React.FC = () => {
       </div>
     </header>
   );
-};
+});

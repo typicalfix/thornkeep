@@ -6,14 +6,17 @@ import { ITEMS } from '../data/items';
 import { SKILLS } from '../data/skills';
 import { formatDuration, formatNumber } from '../data/xp';
 import { useGameStore } from '../engine/gameStore';
-import { computeModifiers } from '../engine/modifiers';
+import { getCachedUiModifiers } from '../engine/modifiers';
 import type { ViewId } from '../types/game';
 import { Sprite } from './Sprite';
 import { Tooltip } from './Tooltip';
 
-export const HeaderStatusBar: React.FC = () => {
-  const { state, stopActivity, manualEat, setView } = useGameStore();
-  const mods = computeModifiers(state);
+export const HeaderStatusBar: React.FC = React.memo(() => {
+  const state = useGameStore((s) => s.state);
+  const stopActivity = useGameStore((s) => s.stopActivity);
+  const manualEat = useGameStore((s) => s.manualEat);
+  const setView = useGameStore((s) => s.setView);
+  const mods = getCachedUiModifiers(state);
 
   let taskLabel = 'Idle — choose a skill or hunt';
   let taskSprite = 'app_icon';
@@ -65,7 +68,7 @@ export const HeaderStatusBar: React.FC = () => {
               <span style={{ fontWeight: 600, fontSize: 12.5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {taskLabel}
               </span>
-              <span className="tabular" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+              <span className="tabular" style={{ fontSize: 13, color: 'var(--text-muted)' }}>
                 Total Lv {state.metaTotalLevel} · Cb {state.metaCombatLevel}
               </span>
             </div>
@@ -113,7 +116,7 @@ export const HeaderStatusBar: React.FC = () => {
             <Heart size={13} />
             <span className="tabular">{state.currentHp}/{mods.maxHp}</span>
             {equippedFood && (
-              <span className="tabular" style={{ color: 'var(--text-dim)', fontSize: 11 }}>
+              <span className="tabular" style={{ color: 'var(--text-dim)', fontSize: 13 }}>
                 ({foodQty})
               </span>
             )}
@@ -143,7 +146,7 @@ export const HeaderStatusBar: React.FC = () => {
               '+125% Action & Attack Speed (-56% interval)',
               '+75% Double Loot Chance',
               '+45% Global XP & +35% All Combat Damage',
-              '2× Shiny Gear Drop Chance!',
+              '1.65× Emberforged Gear Drop Chance!',
             ]}
             footer="Base 42s burst (30% shorter, much stronger) — extendable up to 1m45s."
           >
@@ -248,4 +251,4 @@ export const HeaderStatusBar: React.FC = () => {
       </div>
     </div>
   );
-};
+});

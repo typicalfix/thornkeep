@@ -35,12 +35,12 @@ export const FactionsView: React.FC = () => {
 
       {/* Milestone Legend */}
       <div className="panel" style={{ marginBottom: 14, padding: '10px 14px' }}>
-        <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--gold-bright)', marginBottom: 6 }}>
+        <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--gold-bright)', marginBottom: 6 }}>
           Rank Milestone Perks (Awarded Independently per House)
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
           {FACTION_MILESTONES.map((ms) => (
-            <span key={ms.rank} className="badge badge-violet" style={{ fontSize: 10.5 }}>
+            <span key={ms.rank} className="badge badge-violet" style={{ fontSize: 12 }}>
               R{ms.rank}: {ms.label}
             </span>
           ))}
@@ -58,7 +58,7 @@ export const FactionsView: React.FC = () => {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
                 <div>
                   <h3 style={{ margin: 0, color: def.color }}>{def.name}</h3>
-                  <div style={{ fontSize: 11.5, color: 'var(--text-dim)', fontStyle: 'italic' }}>{def.title}</div>
+                  <div style={{ fontSize: 13, color: 'var(--text-dim)', fontStyle: 'italic' }}>{def.title}</div>
                 </div>
                 <button
                   type="button"
@@ -69,11 +69,11 @@ export const FactionsView: React.FC = () => {
                   {sworn ? 'Sworn ✓' : 'Swear Oath'}
                 </button>
               </div>
-              <p style={{ fontSize: 12, color: 'var(--text-dim)', margin: '8px 0' }}>{def.description}</p>
-              <div style={{ fontSize: 11.5, color: 'var(--gold-bright)', marginBottom: 4 }}>
+              <p style={{ fontSize: 13, color: 'var(--text-dim)', margin: '8px 0' }}>{def.description}</p>
+              <div style={{ fontSize: 13, color: 'var(--gold-bright)', marginBottom: 4 }}>
                 <strong>Oath Favor:</strong> {def.oathBonusLabel}
               </div>
-              <div style={{ fontSize: 11.5, color: '#5ce09d', marginBottom: 6 }}>
+              <div style={{ fontSize: 13, color: '#5ce09d', marginBottom: 6 }}>
                 <strong>Rank {r.rank} Passive:</strong> {def.rankPassiveLabel}
               </div>
 
@@ -84,7 +84,7 @@ export const FactionsView: React.FC = () => {
                     <span
                       key={ms.rank}
                       className={`badge ${unlocked ? 'badge-safe' : ''}`}
-                      style={{ fontSize: 9.5, opacity: unlocked ? 1 : 0.45 }}
+                      style={{ fontSize: 11, opacity: unlocked ? 1 : 0.45 }}
                       title={ms.label}
                     >
                       R{ms.rank}{unlocked ? ' ✓' : ''}
@@ -96,7 +96,7 @@ export const FactionsView: React.FC = () => {
               <div className="bar-track" style={{ height: 8, marginBottom: 4 }}>
                 <div className="bar-fill" style={{ width: `${(r.current / r.needed) * 100}%`, background: def.color }} />
               </div>
-              <div className="tabular" style={{ fontSize: 10.5, color: 'var(--text-muted)', marginBottom: 12 }}>
+              <div className="tabular" style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 12 }}>
                 Rank {r.rank}/{MAX_FACTION_RANK} · {r.current} / {r.needed} Rep ({formatNumber(rep)} total)
               </div>
 
@@ -120,8 +120,8 @@ export const FactionsView: React.FC = () => {
                   return (
                     <div key={b.id} className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 10px' }}>
                       <div>
-                        <div style={{ fontWeight: 700, fontSize: 12 }}>{b.name}</div>
-                        <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>{statusText} · +{b.repReward} Rep{b.goldReward > 0 ? ` · +${formatNumber(b.goldReward)}g` : ''}</div>
+                        <div style={{ fontWeight: 700, fontSize: 13 }}>{b.name}</div>
+                        <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>{statusText} · +{b.repReward} Rep{b.goldReward > 0 ? ` · +${formatNumber(b.goldReward)}g` : ''}</div>
                       </div>
                       <button type="button" className="btn btn-sm btn-gold" disabled={!canComplete} onClick={() => completeFactionBounty(fid, b.id)}>
                         Turn In

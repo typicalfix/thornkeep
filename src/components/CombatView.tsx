@@ -25,9 +25,11 @@ import { PRAYERS, SLAYER_SHOP, SLAYER_TIERS } from '../data/supportSystems';
 import { formatNumber } from '../data/xp';
 import {
   calculateCombatSafety,
+  COMBAT_XP_OPTIONS_BY_STYLE,
   computePlayerAccuracy,
   computePlayerMaxHit,
   EQUIPMENT_SET_META,
+  getActiveCombatXpSkills,
   getActiveMonsterDef,
   getLoadoutCombatStyle,
   getMonsterVariantStats,
@@ -37,7 +39,7 @@ import { useGameStore } from '../engine/gameStore';
 import { getCachedUiModifiers } from '../engine/modifiers';
 import { REBIRTH_TRIALS_BY_ID, EMBER_ECHOES_BY_ID } from '../data/rebirthMechanics';
 import { isSalvageableItem } from '../engine/salvageEngine';
-import type { ItemDef, MeleeStance, MonsterDef } from '../types/game';
+import type { CombatXpSkill, ItemDef, MonsterDef } from '../types/game';
 import { resolveHeroPortraitSrc } from './CharacterCreator';
 import { Sprite } from './Sprite';
 
@@ -79,7 +81,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
     startDungeon,
     startWorldBoss,
     stopActivity,
-    setMeleeStance,
+    toggleCombatXpSkill,
     setEquipmentSet,
     toggleAutoEat,
     toggleAutoSpecial,
@@ -128,7 +130,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
     if (c?.mode === 'dungeon' && c.dungeonId) return DUNGEONS_BY_ID[c.dungeonId]?.backdrop;
     if (c?.mode === 'boss' && c.bossId) return WORLD_BOSSES_BY_ID[c.bossId]?.backdrop;
     if (c?.zoneId) return COMBAT_ZONES.find((z) => z.id === c.zoneId)?.backdrop;
-    return COMBAT_ZONES.find((z) => z.id === selectedZoneId)?.backdrop ?? './assets/sprites/backdrops/zone_woods.png';
+    return COMBAT_ZONES.find((z) => z.id === selectedZoneId)?.backdrop ?? './assets/sprites/backdrops/zone_woods.webp';
   })();
 
   const safety = enemy ? calculateCombatSafety(state, enemy, mods) : null;
@@ -156,13 +158,13 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
             {activePet && (
               <div style={{ textAlign: 'center' }} title={`Companion: ${activePet.name} (${activePet.companionSkillName})`}>
                 <Sprite spriteKey={activePet.spriteKey} filter={activePet.spriteFilter} size={54} style={{ filter: activePet.spriteFilter ? `${activePet.spriteFilter} drop-shadow(0 4px 12px rgba(149,100,237,0.75))` : 'drop-shadow(0 4px 12px rgba(149,100,237,0.75))' }} />
-                <div style={{ fontSize: 10, color: '#c4a4fa', fontWeight: 700 }}>{activePet.name}</div>
+                <div style={{ fontSize: 12, color: '#c4a4fa', fontWeight: 700 }}>{activePet.name}</div>
               </div>
             )}
           </div>
 
           <div style={{ width: 224 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 700 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 700 }}>
               <span>{state.characterName}</span>
               <span className="tabular" style={{ color: '#f28b97' }}>{state.currentHp}/{mods.maxHp} HP</span>
             </div>
@@ -172,7 +174,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
             <div className="bar-track" style={{ height: 5, marginTop: 4 }}>
               <div className="bar-fill" style={{ width: `${c ? Math.min(100, (c.playerAttackProgressMs / mods.attackIntervalMs) * 100) : 0}%`, background: 'var(--gold-bright)' }} />
             </div>
-            <div className="tabular" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10.5, color: 'var(--text-dim)', marginTop: 4 }}>
+            <div className="tabular" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>
               <span>Max Hit: {computePlayerMaxHit(state, mods)}</span>
               <span>Acc: {computePlayerAccuracy(state, mods)}</span>
               <span>DR: {mods.damageReduction.toFixed(0)}%</span>
@@ -192,16 +194,16 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
               >
                 {safety.status === 'SAFE' ? '✓ SAFE' : safety.status === 'RISKY' ? '⚠ RISKY' : '✕ LETHAL'}
               </span>
-              <span className="tabular" style={{ fontSize: 10.5, color: 'var(--text-main)' }}>
+              <span className="tabular" style={{ fontSize: 12, color: 'var(--text-main)' }}>
                 Enemy Max: {safety.enemyMaxHitAfterDr}
               </span>
-              <span style={{ fontSize: 10, color: safety.triangleLabel === 'Advantage' ? 'var(--emerald)' : safety.triangleLabel === 'Disadvantage' ? 'var(--crimson)' : 'var(--text-dim)', fontWeight: 700 }}>
+              <span style={{ fontSize: 12, color: safety.triangleLabel === 'Advantage' ? 'var(--emerald)' : safety.triangleLabel === 'Disadvantage' ? 'var(--crimson)' : 'var(--text-dim)', fontWeight: 700 }}>
                 {safety.triangleLabel}
               </span>
               {(state.killStreak ?? 0) > 0 && (
                 <span
                   className="badge badge-gold tabular"
-                  style={{ fontSize: 9.5 }}
+                  style={{ fontSize: 11 }}
                   title={`+${Math.min(30, state.killStreak)}% Gold & +${Math.min(15, state.killStreak * 0.5).toFixed(1)}% Drop Rate`}
                 >
                   🔥 {state.killStreak} Streak
@@ -209,7 +211,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
               )}
             </>
           ) : (
-            <span style={{ fontSize: 11, color: 'var(--text-dim)' }}>Choose a target below</span>
+            <span style={{ fontSize: 13, color: 'var(--text-dim)' }}>Choose a target below</span>
           )}
           {c && (
             <div style={{ display: 'flex', gap: 5 }}>
@@ -246,7 +248,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                 />
                 {isShiny && (
                   <span className="variant-badge variant-badge-shiny">
-                    ✨ SHINY
+                    ✦ EMBERBORN
                   </span>
                 )}
                 {c.lastHitSeq > 0 && (
@@ -261,7 +263,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
               </div>
 
               <div style={{ width: 224 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 700, gap: 6 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 700, gap: 6 }}>
                   <span
                     style={{
                       color: isShiny
@@ -280,7 +282,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                   <span className="tabular" style={{ color: 'var(--gold)' }}>Lv {enemy.combatLevel}</span>
                 </div>
                 {isShiny && (
-                  <div style={{ fontSize: 9.5, color: '#ffe484', fontWeight: 700, marginTop: 1 }}>
+                  <div style={{ fontSize: 11, color: '#ffe484', fontWeight: 700, marginTop: 1 }}>
                     {vStats.goldMult}× Gold · {vStats.dropMult}× Drops · +{vStats.extraRolls} Bonus Loot
                   </div>
                 )}
@@ -290,12 +292,12 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                 <div className="bar-track" style={{ height: 5, marginTop: 4 }}>
                   <div className="bar-fill" style={{ width: `${Math.min(100, (c.enemyAttackProgressMs / enemy.attackIntervalMs) * 100)}%`, background: '#cf4455' }} />
                 </div>
-                <div className="tabular" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10.5, color: 'var(--text-dim)', marginTop: 4 }}>
+                <div className="tabular" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>
                   <span>{formatNumber(c.enemyHp)} / {formatNumber(c.enemyMaxHp)}</span>
                   <span style={{ textTransform: 'uppercase' }}>{enemy.style}</span>
                 </div>
                 {c.enemyTelegraph && (
-                  <div style={{ marginTop: 6, padding: '3px 8px', borderRadius: 6, background: 'rgba(207,68,85,0.28)', border: '1px solid rgba(207,68,85,0.65)', fontSize: 10.5, color: '#ffb3bd', textAlign: 'center', fontWeight: 700 }}>
+                  <div style={{ marginTop: 6, padding: '3px 8px', borderRadius: 6, background: 'rgba(207,68,85,0.28)', border: '1px solid rgba(207,68,85,0.65)', fontSize: 12, color: '#ffb3bd', textAlign: 'center', fontWeight: 700 }}>
                     <AlertTriangle size={11} style={{ verticalAlign: 'middle', marginRight: 4 }} />
                     {c.enemyTelegraph}
                   </div>
@@ -343,7 +345,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: '1 1 240px', minWidth: 200 }}>
               <Zap size={16} color={odActive ? '#f6d37f' : 'var(--gold)'} />
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, fontWeight: 700, color: odActive ? '#f6d37f' : 'var(--text-main)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 700, color: odActive ? '#f6d37f' : 'var(--text-main)' }}>
                   <span>
                     {odActive
                       ? `🔥 BATTLE OVERDRIVE (${(odMs / 1000).toFixed(1)}s) — +${40 + odPow * 8}% ASPD · +${30 + odPow * 10}% DMG · +${18 + odPow * 4}% Crit`
@@ -407,16 +409,16 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                 <span style={{ fontWeight: 700, fontSize: 15, color: 'var(--gold-bright)', fontFamily: 'var(--font-display)' }}>
                   Monster Loot Box
                 </span>
-                <span className={`badge tabular ${lootEntries.length > 0 ? 'badge-safe' : 'badge-gold'}`} style={{ fontSize: 10.5 }}>
+                <span className={`badge tabular ${lootEntries.length > 0 ? 'badge-safe' : 'badge-gold'}`} style={{ fontSize: 12 }}>
                   {lootEntries.length}/32 {lootEntries.length > 0 ? 'WAITING' : ''}
                 </span>
               </div>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                <span style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>Auto-Route:</span>
+                <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Auto-Route:</span>
                 <button
                   type="button"
                   className={`btn btn-sm ${state.lootRouteMode === 'loot_box' ? 'btn-gold' : ''}`}
-                  style={{ fontSize: 10.5, padding: '2px 7px' }}
+                  style={{ fontSize: 12, padding: '2px 7px' }}
                   onClick={() => setLootRouteMode('loot_box')}
                 >
                   Loot Box
@@ -424,7 +426,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                 <button
                   type="button"
                   className={`btn btn-sm ${state.lootRouteMode === 'inventory' ? 'btn-emerald' : ''}`}
-                  style={{ fontSize: 10.5, padding: '2px 7px' }}
+                  style={{ fontSize: 12, padding: '2px 7px' }}
                   onClick={() => setLootRouteMode('inventory')}
                   title={autoLvl < 1 ? 'Buy Auto-Loot Magnet Lv 1 in Upgrade Shop' : 'Send drops straight to Inventory'}
                 >
@@ -433,7 +435,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                 <button
                   type="button"
                   className={`btn btn-sm ${state.lootRouteMode === 'bank' ? 'btn-violet' : ''}`}
-                  style={{ fontSize: 10.5, padding: '2px 7px' }}
+                  style={{ fontSize: 12, padding: '2px 7px' }}
                   onClick={() => setLootRouteMode('bank')}
                   title={autoLvl < 2 ? 'Buy Auto-Loot Magnet Lv 2 in Upgrade Shop' : 'Send drops straight to Bank & Gear'}
                 >
@@ -452,7 +454,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                   className="btn btn-sm btn-emerald"
                   disabled={salvageableBoxCount === 0}
                   onClick={salvageLootBoxGear}
-                  title="Salvage all non-Shiny, non-Unique gear in the Loot Box directly into Bank materials & Refinement Stones"
+                  title="Salvage all non-Emberforged, non-Unique gear in the Loot Box directly into Bank materials & Refinement Stones"
                 >
                   <Recycle size={12} /> Salvage Gear{salvageableBoxCount > 0 ? ` (${salvageableBoxCount})` : ''}
                 </button>
@@ -480,7 +482,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
               </div>
             </div>
             {lootEntries.length === 0 ? (
-              <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 6 }}>
+              <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 6 }}>
                 Drops from defeated monsters land here. Click any item to loot it into your Inventory (or buy <strong>Auto-Loot Magnet</strong> in the Shop).
               </div>
             ) : (
@@ -515,7 +517,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
       {/* Controls Bar: Equipment Sets (auto-determines Combat Style!), Melee Stance, Food & Auto-Heal */}
       <div className="panel" style={{ marginBottom: 14, display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between' }}>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-          <span style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700 }}>LOADOUTS:</span>
+          <span style={{ fontSize: 13, color: 'var(--text-muted)', fontWeight: 700 }}>LOADOUTS:</span>
           {EQUIPMENT_SET_META.map((meta) => {
             const idx = meta.idx;
             const unlocked = idx < 1 + (state.qolUpgrades.qol_equip_sets ?? 0);
@@ -543,28 +545,51 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                 )}
                 <span>{unlocked ? `#${idx + 1} ${meta.shortLabel}` : `🔒 #${idx + 1}`}</span>
                 {unlocked && meta.fixedStyle === null && (
-                  <span className={`equip-tag-badge tag-${setStyle}`} style={{ fontSize: 8.5, padding: '0 4px' }}>
+                  <span className={`equip-tag-badge tag-${setStyle}`} style={{ fontSize: 10, padding: '0 4px' }}>
                     {EQUIPMENT_TAG_META[setStyle].label}
                   </span>
                 )}
               </button>
             );
           })}
-          {state.combatStyle === 'melee' && (
-            <div style={{ display: 'flex', gap: 3, marginLeft: 4 }}>
-              {(['attack', 'strength', 'defence'] as MeleeStance[]).map((ms) => (
-                <button
-                  key={ms}
-                  type="button"
-                  className={`btn btn-sm ${state.meleeStance === ms ? 'btn-emerald' : ''}`}
-                  onClick={() => setMeleeStance(ms)}
-                  title={`Melee XP focus: ${SKILLS[ms].name}`}
-                >
-                  {SKILLS[ms].name.slice(0, 3).toUpperCase()}
-                </button>
-              ))}
-            </div>
-          )}
+          {(() => {
+            const styleXpOptions = COMBAT_XP_OPTIONS_BY_STYLE[state.combatStyle];
+            const activeXpSkills = getActiveCombatXpSkills(state);
+            const sharePct = Math.round(100 / Math.max(1, activeXpSkills.length));
+            return (
+              <div
+                className="combat-xp-group"
+                role="group"
+                aria-label="Combat XP training skills"
+              >
+                <span className="combat-xp-label">TRAIN XP:</span>
+                {styleXpOptions.map((sid) => {
+                  const isActive = activeXpSkills.includes(sid);
+                  const isOnly = isActive && activeXpSkills.length === 1;
+                  return (
+                    <button
+                      key={sid}
+                      type="button"
+                      className={`combat-xp-btn ${isActive ? 'active' : ''}`}
+                      aria-pressed={isActive}
+                      onClick={() => toggleCombatXpSkill(sid)}
+                      title={
+                        isOnly
+                          ? `${SKILLS[sid].name} receives 100% of combat XP. Click another skill to split XP.`
+                          : isActive
+                            ? `Training ${SKILLS[sid].name} (${sharePct}% share). Click to turn off.`
+                            : `Click to share combat XP with ${SKILLS[sid].name} (${Math.round(100 / (activeXpSkills.length + 1))}% each).`
+                      }
+                    >
+                      <Sprite spriteKey={`skill_${sid}`} size={16} />
+                      <span>{SKILLS[sid].name}</span>
+                      {isActive && <span className="combat-xp-share tabular">{sharePct}%</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          })()}
           {hasAutoSwitchLoadout(state) && (
             <button
               type="button"
@@ -576,12 +601,12 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
             </button>
           )}
           {mods.activeTrials.size > 0 && Array.from(mods.activeTrials).map((tid) => (
-            <span key={tid} className="badge badge-lethal" style={{ fontSize: 10 }} title={REBIRTH_TRIALS_BY_ID[tid].description}>
+            <span key={tid} className="badge badge-lethal" style={{ fontSize: 12 }} title={REBIRTH_TRIALS_BY_ID[tid].description}>
               {REBIRTH_TRIALS_BY_ID[tid].name}
             </span>
           ))}
           {mods.activeEchoes.size > 0 && Array.from(mods.activeEchoes).map((eid) => (
-            <span key={eid} className="badge badge-violet" style={{ fontSize: 10 }} title={EMBER_ECHOES_BY_ID[eid].description}>
+            <span key={eid} className="badge badge-violet" style={{ fontSize: 12 }} title={EMBER_ECHOES_BY_ID[eid].description}>
               {EMBER_ECHOES_BY_ID[eid].name}
             </span>
           ))}
@@ -608,7 +633,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
           <select
             value={state.equippedFoodId ?? ''}
             onChange={(e) => equipFood(e.target.value)}
-            style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)', borderRadius: 6, padding: '4px 8px', fontSize: 12 }}
+            style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)', borderRadius: 6, padding: '4px 8px', fontSize: 13 }}
           >
             <option value="">Select Food</option>
             {ownedFoods.map((fid) => (
@@ -637,21 +662,31 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
               const sk = SKILLS[sid];
               const lv = state.skills[sid].level;
               const info = getSkillPassiveSummary(state, sid);
+              const activeXpSkills = getActiveCombatXpSkills(state);
+              const isTraining = activeXpSkills.includes(sid as CombatXpSkill);
+              const sharePct = Math.round(100 / Math.max(1, activeXpSkills.length));
               return (
-                <div key={sid} className="card" style={{ padding: '8px 10px' }}>
+                <div key={sid} className="card" style={{ padding: '8px 10px', borderColor: isTraining ? 'rgba(66, 200, 138, 0.6)' : undefined }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                       <Sprite spriteKey={`skill_${sid}`} size={20} />
-                      <strong style={{ fontSize: 12 }}>{sk.name}</strong>
+                      <strong style={{ fontSize: 13 }}>{sk.name}</strong>
                     </div>
-                    <span className="badge badge-gold tabular" style={{ fontSize: 9.5 }}>Lv {lv}/100</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                      {isTraining && (
+                        <span className="badge badge-safe tabular" style={{ fontSize: 11 }}>
+                          Training · {sharePct}%
+                        </span>
+                      )}
+                      <span className="badge badge-gold tabular" style={{ fontSize: 11 }}>Lv {lv}/100</span>
+                    </div>
                   </div>
                   <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 5 }}>
                     {info.liveBadges.map((b) => (
                       <span key={b} className="item-stat-pill mod tabular">{b}</span>
                     ))}
                   </div>
-                  <div style={{ fontSize: 10.5, color: info.masterUnlocked ? 'var(--emerald)' : 'var(--text-dim)', marginTop: 5 }}>
+                  <div style={{ fontSize: 12, color: info.masterUnlocked ? 'var(--emerald)' : 'var(--text-dim)', marginTop: 5 }}>
                     {info.masterUnlocked ? '★ Active: ' : 'Lv 100: '}{info.masterPerk}
                   </div>
                 </div>
@@ -693,7 +728,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
             return (
               <div>
                 {zone.hazardLabel && (
-                  <div style={{ marginBottom: 10, padding: '8px 12px', borderRadius: 8, background: 'rgba(207,68,85,0.14)', border: '1px solid rgba(207,68,85,0.4)', fontSize: 12, color: '#f5a5ae' }}>
+                  <div style={{ marginBottom: 10, padding: '8px 12px', borderRadius: 8, background: 'rgba(207,68,85,0.14)', border: '1px solid rgba(207,68,85,0.4)', fontSize: 13, color: '#f5a5ae' }}>
                     <Shield size={13} style={{ verticalAlign: 'middle', marginRight: 6 }} />
                     Zone Hazard: <strong>{zone.hazardLabel}</strong> · Your Hazard Resist: <strong>{mods.hazardResist}%</strong>
                   </div>
@@ -712,14 +747,14 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                           <Sprite spriteKey={m.spriteKey} size={58} />
                           <div style={{ flex: 1, minWidth: 0 }}>
                             <div style={{ fontWeight: 700, fontSize: 13.5 }}>{m.name}</div>
-                            <div style={{ fontSize: 11, color: 'var(--text-dim)', textTransform: 'uppercase' }}>
+                            <div style={{ fontSize: 13, color: 'var(--text-dim)', textTransform: 'uppercase' }}>
                               Lv {m.combatLevel} · {m.style} · {formatNumber(m.maxHp)} HP
                             </div>
                             <div style={{ display: 'flex', gap: 4, marginTop: 4, flexWrap: 'wrap' }}>
-                              <span className={`badge ${sInfo.status === 'SAFE' ? 'badge-safe' : sInfo.status === 'RISKY' ? 'badge-risky' : 'badge-lethal'}`} style={{ fontSize: 9.5 }}>
+                              <span className={`badge ${sInfo.status === 'SAFE' ? 'badge-safe' : sInfo.status === 'RISKY' ? 'badge-risky' : 'badge-lethal'}`} style={{ fontSize: 11 }}>
                                 {sInfo.status}
                               </span>
-                              <span className="badge tabular" style={{ fontSize: 9.5 }}>
+                              <span className="badge tabular" style={{ fontSize: 11 }}>
                                 Kills: {state.monsterKills[mid] ?? 0}
                               </span>
                             </div>
@@ -734,7 +769,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                               borderRadius: 6,
                               background: 'rgba(232,165,63,0.1)',
                               border: '1px solid rgba(232,165,63,0.35)',
-                              fontSize: 10.5,
+                              fontSize: 12,
                               color: '#f6d37f',
                               display: 'flex',
                               justifyContent: 'space-between',
@@ -783,14 +818,14 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
             return (
               <div key={dg.id} className="card">
                 <div style={{ fontWeight: 700, fontSize: 15, color: 'var(--gold-bright)' }}>{dg.name}</div>
-                <p style={{ fontSize: 12, color: 'var(--text-dim)', margin: '4px 0 10px' }}>{dg.description}</p>
+                <p style={{ fontSize: 13, color: 'var(--text-dim)', margin: '4px 0 10px' }}>{dg.description}</p>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
                   <span className="badge badge-gold tabular">Best: F{best}</span>
                   <span className="badge badge-violet tabular">Checkpoint: F{cp}</span>
                   <span className="badge badge-safe tabular">Cycles {dg.monsterPool.length} foes · Repeatable</span>
                   <span className="badge tabular">Rec. Lv {dg.baseRecommendedLevel}+</span>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10, fontSize: 12 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10, fontSize: 13 }}>
                   <span>Auto-Exit Floor:</span>
                   <input
                     type="number"
@@ -828,21 +863,21 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                   <Sprite spriteKey={mon.spriteKey} filter={mon.spriteFilter} size={80} />
                   <div>
                     <div style={{ fontWeight: 700, fontSize: 15, color: '#ff8da8' }}>{wb.name}</div>
-                    <div style={{ fontSize: 11.5, color: 'var(--gold)', fontStyle: 'italic' }}>{wb.title}</div>
+                    <div style={{ fontSize: 13, color: 'var(--gold)', fontStyle: 'italic' }}>{wb.title}</div>
                     <div style={{ display: 'flex', gap: 5, marginTop: 6, flexWrap: 'wrap' }}>
                       <span className="badge badge-lethal tabular">HP {formatNumber(mon.maxHp)}</span>
                       <span className="badge badge-gold tabular">Kills: {kills}</span>
                     </div>
                   </div>
                 </div>
-                <p style={{ fontSize: 12, color: 'var(--text-dim)', margin: '10px 0 8px' }}>{wb.description}</p>
+                <p style={{ fontSize: 13, color: 'var(--text-dim)', margin: '10px 0 8px' }}>{wb.description}</p>
                 {uniqDrop && (
                   <div className="unique-banner" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <span>★ {uniqDrop.name}</span>
                     {uniqFound && <span style={{ color: '#5ce09d' }}>Collected ✓</span>}
                   </div>
                 )}
-                <div style={{ fontSize: 11, color: '#c4a4fa', marginBottom: 10 }}>
+                <div style={{ fontSize: 13, color: '#c4a4fa', marginBottom: 10 }}>
                   <Flame size={11} style={{ verticalAlign: 'middle', marginRight: 4 }} />
                   Phase 2 Enrage at 50% HP · Special: {mon.special?.name}
                 </div>
@@ -873,7 +908,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
               <h3 style={{ margin: 0, color: 'var(--gold-bright)' }}>Bounty Contracts</h3>
               <span className="badge badge-gold tabular">{formatNumber(state.slayerCoins)} Marks</span>
             </div>
-            <div style={{ fontSize: 11.5, color: 'var(--text-dim)', marginBottom: 10 }}>
+            <div style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 10 }}>
               Every matching kill grants Bounties XP. Higher Bounties Lv unlocks stronger Combat Zones (Lv 25 / 50 / 70 / 85).
             </div>
             {state.slayerTask ? (
@@ -882,7 +917,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                   <Sprite spriteKey={MONSTERS[state.slayerTask.monsterId]?.spriteKey ?? 'skill_slayer'} filter={MONSTERS[state.slayerTask.monsterId]?.spriteFilter} size={52} />
                   <div style={{ flex: 1 }}>
                     <div style={{ fontWeight: 700 }}>Hunt {MONSTERS[state.slayerTask.monsterId]?.name}</div>
-                    <div className="tabular" style={{ fontSize: 12, color: 'var(--text-dim)' }}>
+                    <div className="tabular" style={{ fontSize: 13, color: 'var(--text-dim)' }}>
                       Progress: {state.slayerTask.progress} / {state.slayerTask.required} · Reward: {state.slayerTask.rewardCoins} Marks
                     </div>
                     <div className="bar-track" style={{ marginTop: 6 }}>
@@ -903,7 +938,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                 </button>
               </div>
             ) : (
-              <p style={{ fontSize: 12, color: 'var(--text-dim)' }}>Select a task tier to begin earning Bounty Marks &amp; XP.</p>
+              <p style={{ fontSize: 13, color: 'var(--text-dim)' }}>Select a task tier to begin earning Bounty Marks &amp; XP.</p>
             )}
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
               {SLAYER_TIERS.map((t) => (
@@ -941,12 +976,12 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                         <span style={{ fontWeight: 700, fontSize: 12.5 }}>{it.name}</span>
                         {isMulti && (
-                          <span className={`badge tabular ${maxed ? 'badge-safe' : 'badge-violet'}`} style={{ fontSize: 9.5 }}>
+                          <span className={`badge tabular ${maxed ? 'badge-safe' : 'badge-violet'}`} style={{ fontSize: 11 }}>
                             {bought}/{it.maxPurchases}
                           </span>
                         )}
                       </div>
-                      <div style={{ fontSize: 11, color: 'var(--text-dim)', marginTop: 2 }}>{it.description}</div>
+                      <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 2 }}>{it.description}</div>
                     </div>
                     <button
                       type="button"
@@ -969,7 +1004,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
         <div className="grid-2">
           <div className="panel">
             <h3 style={{ margin: '0 0 6px', color: 'var(--gold-bright)' }}>Combat Blessings</h3>
-            <div style={{ fontSize: 11.5, color: 'var(--text-dim)', marginBottom: 10 }}>
+            <div style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 10 }}>
               Toggle Blessings ON during battle for strong buffs — fighting with active Blessings also earns steady Blessings XP!
             </div>
             <div className="grid-actions">
@@ -987,9 +1022,9 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700 }}>
                       <span>{pr.name}</span>
-                      <span className="tabular" style={{ fontSize: 11, color: 'var(--gold)' }}>Lv {pr.levelReq}</span>
+                      <span className="tabular" style={{ fontSize: 13, color: 'var(--gold)' }}>Lv {pr.levelReq}</span>
                     </div>
-                    <div style={{ fontSize: 11.5, color: 'var(--text-dim)', marginTop: 4 }}>{pr.description}</div>
+                    <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 4 }}>{pr.description}</div>
                   </button>
                 );
               })}
@@ -999,7 +1034,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
           <div className="panel">
             <h3 style={{ margin: '0 0 10px', color: 'var(--gold-bright)' }}>Offer Bones ({state.prayerPoints}/{mods.maxPrayer} Pts)</h3>
             {ownedBones.length === 0 ? (
-              <p style={{ color: 'var(--text-dim)', fontSize: 12 }}>Defeat monsters or hunt beasts to collect bones.</p>
+              <p style={{ color: 'var(--text-dim)', fontSize: 13 }}>Defeat monsters or hunt beasts to collect bones.</p>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {ownedBones.map((bid) => {
@@ -1011,7 +1046,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                         <Sprite spriteKey={item.spriteKey} filter={item.spriteFilter} size={28} />
                         <div>
                           <div style={{ fontWeight: 700 }}>{item.name} ×{qty}</div>
-                          <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>+{Math.ceil((item.prayerRestore ?? 0) * 1.3)} Blessing Pts each</div>
+                          <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>+{Math.ceil((item.prayerRestore ?? 0) * 1.3)} Blessing Pts each</div>
                         </div>
                       </div>
                       <div style={{ display: 'flex', gap: 5 }}>
@@ -1045,7 +1080,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                   <h2 style={{ margin: 0, fontFamily: 'var(--font-display)', color: 'var(--gold-bright)', fontSize: 19 }}>
                     {dropModalMonster.name}
                   </h2>
-                  <div className="tabular" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>
+                  <div className="tabular" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 2 }}>
                     Lv {dropModalMonster.combatLevel} · Gold: {formatNumber(Math.floor(dropModalMonster.goldMin * mods.goldMult))}–{formatNumber(Math.floor(dropModalMonster.goldMax * mods.goldMult))}g · {formatNumber(dropModalMonster.xpReward)} XP
                   </div>
                 </div>
@@ -1075,25 +1110,25 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                             {isUnique ? '★ ' : ''}{item.name}
                           </span>
                           {item.levelReq && item.skillReq && (
-                            <span className={`badge ${state.skills[item.skillReq].level >= item.levelReq ? 'badge-safe' : 'badge-lethal'}`} style={{ fontSize: 9 }}>
+                            <span className={`badge ${state.skills[item.skillReq].level >= item.levelReq ? 'badge-safe' : 'badge-lethal'}`} style={{ fontSize: 11 }}>
                               REQ: {item.skillReq.slice(0, 3).toUpperCase()} {item.levelReq}
                             </span>
                           )}
                           {isUnique && (
-                            <span className={`badge ${found ? 'badge-safe' : 'badge-unique'}`} style={{ fontSize: 9 }}>
+                            <span className={`badge ${found ? 'badge-safe' : 'badge-unique'}`} style={{ fontSize: 11 }}>
                               {found ? 'Collected ✓' : 'UNIQUE DROP'}
                             </span>
                           )}
                         </div>
-                        <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>
+                        <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>
                           Qty: {d.min === d.max ? d.min : `${d.min}–${d.max}`}
                           {owned > 0 ? ` · Owned: ${formatNumber(owned)}` : ''}
                         </div>
                         {isUnique && statsText && (
-                          <div style={{ fontSize: 10.5, color: '#f6d37f', marginTop: 2 }}>{statsText}</div>
+                          <div style={{ fontSize: 12, color: '#f6d37f', marginTop: 2 }}>{statsText}</div>
                         )}
                         {item.uniqueEffect && (
-                          <div style={{ fontSize: 10.5, color: '#c4a4fa', marginTop: 2 }}>
+                          <div style={{ fontSize: 12, color: '#c4a4fa', marginTop: 2 }}>
                             ⚡ <strong>{item.uniqueEffect.name}:</strong> {item.uniqueEffect.description}
                           </div>
                         )}

@@ -58,13 +58,13 @@ export const PetsView: React.FC = () => {
                   <div style={{ fontWeight: 700, color: owned ? '#d6baff' : 'var(--text-muted)' }}>
                     {owned ? pet.name : 'Undiscovered Pet'}
                   </div>
-                  <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>Source: {pet.sourceLabel}</div>
-                  <div style={{ fontSize: 11, color: owned ? '#5ce09d' : 'var(--text-muted)', marginTop: 3 }}>
+                  <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>Source: {pet.sourceLabel}</div>
+                  <div style={{ fontSize: 13, color: owned ? '#5ce09d' : 'var(--text-muted)', marginTop: 3 }}>
                     {owned ? pet.passiveLabel : 'Bonus: ???'}
                   </div>
                 </div>
               </div>
-              <div style={{ fontSize: 11, color: owned ? 'var(--gold)' : 'var(--text-muted)', marginTop: 8 }}>
+              <div style={{ fontSize: 13, color: owned ? 'var(--gold)' : 'var(--text-muted)', marginTop: 8 }}>
                 {owned ? (
                   <>
                     Companion Skill: <strong>{pet.companionSkillName}</strong> ({pet.companionSkillKind.toUpperCase()} every {(pet.companionSkillIntervalMs / 1000).toFixed(1)}s)

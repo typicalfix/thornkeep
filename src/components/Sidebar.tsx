@@ -5,15 +5,19 @@ import { CHALLENGES, getChallengeProgress } from '../data/rebirthMechanics';
 import { getQuestProgress, PETS, QUESTS } from '../data/realmSystems';
 import { SKILLS, SKILLS_BY_CATEGORY } from '../data/skills';
 import { skillProgressPct } from '../data/xp';
+import { getActiveCombatXpSkills } from '../engine/combatEngine';
 import { useGameStore } from '../engine/gameStore';
 import { getOwnedQty } from '../engine/skillEngine';
-import type { SkillId, ViewId } from '../types/game';
+import type { CombatXpSkill, SkillId, ViewId } from '../types/game';
 import { Sprite } from './Sprite';
 
 type GroupKey = 'adventure' | 'combat' | 'gathering' | 'artisan' | 'support';
 
-export const Sidebar: React.FC = () => {
-  const { state, view, setView, togglePinView } = useGameStore();
+export const Sidebar: React.FC = React.memo(() => {
+  const state = useGameStore((s) => s.state);
+  const view = useGameStore((s) => s.view);
+  const setView = useGameStore((s) => s.setView);
+  const togglePinView = useGameStore((s) => s.togglePinView);
   const [search, setSearch] = useState('');
   const [collapsed, setCollapsed] = useState<Partial<Record<GroupKey, boolean>>>({});
 
@@ -24,6 +28,7 @@ export const Sidebar: React.FC = () => {
   const isOpen = (g: GroupKey) => Boolean(q) || !collapsed[g];
 
   const readyPlots = state.cultivatingPlots.filter((p) => p.unlocked && p.ready).length;
+  const activeCombatXpSkills = state.activeCombat ? getActiveCombatXpSkills(state) : [];
   const unopenedChests = useMemo(
     () =>
       Object.entries(state.bank).reduce((acc, [id, qty]) => (qty > 0 && ITEMS[id]?.kind === 'chest' ? acc + qty : acc), 0) +
@@ -109,11 +114,11 @@ export const Sidebar: React.FC = () => {
           <Sprite spriteKey={`skill_${sid}`} size={26} />
           <span className="nav-item-label">{def.name}</span>
           {sid === 'cultivating' && readyPlots > 0 && (
-            <span className="badge badge-safe" style={{ fontSize: 10, padding: '2px 6px' }}>
+            <span className="badge badge-safe" style={{ fontSize: 12, padding: '2px 6px' }}>
               READY
             </span>
           )}
-          {(isActiveTask || (isCombatSkill && sid === state.combatStyle)) && <span className="active-dot" />}
+          {(isActiveTask || (isCombatSkill && activeCombatXpSkills.includes(sid as CombatXpSkill))) && <span className="active-dot" />}
           <span className="nav-item-level tabular">{s.level}</span>
           {state.settings.showSkillProgressBars !== false && (
             <span className="nav-progress">
@@ -187,7 +192,7 @@ export const Sidebar: React.FC = () => {
                   <Sprite spriteKey={it.sprite} size={26} />
                   <span className="nav-item-label">{it.label}</span>
                   {it.badge && (
-                    <span className={`badge ${it.badgeClass ?? 'badge-gold'} tabular`} style={{ fontSize: 10, padding: '2px 7px' }}>
+                    <span className={`badge ${it.badgeClass ?? 'badge-gold'} tabular`} style={{ fontSize: 12, padding: '2px 7px' }}>
                       {it.badge}
                     </span>
                   )}
@@ -238,4 +243,4 @@ export const Sidebar: React.FC = () => {
       )}
     </aside>
   );
-};
+});

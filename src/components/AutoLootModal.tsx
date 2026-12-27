@@ -18,8 +18,7 @@ const MODE_LABELS: Record<AutoFilterMode, string> = {
   salvage: 'Auto-Salvage',
 };
 
-export const AutoLootModal: React.FC = () => {
-  const showAutoLootModal = useGameStore((s) => s.showAutoLootModal);
+const AutoLootModalContent: React.FC = () => {
   const rules = useGameStore((s) => s.state.autoLootRules);
   const qolUpgrades = useGameStore((s) => s.state.qolUpgrades);
   const bank = useGameStore((s) => s.state.bank);
@@ -38,23 +37,21 @@ export const AutoLootModal: React.FC = () => {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    if (showAutoLootModal && !el.open) el.showModal();
-    if (!showAutoLootModal && el.open) el.close();
-  }, [showAutoLootModal]);
+    if (!el.open) el.showModal();
+    return () => {
+      if (el.open) el.close();
+    };
+  }, []);
 
   const sellOwned = (qolUpgrades.qol_auto_sell ?? 0) >= 1;
   const salvageOwned = (qolUpgrades.qol_auto_salvage ?? 0) >= 1;
   const masteryRank = qolUpgrades.qol_salvage_mastery ?? 0;
 
-  const bankPreview = useMemo(
-    () => (showAutoLootModal ? previewAutoRulesOnBank(state) : { toSell: [], toSalvage: [], totalSellGold: 0 }),
-    [state, showAutoLootModal],
-  );
+  const bankPreview = useMemo(() => previewAutoRulesOnBank(state), [state]);
   const previewSellCount = bankPreview.toSell.reduce((s, [, q]) => s + q, 0);
   const previewSalvageCount = bankPreview.toSalvage.reduce((s, [, q]) => s + q, 0);
 
   const searchResults = useMemo(() => {
-    if (!showAutoLootModal) return [];
     const q = search.trim().toLowerCase();
     if (!q) return [];
     const ownedSet = new Set([
@@ -70,7 +67,7 @@ export const AutoLootModal: React.FC = () => {
     )
       .sort((a, b) => Number(ownedSet.has(b.id)) - Number(ownedSet.has(a.id)) || a.name.localeCompare(b.name))
       .slice(0, 14);
-  }, [showAutoLootModal, search, bank, inventory]);
+  }, [search, bank, inventory]);
 
   const overrides = Object.entries(rules?.itemOverrides ?? {}).filter(([id]) => Boolean(ITEMS[id]));
 
@@ -101,7 +98,7 @@ export const AutoLootModal: React.FC = () => {
               <h2 style={{ margin: 0, fontFamily: 'var(--font-display)', color: 'var(--gold-bright)', fontSize: 20 }}>
                 Auto-Sell &amp; Auto-Salvage Rules
               </h2>
-              <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>
+              <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>
                 Automatically turn unwanted gear drops into Gold or crafting materials &amp; Refinement Stones.
               </div>
             </div>
@@ -119,7 +116,7 @@ export const AutoLootModal: React.FC = () => {
                 <div style={{ fontWeight: 800, fontSize: 13.5, color: 'var(--gold-bright)' }}>
                   💰 Merchant&apos;s Ledger (Auto-Sell)
                 </div>
-                <div style={{ fontSize: 11, color: 'var(--text-dim)', marginTop: 2 }}>
+                <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 2 }}>
                   Auto-sells matching drops for full vendor Gold value.
                 </div>
               </div>
@@ -145,7 +142,7 @@ export const AutoLootModal: React.FC = () => {
                 <div style={{ fontWeight: 800, fontSize: 13.5, color: '#6ceaa3', display: 'flex', alignItems: 'center', gap: 5 }}>
                   <Recycle size={14} /> Runesmith&apos;s Crucible (Auto-Salvage)
                 </div>
-                <div style={{ fontSize: 11, color: 'var(--text-dim)', marginTop: 2 }}>
+                <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 2 }}>
                   Salvages gear into materials + Refine Stones / Void Crystals.
                 </div>
               </div>
@@ -165,7 +162,7 @@ export const AutoLootModal: React.FC = () => {
             </div>
             {masteryRank > 0 && (
               <div style={{ marginTop: 6 }}>
-                <span className="badge badge-violet" style={{ fontSize: 9.5 }}>
+                <span className="badge badge-violet" style={{ fontSize: 11 }}>
                   <Sparkles size={9} /> Master Crucible Lv {masteryRank}: +{masteryRank * 10}% Mats · +{masteryRank * 5}% Upgrade Odds
                 </span>
               </div>
@@ -206,7 +203,7 @@ export const AutoLootModal: React.FC = () => {
                     >
                       {rarity}
                     </span>
-                    <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                       Salvage: {RARITY_SALVAGE_HINT[rarity]}
                     </div>
                   </div>
@@ -257,10 +254,10 @@ export const AutoLootModal: React.FC = () => {
         >
           <div>
             <div style={{ fontWeight: 700, fontSize: 12.5, color: '#7cf6ff' }}>
-              Normal Gear When ✨ Shiny / ∞ Eternal Is Owned
+              Normal Gear When ✨ Emberforged / ∞ Eternal Is Owned
             </div>
-            <div style={{ fontSize: 11, color: 'var(--text-dim)', marginTop: 2 }}>
-              Automatically sell or salvage regular gear copies once you already own a stronger Shiny or Eternal variant (ignores locked &amp; equipped items).
+            <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 2 }}>
+              Automatically sell or salvage regular gear copies once you already own a stronger Emberforged or Eternal variant (ignores locked &amp; equipped items).
             </div>
           </div>
           <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
@@ -295,10 +292,10 @@ export const AutoLootModal: React.FC = () => {
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 12.5, color: 'var(--gold-bright)', marginBottom: 8 }}>
             <Shield size={14} /> Safety Guards
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 8, fontSize: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 8, fontSize: 13 }}>
             {(
               [
-                ['protectShiny', 'Protect ✨ Shiny gear (+20% stats)'],
+                ['protectShiny', 'Protect ✨ Emberforged gear (+20% stats)'],
                 ['protectUnique', 'Protect ★ Unique monster drops'],
                 ['protectUndiscovered', 'Keep 1st undiscovered copy (Collection Log)'],
                 ['protectTools', 'Protect Gathering Tools (Axes, Picks, Rods)'],
@@ -315,7 +312,7 @@ export const AutoLootModal: React.FC = () => {
               </label>
             ))}
           </div>
-          <div style={{ fontSize: 10.5, color: 'var(--text-muted)', marginTop: 8 }}>
+          <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 8 }}>
             Locked items, equipped gear, Master Mantles, and <strong style={{ color: '#7cf6ff' }}>∞ Eternal artifacts</strong> are <strong>always protected</strong>.
           </div>
         </div>
@@ -339,7 +336,7 @@ export const AutoLootModal: React.FC = () => {
                 border: '1px solid var(--border-subtle)',
                 background: 'var(--bg-deep)',
                 color: 'var(--text-main)',
-                fontSize: 12,
+                fontSize: 13,
               }}
             />
           </div>
@@ -364,7 +361,7 @@ export const AutoLootModal: React.FC = () => {
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
                       <Sprite spriteKey={it.spriteKey} filter={it.spriteFilter} size={22} />
-                      <span style={{ fontSize: 12, fontWeight: 700, color: `var(--rarity-${it.rarity})`, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      <span style={{ fontSize: 13, fontWeight: 700, color: `var(--rarity-${it.rarity})`, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                         {it.name}
                       </span>
                     </div>
@@ -372,7 +369,7 @@ export const AutoLootModal: React.FC = () => {
                       <button
                         type="button"
                         className={`btn btn-sm ${cur === 'keep' ? 'btn-violet' : ''}`}
-                        style={{ padding: '2px 6px', fontSize: 10 }}
+                        style={{ padding: '2px 6px', fontSize: 12 }}
                         onClick={() => setAutoLootItemOverride(it.id, cur === 'keep' ? null : 'keep')}
                       >
                         Keep
@@ -380,7 +377,7 @@ export const AutoLootModal: React.FC = () => {
                       <button
                         type="button"
                         className={`btn btn-sm ${cur === 'sell' ? 'btn-gold' : ''}`}
-                        style={{ padding: '2px 6px', fontSize: 10 }}
+                        style={{ padding: '2px 6px', fontSize: 12 }}
                         disabled={!sellOwned}
                         onClick={() => setAutoLootItemOverride(it.id, cur === 'sell' ? null : 'sell')}
                       >
@@ -390,7 +387,7 @@ export const AutoLootModal: React.FC = () => {
                         <button
                           type="button"
                           className={`btn btn-sm ${cur === 'salvage' ? 'btn-emerald' : ''}`}
-                          style={{ padding: '2px 6px', fontSize: 10 }}
+                          style={{ padding: '2px 6px', fontSize: 12 }}
                           disabled={!salvageOwned}
                           onClick={() => setAutoLootItemOverride(it.id, cur === 'salvage' ? null : 'salvage')}
                         >
@@ -405,7 +402,7 @@ export const AutoLootModal: React.FC = () => {
           )}
 
           {overrides.length === 0 ? (
-            <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+            <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
               No custom overrides yet. Use the search box above or the Auto-Rule dropdown in your Bank inspector.
             </div>
           ) : (
@@ -416,7 +413,7 @@ export const AutoLootModal: React.FC = () => {
                   <span
                     key={id}
                     className={`badge ${mode === 'sell' ? 'badge-gold' : mode === 'salvage' ? 'badge-safe' : 'badge-violet'}`}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 10.5 }}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12 }}
                   >
                     <Sprite spriteKey={it.spriteKey} filter={it.spriteFilter} size={14} />
                     <span>{it.name}: <strong>{MODE_LABELS[mode]}</strong></span>
@@ -437,7 +434,7 @@ export const AutoLootModal: React.FC = () => {
 
         {/* Footer Actions */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>
             {previewSellCount > 0 || previewSalvageCount > 0 ? (
               <>
                 Bank matches: <strong style={{ color: 'var(--gold-bright)' }}>Sell {previewSellCount}</strong>
@@ -467,3 +464,9 @@ export const AutoLootModal: React.FC = () => {
     </dialog>
   );
 };
+
+export const AutoLootModal: React.FC = React.memo(() => {
+  const showAutoLootModal = useGameStore((s) => s.showAutoLootModal);
+  if (!showAutoLootModal) return null;
+  return <AutoLootModalContent />;
+});

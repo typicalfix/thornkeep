@@ -37,7 +37,7 @@ export const ITEM_TAG_META: Record<ItemTag, ItemTagMeta> = {
   potions: { label: 'Potions', short: 'POT', color: '#e58cff', group: 'consumable', searchAliases: 'potion elixir vial draught' },
   chests: { label: 'Chests', short: 'CHST', color: '#f5cb69', group: 'consumable', searchAliases: 'chest coffer reliquary cache' },
   unique: { label: 'Unique', short: 'UNQ', color: '#f6b46b', group: 'special', searchAliases: 'unique drop relic' },
-  shiny: { label: 'Shiny', short: 'SHN', color: '#ffe885', group: 'special', searchAliases: 'shiny rare variant' },
+  shiny: { label: 'Emberforged', short: 'EMB', color: '#ffe885', group: 'special', searchAliases: 'emberforged shiny rare variant' },
   eternal: { label: 'Eternal', short: 'ETN', color: '#7cf6ff', group: 'special', searchAliases: 'eternal rebirth keep permanent mythic' },
 };
 
@@ -1050,13 +1050,13 @@ function makeShinyVariant(base: ItemDef): ItemDef {
   return {
     ...base,
     id: `shiny_${base.id}`,
-    name: `Shiny ${base.name}`,
+    name: `Emberforged ${base.name}`,
     value: Math.round(base.value * 2.5),
     isShiny: true,
     baseItemId: base.id,
     setId: base.setId, // Same setId = 100% compatible with non-shiny set bonuses!
     spriteFilter: `${base.spriteFilter && base.spriteFilter !== 'none' ? base.spriteFilter + ' ' : ''}brightness(1.22) saturate(1.38) drop-shadow(0 0 6px rgba(255,220,120,0.85))`,
-    description: `✨ Shiny variant (+20% stats, shares set bonuses). ${base.description}`,
+    description: `✨ Emberforged variant (+20% stats, shares set bonuses). ${base.description}`,
     stats: shinyStats,
     modifiers: shinyMods,
   };

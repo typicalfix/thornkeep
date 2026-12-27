@@ -1,6 +1,5 @@
 import React, { lazy, Suspense, useEffect } from 'react';
 import { AutoLootModal } from './components/AutoLootModal';
-import { BankView } from './components/BankView';
 import { CharacterCreator } from './components/CharacterCreator';
 import { CombatView } from './components/CombatView';
 import { HeaderStatusBar } from './components/HeaderStatusBar';
@@ -19,6 +18,7 @@ import type { NonCombatSkillId } from './types/game';
 // Lazy-load secondary views so initial launch mounts fast
 const AdventureLogView = lazy(() => import('./components/AdventureLogView').then((m) => ({ default: m.AdventureLogView })));
 const AgilityView = lazy(() => import('./components/AgilityView').then((m) => ({ default: m.AgilityView })));
+const BankView = lazy(() => import('./components/BankView').then((m) => ({ default: m.BankView })));
 const CollectionLogView = lazy(() => import('./components/CollectionLogView').then((m) => ({ default: m.CollectionLogView })));
 const CultivatingView = lazy(() => import('./components/CultivatingView').then((m) => ({ default: m.CultivatingView })));
 const FactionsView = lazy(() => import('./components/FactionsView').then((m) => ({ default: m.FactionsView })));
@@ -29,18 +29,50 @@ const QuestsCodexView = lazy(() => import('./components/QuestsCodexView').then((
 const RebirthView = lazy(() => import('./components/RebirthView').then((m) => ({ default: m.RebirthView })));
 const ShopView = lazy(() => import('./components/ShopView').then((m) => ({ default: m.ShopView })));
 
+const CharacterCreatorHost: React.FC = React.memo(() => {
+  const characterCreated = useGameStore((s) => s.state.characterCreated);
+  const showCharacterEditor = useGameStore((s) => s.showCharacterEditor);
+  const characterName = useGameStore((s) => s.state.characterName);
+  const characterAppearance = useGameStore((s) => s.state.characterAppearance);
+  const completeCharacterCreation = useGameStore((s) => s.completeCharacterCreation);
+  const updateCharacterAppearance = useGameStore((s) => s.updateCharacterAppearance);
+  const setShowCharacterEditor = useGameStore((s) => s.setShowCharacterEditor);
+
+  if (!characterCreated) {
+    return (
+      <CharacterCreator
+        mode="create"
+        initialName={characterName}
+        initialAppearance={characterAppearance}
+        onConfirm={(name, appearance) => completeCharacterCreation(name, appearance, true)}
+      />
+    );
+  }
+  if (showCharacterEditor) {
+    return (
+      <CharacterCreator
+        mode="edit"
+        initialName={characterName}
+        initialAppearance={characterAppearance}
+        onConfirm={(name, appearance) => updateCharacterAppearance(name, appearance)}
+        onCancel={() => setShowCharacterEditor(false)}
+      />
+    );
+  }
+  return null;
+});
+
 export const App: React.FC = () => {
-  const {
-    state,
-    view,
-    hydrated,
-    showCharacterEditor,
-    setView,
-    setShowCharacterEditor,
-    completeCharacterCreation,
-    updateCharacterAppearance,
-    initGame,
-  } = useGameStore();
+  const view = useGameStore((s) => s.view);
+  const hydrated = useGameStore((s) => s.hydrated);
+  const characterCreated = useGameStore((s) => s.state.characterCreated);
+  const theme = useGameStore((s) => s.state.settings.theme);
+  const compactMode = useGameStore((s) => s.state.settings.compactMode);
+  const uiScale = useGameStore((s) => s.state.settings.uiScale);
+  const hasActiveRandomEvent = useGameStore((s) => Boolean(s.state.activeRandomEvent));
+  const lastDailyClaimDay = useGameStore((s) => s.state.lastDailyClaimDay);
+  const setView = useGameStore((s) => s.setView);
+  const initGame = useGameStore((s) => s.initGame);
 
   useEffect(() => {
     void initGame();
@@ -48,12 +80,12 @@ export const App: React.FC = () => {
 
   // Apply active UI theme, compact mode & scale on <html> so dialogs & portaled tooltips inherit all
   useEffect(() => {
-    document.documentElement.dataset.theme = state.settings.theme ?? 'thornkeep';
-    document.documentElement.dataset.compact = state.settings.compactMode ? 'true' : 'false';
-    const scale = Math.max(0.85, Math.min(1.4, Number(state.settings.uiScale) || 1));
+    document.documentElement.dataset.theme = theme ?? 'thornkeep';
+    document.documentElement.dataset.compact = compactMode ? 'true' : 'false';
+    const scale = Math.max(0.85, Math.min(1.4, Number(uiScale) || 1));
     document.documentElement.style.setProperty('--ui-scale', String(scale));
     document.documentElement.style.zoom = String(scale);
-  }, [state.settings.theme, state.settings.compactMode, state.settings.uiScale]);
+  }, [theme, compactMode, uiScale]);
 
   // Unlock Web Audio + start gentle ambient soundtrack on first user gesture
   useEffect(() => {
@@ -73,7 +105,7 @@ export const App: React.FC = () => {
   // Keyboard shortcuts for quick navigation (ignored inside text inputs)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!state.characterCreated || e.ctrlKey || e.altKey || e.metaKey) return;
+      if (!characterCreated || e.ctrlKey || e.altKey || e.metaKey) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -96,7 +128,7 @@ export const App: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [state.characterCreated, setView]);
+  }, [characterCreated, setView]);
 
   if (!hydrated) {
     return (
@@ -156,8 +188,8 @@ export const App: React.FC = () => {
 
   const today = new Date().toISOString().slice(0, 10);
   const hasBottomBanner =
-    state.characterCreated &&
-    (Boolean(state.activeRandomEvent) || state.lastDailyClaimDay !== today);
+    characterCreated &&
+    (hasActiveRandomEvent || lastDailyClaimDay !== today);
 
   return (
     <div className="app-shell" data-has-bottom-banner={hasBottomBanner ? 'true' : 'false'}>
@@ -184,23 +216,7 @@ export const App: React.FC = () => {
       </div>
       <ModalsAndToasts />
       <AutoLootModal />
-      {!state.characterCreated && (
-        <CharacterCreator
-          mode="create"
-          initialName={state.characterName}
-          initialAppearance={state.characterAppearance}
-          onConfirm={(name, appearance) => completeCharacterCreation(name, appearance, true)}
-        />
-      )}
-      {state.characterCreated && showCharacterEditor && (
-        <CharacterCreator
-          mode="edit"
-          initialName={state.characterName}
-          initialAppearance={state.characterAppearance}
-          onConfirm={(name, appearance) => updateCharacterAppearance(name, appearance)}
-          onCancel={() => setShowCharacterEditor(false)}
-        />
-      )}
+      <CharacterCreatorHost />
     </div>
   );
 };

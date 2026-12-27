@@ -4,6 +4,40 @@ All notable changes to **Thornkeep: Age of Embers** are documented here. Release
 
 ---
 
+## [1.4.0] — 2026-12-27
+
+### Added — Shared Combat XP Training & GitHub Actions CI
+- **Shared Combat XP Training (`TRAIN XP:` toggles in Combat tab):**
+  - Click any combination of combat skills directly in the Combat bar to split combat XP evenly with exact remainder rotation:
+    - **Melee:** **Attack**, **Strength**, and/or **Defense** (solo, pairs, or 3-way split).
+    - **Ranged:** **Ranged** and/or **Defense**.
+    - **Magic:** **Magic** and/or **Defense**.
+  - Active skills glow emerald with their exact XP share (`100%`, `50%`, or `33%`), at least one skill always remains selected, every style remembers its own split independently (including across Auto-Switch and Rebirth), and the **Sidebar** lights up the active dot on every skill currently receiving XP.
+  - Older saves without `combatXpTargets` automatically hydrate from `meleeStance`.
+- **GitHub Actions CI (`.github/workflows/ci.yml`):** Automated `typecheck`, `test`, and `build` validation on pushes and pull requests to `main`.
+
+### Changed — Lore-Friendly Naming, Bigger Bank & Larger UI Fonts
+- **Emberborn Monsters & Emberforged Gear (100% save-compatible):**
+  - Renamed *Shiny* monsters to **✦ Emberborn** monsters (*Emberborn Monster Lure*, *Apex Hunt* rewards).
+  - Renamed *Shiny* gear to **✨ Emberforged** gear (*Emberglass Loupe*, *Emberforged Hoard*, Bank auto-tag label, Collection Log, and tooltips). Internal IDs remain unchanged so existing saves migrate seamlessly.
+- **Expanded Bank Capacity (160 → 640 max):**
+  - Doubled starting Bank space from `80` → **`160` slots**.
+  - Upgraded *Vault Expansion* (`qol_bank_slots`) to **`+40` slots per rank**, **`12` max ranks** (`costScale: 1.75`, up to **`640`** total Bank slots). Existing saves are upgraded retroactively on load.
+- **Larger, More Readable Small Fonts:** Bumped small `7.5px–12.5px` UI fonts across `theme.css` and all views/modals (including Upgrade Shop titles, descriptions, and bonus labels) to crisp, legible sizes without breaking compact grids.
+
+### Performance & Optimization
+- **WebP Sprite Conversion (89% smaller assets):** Converted 136 sprite/backdrop/portrait PNGs to WebP (resizing `realm_banner` `1344×756 → 960×540` and oversized `1024×1024` female hero portraits → `512×512`), keeping `app_icon.png` / `.ico` intact for Windows.
+  - `public/assets`: **18.35 MB → 2.04 MB** (−89%)
+  - `app.asar`: **19.18 MB → 2.87 MB** (−85%)
+  - Portable `.exe`: **91.49 MB → 75.76 MB** (−15.73 MB!)
+- **Code-Splitting Cleanup:** Extracted `EARLY_GAME_STEPS` into `src/data/guideSteps.ts` (restoring `GuideView` lazy loading and removing the Vite static+dynamic import warning) and lazy-loaded `BankView` (`31.9 kB`). Main JS chunk reduced **687 kB → 641 kB**.
+- **Fewer 10 Hz Re-renders & Coalesced Saves:**
+  - Switched `App` and `TitleBar` to targeted Zustand selectors (isolating `CharacterCreatorHost`), split `AutoLootModal` and `ModalsAndToasts` so closed modals mount nothing, and wrapped shell panels in `React.memo` (`HeaderStatusBar` now uses `getCachedUiModifiers`).
+  - `saveGameState` no longer mutates `state.lastSavedAt` in place, and `saveNow()` coalesces concurrent save requests.
+- **Fixed** duplicate `"Bonfires Bonfires"` text in the early-game guide and aligned Golden Frenzy toast text with the `1.65× Emberforged` multiplier.
+
+---
+
 ## [1.3.0] — 2026-12-27
 
 ### Added — 4 Equipment Loadouts, Tool Level Requirements & Post-Rebirth Mechanics

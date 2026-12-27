@@ -97,7 +97,7 @@ export const ForgeView: React.FC = () => {
             <p className="page-subtitle">
               Temper weapons, armor, relics, and tools up to +20 (+5% base stats &amp; +0.2% DR per rank). <strong>∞ Eternal gear keeps its Forge rank across Rebirth!</strong>
             </p>
-            <div style={{ fontSize: 11.5, color: 'var(--text-dim)', marginTop: 4 }}>
+            <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 4 }}>
               Earn Refinement Stones from <strong>Salvaging spare gear</strong>, Chests, Quests, Daily Tribute, Bounty Shop, Reckless Acrobatics, and Lucky Finds.
             </div>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
@@ -184,7 +184,7 @@ export const ForgeView: React.FC = () => {
                 border: '1px solid var(--border-subtle)',
                 background: 'var(--bg-deep)',
                 color: 'var(--text-main)',
-                fontSize: 12,
+                fontSize: 13,
                 width: 170,
               }}
             />
@@ -240,15 +240,15 @@ export const ForgeView: React.FC = () => {
                       >
                         {item.isEternal ? '∞ ' : item.isShiny ? '✨ ' : ''}{item.name}
                       </span>
-                      <span className={`badge tabular ${maxed ? 'badge-safe' : 'badge-violet'}`} style={{ fontSize: 10 }}>
+                      <span className={`badge tabular ${maxed ? 'badge-safe' : 'badge-violet'}`} style={{ fontSize: 12 }}>
                         +{ref} / 20
                       </span>
                     </div>
                     <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 4 }}>
                       {isEquipped ? (
-                        <span className="badge badge-safe" style={{ fontSize: 9 }}>EQUIPPED</span>
+                        <span className="badge badge-safe" style={{ fontSize: 11 }}>EQUIPPED</span>
                       ) : isInAnySet ? (
-                        <span className="badge badge-gold" style={{ fontSize: 9 }}>IN LOADOUT</span>
+                        <span className="badge badge-gold" style={{ fontSize: 11 }}>IN LOADOUT</span>
                       ) : null}
                       {getItemTags(item)
                         .slice(0, 3)
@@ -286,12 +286,12 @@ export const ForgeView: React.FC = () => {
                 {/* Cost & Actions */}
                 <div style={{ marginTop: 'auto', paddingTop: 6, borderTop: '1px solid var(--border-muted)' }}>
                   {maxed ? (
-                    <div style={{ fontSize: 11.5, color: 'var(--emerald)', fontWeight: 700, textAlign: 'center', padding: '4px 0' }}>
+                    <div style={{ fontSize: 13, color: 'var(--emerald)', fontWeight: 700, textAlign: 'center', padding: '4px 0' }}>
                       ★ Masterfully Forged (+100% Base Stats)
                     </div>
                   ) : (
                     <>
-                      <div className="tabular" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--text-dim)', marginBottom: 6 }}>
+                      <div className="tabular" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: 'var(--text-dim)', marginBottom: 6 }}>
                         <span>
                           Next (+{ref + 1}): <strong style={{ color: 'var(--emerald)' }}>+{(ref + 1) * 5}% stats</strong>
                         </span>

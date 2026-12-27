@@ -4,7 +4,7 @@ import { formatDuration } from '../data/xp';
 import { useGameStore } from '../engine/gameStore';
 import { Sprite } from './Sprite';
 
-export const RandomEventBanner: React.FC = () => {
+export const RandomEventBanner: React.FC = React.memo(() => {
   const characterCreated = useGameStore((s) => s.state.characterCreated);
   const lastDailyClaimDay = useGameStore((s) => s.state.lastDailyClaimDay);
   const loginStreak = useGameStore((s) => s.state.loginStreak);
@@ -37,9 +37,9 @@ export const RandomEventBanner: React.FC = () => {
                 <Sparkles size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} />
                 {re.title}
               </span>
-              <span className="badge badge-gold tabular" style={{ fontSize: 10 }}>{formatDuration(remainingMs)}</span>
+              <span className="badge badge-gold tabular" style={{ fontSize: 12 }}>{formatDuration(remainingMs)}</span>
             </div>
-            <div style={{ fontSize: 11.5, color: 'var(--text-dim)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            <div style={{ fontSize: 13, color: 'var(--text-dim)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               {re.description} <strong style={{ color: 'var(--text-main)' }}>Reward: {re.rewardLabel}</strong>
             </div>
           </div>
@@ -61,7 +61,7 @@ export const RandomEventBanner: React.FC = () => {
             <div style={{ fontWeight: 800, color: 'var(--emerald)', fontSize: 13 }}>
               Daily Tribute Ready (Day {(loginStreak ?? 0) + 1})
             </div>
-            <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>
+            <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>
               Gold, chest, Refinement Stones &amp; +50% Frenzy charge.
             </div>
           </div>
@@ -72,4 +72,4 @@ export const RandomEventBanner: React.FC = () => {
       )}
     </div>
   );
-};
+});

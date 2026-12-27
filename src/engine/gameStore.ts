@@ -42,6 +42,7 @@ import type {
   CharacterAppearance,
   ChestOpenResult,
   CombatStyle,
+  CombatXpSkill,
   EmberEchoId,
   EquipmentSetIndex,
   EquipmentSlot,
@@ -63,6 +64,7 @@ import type {
 import {
   assignSlayerTask,
   autoSwitchEquipmentSetForEnemy,
+  COMBAT_XP_OPTIONS_BY_STYLE,
   eatFood,
   EQUIPMENT_SET_META,
   getLoadoutCombatStyle,
@@ -70,6 +72,7 @@ import {
   hasAutoSwitchLoadout,
   isItemAllowedInSet,
   rollMonsterVariant,
+  sanitizeCombatXpTargets,
   tickCombat,
   triggerCombatSpecial,
 } from './combatEngine';
@@ -126,6 +129,8 @@ let lastRandomEventCheckMs = Date.now();
 let lastRandomEventEndedMs = 0;
 let lastIdleTickMs = 0;
 let isTickRunning = false;
+let saveInFlight: Promise<void> | null = null;
+let saveQueued = false;
 
 function cloneTickState(s: GameState): GameState {
   const skills: GameState['skills'] = { ...s.skills };
@@ -305,6 +310,7 @@ export interface GameStore {
   startWorldBoss: (bossId: string) => void;
   setCombatStyle: (style: CombatStyle) => void;
   setMeleeStance: (stance: MeleeStance) => void;
+  toggleCombatXpSkill: (skillId: CombatXpSkill) => void;
   toggleAutoEat: () => void;
   toggleAutoSpecial: () => void;
   triggerSpecialAttack: () => void;
@@ -707,12 +713,27 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 
   saveNow: async () => {
-    const state = get().state;
-    const res = await saveGameState(state);
-    if (res.ok) {
-      set({ lastSavedAtUi: Date.now() });
-    } else {
-      get().pushToast('Save Failed', res.error, 'crimson');
+    if (saveInFlight) {
+      saveQueued = true;
+      await saveInFlight;
+      return;
+    }
+    saveInFlight = (async () => {
+      do {
+        saveQueued = false;
+        const snapshot = get().state;
+        const res = await saveGameState(snapshot);
+        if (res.ok) {
+          set({ lastSavedAtUi: res.savedAt ?? Date.now() });
+        } else {
+          get().pushToast('Save Failed', res.error, 'crimson');
+        }
+      } while (saveQueued);
+    })();
+    try {
+      await saveInFlight;
+    } finally {
+      saveInFlight = null;
     }
   },
 
@@ -1056,7 +1077,36 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   setMeleeStance: (stance) => {
     const state = structuredClone(get().state);
+    const targets = sanitizeCombatXpTargets(state.combatXpTargets, stance);
+    targets.melee = [stance];
     state.meleeStance = stance;
+    state.combatXpTargets = targets;
+    set({ state });
+  },
+
+  toggleCombatXpSkill: (skillId) => {
+    const state = structuredClone(get().state);
+    const style = state.combatStyle;
+    const allowed = COMBAT_XP_OPTIONS_BY_STYLE[style];
+    if (!allowed.includes(skillId)) return;
+    const targets = sanitizeCombatXpTargets(state.combatXpTargets, state.meleeStance);
+    const current = targets[style] as CombatXpSkill[];
+    let next: CombatXpSkill[];
+    if (current.includes(skillId)) {
+      if (current.length <= 1) return;
+      next = current.filter((s) => s !== skillId);
+    } else {
+      next = allowed.filter((s) => current.includes(s) || s === skillId);
+    }
+    if (style === 'melee') {
+      targets.melee = next as MeleeStance[];
+      state.meleeStance = targets.melee[0];
+    } else if (style === 'ranged') {
+      targets.ranged = next as Array<'ranged' | 'defence'>;
+    } else {
+      targets.magic = next as Array<'magic' | 'defence'>;
+    }
+    state.combatXpTargets = targets;
     set({ state });
   },
 
@@ -1414,7 +1464,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         totalOut.mat_void_crystal || totalOut.mat_refine_stone ? 'gold' : 'emerald',
       );
     } else {
-      get().pushToast('No Gear to Salvage', 'Loot Box has no eligible non-Shiny, non-Unique gear.', 'info');
+      get().pushToast('No Gear to Salvage', 'Loot Box has no eligible non-Emberforged, non-Unique gear.', 'info');
     }
     set({ state });
   },
@@ -1659,7 +1709,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       if (state.surgeCharge >= 100) {
         state.surgeCharge = 0;
         state.frenzyRemainingMs = mods.frenzyDurationMs;
-        get().pushToast('⚡ GOLDEN FRENZY!', `${Math.round(mods.frenzyDurationMs / 1000)}s: +125% Speed, +75% Double, +80% XP, +35% DMG & 2× Shiny!`, 'gold', 'skill_firemaking');
+        get().pushToast('⚡ GOLDEN FRENZY!', `${Math.round(mods.frenzyDurationMs / 1000)}s: +125% Speed, +75% Double, +45% XP, +35% DMG & 1.65× Emberforged!`, 'gold', 'skill_firemaking');
       }
     }
     soundEngine.play('chest');
@@ -2103,7 +2153,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       state.huntingTrophies -= cost;
     }
     bucket[upgradeId] = cur + 1;
-    if (upgradeId === 'qol_bank_slots') state.maxBankSlots += 25;
+    if (upgradeId === 'qol_bank_slots') state.maxBankSlots += 40;
     if (upgradeId === 'qol_auto_replant') state.autoReplantEnabled = true;
     if (upgradeId === 'qol_auto_open_chests') state.autoOpenChestsEnabled = true;
     if (upgradeId === 'qol_auto_pet') state.autoEquipPetEnabled = true;
@@ -2328,7 +2378,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       if (state.surgeCharge >= 100) {
         state.surgeCharge = 0;
         state.frenzyRemainingMs = mods.frenzyDurationMs;
-        get().pushToast('⚡ GOLDEN FRENZY!', `${Math.round(mods.frenzyDurationMs / 1000)}s: +125% Speed, +75% Double, +80% XP, +35% DMG & 2× Shiny!`, 'gold', 'skill_firemaking');
+        get().pushToast('⚡ GOLDEN FRENZY!', `${Math.round(mods.frenzyDurationMs / 1000)}s: +125% Speed, +75% Double, +45% XP, +35% DMG & 1.65× Emberforged!`, 'gold', 'skill_firemaking');
       }
     }
 

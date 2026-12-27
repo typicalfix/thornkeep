@@ -120,10 +120,10 @@ export const AgilityView: React.FC = () => {
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <span className="badge badge-crimson tabular" style={{ fontSize: 11 }}>
+          <span className="badge badge-crimson tabular" style={{ fontSize: 13 }}>
             <Heart size={11} /> HP {state.currentHp}/{mods.maxHp}
           </span>
-          <span className="badge tabular" style={{ fontSize: 11 }}>
+          <span className="badge tabular" style={{ fontSize: 13 }}>
             Trap Hit: ~{trapDmg} HP
           </span>
           <Tooltip
@@ -143,7 +143,7 @@ export const AgilityView: React.FC = () => {
               className={`badge ${
                 safety.status === 'SAFE' ? 'badge-safe' : safety.status === 'RISKY' ? 'badge-risky' : 'badge-lethal'
               }`}
-              style={{ fontSize: 11, cursor: 'help' }}
+              style={{ fontSize: 13, cursor: 'help' }}
             >
               {safety.status}
             </span>
@@ -161,7 +161,7 @@ export const AgilityView: React.FC = () => {
           <select
             value={state.equippedFoodId ?? ''}
             onChange={(e) => equipFood(e.target.value)}
-            style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)', borderRadius: 6, padding: '4px 8px', fontSize: 12 }}
+            style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)', borderRadius: 6, padding: '4px 8px', fontSize: 13 }}
           >
             <option value="">Select Food</option>
             {ownedFoods.map((fid) => (
@@ -188,7 +188,7 @@ export const AgilityView: React.FC = () => {
           <span className="badge badge-gold tabular">+{(s.level * 0.2).toFixed(1)}% Gold Gain</span>
           <span className="badge badge-safe tabular">+{(s.level * 0.35).toFixed(1)}% Heisting Stealth</span>
         </div>
-        <div style={{ fontSize: 11.5, color: 'var(--text-dim)', marginTop: 6 }}>
+        <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 6 }}>
           Every Acrobatics level permanently boosts all five stats above (stacks with Shadow Trials Dodge Rank &amp; Combo).
           {' '}
           <strong style={{ color: s.level >= 100 ? 'var(--emerald)' : 'var(--gold-bright)' }}>
@@ -231,9 +231,9 @@ export const AgilityView: React.FC = () => {
                 {st === 'balanced' && <Zap size={16} color={cfg.color} />}
                 {st === 'reckless' && <Flame size={16} color={cfg.color} />}
                 <span style={{ fontWeight: 700, fontSize: 14, color: cfg.color }}>{cfg.label} Stance</span>
-                {active && <span className="badge badge-gold" style={{ marginLeft: 'auto', fontSize: 9 }}>ACTIVE</span>}
+                {active && <span className="badge badge-gold" style={{ marginLeft: 'auto', fontSize: 11 }}>ACTIVE</span>}
               </div>
-              <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>{cfg.desc}</div>
+              <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>{cfg.desc}</div>
             </button>
           );
         })}
@@ -251,14 +251,14 @@ export const AgilityView: React.FC = () => {
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
                     <span style={{ fontWeight: 700, fontSize: 13 }}>{tr.name}</span>
-                    <span className="tabular" style={{ fontSize: 11, color: unlocked ? 'var(--gold)' : 'var(--crimson)' }}>
+                    <span className="tabular" style={{ fontSize: 13, color: unlocked ? 'var(--gold)' : 'var(--crimson)' }}>
                       Lv {tr.levelReq}
                     </span>
                   </div>
-                  <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>{tr.description}</div>
+                  <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>{tr.description}</div>
                 </div>
               </div>
-              <div className="tabular" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--text-dim)', marginTop: 9 }}>
+              <div className="tabular" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: 'var(--text-dim)', marginTop: 9 }}>
                 <span>+{Math.floor(tr.xpReward * stCfg.rewardMult)} XP</span>
                 <span>{formatNumber(Math.floor(tr.goldMin * stCfg.rewardMult))}–{formatNumber(Math.floor(tr.goldMax * stCfg.rewardMult))}g</span>
                 <span>{Math.min(65, Math.round(tr.chestChance * stCfg.lootMult * 100))}% chest</span>

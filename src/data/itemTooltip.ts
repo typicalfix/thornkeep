@@ -89,7 +89,7 @@ export function buildItemTooltipLines(item: ItemDef, qty?: number, refineLevel =
   }
   if (item.potionCharges) lines.push(`Charges: ${item.potionCharges} actions/attacks per vial.`);
   if (item.isEternal) lines.push('∞ Eternal Artifact: +40% stats, shares set bonuses & CARRIES OVER REBIRTH!');
-  if (item.isShiny) lines.push('✨ Shiny Variant: +20% stats & matches normal set bonuses.');
+  if (item.isShiny) lines.push('✨ Emberforged Variant: +20% stats & matches normal set bonuses.');
   if (item.setId && ARMOR_SETS[item.setId]) {
     const set = ARMOR_SETS[item.setId];
     lines.push(`Set: ${set.name} (2-pc: ${set.twoPieceLabel})`);

@@ -21,7 +21,7 @@ import { useGameStore } from '../engine/gameStore';
 import { canRebirth } from '../engine/rebirthEngine';
 import type { NonCombatSkillId, ViewId } from '../types/game';
 import { resolveHeroPortraitSrc } from './CharacterCreator';
-import { EARLY_GAME_STEPS } from './GuideView';
+import { EARLY_GAME_STEPS } from '../data/guideSteps';
 import { Sprite } from './Sprite';
 
 const QUICK_SKILLS: NonCombatSkillId[] = [
@@ -95,7 +95,7 @@ export const HomeView: React.FC = () => {
             <img src={heroPortrait} alt={state.characterName} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
           </div>
           <div>
-            <div style={{ fontSize: 11, color: 'var(--gold)', textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: 700 }}>
+            <div style={{ fontSize: 13, color: 'var(--gold)', textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: 700 }}>
               Thornkeep Overview
             </div>
             <h1 className="page-title" style={{ marginTop: 1 }}>{state.characterName}</h1>
@@ -126,7 +126,7 @@ export const HomeView: React.FC = () => {
               <div style={{ fontWeight: 700, fontSize: 13.5, color: activeTargetView ? 'var(--gold-bright)' : 'var(--text-main)' }}>
                 {activeLabel}
               </div>
-              <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>{activeSub}</div>
+              <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>{activeSub}</div>
             </div>
           </div>
           {state.activeCombat && (
@@ -188,7 +188,7 @@ export const HomeView: React.FC = () => {
                   Next: {nextGuideStep.title}
                 </span>
               </div>
-              <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>{nextGuideStep.tip}</div>
+              <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 2 }}>{nextGuideStep.tip}</div>
             </div>
           </div>
           <div style={{ display: 'flex', gap: 6, flexShrink: 0, flexWrap: 'wrap' }}>
@@ -225,7 +225,7 @@ export const HomeView: React.FC = () => {
                   <Sprout size={18} color="#5ce09d" />
                   <div>
                     <div style={{ fontWeight: 700, fontSize: 12.5 }}>{readyPlots} Crop{readyPlots > 1 ? 's' : ''} Ready</div>
-                    <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>Farming plots ready to harvest</div>
+                    <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>Farming plots ready to harvest</div>
                   </div>
                 </div>
                 <div style={{ display: 'flex', gap: 5 }}>
@@ -241,7 +241,7 @@ export const HomeView: React.FC = () => {
                   <PackageOpen size={18} color="#c4a4fa" />
                   <div>
                     <div style={{ fontWeight: 700, fontSize: 12.5 }}>{unopenedChests} Unopened Chest{unopenedChests > 1 ? 's' : ''}</div>
-                    <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>Open them in your Vault</div>
+                    <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>Open them in your Vault</div>
                   </div>
                 </div>
                 <button type="button" className="btn btn-sm btn-violet" onClick={() => setView('bank')}>Open Vault</button>
@@ -254,7 +254,7 @@ export const HomeView: React.FC = () => {
                   <ScrollText size={18} color="#5ce09d" />
                   <div>
                     <div style={{ fontWeight: 700, fontSize: 12.5 }}>{claimableQuests} Quest{claimableQuests > 1 ? 's' : ''} Ready</div>
-                    <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>Claim your gold & shard rewards</div>
+                    <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>Claim your gold & shard rewards</div>
                   </div>
                 </div>
                 <button type="button" className="btn btn-sm btn-emerald" onClick={() => setView('quests')}>Claim</button>
@@ -267,7 +267,7 @@ export const HomeView: React.FC = () => {
                   <Sparkles size={18} color="var(--gold-bright)" />
                   <div>
                     <div style={{ fontWeight: 700, fontSize: 12.5 }}>Rebirth Available!</div>
-                    <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>Ascend for permanent Rebirth Shards</div>
+                    <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>Ascend for permanent Rebirth Shards</div>
                   </div>
                 </div>
                 <button type="button" className="btn btn-sm btn-gold" onClick={() => setView('rebirth')}>Altar</button>
@@ -284,7 +284,7 @@ export const HomeView: React.FC = () => {
                       <div style={{ fontWeight: 700, fontSize: 12.5 }}>
                         Bounty: {target?.name ?? 'Monster'} ({state.slayerTask.progress}/{state.slayerTask.required})
                       </div>
-                      <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>Reward: {state.slayerTask.rewardCoins} Bounty Marks</div>
+                      <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>Reward: {state.slayerTask.rewardCoins} Bounty Marks</div>
                     </div>
                   </div>
                   <button
@@ -310,17 +310,17 @@ export const HomeView: React.FC = () => {
               <span style={{ fontWeight: 700, fontSize: 12.5, color: 'var(--gold-bright)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
                 Instant Contracts
               </span>
-              <span className="badge badge-gold tabular" style={{ fontSize: 9.5 }}>
+              <span className="badge badge-gold tabular" style={{ fontSize: 11 }}>
                 +25% Frenzy Charge
               </span>
             </div>
-            <div style={{ display: 'flex', gap: 8, fontSize: 11, color: 'var(--text-dim)', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: 8, fontSize: 13, color: 'var(--text-dim)', flexWrap: 'wrap' }}>
               <span>✦ Lucky Finds: <strong className="tabular">{state.luckyFinds ?? 0}</strong></span>
               <span>💰 Goblins: <strong className="tabular">{state.goblinsSlain ?? 0}</strong></span>
               <span>🔥 Best Streak: <strong className="tabular">{state.bestKillStreak ?? 0}</strong></span>
             </div>
           </div>
-          <div style={{ fontSize: 11.5, color: 'var(--text-dim)', marginTop: -4, marginBottom: 10 }}>
+          <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: -4, marginBottom: 10 }}>
             Complete quick rotating tasks for Gold, Chests, Refinement Stones, and +25% Golden Frenzy charge.
           </div>
           <div className="grid-3">
@@ -333,7 +333,7 @@ export const HomeView: React.FC = () => {
                     <span style={{ fontWeight: 700, fontSize: 13, color: ready ? 'var(--gold-bright)' : 'var(--text-main)' }}>
                       {ct.title}
                     </span>
-                    <span className="tabular" style={{ fontSize: 11, color: ready ? '#5ce09d' : 'var(--text-dim)' }}>
+                    <span className="tabular" style={{ fontSize: 13, color: ready ? '#5ce09d' : 'var(--text-dim)' }}>
                       {ct.progress}/{ct.target}
                     </span>
                   </div>
@@ -341,7 +341,7 @@ export const HomeView: React.FC = () => {
                     <div className="bar-fill" style={{ width: `${pct}%`, background: ready ? '#34c27d' : 'var(--gold)' }} />
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginTop: 2 }}>
-                    <span style={{ fontSize: 11, color: 'var(--text-dim)' }}>
+                    <span style={{ fontSize: 13, color: 'var(--text-dim)' }}>
                       {formatNumber(ct.rewardGold)}g{ct.rewardItemId ? ` + ${ct.rewardItemQty ?? 1}× ${ITEMS[ct.rewardItemId]?.name}` : ''}
                     </span>
                     <button
@@ -367,7 +367,7 @@ export const HomeView: React.FC = () => {
             <Sprite spriteKey="skill_attack" size={38} />
             <div>
               <div style={{ fontWeight: 700, fontSize: 14.5, color: 'var(--gold-bright)' }}>Battle & Loot Hunts</div>
-              <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>
+              <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>
                 {formatNumber(state.totalKills)} total kills · Unique gear: {uniquesFound}/{UNIQUE_DROP_ITEMS.length}
               </div>
             </div>
@@ -384,7 +384,7 @@ export const HomeView: React.FC = () => {
             <Sprite spriteKey="sys_chest" size={38} />
             <div>
               <div style={{ fontWeight: 700, fontSize: 14.5, color: 'var(--gold-bright)' }}>Bank, Forge & Gear</div>
-              <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>
+              <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>
                 {Object.keys(state.bank).length}/{state.maxBankSlots} slots · {state.bank.mat_refine_stone ?? 0} Refine Stones
               </div>
             </div>
@@ -421,7 +421,7 @@ export const HomeView: React.FC = () => {
                   <div style={{ fontWeight: 700, fontSize: 12.5, color: isAct ? 'var(--gold-bright)' : 'var(--text-main)' }}>
                     {def.name}
                   </div>
-                  <div className="tabular" style={{ fontSize: 11, color: 'var(--text-dim)' }}>
+                  <div className="tabular" style={{ fontSize: 13, color: 'var(--text-dim)' }}>
                     Lv {lvl} / 100 {isAct ? '· LIVE' : ''}
                   </div>
                 </div>
@@ -432,7 +432,7 @@ export const HomeView: React.FC = () => {
       </div>
 
       {/* Keyboard Shortcuts Footer */}
-      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', fontSize: 11.5, color: 'var(--text-muted)', padding: '0 4px' }}>
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', fontSize: 13, color: 'var(--text-muted)', padding: '0 4px' }}>
         <span>Shortcuts:</span>
         <span><kbd className="kbd-chip">H</kbd> Overview</span>
         <span><kbd className="kbd-chip">G</kbd> Guide</span>

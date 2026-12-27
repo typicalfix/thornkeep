@@ -22,7 +22,7 @@ const VIEW_META: Partial<Record<ViewId, { label: string; sprite: string }>> = {
   rebirth: { label: 'Rebirth Altar', sprite: 'sys_rebirth' },
 };
 
-export const PinnedBar: React.FC = () => {
+export const PinnedBar: React.FC = React.memo(() => {
   const pinnedViews = useGameStore((s) => s.state.pinnedViews);
   const skills = useGameStore((s) => s.state.skills);
   const view = useGameStore((s) => s.view);
@@ -71,4 +71,4 @@ export const PinnedBar: React.FC = () => {
       </div>
     </nav>
   );
-};
+});

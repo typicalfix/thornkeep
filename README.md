@@ -25,13 +25,13 @@ When you download and run **`Thornkeep-Age-of-Embers-Portable.exe`**, Windows De
 ### Why this download is safe
 - **100% open source:** Every single line of game code, Electron shell logic, and packaging configuration is publicly auditable right here in this repository.
 - **Fully offline:** The game has **zero telemetry, zero ads, zero analytics, and zero external network requests**. All save data stays locally on your machine in `%APPDATA%\thornkeep-age-of-embers\saves\`.
-- **Verify the file hash (v1.3.0):** Run this in PowerShell to confirm your download matches the official release asset:
+- **Verify the file hash (v1.4.0):** Run this in PowerShell to confirm your download matches the official release asset:
   ```powershell
   Get-FileHash .\Thornkeep-Age-of-Embers-Portable.exe -Algorithm SHA256
   ```
   Expected SHA-256:
   ```text
-  59cb0181f4a1498b7e16a78986798b9888f842e9dfdd18f411f375ed9f844f31
+  6619257d6e101900ca252120391fcf261ce722c83b0e5d046e786c19e35fdf3c
   ```
 - **Or build it yourself:** You can inspect the code and run directly from source using `npm install && npm start`, or build your own executable with `npm run package:portable`.
 - **Patch Notes:** See [CHANGELOG.md](CHANGELOG.md) or browse every version on the [GitHub Releases](https://github.com/typicalfix/thornkeep/releases) page.
@@ -46,7 +46,7 @@ When you download and run **`Thornkeep-Age-of-Embers-Portable.exe`**, Windows De
 | Live Combat & Loot Box | Bank Vault, Auto-Tag Tabs & Loadouts |
 | :---: | :---: |
 | ![Combat Arena](docs/screenshots/combat.png) | ![Bank and Equipment Sets](docs/screenshots/bank.png) |
-| *Live combat against Obsidian Drake with Battle Overdrive, `SAFE` Auto-Heal indicator, companion pet, Monster Loot Box, Inventory & Adventure Feed.* | *Custom auto-collect Bank tabs, `∞ Eternal` & `Shiny` gear, active 4-piece set bonus, and isolated Equipment Set editing.* |
+| *Live combat against Obsidian Drake with Battle Overdrive, `SAFE` Auto-Heal indicator, companion pet, Monster Loot Box, Inventory & Adventure Feed.* | *Custom auto-collect Bank tabs, `∞ Eternal` & `Emberforged` gear, active 4-piece set bonus, and isolated Equipment Set editing.* |
 
 | Mythic Two-Phase World Bosses | Shadow Trials (Acrobatics) & Skilling Auto-Heal |
 | :---: | :---: |
@@ -74,6 +74,7 @@ Every skill shows its **live scaling passives** at the top of its screen, culmin
 ### Tactical Combat & Unified Auto-Heal
 
 - **Strict Combat Triangle:** Melee > Ranged > Magic > Melee, awarding accuracy, damage, and damage-reduction advantages/disadvantages.
+- **Shared Combat XP Training:** Click any combination of combat skills directly in the Combat bar (`TRAIN XP:`) to split XP evenly — **Attack / Strength / Defense** for Melee, **Ranged / Defense** for Ranged, and **Magic / Defense** for Magic. Every combat style remembers its own split independently.
 - **4 Equipment Loadouts (3 Fixed + 1 Flex):** Sets `#1 Melee`, `#2 Ranged`, and `#3 Magic` only accept matching style or Hybrid gear, while Set `#4 Flex` accepts any style and is never overridden by Auto-Switch. Editing inactive sets in **Bank & Gear** never interrupts active combat, and slot picker filters (*Hide Normal if ✨/∞ Owned*, *Hide ✨ if ∞ Owned*, *Usable Only*, and Sort) are remembered across sessions. Unlock *Tactical Loadout Codex* (Upgrade Shop) or *Tactical Loadout Signet* (Bounty Shop) to auto-switch Sets `#1–#3` vs enemy weaknesses — and *Beastcaller's Collar* automatically equips your strongest owned pet for the active combat style!
 - **Battle Surge → Battle Overdrive & Style Specials:** Combat charges Battle Surge into a high-tempo **Battle Overdrive** frenzy (boosted attack speed, damage, crit, and lifesteal). Each combat style fires a distinct Special Attack automatically when Auto-Special is enabled.
 - **Auto-Heal Everywhere:** A single unified **Auto-Heal** system and live `SAFE / RISKY / LETHAL` calculator protect you across **Combat**, **Heisting**, and **Acrobatics**, pulling food from both Inventory and Bank — with peaceful out-of-combat HP regen and safe knockout retreats (no gear loss).
@@ -82,7 +83,7 @@ Every skill shows its **live scaling passives** at the top of its screen, culmin
 ### World Content, Dungeons & Rebirth Endgame
 
 - **6 Combat Zones & 43 Bespoke Monsters:** Whispering Woods, Sunken Bone Crypts, Ashen Citadel, Dreadspire Ridge, Shattered Void, and Astral Sanctum — every monster has its own painted sprite and dedicated drop table.
-- **✨ Shiny Monsters:** Rare glowing variants with higher HP/damage that drop `3×` Gold, `2.25×` XP, `2.5×` Drop Rate, `3×` Shiny/Eternal gear odds, and `+2` bonus loot rolls.
+- **✦ Emberborn Monsters:** Rare glowing variants with higher HP/damage that drop `3×` Gold, `2.25×` XP, `2.5×` Drop Rate, `3×` Emberforged/Eternal gear odds, and `+2` bonus loot rolls.
 - **6 Zone-Cycling Endless Dungeons:** Climb infinite scaled floors with floor-10 guardians, persistent checkpoints, auto-exit targets, and milestone caches.
 - **9 Two-Phase World Bosses:** Including 3 apex sovereigns (*Kaelor*, *Veyla*, *Thalor*) dropping ultra-rare 5-piece Melee, Ranged, and Magic sets.
 - **Altar of Rebirth, Ember Echoes & Ascended Trials:** Ascend once all 21 skills hit Lv 100 and eligible quests are claimed. Unlock **6 slottable Ember Echoes** (up to 3 active slots at R4+), **4 stackable Ascended Trials** (*Ironclad Vow*, *Glass Cannon*, *Apex Hunt*, *Ascetic Rush*), **56 Quests**, **18 permanent Challenges**, a **16-node Talent Tree**, and Ascension Milestones — while preserving Pets, Appearance, Factions (up to Rank 20), Hunting Store, QoL Upgrades, Achievements, Bank Tabs, Ember Echoes, Challenges, and **∞ Eternal Gear**.
@@ -91,12 +92,12 @@ Every skill shows its **live scaling passives** at the top of its screen, culmin
 
 - **32-Slot Stackable Inventory & Live Adventure Feed:** Tracks kills, drops, level-ups, and Collection Log entries directly above your bag (plus a full searchable Adventure Log page).
 - **Monster Loot Box:** Dedicated drop tray under the enemy with Auto-Loot Magnet routing (`Loot Box` / `→ Inv` / `→ Bank`), 1-click **Salvage Gear**, and loot-box chest auto-opening.
-- **Traditional Drag-and-Drop Bank:** Custom player tabs with **18 Auto-Collect Item Tags** (`Melee`, `Ranged`, `Magic`, `Hybrid`, `Accessories`, `Tools`, `Metals`, `Crafting Mat`, `Logs`, `Bones`, `Raw Fish`, `Seeds & Herbs`, `Food`, `Potions`, `Chests`, `Unique`, `Shiny`, `Eternal`), Placeholders, and sorting by Rarity, Tag/Style, Req Lv, Slot, Value, Type, Qty, or Name.
-- **Gear Salvaging & Auto-Sell / Auto-Salvage:** Choose between selling unwanted gear for Gold or salvaging it into crafting materials plus a chance at **Refinement Stones** and **Void Crystals**. Unlock *Merchant's Ledger* (Auto-Sell), *Runesmith's Crucible* (Auto-Salvage), and *Master Crucible* in the **Upgrade Shop**, then configure rarity rules, **`Normal Gear When ✨ Shiny / ∞ Eternal Is Owned`**, safety guards, and per-item overrides inside **Auto-Rules** (never destroys locked, equipped, Master Mantle, or `∞ Eternal` gear).
+- **Traditional Drag-and-Drop Bank (160 → 640 slots):** Starts with **160 slots** (expandable up to **640** via *Vault Expansion*). Custom player tabs with **18 Auto-Collect Item Tags** (`Melee`, `Ranged`, `Magic`, `Hybrid`, `Accessories`, `Tools`, `Metals`, `Crafting Mat`, `Logs`, `Bones`, `Raw Fish`, `Seeds & Herbs`, `Food`, `Potions`, `Chests`, `Unique`, `Emberforged`, `Eternal`), Placeholders, and sorting by Rarity, Tag/Style, Req Lv, Slot, Value, Type, Qty, or Name.
+- **Gear Salvaging & Auto-Sell / Auto-Salvage:** Choose between selling unwanted gear for Gold or salvaging it into crafting materials plus a chance at **Refinement Stones** and **Void Crystals**. Unlock *Merchant's Ledger* (Auto-Sell), *Runesmith's Crucible* (Auto-Salvage), and *Master Crucible* in the **Upgrade Shop**, then configure rarity rules, **`Normal Gear When ✨ Emberforged / ∞ Eternal Is Owned`**, safety guards, and per-item overrides inside **Auto-Rules** (never destroys locked, equipped, Master Mantle, or `∞ Eternal` gear).
 - **Upgrade Forge:** Refine any gear up to **+20** (`+100%` base stats and `+4%` DR).
 - **Three Rare Gear Tiers:**
   - **★ Unique Drops:** Monster-exclusive relics with special combat effects that act as **Wildcard Set Pieces** (never break set bonuses).
-  - **✨ Shiny Gear:** `+20%` stats, full set-bonus compatibility.
+  - **✨ Emberforged Gear:** `+20%` stats, full set-bonus compatibility.
   - **∞ Eternal Artifacts:** Ultra-rare prismatic tier with **`+40%` stats, faster weapons, `6×` value**, set-bonus compatibility, and **permanent Rebirth carry-over (including Forge refinement)**.
 
 ### Customization & Quality of Life

@@ -28,7 +28,7 @@ export const BANK_TAB_RULES: BankTabRuleDef[] = [
   { id: 'potions', label: 'Potions', description: 'Elixirs and combat/skilling draughts.', defaultSprite: 'item_potion', group: 'consumable' },
   { id: 'chests', label: 'Chests', description: 'Openable chests and reliquaries.', defaultSprite: 'sys_chest', group: 'consumable' },
   { id: 'unique', label: 'Unique', description: 'Monster-exclusive unique relics.', defaultSprite: 'item_sword', group: 'special' },
-  { id: 'shiny', label: 'Shiny', description: 'Sparkling +20% stat shiny variants.', defaultSprite: 'item_plate', group: 'special' },
+  { id: 'shiny', label: 'Emberforged', description: 'Blazing +20% stat Emberforged variants.', defaultSprite: 'item_plate', group: 'special' },
   { id: 'eternal', label: 'Eternal', description: 'Ultra-rare +40% stat Eternal gear that carries over Rebirth.', defaultSprite: 'item_sword', group: 'special' },
 ];
 
@@ -58,7 +58,7 @@ export const BANK_TAB_PRESETS: BankTabPreset[] = [
   { id: 'tools', name: 'Tools', rules: ['tools'] },
   { id: 'accessories', name: 'Relics & Capes', rules: ['accessories'] },
   { id: 'unique', name: 'Unique Drops', rules: ['unique'] },
-  { id: 'shiny', name: 'Shiny Gear', rules: ['shiny'] },
+  { id: 'shiny', name: 'Emberforged Gear', rules: ['shiny'] },
   { id: 'eternal', name: 'Eternal Gear', rules: ['eternal'] },
 ];
 

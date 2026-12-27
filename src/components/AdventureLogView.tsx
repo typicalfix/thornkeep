@@ -50,7 +50,7 @@ export const AdventureLogView: React.FC = () => {
           <div>
             <h1 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               Adventure Feed
-              <span className={`badge ${enabled ? 'badge-safe' : 'badge-risky'}`} style={{ fontSize: 10 }}>
+              <span className={`badge ${enabled ? 'badge-safe' : 'badge-risky'}`} style={{ fontSize: 12 }}>
                 {enabled ? '● LIVE' : 'PAUSED'}
               </span>
             </h1>
@@ -98,7 +98,7 @@ export const AdventureLogView: React.FC = () => {
                 {f.label}
               </button>
             ))}
-            <span className="tabular" style={{ fontSize: 11, color: 'var(--text-muted)', alignSelf: 'center', marginLeft: 6 }}>
+            <span className="tabular" style={{ fontSize: 13, color: 'var(--text-muted)', alignSelf: 'center', marginLeft: 6 }}>
               {filtered.length} entries
             </span>
           </div>
@@ -109,7 +109,7 @@ export const AdventureLogView: React.FC = () => {
               placeholder="Filter feed..."
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              style={{ padding: '6px 10px 6px 30px', borderRadius: 6, border: '1px solid var(--border-subtle)', background: 'var(--bg-deep)', fontSize: 12, width: 190 }}
+              style={{ padding: '6px 10px 6px 30px', borderRadius: 6, border: '1px solid var(--border-subtle)', background: 'var(--bg-deep)', fontSize: 13, width: 190 }}
             />
           </div>
         </div>

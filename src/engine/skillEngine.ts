@@ -173,7 +173,7 @@ export function rollShinyItemId(
     if (ev) {
       ev.sounds.push('chest');
       ev.notifications.push({
-        title: `✨ SHINY ${baseDef.name.toUpperCase()}!`,
+        title: `✨ EMBERFORGED ${baseDef.name.toUpperCase()}!`,
         body: `${sourceLabel ? sourceLabel + ' — ' : ''}+20% stats & matches set bonus!`,
         tone: 'violet',
         spriteKey: baseDef.spriteKey,
@@ -948,7 +948,7 @@ function runSingleStandardAction(
     if (canBeShiny(outItem)) {
       const total = out.qty * qtyMult;
       for (let i = 0; i < total; i++) {
-        const finalId = rollShinyItemId(state, out.itemId, 0.03, mods, rng, ev, 'Forged Shiny');
+        const finalId = rollShinyItemId(state, out.itemId, 0.03, mods, rng, ev, 'Emberforged Craft');
         if (!tryAutoHandleLootDrop(state, finalId, 1, rng, ev, skillDest, true).handled) {
           if (skillDest === 'bank') addItemToBank(state, finalId, 1, ev);
           else addItemToInventory(state, finalId, 1, ev);
@@ -1056,7 +1056,7 @@ function runSingleStandardAction(
       ev.sounds.push('levelup');
       ev.notifications.push({
         title: '⚡ GOLDEN FRENZY!',
-        body: `${Math.round(mods.frenzyDurationMs / 1000)}s: +125% Speed, +75% Double, +45% XP, +35% DMG & 1.65× Shiny!`,
+        body: `${Math.round(mods.frenzyDurationMs / 1000)}s: +125% Speed, +75% Double, +45% XP, +35% DMG & 1.65× Emberforged!`,
         tone: 'gold',
         spriteKey: 'skill_firemaking',
       });
@@ -1255,7 +1255,7 @@ export function resolveAgilityTrialRun(
         ev.sounds.push('levelup');
         ev.notifications.push({
           title: '⚡ GOLDEN FRENZY!',
-          body: `${Math.round(mods.frenzyDurationMs / 1000)}s: +125% Speed, +75% Double, +45% XP, +35% DMG & 1.65× Shiny!`,
+          body: `${Math.round(mods.frenzyDurationMs / 1000)}s: +125% Speed, +75% Double, +45% XP, +35% DMG & 1.65× Emberforged!`,
           tone: 'gold',
           spriteKey: 'skill_firemaking',
         });

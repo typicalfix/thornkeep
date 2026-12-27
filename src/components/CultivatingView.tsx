@@ -24,7 +24,7 @@ export const CultivatingView: React.FC = () => {
             <p className="page-subtitle">
               All plots grow in parallel in real time — even while fighting World Bosses or offline!
             </p>
-            <div style={{ fontSize: 11.5, color: 'var(--text-dim)', marginTop: 4 }}>
+            <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 4 }}>
               <strong>Allotment</strong> = Healing Food · <strong>Herb</strong> = Alchemy Herbs · <strong>Spirit</strong> = Endgame Fruit.
               Seeds drop from Logging, Hunting, Heisting, Chests &amp; Monsters.
             </div>
@@ -90,14 +90,14 @@ export const CultivatingView: React.FC = () => {
         return (
           <div className="skill-passive-bar" style={{ marginBottom: 14 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, fontWeight: 800, color: 'var(--gold-bright)' }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 13, fontWeight: 800, color: 'var(--gold-bright)' }}>
                 <Award size={13} /> Level Passives:
               </span>
               {pInfo.liveBadges.map((b) => (
                 <span key={b} className="item-stat-pill mod tabular">{b}</span>
               ))}
             </div>
-            <div style={{ fontSize: 11, color: pInfo.masterUnlocked ? 'var(--emerald)' : 'var(--text-dim)' }}>
+            <div style={{ fontSize: 13, color: pInfo.masterUnlocked ? 'var(--emerald)' : 'var(--text-dim)' }}>
               <strong>{pInfo.masterUnlocked ? '★ Lv 100 Master Perk Active:' : 'Lv 100 Master Perk:'}</strong> {pInfo.masterPerk}
               {pInfo.skillcapeName ? ` (+ ${pInfo.skillcapeName})` : ''}
             </div>
@@ -119,7 +119,7 @@ export const CultivatingView: React.FC = () => {
                   <Sprout size={14} style={{ verticalAlign: 'middle', marginRight: 5 }} />
                   {plot.plotType} Plot
                 </span>
-                <span className="badge tabular" style={{ fontSize: 10 }}>
+                <span className="badge tabular" style={{ fontSize: 12 }}>
                   {plot.unlocked ? (plot.ready ? 'READY' : seed ? 'GROWING' : 'EMPTY') : 'LOCKED'}
                 </span>
               </div>
@@ -127,7 +127,7 @@ export const CultivatingView: React.FC = () => {
               {!plot.unlocked ? (
                 <div style={{ textAlign: 'center', padding: '22px 0' }}>
                   <Lock size={28} color="var(--text-muted)" />
-                  <p style={{ color: 'var(--text-dim)', fontSize: 12 }}>Unlock this plot permanently.</p>
+                  <p style={{ color: 'var(--text-dim)', fontSize: 13 }}>Unlock this plot permanently.</p>
                   <button
                     type="button"
                     className="btn btn-gold"
@@ -143,10 +143,10 @@ export const CultivatingView: React.FC = () => {
                     <Sprite spriteKey={seed.spriteKey} filter={seed.spriteFilter} size={42} />
                     <div>
                       <div style={{ fontWeight: 700 }}>{ITEMS[seed.cropOutputId ?? '']?.name ?? seed.name}</div>
-                      <div className="tabular" style={{ fontSize: 11.5, color: plot.ready ? 'var(--emerald)' : 'var(--text-dim)' }}>
+                      <div className="tabular" style={{ fontSize: 13, color: plot.ready ? 'var(--emerald)' : 'var(--text-dim)' }}>
                         {plot.ready ? 'Ready to harvest!' : `${formatDuration(remainingMs)} remaining`}
                       </div>
-                      {plot.compostApplied && <span className="badge badge-safe" style={{ fontSize: 9.5 }}>+50% Compost</span>}
+                      {plot.compostApplied && <span className="badge badge-safe" style={{ fontSize: 11 }}>+50% Compost</span>}
                     </div>
                   </div>
                   <div className="bar-track" style={{ height: 10 }}>
@@ -188,8 +188,8 @@ export const CultivatingView: React.FC = () => {
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                           <Sprite spriteKey={sd.spriteKey} filter={sd.spriteFilter} size={24} />
                           <div>
-                            <div style={{ fontSize: 12, fontWeight: 600 }}>{sd.name}</div>
-                            <div className="tabular" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+                            <div style={{ fontSize: 13, fontWeight: 600 }}>{sd.name}</div>
+                            <div className="tabular" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                               Own {qty} · {formatDuration(sd.growTimeMs ?? 60_000)} · +{Math.floor((sd.farmXp ?? 0) * mods.skillXpMult('cultivating'))} XP
                             </div>
                           </div>

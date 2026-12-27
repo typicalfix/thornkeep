@@ -113,7 +113,7 @@ export const CollectionLogView: React.FC = () => {
     { key: 'monsters', title: 'Monster Bestiary', done: stats.monstersSlain, total: stats.monstersTotal, color: '#cf4455', sprite: 'skill_attack', note: 'Zone monsters defeated at least once' },
     { key: 'bosses', title: 'World Bosses', done: stats.bossesSlain, total: stats.bossesTotal, color: '#9564ed', sprite: 'boss_morvane', note: 'Apex sovereign encounters cleared' },
     { key: 'pets', title: 'Companions & Pets', done: stats.petsOwned, total: stats.petsTotal, color: '#34c27d', sprite: 'pet_ember_fox', note: 'Permanent allies across Rebirth' },
-    { key: 'shiny', title: 'Shiny Variants', done: stats.shinyCount, total: stats.shinyTotal, color: '#69c2f2', sprite: 'item_plate', note: `${state.shinyFound ?? 0} total shiny drops rolled` },
+    { key: 'shiny', title: 'Emberforged Variants', done: stats.shinyCount, total: stats.shinyTotal, color: '#69c2f2', sprite: 'item_plate', note: `${state.shinyFound ?? 0} total Emberforged drops rolled` },
     { key: 'eternal', title: '∞ Eternal Artifacts', done: stats.eternalCount, total: stats.eternalTotal, color: '#7cf6ff', sprite: 'item_sword', note: `${state.eternalFound ?? 0} found · +40% stats & keeps across Rebirth!` },
   ];
 
@@ -151,7 +151,7 @@ export const CollectionLogView: React.FC = () => {
           ['monsters', `Bestiary (${stats.monstersSlain}/${stats.monstersTotal})`],
           ['bosses', `Bosses (${stats.bossesSlain}/${stats.bossesTotal})`],
           ['uniques', `★ Uniques (${stats.uniquesFound}/${stats.uniquesTotal})`],
-          ['shiny', `✨ Shiny (${stats.shinyCount})`],
+          ['shiny', `✨ Emberforged (${stats.shinyCount})`],
           ['eternal', `∞ Eternal (${stats.eternalCount})`],
           ['pets', `Pets (${stats.petsOwned}/${stats.petsTotal})`],
           ['items', `Items (${stats.itemsFound}/${stats.itemsTotal})`],
@@ -184,7 +184,7 @@ export const CollectionLogView: React.FC = () => {
             </div>
             {nextMilestone && (
               <div style={{ marginBottom: 10 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--text-dim)', marginBottom: 3 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: 'var(--text-dim)', marginBottom: 3 }}>
                   <span>Next: <strong style={{ color: 'var(--text-main)' }}>{nextMilestone.name}</strong> ({nextMilestone.label})</span>
                   <span className="tabular">{collectionScore} / {nextMilestone.entriesRequired}</span>
                 </div>
@@ -214,14 +214,14 @@ export const CollectionLogView: React.FC = () => {
                     }}
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
-                      <strong style={{ fontSize: 11.5, color: done ? 'var(--emerald)' : 'var(--text-main)' }}>
+                      <strong style={{ fontSize: 13, color: done ? 'var(--emerald)' : 'var(--text-main)' }}>
                         {done ? '✓ ' : ''}{ms.name}
                       </strong>
-                      <span className={`badge tabular ${done ? 'badge-safe' : 'badge-gold'}`} style={{ fontSize: 9 }}>
+                      <span className={`badge tabular ${done ? 'badge-safe' : 'badge-gold'}`} style={{ fontSize: 11 }}>
                         {ms.entriesRequired}
                       </span>
                     </div>
-                    <div style={{ fontSize: 10.5, color: done ? '#a5f0cb' : 'var(--text-dim)', marginTop: 3 }}>
+                    <div style={{ fontSize: 12, color: done ? '#a5f0cb' : 'var(--text-dim)', marginTop: 3 }}>
                       {ms.label}
                     </div>
                   </div>
@@ -245,11 +245,11 @@ export const CollectionLogView: React.FC = () => {
                   <Sprite spriteKey={c.sprite} size={40} />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontWeight: 700, fontSize: 13.5, color: 'var(--text-main)' }}>{c.title}</div>
-                    <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>{c.note}</div>
+                    <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>{c.note}</div>
                   </div>
                 </div>
                 <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, marginBottom: 4 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 4 }}>
                     <span className="tabular" style={{ fontWeight: 700, color: c.color }}>{c.done} / {c.total}</span>
                     <span className="tabular" style={{ color: 'var(--text-muted)' }}>{pct}%</span>
                   </div>
@@ -264,19 +264,19 @@ export const CollectionLogView: React.FC = () => {
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--gold-bright)', fontWeight: 700 }}>
               <Trophy size={16} /> Lifetime Milestones
             </div>
-            <div className="tabular" style={{ fontSize: 12, color: 'var(--text-dim)' }}>
+            <div className="tabular" style={{ fontSize: 13, color: 'var(--text-dim)' }}>
               Total Monsters Slain: <strong style={{ color: 'var(--text-main)' }}>{formatNumber(state.totalKills)}</strong>
             </div>
-            <div className="tabular" style={{ fontSize: 12, color: 'var(--text-dim)' }}>
+            <div className="tabular" style={{ fontSize: 13, color: 'var(--text-dim)' }}>
               Chests Opened: <strong style={{ color: 'var(--text-main)' }}>{formatNumber(state.totalChestsOpened)}</strong>
             </div>
-            <div className="tabular" style={{ fontSize: 12, color: 'var(--text-dim)' }}>
-              Shiny Drops Rolled: <strong style={{ color: '#f6d37f' }}>{formatNumber(state.shinyFound ?? 0)}</strong>
+            <div className="tabular" style={{ fontSize: 13, color: 'var(--text-dim)' }}>
+              Emberforged Drops Rolled: <strong style={{ color: '#f6d37f' }}>{formatNumber(state.shinyFound ?? 0)}</strong>
             </div>
-            <div className="tabular" style={{ fontSize: 12, color: 'var(--text-dim)' }}>
+            <div className="tabular" style={{ fontSize: 13, color: 'var(--text-dim)' }}>
               ∞ Eternal Artifacts: <strong style={{ color: '#7cf6ff' }}>{formatNumber(state.eternalFound ?? 0)}</strong>
             </div>
-            <div className="tabular" style={{ fontSize: 12, color: 'var(--text-dim)' }}>
+            <div className="tabular" style={{ fontSize: 13, color: 'var(--text-dim)' }}>
               Lucky Finds: <strong style={{ color: 'var(--emerald)' }}>{formatNumber(state.luckyFinds ?? 0)}</strong>
             </div>
           </div>
@@ -300,10 +300,10 @@ export const CollectionLogView: React.FC = () => {
                       {kills > 0 && <CheckCircle2 size={13} color="var(--emerald)" />}
                       <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{m.name}</span>
                     </div>
-                    <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>
+                    <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>
                       Lv {m.combatLevel} · {zone?.name ?? 'Zone'}
                     </div>
-                    <div className="tabular" style={{ fontSize: 11, color: kills > 0 ? 'var(--gold-bright)' : 'var(--text-muted)', marginTop: 2 }}>
+                    <div className="tabular" style={{ fontSize: 13, color: kills > 0 ? 'var(--gold-bright)' : 'var(--text-muted)', marginTop: 2 }}>
                       Slain: {formatNumber(kills)}
                     </div>
                   </div>
@@ -351,14 +351,14 @@ export const CollectionLogView: React.FC = () => {
                   <Sprite spriteKey={b.monsterId} size={56} />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontWeight: 700, fontSize: 14, color: 'var(--gold-bright)' }}>{b.name}</div>
-                    <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>{b.title}</div>
+                    <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>{b.title}</div>
                     <div style={{ display: 'flex', gap: 5, marginTop: 4, flexWrap: 'wrap' }}>
-                      <span className="badge badge-violet tabular" style={{ fontSize: 9.5 }}>Kills: {formatNumber(kills)}</span>
-                      {cleared && <span className="badge badge-safe" style={{ fontSize: 9.5 }}>First Clear ✓</span>}
+                      <span className="badge badge-violet tabular" style={{ fontSize: 11 }}>Kills: {formatNumber(kills)}</span>
+                      {cleared && <span className="badge badge-safe" style={{ fontSize: 11 }}>First Clear ✓</span>}
                     </div>
                   </div>
                 </div>
-                <p style={{ fontSize: 11.5, color: 'var(--text-dim)', margin: '8px 0' }}>{b.description}</p>
+                <p style={{ fontSize: 13, color: 'var(--text-dim)', margin: '8px 0' }}>{b.description}</p>
                 {uniq && (
                   <Tooltip
                     title={`★ ${uniq.name}`}
@@ -399,8 +399,8 @@ export const CollectionLogView: React.FC = () => {
                     <div style={{ fontWeight: 700, fontSize: 13.5, color: `var(--rarity-${item.rarity})` }}>
                       ★ {item.name}
                     </div>
-                    <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>From: <strong>{src}</strong></div>
-                    <span className={`badge ${found ? 'badge-safe' : 'badge-unique'}`} style={{ marginTop: 4, fontSize: 9.5 }}>
+                    <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>From: <strong>{src}</strong></div>
+                    <span className={`badge ${found ? 'badge-safe' : 'badge-unique'}`} style={{ marginTop: 4, fontSize: 11 }}>
                       {found ? 'Collected ✓' : 'Missing'}
                     </span>
                   </div>
@@ -412,7 +412,7 @@ export const CollectionLogView: React.FC = () => {
                     accent="#c4a4fa"
                     lines={[item.uniqueEffect.description, 'Also acts as a Wildcard Set piece (never breaks set bonuses).']}
                   >
-                    <div style={{ fontSize: 11, color: '#d4b8ff', marginTop: 8, cursor: 'help' }}>
+                    <div style={{ fontSize: 13, color: '#d4b8ff', marginTop: 8, cursor: 'help' }}>
                       ⚡ <strong>{item.uniqueEffect.name}:</strong> {item.uniqueEffect.description}
                     </div>
                   </Tooltip>
@@ -436,7 +436,7 @@ export const CollectionLogView: React.FC = () => {
           <div className="panel" style={{ marginBottom: 14, display: 'flex', alignItems: 'center', gap: 12 }}>
             <Sparkles size={20} color="#f6d37f" />
             <div style={{ fontSize: 12.5, color: 'var(--text-dim)' }}>
-              Shiny gear rolls with <strong style={{ color: 'var(--gold-bright)' }}>+20% stats</strong>, 2.5× gold value, and full set bonus compatibility! Found when crafting (4%), from monsters (3.5%), World Bosses (6%), and chests (5.5%).
+              Emberforged gear rolls with <strong style={{ color: 'var(--gold-bright)' }}>+20% stats</strong>, 2.5× gold value, and full set bonus compatibility! Found when crafting (3%), from monsters (2.6%), World Bosses (4.5%), and chests (4%).
               Total shiny items obtained: <strong className="tabular" style={{ color: '#f6d37f' }}>{formatNumber(state.shinyFound ?? 0)}</strong>.
             </div>
           </div>
@@ -454,8 +454,8 @@ export const CollectionLogView: React.FC = () => {
                   title={`${item.name} — +20% stats`}
                 >
                   <Sprite spriteKey={item.spriteKey} filter={item.spriteFilter} size={42} />
-                  <div style={{ fontSize: 9.5, color: '#f6d37f', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    ✨ {item.name.replace(/^Shiny\s+/i, '')}
+                  <div style={{ fontSize: 11, color: '#f6d37f', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    ✨ {item.name.replace(/^(?:Emberforged|Shiny)\s+/i, '')}
                   </div>
                 </div>
               ))}
@@ -469,13 +469,13 @@ export const CollectionLogView: React.FC = () => {
           <div className="panel" style={{ marginBottom: 14, display: 'flex', alignItems: 'center', gap: 12, borderColor: 'rgba(124,246,255,0.5)' }}>
             <Sparkles size={20} color="#7cf6ff" />
             <div style={{ fontSize: 12.5, color: 'var(--text-dim)' }}>
-              <strong style={{ color: '#7cf6ff' }}>∞ Eternal Artifacts</strong> are ultra-rare prismatic upgrades rolled from any gear drop, craft, or chest (~6.5% of a Shiny roll, boosted by Shiny Monsters, Golden Frenzy, and Shiny Lens!). They boast <strong style={{ color: '#b8fbff' }}>+40% stats, faster weapons, 6× value</strong>, full set-bonus compatibility, and <strong style={{ color: 'var(--gold-bright)' }}>permanently carry over Rebirth along with their Forge refinement!</strong>
+              <strong style={{ color: '#7cf6ff' }}>∞ Eternal Artifacts</strong> are ultra-rare prismatic upgrades rolled from any gear drop, craft, or chest (~6% of an Emberforged roll, boosted by Emberborn Monsters, Golden Frenzy, and Emberglass Loupe!). They boast <strong style={{ color: '#b8fbff' }}>+40% stats, faster weapons, 6× value</strong>, full set-bonus compatibility, and <strong style={{ color: 'var(--gold-bright)' }}>permanently carry over Rebirth along with their Forge refinement!</strong>
               {' '}Total Eternal items found: <strong className="tabular" style={{ color: '#7cf6ff' }}>{formatNumber(state.eternalFound ?? 0)}</strong>.
             </div>
           </div>
           {discoveredEternals.length === 0 ? (
             <div className="panel" style={{ textAlign: 'center', color: 'var(--text-dim)', padding: 36 }}>
-              No ∞ Eternal artifacts discovered yet. Hunt Shiny monsters, open chests, and forge during Golden Frenzy for your best odds!
+              No ∞ Eternal artifacts discovered yet. Hunt Emberborn monsters, open chests, and forge during Golden Frenzy for your best odds!
             </div>
           ) : (
             <div className="grid-bank">
@@ -487,7 +487,7 @@ export const CollectionLogView: React.FC = () => {
                   title={`${item.name} — +40% stats & carries over Rebirth!`}
                 >
                   <Sprite spriteKey={item.spriteKey} filter={item.spriteFilter} size={42} />
-                  <div style={{ fontSize: 9.5, color: '#7cf6ff', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  <div style={{ fontSize: 11, color: '#7cf6ff', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     ∞ {item.name.replace(/^Eternal\s+/i, '')}
                   </div>
                 </div>
@@ -515,16 +515,16 @@ export const CollectionLogView: React.FC = () => {
                     <div style={{ fontWeight: 700, color: owned ? 'var(--gold-bright)' : 'var(--text-dim)' }}>
                       {owned ? pet.name : 'Undiscovered Pet'}
                     </div>
-                    <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>Source: {pet.sourceLabel}</div>
-                    <span className={`badge ${owned ? 'badge-safe' : 'badge-gold'}`} style={{ marginTop: 4, fontSize: 9.5 }}>
+                    <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>Source: {pet.sourceLabel}</div>
+                    <span className={`badge ${owned ? 'badge-safe' : 'badge-gold'}`} style={{ marginTop: 4, fontSize: 11 }}>
                       {owned ? 'Owned ✓' : 'Locked'}
                     </span>
                   </div>
                 </div>
-                <div style={{ fontSize: 11, color: owned ? 'var(--emerald)' : 'var(--text-muted)', marginTop: 6 }}>
+                <div style={{ fontSize: 13, color: owned ? 'var(--emerald)' : 'var(--text-muted)', marginTop: 6 }}>
                   {owned ? pet.passiveLabel : 'Bonus: ???'}
                 </div>
-                <div style={{ fontSize: 10.5, color: 'var(--text-muted)', marginTop: 2 }}>
+                <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
                   {owned ? `Companion Skill: ${pet.companionSkillName} (${pet.companionSkillKind})` : 'Companion Skill: ???'}
                 </div>
               </div>
@@ -543,7 +543,7 @@ export const CollectionLogView: React.FC = () => {
                 placeholder="Search items..."
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                style={{ padding: '5px 10px 5px 28px', borderRadius: 6, border: '1px solid var(--border-subtle)', background: 'var(--bg-deep)', fontSize: 12, width: 180 }}
+                style={{ padding: '5px 10px 5px 28px', borderRadius: 6, border: '1px solid var(--border-subtle)', background: 'var(--bg-deep)', fontSize: 13, width: 180 }}
               />
             </div>
             {(['all', 'found', 'missing'] as const).map((s) => (
@@ -603,7 +603,7 @@ export const CollectionLogView: React.FC = () => {
                       filter={found ? item.spriteFilter : 'brightness(0.1) saturate(0)'}
                       size={38}
                     />
-                    <div style={{ fontSize: 9.5, color: found ? 'var(--text-dim)' : 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    <div style={{ fontSize: 11, color: found ? 'var(--text-dim)' : 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                       {found ? item.name : '???'}
                     </div>
                   </div>

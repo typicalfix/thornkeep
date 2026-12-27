@@ -40,11 +40,11 @@ export const ShopView: React.FC = () => {
               return (
                 <div key={u.id} className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
                   <div>
-                    <div style={{ fontWeight: 700, fontSize: 13.5 }}>
-                      {u.name} <span className="tabular" style={{ color: 'var(--gold)', fontSize: 11.5 }}>({unlockedViaBounty ? '1' : cur}/{u.maxLevel})</span>
+                    <div style={{ fontWeight: 700, fontSize: 14.5 }}>
+                      {u.name} <span className="tabular" style={{ color: 'var(--gold)', fontSize: 13 }}>({unlockedViaBounty ? '1' : cur}/{u.maxLevel})</span>
                     </div>
-                    <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>{u.description}</div>
-                    <div style={{ fontSize: 11, color: '#5ce09d', marginTop: 2 }}>{u.effectLabel}</div>
+                    <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>{u.description}</div>
+                    <div style={{ fontSize: 13, color: '#5ce09d', marginTop: 2 }}>{u.effectLabel}</div>
                   </div>
                   <div style={{ display: 'flex', gap: 6, flexShrink: 0, alignItems: 'center' }}>
                     {maxed && (u.id === 'qol_auto_sell' || u.id === 'qol_auto_salvage') && (
@@ -73,7 +73,7 @@ export const ShopView: React.FC = () => {
 
         <div className="panel">
           <h3 style={{ margin: '0 0 12px', color: '#c4a4fa' }}>Hunting Store (Trophies — Rebirth-Safe)</h3>
-          <p style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 0 }}>
+          <p style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 0 }}>
             Train the <strong>Hunting</strong> skill to earn Trophies for permanent account-wide relics.
           </p>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -84,11 +84,11 @@ export const ShopView: React.FC = () => {
               return (
                 <div key={u.id} className="card rarity-epic" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
                   <div>
-                    <div style={{ fontWeight: 700, fontSize: 13.5 }}>
-                      {u.name} <span className="tabular" style={{ color: '#c4a4fa', fontSize: 11.5 }}>({cur}/{u.maxLevel})</span>
+                    <div style={{ fontWeight: 700, fontSize: 14.5 }}>
+                      {u.name} <span className="tabular" style={{ color: '#c4a4fa', fontSize: 13 }}>({cur}/{u.maxLevel})</span>
                     </div>
-                    <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>{u.description}</div>
-                    <div style={{ fontSize: 11, color: 'var(--gold-bright)', marginTop: 2 }}>{u.effectLabel}</div>
+                    <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>{u.description}</div>
+                    <div style={{ fontSize: 13, color: 'var(--gold-bright)', marginTop: 2 }}>{u.effectLabel}</div>
                   </div>
                   <button
                     type="button"

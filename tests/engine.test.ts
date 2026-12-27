@@ -1,8 +1,11 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { findSourceSkillForItem, getActionsForSkill } from '../src/data/actions';
+import { EARLY_GAME_STEPS } from '../src/data/guideSteps';
 import { ALL_MONSTERS, buildScaledDungeonEnemy, COMBAT_ZONES, DUNGEONS, DUNGEONS_BY_ID, MONSTERS, WORLD_BOSSES } from '../src/data/combat';
 import { COLLECTION_MILESTONES, getCollectionLogScore, getUnlockedCollectionMilestones } from '../src/data/collectionMilestones';
-import { ALL_ITEMS, ARMOR_SETS, getEquipmentStyleTag, getItemTags, getItemTierKey, getPrimaryItemTag, isEternalItemId, ITEMS, MAX_INVENTORY_SLOTS, toEternalId, toShinyId, UNIQUE_DROP_ITEMS } from '../src/data/items';
+import { ALL_ITEMS, ARMOR_SETS, getEquipmentStyleTag, getItemTags, getItemTierKey, getPrimaryItemTag, isEternalItemId, ITEM_TAG_META, ITEMS, MAX_INVENTORY_SLOTS, toEternalId, toShinyId, UNIQUE_DROP_ITEMS } from '../src/data/items';
 import { SPRITE_PATHS } from '../src/data/spriteMap';
 import { getBankTabIcon, getOrderedBankTabItemIds, itemMatchesBankRule, RECOMMENDED_BANK_SETUP, resolveItemBankTabId } from '../src/data/bankTabRules';
 import { sortRecordByMode } from '../src/data/itemSort';
@@ -23,6 +26,7 @@ import {
   getCombatTriangle,
   getLoadoutCombatStyle,
   getMonsterVariantStats,
+  grantCombatStyleXp,
   hasAutoSwitchLoadout,
   isItemAllowedInSet,
   rollMonsterVariant,
@@ -34,7 +38,7 @@ import { autoEquipMatchingPet, autoSwitchMatchingFaction, useGameStore } from '.
 import { computeModifiers, getCachedUiModifiers, GLOBAL_XP_PACE } from '../src/engine/modifiers';
 import { simulateOfflineProgress } from '../src/engine/offlineEngine';
 import { calculateRebirthShards, canRebirth, countOwnedEternalItems, executeRebirth } from '../src/engine/rebirthEngine';
-import { createInitialState, exportSaveString, importSaveString } from '../src/engine/saveManager';
+import { createInitialState, exportSaveString, importSaveString, saveGameState } from '../src/engine/saveManager';
 import {
   getSalvagePreview,
   isSalvageableItem,
@@ -1875,5 +1879,215 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     expect(restored.settings.pickerHideSupersededShiny).toBe(true);
     expect(restored.settings.pickerHideUnusable).toBe(true);
     expect(restored.settings.pickerSortMode).toBe('power');
+  });
+
+  it('splits shared combat XP evenly with exact conservation across Melee, Ranged, and Magic splits', () => {
+    // Melee 3-way split (att/str/def): 100 -> 34 + 33 + 33 = 100
+    const m3 = createInitialState(1);
+    m3.combatStyle = 'melee';
+    m3.combatXpTargets.melee = ['attack', 'strength', 'defence'];
+    grantCombatStyleXp(m3, 'melee', 100);
+    expect(m3.skills.attack.xp).toBe(34);
+    expect(m3.skills.strength.xp).toBe(33);
+    expect(m3.skills.defence.xp).toBe(33);
+    expect(m3.skills.attack.xp + m3.skills.strength.xp + m3.skills.defence.xp).toBe(100);
+
+    // Melee 2-way splits
+    for (const pair of [
+      ['attack', 'strength'],
+      ['attack', 'defence'],
+      ['strength', 'defence'],
+    ] as Array<['attack' | 'strength' | 'defence', 'attack' | 'strength' | 'defence']>) {
+      const st = createInitialState(1);
+      st.combatStyle = 'melee';
+      st.combatXpTargets.melee = [...pair];
+      grantCombatStyleXp(st, 'melee', 100);
+      expect(st.skills[pair[0]].xp).toBe(50);
+      expect(st.skills[pair[1]].xp).toBe(50);
+      const other = (['attack', 'strength', 'defence'] as const).find((s) => !pair.includes(s))!;
+      expect(st.skills[other].xp).toBe(0);
+    }
+
+    // Ranged 2-way split (ranged/defence)
+    const rg = createInitialState(1);
+    rg.combatStyle = 'ranged';
+    rg.combatXpTargets.ranged = ['ranged', 'defence'];
+    grantCombatStyleXp(rg, 'ranged', 101);
+    expect(rg.skills.ranged.xp + rg.skills.defence.xp).toBe(101);
+    expect(Math.abs(rg.skills.ranged.xp - rg.skills.defence.xp)).toBe(1);
+
+    // Magic 2-way split (magic/defence)
+    const mg = createInitialState(1);
+    mg.combatStyle = 'magic';
+    mg.combatXpTargets.magic = ['magic', 'defence'];
+    grantCombatStyleXp(mg, 'magic', 80);
+    expect(mg.skills.magic.xp).toBe(40);
+    expect(mg.skills.defence.xp).toBe(40);
+  });
+
+  it('toggles shared combat XP skills in store, keeps at least 1 active, remembers per style, and persists saves', () => {
+    const store = useGameStore.getState();
+    const base = createInitialState(1);
+    base.combatStyle = 'melee';
+    useGameStore.setState({ state: base });
+
+    // Cannot disable the last active skill
+    store.toggleCombatXpSkill('attack');
+    expect(useGameStore.getState().state.combatXpTargets.melee).toEqual(['attack']);
+
+    // Enable strength & defence -> all 3 active
+    store.toggleCombatXpSkill('strength');
+    store.toggleCombatXpSkill('defence');
+    expect(useGameStore.getState().state.combatXpTargets.melee).toEqual(['attack', 'strength', 'defence']);
+
+    // Turn off attack -> strength/defence active and meleeStance synced
+    store.toggleCombatXpSkill('attack');
+    expect(useGameStore.getState().state.combatXpTargets.melee).toEqual(['strength', 'defence']);
+    expect(useGameStore.getState().state.meleeStance).toBe('strength');
+
+    // Switch to Ranged and enable defence; Melee selection remains untouched
+    store.setCombatStyle('ranged');
+    store.toggleCombatXpSkill('defence');
+    expect(useGameStore.getState().state.combatXpTargets.ranged).toEqual(['ranged', 'defence']);
+    expect(useGameStore.getState().state.combatXpTargets.melee).toEqual(['strength', 'defence']);
+
+    // Switch to Magic and enable defence
+    store.setCombatStyle('magic');
+    store.toggleCombatXpSkill('defence');
+    expect(useGameStore.getState().state.combatXpTargets.magic).toEqual(['magic', 'defence']);
+
+    // Save round-trip preserves all 3 style splits
+    const exported = exportSaveString(useGameStore.getState().state);
+    const restored = importSaveString(exported, 1);
+    expect(restored.combatXpTargets).toEqual({
+      melee: ['strength', 'defence'],
+      ranged: ['ranged', 'defence'],
+      magic: ['magic', 'defence'],
+    });
+
+    // Legacy save without combatXpTargets hydrates cleanly from meleeStance
+    const legacy = JSON.parse(JSON.stringify(restored)) as Record<string, unknown>;
+    delete legacy.combatXpTargets;
+    legacy.meleeStance = 'defence';
+    const legacyB64 = Buffer.from(JSON.stringify(legacy), 'utf8').toString('base64');
+    const legacyRestored = importSaveString(legacyB64, 1);
+    expect(legacyRestored.combatXpTargets).toEqual({
+      melee: ['defence'],
+      ranged: ['ranged'],
+      magic: ['magic'],
+    });
+    expect(legacyRestored.meleeStance).toBe('defence');
+
+    // Live tickCombat with ranged + defence active splits hit XP to both skills + hitpoints
+    const live = createInitialState(1);
+    live.combatStyle = 'ranged';
+    live.combatXpTargets.ranged = ['ranged', 'defence'];
+    live.skills.ranged.level = 40;
+    live.skills.defence.level = 40;
+    live.skills.hitpoints.level = 40;
+    live.currentHp = 400;
+    const wolf = MONSTERS.dire_wolf;
+    live.activeCombat = {
+      mode: 'zone',
+      zoneId: wolf.zoneId,
+      monsterId: wolf.id,
+      enemyHp: wolf.maxHp,
+      enemyMaxHp: wolf.maxHp,
+      enemyPhase: 1,
+      enemyAttackProgressMs: 0,
+      enemyAttackCount: 0,
+      enemyTelegraph: null,
+      playerAttackProgressMs: 0,
+      petCooldownProgressMs: 0,
+      respawnTimerMs: 0,
+      killsThisSession: 0,
+      goldThisSession: 0,
+      xpThisSession: 0,
+      lastDamageDealt: 0,
+      lastDamageTaken: 0,
+      lastHitSeq: 0,
+      lastHitCrit: false,
+      lastPlayerHitSeq: 0,
+      lastHealSeq: 0,
+      lastHealAmount: 0,
+      lastPetEvent: null,
+      lastPetEventSeq: 0,
+      recentLogs: [],
+    };
+    const ev = createEmptyTickEvents();
+    const mods = computeModifiers(live);
+    let seq = 0;
+    const detRng = () => {
+      seq = (seq + 1) % 10;
+      return seq === 1 ? 0.01 : 0.4;
+    };
+    tickCombat(live, mods.attackIntervalMs * 2, mods, ev, detRng);
+    expect(live.skills.ranged.xp).toBeGreaterThan(0);
+    expect(live.skills.defence.xp).toBeGreaterThan(0);
+    expect(live.skills.hitpoints.xp).toBeGreaterThan(0);
+  });
+
+  it('ships valid WebP sprites (keeping app_icon PNG), clean guideSteps module, and non-mutating saveGameState', async () => {
+    for (const [key, relPath] of Object.entries(SPRITE_PATHS)) {
+      const cleanRel = relPath.replace(/^\.\//, '');
+      const absPath = path.join(process.cwd(), 'public', cleanRel);
+      expect(fs.existsSync(absPath), `Missing sprite for ${key}: ${absPath}`).toBe(true);
+      if (key === 'app_icon') {
+        expect(relPath.endsWith('.png')).toBe(true);
+      } else {
+        expect(relPath.endsWith('.webp'), `Expected WebP for ${key}: ${relPath}`).toBe(true);
+      }
+    }
+
+    expect(EARLY_GAME_STEPS).toHaveLength(10);
+    expect(EARLY_GAME_STEPS[0].tip).not.toContain('Bonfires Bonfires');
+
+    // saveGameState must not mutate input state.lastSavedAt
+    const st = createInitialState(1);
+    const originalLastSavedAt = 123_456;
+    st.lastSavedAt = originalLastSavedAt;
+    const prevLS = (globalThis as { localStorage?: Storage }).localStorage;
+    const store = new Map<string, string>();
+    (globalThis as { localStorage?: Partial<Storage> }).localStorage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        store.set(k, v);
+      },
+      removeItem: (k: string) => {
+        store.delete(k);
+      },
+    };
+    try {
+      const res = await saveGameState(st);
+      expect(res.ok).toBe(true);
+      expect(res.savedAt).toBeGreaterThan(originalLastSavedAt);
+      expect(st.lastSavedAt).toBe(originalLastSavedAt);
+    } finally {
+      if (prevLS === undefined) delete (globalThis as { localStorage?: Storage }).localStorage;
+      else (globalThis as { localStorage?: Storage }).localStorage = prevLS;
+    }
+  });
+
+  it('renames Shiny to lore-friendly Emberborn/Emberforged and expands default bank space & upgrades', () => {
+    // Lore-friendly naming while keeping internal IDs save-compatible
+    expect(ITEMS[toShinyId('adamant_sword')].name).toBe(`Emberforged ${ITEMS.adamant_sword.name}`);
+    expect(getMonsterVariantStats('shiny').label).toBe('✦ Emberborn');
+    expect(ITEM_TAG_META.shiny.label).toBe('Emberforged');
+    expect(ITEM_TAG_META.shiny.searchAliases).toContain('shiny');
+
+    // Expanded bank capacity & Vault Expansion upgrade
+    const fresh = createInitialState(1);
+    expect(fresh.maxBankSlots).toBe(160);
+    const bankUpg = SHOP_UPGRADES.find((u) => u.id === 'qol_bank_slots')!;
+    expect(bankUpg.maxLevel).toBe(12);
+    expect(160 + bankUpg.maxLevel * 40).toBe(640);
+
+    // Legacy save with 80 slots + 2 Vault Expansion ranks hydrates to at least 240 slots
+    const legacy = JSON.parse(JSON.stringify(fresh)) as Record<string, unknown>;
+    legacy.maxBankSlots = 80;
+    legacy.qolUpgrades = { qol_bank_slots: 2 };
+    const b64 = Buffer.from(JSON.stringify(legacy), 'utf8').toString('base64');
+    const restored = importSaveString(b64, 1);
+    expect(restored.maxBankSlots).toBe(240);
   });
 });

@@ -12,119 +12,10 @@ import {
   Swords,
   Trophy,
 } from 'lucide-react';
+import { EARLY_GAME_STEPS } from '../data/guideSteps';
 import { ITEMS } from '../data/items';
 import { useGameStore } from '../engine/gameStore';
-import type { GameState, ViewId } from '../types/game';
 import { Sprite } from './Sprite';
-
-export interface GuideStep {
-  id: string;
-  title: string;
-  tip: string;
-  sprite: string;
-  targetView: ViewId;
-  actionLabel: string;
-  done: (s: GameState) => boolean;
-}
-
-export const EARLY_GAME_STEPS: GuideStep[] = [
-  {
-    id: 'step_wood',
-    title: '1. Chop Alder Logs',
-    tip: 'Logging fuels Bonfires Bonfires (+Global XP) and Bowcraft bows.',
-    sprite: 'skill_woodcutting',
-    targetView: 'woodcutting',
-    actionLabel: 'Logging',
-    done: (s) => s.skills.woodcutting.level >= 2 || (s.bank.log_oak ?? 0) + (s.inventory?.log_oak ?? 0) >= 16,
-  },
-  {
-    id: 'step_mine',
-    title: '2. Mine Copper Ore',
-    tip: 'Every metal bar in Thornkeep smelts cleanly from a single ore type.',
-    sprite: 'skill_mining',
-    targetView: 'mining',
-    actionLabel: 'Mining',
-    done: (s) => s.skills.mining.level >= 2 || s.discoveredItems.includes('ore_bronze'),
-  },
-  {
-    id: 'step_smith',
-    title: '3. Smelt Copper Bars & Forge Gear',
-    tip: 'Open Smithing -> Smelting to turn Copper Ore into bars, then switch to the Copper tab to craft armor & weapons.',
-    sprite: 'skill_smithing',
-    targetView: 'smithing',
-    actionLabel: 'Smithing',
-    done: (s) => s.skills.smithing.level >= 2 || s.discoveredItems.includes('bar_bronze'),
-  },
-  {
-    id: 'step_food',
-    title: '4. Catch & Cook Fish',
-    tip: 'Cooked fish heals you in battle. Equip your best food in the Combat controls bar.',
-    sprite: 'skill_fishing',
-    targetView: 'fishing',
-    actionLabel: 'Fishing',
-    done: (s) => s.skills.fishing.level >= 2 || s.skills.cooking.level >= 2,
-  },
-  {
-    id: 'step_equip',
-    title: '5. Equip Gear in Your Bank',
-    tip: 'Click any slot in the Bank to browse & compare gear. Editing inactive sets in Bank never disrupts your active combat loadout!',
-    sprite: 'sys_chest',
-    targetView: 'bank',
-    actionLabel: 'Open Bank & Gear',
-    done: (s) => {
-      const filled = Object.values(s.equipmentSets[s.activeEquipmentSet]).filter(Boolean).length;
-      return filled >= 2;
-    },
-  },
-  {
-    id: 'step_autoeat',
-    title: '6. Buy Auto-Heal Tier 1',
-    tip: 'The #1 early upgrade! Visit Upgrade Shop to unlock automatic healing so you can safely idle Combat, Heisting & Acrobatics.',
-    sprite: 'item_gold',
-    targetView: 'shop',
-    actionLabel: 'Upgrade Shop',
-    done: (s) => (s.qolUpgrades.qol_autoeat ?? 0) >= 1,
-  },
-  {
-    id: 'step_fight',
-    title: '7. Defeat Your First Monster',
-    tip: 'Start in Whispering Woods (Dire Wolf or Thorn Sprite). Collect drops from the Monster Loot Box right below the enemy!',
-    sprite: 'skill_attack',
-    targetView: 'combat',
-    actionLabel: 'Combat Zones',
-    done: (s) => s.totalKills >= 1,
-  },
-  {
-    id: 'step_farm',
-    title: '8. Plant Seeds in Farming',
-    tip: 'Farming grows in parallel in the background while you fight or train any other skill!',
-    sprite: 'skill_cultivating',
-    targetView: 'cultivating',
-    actionLabel: 'Farming',
-    done: (s) => s.totalFarmHarvests >= 1 || s.cultivatingPlots.some((p) => Boolean(p.seedId)),
-  },
-  {
-    id: 'step_quest',
-    title: '9. Claim Your First Quest',
-    tip: 'Quests award hefty gold, treasure chests, Bounty Marks, and permanent Golden Frenzy duration.',
-    sprite: 'item_rune',
-    targetView: 'quests',
-    actionLabel: 'Quests',
-    done: (s) => s.claimedQuests.length >= 1,
-  },
-  {
-    id: 'step_slayer_forge',
-    title: '10. Start Bounty or Refine Gear at Upgrade Forge',
-    tip: 'Bounty unlocks tactical upgrades (like Auto-Switch Loadout) while Upgrade Forge tempers any gear up to +20 (+100% stats!).',
-    sprite: 'skill_slayer',
-    targetView: 'forge',
-    actionLabel: 'Upgrade Forge',
-    done: (s) =>
-      Boolean(s.slayerTask) ||
-      s.slayerCoins > 0 ||
-      Object.values(s.itemRefinement ?? {}).some((r) => r > 0),
-  },
-];
 
 type GuideTab = 'checklist' | 'loop' | 'combat' | 'loot' | 'endgame';
 
@@ -231,7 +122,7 @@ export const GuideView: React.FC = () => {
                   <div style={{ fontWeight: 700, fontSize: 13.5, color: isDone ? '#8cf0be' : 'var(--gold-bright)' }}>
                     {step.title}
                   </div>
-                  <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>{step.tip}</div>
+                  <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 2 }}>{step.tip}</div>
                 </div>
                 <button
                   type="button"
@@ -268,7 +159,7 @@ export const GuideView: React.FC = () => {
             </h3>
             <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.65 }}>
               <li><strong>Parallel Farming:</strong> Plant allotment, herb, and spirit seeds — they grow in the background while you do ANY other activity!</li>
-              <li><strong>Golden Frenzy Surge:</strong> Every skilling action charges the gold Surge meter at the top of the screen. At 100%, <strong>Golden Frenzy</strong> erupts (+125% speed, +75% double loot, +45% XP, +35% damage, and <strong>2× Shiny &amp; Eternal odds!</strong>).</li>
+              <li><strong>Golden Frenzy Surge:</strong> Every skilling action charges the gold Surge meter at the top of the screen. At 100%, <strong>Golden Frenzy</strong> erupts (+125% speed, +75% double loot, +45% XP, +35% damage, and <strong>1.65× Emberforged &amp; Eternal odds!</strong>).</li>
               <li><strong>Skill Level Passives:</strong> Every skill shows its live passive bonuses and Lv 100 Master Perk + Master Mantle right at the top of its page!</li>
               <li><strong>Offline Progress:</strong> Closing the app safely simulates up to 24h (expandable in the Upgrade Shop) of skilling, cultivating, and combat when you return.</li>
             </ul>
@@ -314,7 +205,7 @@ export const GuideView: React.FC = () => {
             <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.65 }}>
               <li><strong>32-Slot Stackable Inventory (Right):</strong> Skilling items land here first (and overflow safely to Bank if full). Buy <em>Courier&apos;s Satchel</em> to send skilling items straight to Bank.</li>
               <li><strong>Monster Loot Box:</strong> Drops land in the glowing box beneath the enemy. Click to loot, or buy <em>Auto-Loot Magnet</em> (Lv 1 → Inv, Lv 2 → Bank).</li>
-              <li><strong>Custom Bank Tabs + Auto-Tags:</strong> Click <strong>+</strong> (or drag any item onto <strong>+</strong>) to create a Bank Tab. Click <strong>+ Add Tags</strong> on any custom tab to auto-collect Metals, Melee, Ranged, Magic, Food, Bones, Chests, Shiny, Eternal, and more!</li>
+              <li><strong>Custom Bank Tabs + Auto-Tags:</strong> Click <strong>+</strong> (or drag any item onto <strong>+</strong>) to create a Bank Tab. Click <strong>+ Add Tags</strong> on any custom tab to auto-collect Metals, Melee, Ranged, Magic, Food, Bones, Chests, Emberforged, Eternal, and more!</li>
               <li><strong>Placeholders &amp; Sorting:</strong> Toggle <em>Placeholders</em> so withdrawn items keep their slot, and sort any tab by Rarity, Tag/Style, Req Level, or Slot.</li>
               <li><strong>Upgrade Forge:</strong> Spend Refinement Stones &amp; Gold to temper any gear up to <strong>+20 (+100% base stats &amp; +4% DR)</strong>.</li>
               <li><strong>Salvage vs Sell:</strong> Choose to sell unwanted gear for instant Gold or <strong>Salvage</strong> it for crafting materials plus a chance at <strong>Refinement Stones</strong> and <strong>Void Crystals</strong>! Unlock <em>Merchant&apos;s Ledger</em> (Auto-Sell) and <em>Runesmith&apos;s Crucible</em> (Auto-Salvage) in the Upgrade Shop, then customize exact rarity and per-item rules via <strong>Auto-Rules</strong>.</li>
@@ -323,12 +214,12 @@ export const GuideView: React.FC = () => {
 
           <div className="panel" style={{ borderColor: 'rgba(124,246,255,0.45)' }}>
             <h3 style={{ margin: '0 0 8px', color: '#7cf6ff', display: 'flex', alignItems: 'center', gap: 7 }}>
-              <Sparkles size={16} /> Shiny Monsters, Uniques, Shiny &amp; ∞ Eternal Gear
+              <Sparkles size={16} /> Emberborn Monsters, Uniques, Emberforged &amp; ∞ Eternal Gear
             </h3>
             <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.65 }}>
-              <li><strong>✨ Shiny Monsters:</strong> Rare glowing foes with higher HP &amp; damage that award <strong>3× Gold, 2.25× XP, 2.5× Drop Rate, 3× Shiny/Eternal gear chance &amp; +2 Bonus Loot rolls!</strong></li>
+              <li><strong>✦ Emberborn Monsters:</strong> Rare glowing foes with higher HP &amp; damage that award <strong>3× Gold, 2.25× XP, 2.5× Drop Rate, 3× Emberforged/Eternal gear chance &amp; +2 Bonus Loot rolls!</strong></li>
               <li><strong>★ Unique Monster Drops:</strong> Every monster &amp; boss drops an exclusive relic with a special combat effect. Uniques act as <strong>Wildcard Set Pieces</strong> — equipping them NEVER breaks your armor set bonus!</li>
-              <li><strong>✨ Shiny Gear:</strong> Rare roll on drops, crafts, and chests with <strong>+20% stats</strong> and full armor-set compatibility with normal pieces.</li>
+              <li><strong>✨ Emberforged Gear:</strong> Rare roll on drops, crafts, and chests with <strong>+20% stats</strong> and full armor-set compatibility with normal pieces.</li>
               <li><strong style={{ color: '#7cf6ff' }}>∞ Eternal Artifacts:</strong> Ultra-rare prismatic tier with <strong>+40% stats, faster weapons, 6× value</strong>, full set compatibility, AND <strong style={{ color: 'var(--gold-bright)' }}>permanently carries over Rebirth along with its Forge refinement!</strong></li>
             </ul>
           </div>

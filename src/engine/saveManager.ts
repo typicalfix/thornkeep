@@ -1,5 +1,6 @@
 import { createInitialContracts } from '../data/contracts';
 import { ALL_SKILL_IDS } from '../data/skills';
+import { createDefaultCombatXpTargets, sanitizeCombatXpTargets } from './combatEngine';
 import { createDefaultAutoLootRules } from './salvageEngine';
 import type { CharacterAppearance, EquipmentLoadout, GameState } from '../types/game';
 
@@ -93,7 +94,7 @@ export function createInitialState(slot = 1, characterName = 'Wanderer'): GameSt
     bankPlaceholders: [],
     bankPlaceholdersEnabled: false,
     lockedItems: {},
-    maxBankSlots: 80,
+    maxBankSlots: 160,
     equipmentSets: [
       { ...emptyLoadout(), weapon: 'bronze_sword' },
       emptyLoadout(),
@@ -109,6 +110,7 @@ export function createInitialState(slot = 1, characterName = 'Wanderer'): GameSt
     prayerPoints: 165,
     combatStyle: 'melee',
     meleeStance: 'attack',
+    combatXpTargets: createDefaultCombatXpTargets(),
     autoEatEnabled: true,
     autoSpecialEnabled: true,
     autoSwitchLoadoutEnabled: true,
@@ -357,20 +359,27 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
   }
   merged.eternalFound = merged.eternalFound ?? 0;
 
+  merged.combatXpTargets = sanitizeCombatXpTargets(parsed.combatXpTargets, parsed.meleeStance);
+  merged.meleeStance = merged.combatXpTargets.melee[0] ?? 'attack';
+
+  const bankRanks = merged.qolUpgrades?.qol_bank_slots ?? 0;
+  merged.maxBankSlots = Math.max(merged.maxBankSlots ?? 160, 160 + bankRanks * 40);
+
   return merged;
 }
 
 const lsKey = (slot: number) => `thornkeep_save_slot_${slot}`;
 
-export async function saveGameState(state: GameState): Promise<{ ok: boolean; error?: string }> {
-  state.lastSavedAt = Date.now();
-  const json = JSON.stringify(state);
+export async function saveGameState(state: GameState): Promise<{ ok: boolean; savedAt?: number; error?: string }> {
+  const savedAt = Date.now();
+  const json = JSON.stringify({ ...state, lastSavedAt: savedAt });
   if (typeof window !== 'undefined' && window.thornkeepNative) {
-    return window.thornkeepNative.saveSlot(state.saveSlot, json);
+    const res = await window.thornkeepNative.saveSlot(state.saveSlot, json);
+    return res.ok ? { ...res, savedAt } : res;
   }
   try {
     localStorage.setItem(lsKey(state.saveSlot), json);
-    return { ok: true };
+    return { ok: true, savedAt };
   } catch (err) {
     return { ok: false, error: String(err) };
   }

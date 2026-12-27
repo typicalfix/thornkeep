@@ -27,23 +27,21 @@ import { Tooltip } from './Tooltip';
 
 const SORT_LABELS = SORT_MODE_LABELS;
 
-export const InventorySidebar: React.FC = () => {
-  const {
-    state,
-    setView,
-    equipItem,
-    equipFood,
-    openChest,
-    toggleAutoOpenChests,
-    toggleAutoBuryBones,
-    toggleAutoBankSkilling,
-    sellInventoryItem,
-    salvageItem,
-    setShowAutoLootModal,
-    moveInventoryToBank,
-    depositInventoryAll,
-    sortInventory,
-  } = useGameStore();
+export const InventorySidebar: React.FC = React.memo(() => {
+  const state = useGameStore((s) => s.state);
+  const setView = useGameStore((s) => s.setView);
+  const equipItem = useGameStore((s) => s.equipItem);
+  const equipFood = useGameStore((s) => s.equipFood);
+  const openChest = useGameStore((s) => s.openChest);
+  const toggleAutoOpenChests = useGameStore((s) => s.toggleAutoOpenChests);
+  const toggleAutoBuryBones = useGameStore((s) => s.toggleAutoBuryBones);
+  const toggleAutoBankSkilling = useGameStore((s) => s.toggleAutoBankSkilling);
+  const sellInventoryItem = useGameStore((s) => s.sellInventoryItem);
+  const salvageItem = useGameStore((s) => s.salvageItem);
+  const setShowAutoLootModal = useGameStore((s) => s.setShowAutoLootModal);
+  const moveInventoryToBank = useGameStore((s) => s.moveInventoryToBank);
+  const depositInventoryAll = useGameStore((s) => s.depositInventoryAll);
+  const sortInventory = useGameStore((s) => s.sortInventory);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [sortMode, setSortMode] = useState<SortMode>('rarity');
@@ -85,7 +83,7 @@ export const InventorySidebar: React.FC = () => {
           >
             <ScrollText size={14} color="var(--gold-bright)" />
             <span>Adventure Feed</span>
-            <span className="tabular" style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+            <span className="tabular" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
               ({state.adventureLog?.length ?? 0})
             </span>
             {feedOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
@@ -93,7 +91,7 @@ export const InventorySidebar: React.FC = () => {
           <button
             type="button"
             className="btn btn-sm"
-            style={{ padding: '2px 7px', fontSize: 10 }}
+            style={{ padding: '2px 7px', fontSize: 12 }}
             onClick={() => setView('log')}
             title="Open Full Adventure Log"
           >
@@ -103,7 +101,7 @@ export const InventorySidebar: React.FC = () => {
         {feedOpen && (
           <div ref={feedRef} className="sidebar-feed-list">
             {recentFeed.length === 0 ? (
-              <div style={{ fontSize: 10.5, color: 'var(--text-muted)', padding: '14px 6px', textAlign: 'center' }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted)', padding: '14px 6px', textAlign: 'center' }}>
                 Kills, drops &amp; Collection Log entries appear live here.
               </div>
             ) : (
@@ -131,7 +129,7 @@ export const InventorySidebar: React.FC = () => {
           <span style={{ fontWeight: 700, fontSize: 14, color: 'var(--gold-bright)' }}>
             Inventory
           </span>
-          <span className={`badge tabular ${used >= MAX_INVENTORY_SLOTS ? 'badge-lethal' : 'badge-gold'}`} style={{ fontSize: 10.5, padding: '2px 7px' }}>
+          <span className={`badge tabular ${used >= MAX_INVENTORY_SLOTS ? 'badge-lethal' : 'badge-gold'}`} style={{ fontSize: 12, padding: '2px 7px' }}>
             {used}/{MAX_INVENTORY_SLOTS}
           </span>
         </div>
@@ -141,7 +139,7 @@ export const InventorySidebar: React.FC = () => {
           disabled={used === 0}
           onClick={depositInventoryAll}
           title="Deposit all stacks into Bank"
-          style={{ padding: '5px 10px', fontSize: 12 }}
+          style={{ padding: '5px 10px', fontSize: 13 }}
         >
           <ArrowDownToLine size={13} /> Bank All
         </button>
@@ -171,7 +169,7 @@ export const InventorySidebar: React.FC = () => {
           disabled={used === 0}
           onClick={() => sortInventory(sortMode)}
           title={`Sort inventory by ${SORT_LABELS[sortMode]}`}
-          style={{ padding: '5px 10px', fontSize: 12, flexShrink: 0 }}
+          style={{ padding: '5px 10px', fontSize: 13, flexShrink: 0 }}
         >
           <ArrowUpDown size={13} /> Sort
         </button>
@@ -225,7 +223,7 @@ export const InventorySidebar: React.FC = () => {
                   </span>
                 )}
                 {item.isEternal && <span className="inv-shiny-dot" style={{ color: '#7cf6ff', fontWeight: 900 }} title="Eternal (+40% stats, keeps across Rebirth)">∞</span>}
-                {item.isShiny && !item.isEternal && <span className="inv-shiny-dot" title="Shiny (+20% stats)">✨</span>}
+                {item.isShiny && !item.isEternal && <span className="inv-shiny-dot" title="Emberforged (+20% stats)">✨</span>}
                 {item.uniqueDropFrom && !item.isShiny && !item.isEternal && <span className="inv-uniq-dot" title="Unique Drop">★</span>}
                 {((item.slot && !canWear) || isWorn) && (
                   <span className="inv-top-right">
@@ -248,7 +246,7 @@ export const InventorySidebar: React.FC = () => {
               <div style={{ fontWeight: 700, fontSize: 13.5, color: selItem.isEternal ? '#7cf6ff' : `var(--rarity-${selItem.rarity})`, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {selItem.isEternal ? '∞ ' : selItem.isShiny ? '✨ ' : selItem.uniqueDropFrom ? '★ ' : ''}{selItem.name}
               </div>
-              <div className="tabular" style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>
+              <div className="tabular" style={{ fontSize: 13, color: 'var(--text-dim)' }}>
                 ×{formatNumber(selQty)} · {formatNumber(selItem.value)}g ea
               </div>
             </div>
@@ -263,28 +261,28 @@ export const InventorySidebar: React.FC = () => {
                 </span>
               ))}
             {selItem.isEternal && (
-              <span className="badge badge-eternal" style={{ fontSize: 9 }}>
+              <span className="badge badge-eternal" style={{ fontSize: 11 }}>
                 ∞ +40% Eternal · Rebirth-Safe
               </span>
             )}
             {selItem.isShiny && (
-              <span className="badge badge-shiny" style={{ fontSize: 9 }}>
-                <Sparkles size={9} /> +20% Shiny
+              <span className="badge badge-shiny" style={{ fontSize: 11 }}>
+                <Sparkles size={9} /> +20% Emberforged
               </span>
             )}
             {selItem.levelReq && selItem.skillReq && (
-              <span className={`badge ${reqMet(selItem.id) ? 'badge-safe' : 'badge-lethal'}`} style={{ fontSize: 9 }}>
+              <span className={`badge ${reqMet(selItem.id) ? 'badge-safe' : 'badge-lethal'}`} style={{ fontSize: 11 }}>
                 REQ: {SKILLS[selItem.skillReq].name.slice(0, 3).toUpperCase()} {selItem.levelReq}
               </span>
             )}
             {selItem.setId && ARMOR_SETS[selItem.setId] && (
-              <span className="badge badge-violet" style={{ fontSize: 9 }}>
+              <span className="badge badge-violet" style={{ fontSize: 11 }}>
                 Set: {ARMOR_SETS[selItem.setId].name}
               </span>
             )}
           </div>
 
-          <p style={{ fontSize: 11, color: 'var(--text-dim)', margin: '6px 0 0', lineHeight: 1.35 }}>
+          <p style={{ fontSize: 13, color: 'var(--text-dim)', margin: '6px 0 0', lineHeight: 1.35 }}>
             {selItem.description}
           </p>
 
@@ -312,14 +310,14 @@ export const InventorySidebar: React.FC = () => {
           })()}
 
           {selItem.setId && ARMOR_SETS[selItem.setId] && (
-            <div style={{ fontSize: 10, color: 'var(--gold)', marginTop: 5, lineHeight: 1.3 }}>
+            <div style={{ fontSize: 12, color: 'var(--gold)', marginTop: 5, lineHeight: 1.3 }}>
               2-pc: {ARMOR_SETS[selItem.setId].twoPieceLabel}<br />
               4-pc: {ARMOR_SETS[selItem.setId].fourPieceLabel}
             </div>
           )}
 
           {selItem.uniqueEffect && (
-            <p style={{ fontSize: 10.5, color: '#d4b8ff', margin: '5px 0 0', lineHeight: 1.35 }}>
+            <p style={{ fontSize: 12, color: '#d4b8ff', margin: '5px 0 0', lineHeight: 1.35 }}>
               ⚡ <strong>{selItem.uniqueEffect.name}:</strong> {selItem.uniqueEffect.description}
             </p>
           )}
@@ -329,7 +327,7 @@ export const InventorySidebar: React.FC = () => {
               <button
                 type="button"
                 className="btn btn-sm btn-gold"
-                style={{ flex: 1, fontSize: 10.5, padding: '3px 6px' }}
+                style={{ flex: 1, fontSize: 12, padding: '3px 6px' }}
                 disabled={!reqMet(selItem.id)}
                 onClick={() => equipItem(selItem.id)}
               >
@@ -340,7 +338,7 @@ export const InventorySidebar: React.FC = () => {
               <button
                 type="button"
                 className="btn btn-sm btn-emerald"
-                style={{ flex: 1, fontSize: 10.5, padding: '3px 6px' }}
+                style={{ flex: 1, fontSize: 12, padding: '3px 6px' }}
                 onClick={() => equipFood(selItem.id)}
               >
                 Equip Food
@@ -351,7 +349,7 @@ export const InventorySidebar: React.FC = () => {
                 <button
                   type="button"
                   className="btn btn-sm btn-violet"
-                  style={{ flex: 1, fontSize: 10.5, padding: '3px 6px' }}
+                  style={{ flex: 1, fontSize: 12, padding: '3px 6px' }}
                   onClick={() => openChest(selItem.id, 1)}
                 >
                   Open 1
@@ -359,7 +357,7 @@ export const InventorySidebar: React.FC = () => {
                 <button
                   type="button"
                   className="btn btn-sm btn-gold"
-                  style={{ flex: 1, fontSize: 10.5, padding: '3px 6px' }}
+                  style={{ flex: 1, fontSize: 12, padding: '3px 6px' }}
                   onClick={() => openChest(selItem.id, (state.inventory?.[selItem.id] ?? 0) + (state.bank[selItem.id] ?? 0))}
                 >
                   Open All
@@ -369,7 +367,7 @@ export const InventorySidebar: React.FC = () => {
             <button
               type="button"
               className="btn btn-sm"
-              style={{ fontSize: 10.5, padding: '3px 6px' }}
+              style={{ fontSize: 12, padding: '3px 6px' }}
               onClick={() => moveInventoryToBank(selItem.id)}
             >
               → Bank
@@ -382,7 +380,7 @@ export const InventorySidebar: React.FC = () => {
                   <button
                     type="button"
                     className="btn btn-sm btn-emerald"
-                    style={{ flex: 1, fontSize: 10, padding: '3px 5px' }}
+                    style={{ flex: 1, fontSize: 12, padding: '3px 5px' }}
                     onClick={() => salvageItem(selItem.id, 1, 'inventory')}
                     title={`Salvage returns: ${formatSalvagePreviewLines(selItem.id, state.qolUpgrades.qol_salvage_mastery ?? 0).join(', ')}`}
                   >
@@ -392,7 +390,7 @@ export const InventorySidebar: React.FC = () => {
                     <button
                       type="button"
                       className="btn btn-sm btn-emerald"
-                      style={{ fontSize: 10, padding: '3px 5px' }}
+                      style={{ fontSize: 12, padding: '3px 5px' }}
                       onClick={() => salvageItem(selItem.id, selQty, 'inventory')}
                     >
                       All
@@ -403,7 +401,7 @@ export const InventorySidebar: React.FC = () => {
               <button
                 type="button"
                 className="btn btn-sm btn-crimson"
-                style={{ flex: 1, fontSize: 10, padding: '3px 5px' }}
+                style={{ flex: 1, fontSize: 12, padding: '3px 5px' }}
                 onClick={() => sellInventoryItem(selItem.id, 1)}
               >
                 Sell 1
@@ -412,7 +410,7 @@ export const InventorySidebar: React.FC = () => {
                 <button
                   type="button"
                   className="btn btn-sm btn-crimson"
-                  style={{ fontSize: 10, padding: '3px 5px' }}
+                  style={{ fontSize: 12, padding: '3px 5px' }}
                   onClick={() => sellInventoryItem(selItem.id, selQty)}
                 >
                   All
@@ -422,7 +420,7 @@ export const InventorySidebar: React.FC = () => {
           )}
         </div>
       ) : (
-        <div style={{ marginTop: 10, padding: '10px 8px', textAlign: 'center', fontSize: 11, color: 'var(--text-muted)', border: '1px dashed var(--border-muted)', borderRadius: 8 }}>
+        <div style={{ marginTop: 10, padding: '10px 8px', textAlign: 'center', fontSize: 13, color: 'var(--text-muted)', border: '1px dashed var(--border-muted)', borderRadius: 8 }}>
           Click a slot to inspect, equip, or bank.<br />Double-click to quick-use!
         </div>
       )}
@@ -438,7 +436,7 @@ export const InventorySidebar: React.FC = () => {
             <button
               type="button"
               className={`btn btn-sm ${state.autoOpenChestsEnabled ? 'btn-violet' : ''}`}
-              style={{ width: '100%', fontSize: 11.5 }}
+              style={{ width: '100%', fontSize: 13 }}
               onClick={toggleAutoOpenChests}
             >
               <KeyRound size={12} /> Auto-Open Chests: {state.autoOpenChestsEnabled ? 'ON' : 'OFF'}
@@ -454,7 +452,7 @@ export const InventorySidebar: React.FC = () => {
             <button
               type="button"
               className={`btn btn-sm ${state.autoBuryBonesEnabled ? 'btn-gold' : ''}`}
-              style={{ width: '100%', fontSize: 11.5 }}
+              style={{ width: '100%', fontSize: 13 }}
               onClick={toggleAutoBuryBones}
             >
               <Flame size={12} /> Auto-Bury Bones: {state.autoBuryBonesEnabled ? 'ON' : 'OFF'}
@@ -470,7 +468,7 @@ export const InventorySidebar: React.FC = () => {
             <button
               type="button"
               className={`btn btn-sm ${state.autoBankSkillingEnabled ? 'btn-emerald' : ''}`}
-              style={{ width: '100%', fontSize: 11.5 }}
+              style={{ width: '100%', fontSize: 13 }}
               onClick={toggleAutoBankSkilling}
             >
               <PackageCheck size={12} /> Auto-Bank Skilling: {state.autoBankSkillingEnabled ? 'ON' : 'OFF'}
@@ -491,7 +489,7 @@ export const InventorySidebar: React.FC = () => {
                   ? 'btn-gold'
                   : ''
               }`}
-              style={{ width: '100%', fontSize: 11.5 }}
+              style={{ width: '100%', fontSize: 13 }}
               onClick={() => setShowAutoLootModal(true)}
             >
               <SlidersHorizontal size={12} /> Auto-Rules:
@@ -504,7 +502,7 @@ export const InventorySidebar: React.FC = () => {
             </button>
           </Tooltip>
         )}
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--text-muted)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: 'var(--text-muted)' }}>
           <span>
             ✨ <strong className="tabular" style={{ color: '#f6d37f' }}>{state.shinyFound ?? 0}</strong>
             {' · '}
@@ -515,4 +513,4 @@ export const InventorySidebar: React.FC = () => {
       </div>
     </aside>
   );
-};
+});

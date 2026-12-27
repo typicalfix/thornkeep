@@ -28,8 +28,8 @@ export const EMBER_ECHOES: EmberEchoDef[] = [
     id: 'echo_prismatic_anvil',
     name: 'Prismatic Anvil',
     rebirthReq: 1,
-    badgeLabel: '+25% Shiny/∞ · +20% Salvage Mats',
-    description: 'Raises Shiny & ∞ Eternal gear odds by +25% (multiplicative) and boosts Salvage returns (+20% mats, +10% Upgrade Stone/Crystal chance).',
+    badgeLabel: '+25% Emberforged/∞ · +20% Salvage Mats',
+    description: 'Raises Emberforged & ∞ Eternal gear odds by +25% (multiplicative) and boosts Salvage returns (+20% mats, +10% Upgrade Stone/Crystal chance).',
     modifiers: { preservationPct: 8 },
   },
   {
@@ -92,9 +92,9 @@ export const REBIRTH_TRIALS: RebirthTrialDef[] = [
   {
     id: 'trial_apex_hunt',
     name: 'Apex Hunt',
-    description: 'Empower every foe across Thornkeep for massive Shiny/Eternal hunting and extra Rebirth Shards.',
+    description: 'Empower every foe across Thornkeep for massive Emberforged/Eternal hunting and extra Rebirth Shards.',
     drawbackLabel: 'Enemies 1.75× HP & 1.35× Hit',
-    rewardLabel: '2× Shiny Monsters · +35% Shiny/∞ Gear · +50% Bounty Marks & +25% Shards',
+    rewardLabel: '2× Emberborn Monsters · +35% Emberforged/∞ Gear · +50% Bounty Marks & +25% Shards',
     modifiers: { slayerCoinsPct: 50, dropRatePct: 25 },
     enemyHpMult: 1.75,
     enemyHitMult: 1.35,
@@ -215,7 +215,7 @@ export const CHALLENGES: ChallengeDef[] = [
   {
     id: 'ch_shiny_10',
     title: 'Prism Collector',
-    description: 'Find 10 ✨ Shiny or ∞ Eternal gear pieces.',
+    description: 'Find 10 ✨ Emberforged or ∞ Eternal gear pieces.',
     category: 'economy',
     target: 10,
     rewardLabel: '+12% Drop Rate & +12% Gold',

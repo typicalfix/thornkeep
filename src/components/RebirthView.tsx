@@ -56,7 +56,7 @@ export const RebirthView: React.FC = () => {
           >
             Ascend Now (+{shardsPending} Shards)
           </button>
-          <div style={{ fontSize: 11.5, color: 'var(--text-dim)', marginTop: 6 }}>{check.reason}</div>
+          <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 6 }}>{check.reason}</div>
         </div>
       </div>
 
@@ -105,7 +105,7 @@ export const RebirthView: React.FC = () => {
       <div className="grid-2" style={{ marginBottom: 14 }}>
         <div className="panel" style={{ padding: '12px 14px', borderColor: 'rgba(52,194,125,0.45)' }}>
           <div style={{ fontWeight: 700, fontSize: 12.5, color: '#5ce09d', marginBottom: 4 }}>✓ Kept Forever</div>
-          <div style={{ fontSize: 11.5, color: 'var(--text-dim)', lineHeight: 1.55 }}>
+          <div style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.55 }}>
             <strong>∞ Eternal Gear</strong> (+ Forge ranks), <strong>Pets</strong>, <strong>Factions &amp; Rep</strong>,{' '}
             <strong>Upgrade Shop</strong> (Gold &amp; Trophies), <strong>Bank Tabs</strong>, <strong>Achievements</strong>,{' '}
             <strong>Appearance</strong>, <strong>Dungeon Checkpoints</strong> &amp; <strong>Rebirth Talents</strong>.
@@ -113,7 +113,7 @@ export const RebirthView: React.FC = () => {
         </div>
         <div className="panel" style={{ padding: '12px 14px', borderColor: 'rgba(242,124,139,0.4)' }}>
           <div style={{ fontWeight: 700, fontSize: 12.5, color: '#f28b97', marginBottom: 4 }}>↺ Resets (with Care Package)</div>
-          <div style={{ fontSize: 11.5, color: 'var(--text-dim)', lineHeight: 1.55 }}>
+          <div style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.55 }}>
             All 21 skill levels (back to Lv 1), regular Gold &amp; Bank items, and active Bounty/Combat tasks. You restart with{' '}
             <strong>{(5000 * (state.rebirthCount + 1)).toLocaleString()}g</strong>, Salmon food, Ashen Chests &amp; Refinement Stones.
           </div>
@@ -146,10 +146,10 @@ export const RebirthView: React.FC = () => {
                   <span style={{ fontWeight: 800, fontSize: 13, color: equipped ? '#d8c0ff' : 'var(--gold-bright)' }}>
                     {echo.name}
                   </span>
-                  <span className="badge badge-gold" style={{ fontSize: 9.5 }}>R{echo.rebirthReq}+</span>
+                  <span className="badge badge-gold" style={{ fontSize: 11 }}>R{echo.rebirthReq}+</span>
                 </div>
-                <div style={{ fontSize: 11, color: '#5ce09d', fontWeight: 700 }}>{echo.badgeLabel}</div>
-                <div style={{ fontSize: 11.5, color: 'var(--text-dim)', flex: 1 }}>{echo.description}</div>
+                <div style={{ fontSize: 13, color: '#5ce09d', fontWeight: 700 }}>{echo.badgeLabel}</div>
+                <div style={{ fontSize: 13, color: 'var(--text-dim)', flex: 1 }}>{echo.description}</div>
                 <button
                   type="button"
                   className={`btn btn-sm ${equipped ? 'btn-emerald' : unlocked ? 'btn-violet' : ''}`}
@@ -171,7 +171,7 @@ export const RebirthView: React.FC = () => {
             <h3 style={{ margin: 0, color: '#ff948b', display: 'flex', alignItems: 'center', gap: 7 }}>
               <ShieldAlert size={16} /> Ascended Trials (Stackable Challenges)
             </h3>
-            <div style={{ fontSize: 11.5, color: 'var(--text-dim)', marginTop: 2 }}>
+            <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 2 }}>
               Toggle any combination of risk/reward vows after Rebirth R1 to earn huge bonuses and unlock Ascended Challenges!
             </div>
           </div>
@@ -204,10 +204,10 @@ export const RebirthView: React.FC = () => {
                   <span style={{ fontWeight: 800, fontSize: 13.5, color: active ? '#ffb3bd' : 'var(--gold-bright)' }}>
                     {trial.name}
                   </span>
-                  <span className="badge badge-lethal" style={{ fontSize: 9.5 }}>{trial.drawbackLabel}</span>
+                  <span className="badge badge-lethal" style={{ fontSize: 11 }}>{trial.drawbackLabel}</span>
                 </div>
-                <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>{trial.description}</div>
-                <div style={{ fontSize: 11, color: '#5ce09d', fontWeight: 700 }}>Reward: {trial.rewardLabel}</div>
+                <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>{trial.description}</div>
+                <div style={{ fontSize: 13, color: '#5ce09d', fontWeight: 700 }}>Reward: {trial.rewardLabel}</div>
                 <button
                   type="button"
                   className={`btn btn-sm ${active ? 'btn-crimson' : unlocked ? 'btn-gold' : ''}`}
@@ -235,7 +235,7 @@ export const RebirthView: React.FC = () => {
                 <div style={{ fontWeight: 700, fontSize: 12.5, color: unlocked ? 'var(--gold-bright)' : 'var(--text-dim)' }}>
                   {ms.title} {unlocked ? '✓' : ''}
                 </div>
-                <div style={{ fontSize: 11, color: unlocked ? '#5ce09d' : 'var(--text-muted)', marginTop: 3 }}>
+                <div style={{ fontSize: 13, color: unlocked ? '#5ce09d' : 'var(--text-muted)', marginTop: 3 }}>
                   {ms.bonusLabel}
                 </div>
               </div>
@@ -261,9 +261,9 @@ export const RebirthView: React.FC = () => {
                     <div key={t.id} className={`card ${rank > 0 ? 'rarity-epic' : ''}`}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <span style={{ fontWeight: 700, color: br.color }}>{t.name}</span>
-                        <span className="tabular" style={{ fontSize: 11.5, color: 'var(--gold)' }}>{rank}/{t.maxRank}</span>
+                        <span className="tabular" style={{ fontSize: 13, color: 'var(--gold)' }}>{rank}/{t.maxRank}</span>
                       </div>
-                      <div style={{ fontSize: 12, color: 'var(--text-dim)', margin: '6px 0 10px' }}>{t.description}</div>
+                      <div style={{ fontSize: 13, color: 'var(--text-dim)', margin: '6px 0 10px' }}>{t.description}</div>
                       <button
                         type="button"
                         className="btn btn-sm btn-violet"
