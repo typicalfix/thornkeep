@@ -122,7 +122,7 @@ export const ForgeView: React.FC = () => {
           <div>
             <h1 className="page-title">Upgrade Forge</h1>
             <p className="page-subtitle">
-              Temper weapons, armor, relics, and tools up to +{maxRef} (+2.5% Offense, +4% Defence/HP &amp; +0.2% DR per rank). <strong>∞ Eternal gear keeps its Forge rank across Rebirth!</strong>
+              Temper weapons, armor, relics, and tools up to +{maxRef} (+2.5% Offense, +4% Defence/HP &amp; +0.12% DR per rank). <strong>∞ Eternal &amp; ❖ Pinnacle gear keep their Forge rank across Rebirth!</strong>
             </p>
             <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 4 }}>
               Earn Refinement Stones from <strong>Salvaging spare gear</strong>, Chests, Quests, Daily Tribute, Bounty Shop, Reckless Acrobatics, and Lucky Finds.

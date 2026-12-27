@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { ACTIONS_BY_ID } from '../data/actions';
 import { AGILITY_TRIALS_BY_ID } from '../data/agilityTrials';
 import { advanceContracts, createInitialContracts, rollContract } from '../data/contracts';
-import { buildScaledDungeonEnemy, DUNGEONS_BY_ID, MONSTERS, WORLD_BOSSES_BY_ID } from '../data/combat';
+import { buildScaledDungeonEnemy, DUNGEONS_BY_ID, getWorldTierDef, MONSTERS, WORLD_BOSSES_BY_ID } from '../data/combat';
 import { getDungeonFloorAffix } from '../data/progressionSystems';
 import { rollRandomEvent } from '../data/randomEvents';
 import {
@@ -34,7 +34,7 @@ import {
 import { ITEMS, MAX_INVENTORY_SLOTS, toShinyId } from '../data/items';
 import { sortItemEntries, sortRecordByMode } from '../data/itemSort';
 import { SKILLS } from '../data/skills';
-import { AGILITY_OBSTACLES, PRAYERS_BY_ID, SLAYER_SHOP } from '../data/supportSystems';
+import { AGILITY_OBSTACLES, PRAYERS_BY_ID, SLAYER_SHOP, SOVEREIGN_SHOP } from '../data/supportSystems';
 import type {
   AdventureLogEntry,
   AgilityStance,
@@ -43,6 +43,8 @@ import type {
   BankTabRule,
   CharacterAppearance,
   ChestOpenResult,
+  LootRouteCategory,
+  WorldTier,
   CombatStyle,
   CombatXpSkill,
   EmberEchoId,
@@ -326,6 +328,9 @@ export interface GameStore {
   toggleDungeonHardcore: (dungeonId: string) => void;
   takeSlayerTask: (tier: SlayerTierDef['id']) => void;
   buySlayerItem: (shopId: string, qty?: number) => void;
+  buySovereignItem: (shopId: string, qty?: number) => void;
+  setAttunedBoss: (bossId: string | null) => void;
+  setWorldTier: (tier: WorldTier) => void;
   toggleAutoSlayer: () => void;
   toggleAutoSwitchLoadout: () => void;
 
@@ -376,6 +381,8 @@ export interface GameStore {
   lootAllFromBox: (dest?: 'inventory' | 'bank') => void;
   clearLootBox: () => void;
   setLootRouteMode: (mode: LootRouteMode) => void;
+  setLootCategoryRouting: (enabled: boolean, category?: LootRouteCategory, mode?: LootRouteMode) => void;
+  applyLootRoutePreset: (preset: 'mats_bank_gear_box' | 'all_box' | 'all_bank') => void;
 
   // Support (Shadow Trials Agility rework)
   buildAgilityObstacle: (slotIndex: number, obstacleId: string) => void;
@@ -1034,9 +1041,14 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
     const mods = computeModifiers(state);
     autoSwitchEquipmentSetForEnemy(state, mon.style);
-    const variant = rollMonsterVariant(mods, Math.random, false);
+    const wt = getWorldTierDef(state.worldTier, state.rebirthCount);
+    let variant = rollMonsterVariant(mods, Math.random, false);
+    if ((state.emberbornLureCharges ?? 0) > 0) {
+      state.emberbornLureCharges = Math.max(0, (state.emberbornLureCharges ?? 0) - 1);
+      variant = 'shiny';
+    }
     const vStats = getMonsterVariantStats(variant);
-    const scaledHp = Math.round(mon.maxHp * vStats.hpMult * (mods.trialEnemyHpMult ?? 1));
+    const scaledHp = Math.round(mon.maxHp * vStats.hpMult * (mods.trialEnemyHpMult ?? 1) * wt.enemyHpMult);
     state.activeTask = null;
     state.activeCombat = {
       mode: 'zone',
@@ -1141,9 +1153,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const mon = MONSTERS[wb.monsterId];
     const mods = computeModifiers(state);
     autoSwitchEquipmentSetForEnemy(state, mon.style);
+    const wt = getWorldTierDef(state.worldTier, state.rebirthCount);
+    const awkMult = (state.awakenedBossCharges ?? 0) > 0 ? 1.5 : 1;
     const variant = rollMonsterVariant(mods, Math.random, true);
     const vStats = getMonsterVariantStats(variant);
-    const scaledHp = Math.round(mon.maxHp * vStats.hpMult * (mods.trialEnemyHpMult ?? 1));
+    const scaledHp = Math.round(mon.maxHp * vStats.hpMult * (mods.trialEnemyHpMult ?? 1) * wt.enemyHpMult * awkMult);
     state.activeTask = null;
     state.activeCombat = {
       mode: 'boss',
@@ -1345,6 +1359,62 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set({ state });
   },
 
+  buySovereignItem: (shopId, qty = 1) => {
+    const state = structuredClone(get().state);
+    const def = SOVEREIGN_SHOP.find((s) => s.id === shopId);
+    if (!def) return;
+    if (!state.sovereignUpgrades) state.sovereignUpgrades = {};
+    const bought = state.sovereignUpgrades[shopId] ?? 0;
+    const remaining = def.maxPurchases - bought;
+    const count = Math.max(1, Math.min(remaining, Math.floor(qty)));
+    if (remaining <= 0) return;
+    const totalCost = def.cost * count;
+    if ((state.sovereignSeals ?? 0) < totalCost) return;
+    state.sovereignSeals = (state.sovereignSeals ?? 0) - totalCost;
+    state.sovereignUpgrades[shopId] = bought + count;
+    if (def.upgradeKey) {
+      state.sovereignUpgrades[def.upgradeKey] = (state.sovereignUpgrades[def.upgradeKey] ?? 0) + count;
+    }
+    if (def.chargeKind === 'awakened_keystone') {
+      state.awakenedBossCharges = (state.awakenedBossCharges ?? 0) + 3 * count;
+    } else if (def.chargeKind === 'emberborn_horn') {
+      state.emberbornLureCharges = (state.emberbornLureCharges ?? 0) + 5 * count;
+    } else if (def.chargeKind === 'pet_bond_elixir') {
+      if (state.activePetId) {
+        if (!state.petBondXp) state.petBondXp = {};
+        state.petBondXp[state.activePetId] = (state.petBondXp[state.activePetId] ?? 0) + 600 * count;
+      }
+    } else if (def.chargeKind === 'reliquary') {
+      addItemToBank(state, 'mat_refine_stone', 8 * count);
+      addItemToBank(state, 'mat_void_crystal', 4 * count);
+      addItemToBank(state, 'chest_void', count);
+    }
+    soundEngine.play('chest');
+    get().pushToast(`👑 Sovereign Vault: ${def.name}${count > 1 ? ` (×${count})` : ''}`, undefined, 'violet');
+    set({ state });
+  },
+
+  setAttunedBoss: (bossId) => {
+    const state = structuredClone(get().state);
+    if ((state.sovereignUpgrades?.sovAttune ?? 0) < 1) return;
+    state.attunedBossId = bossId;
+    const name = bossId ? WORLD_BOSSES_BY_ID[bossId]?.name ?? bossId : 'None';
+    get().pushToast('❖ Pinnacle Attunement', `Focused boss: ${name}`, 'violet');
+    set({ state });
+  },
+
+  setWorldTier: (tier) => {
+    const state = structuredClone(get().state);
+    const def = getWorldTierDef(tier, state.rebirthCount);
+    if (def.tier !== tier) {
+      get().pushToast('World Tier Locked', `Requires higher Rebirth tier.`, 'crimson');
+      return;
+    }
+    state.worldTier = def.tier;
+    get().pushToast(`World Tier ${def.roman}: ${def.name}`, def.summary, 'gold');
+    set({ state });
+  },
+
   toggleAutoSlayer: () => {
     const state = structuredClone(get().state);
     if ((state.slayerUpgrades.autoSlayer ?? 0) < 1) return;
@@ -1534,6 +1604,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         !isSalvageableItem(item) ||
         item.isShiny ||
         item.isEternal ||
+        item.isPinnacle ||
         item.uniqueDropFrom ||
         item.kind === 'tool' ||
         item.rarity === 'mythic' ||
@@ -1576,7 +1647,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     for (const [id, qty] of Object.entries({ ...(state.lootBox ?? {}) })) {
       if (qty <= 0 || state.lockedItems[id]) continue;
       const item = ITEMS[id];
-      if (!isSalvageableItem(item) || item.isShiny || item.isEternal || item.uniqueDropFrom) continue;
+      if (!isSalvageableItem(item) || item.isShiny || item.isEternal || item.isPinnacle || item.uniqueDropFrom) continue;
       const res = salvageItemInState(state, id, qty, 'loot_box', Math.random, ev);
       totalCount += res.count;
       for (const [mid, mq] of Object.entries(res.items)) {
@@ -1682,6 +1753,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         !item ||
         item.isShiny ||
         item.isEternal ||
+        item.isPinnacle ||
         item.uniqueDropFrom ||
         item.kind === 'chest' ||
         item.kind === 'food' ||
@@ -1901,7 +1973,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
     let applied = 0;
     for (let i = 0; i < Math.max(1, steps) && cur < maxRank; i++) {
       const overforgeExtra = cur >= 20 ? 1 + (cur - 19) : 0;
-      const stonesNeeded = 1 + Math.floor(cur / 4) + overforgeExtra;
+      const tomeDiscount = Math.min(0.45, (state.sovereignUpgrades?.sovOverforgeTome ?? 0) * 0.15);
+      const stonesNeeded = Math.max(1, Math.round((1 + Math.floor(cur / 4) + overforgeExtra) * (1 - tomeDiscount)));
       const goldNeeded = (cur + 1) * (cur >= 20 ? 900 : 450);
       if (getOwnedQty(state, 'mat_refine_stone') < stonesNeeded || state.gold < goldNeeded) {
         if (applied === 0) {
@@ -1917,7 +1990,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
     if (applied > 0) {
       soundEngine.play('levelup');
-      get().pushToast(`Refined to +${cur}!`, `${ITEMS[itemId]?.name} grows stronger (+${cur * 5}% stats).`, 'gold', ITEMS[itemId]?.spriteKey);
+      get().pushToast(`Refined to +${cur}!`, `${ITEMS[itemId]?.name} (+${(cur * 2.5).toFixed(1)}% Off / +${cur * 4}% Def & HP).`, 'gold', ITEMS[itemId]?.spriteKey);
       set({ state });
     }
   },
@@ -2251,6 +2324,52 @@ export const useGameStore = create<GameStore>((set, get) => ({
       return;
     }
     state.lootRouteMode = mode;
+    set({ state });
+  },
+
+  setLootCategoryRouting: (enabled, category, mode) => {
+    const state = structuredClone(get().state);
+    const autoLvl = state.qolUpgrades.qol_auto_loot ?? 0;
+    if (enabled && autoLvl < 1) {
+      get().pushToast('Upgrade Required', 'Buy Auto-Loot Magnet Lv 1 in the Upgrade Shop.', 'gold');
+      return;
+    }
+    state.lootCategoryRoutingEnabled = enabled;
+    if (category && mode) {
+      const clamped: LootRouteMode = mode === 'bank' && autoLvl < 2 ? 'inventory' : mode;
+      state.lootCategoryRoutes = { ...(state.lootCategoryRoutes ?? {}), [category]: clamped };
+    }
+    set({ state });
+  },
+
+  applyLootRoutePreset: (preset) => {
+    const state = structuredClone(get().state);
+    const autoLvl = state.qolUpgrades.qol_auto_loot ?? 0;
+    if (preset !== 'all_box' && autoLvl < 1) {
+      get().pushToast('Upgrade Required', 'Buy Auto-Loot Magnet Lv 1+ in the Upgrade Shop.', 'gold');
+      return;
+    }
+    const dest: LootRouteMode = autoLvl >= 2 ? 'bank' : 'inventory';
+    state.lootCategoryRoutingEnabled = true;
+    if (preset === 'mats_bank_gear_box') {
+      state.lootCategoryRoutes = {
+        materials: dest,
+        bones: dest,
+        food: dest,
+        consumables: dest,
+        chests: dest,
+        gear_normal: 'loot_box',
+        gear_rare: 'loot_box',
+      };
+      get().pushToast('Loot Route Preset Applied', `Mats/Food/Bones/Chests → ${dest === 'bank' ? 'Bank' : 'Inv'} · Gear stays in Loot Box.`, 'emerald');
+    } else if (preset === 'all_bank') {
+      state.lootCategoryRoutes = {
+        materials: dest, bones: dest, food: dest, consumables: dest, chests: dest, gear_normal: dest, gear_rare: dest,
+      };
+    } else {
+      state.lootCategoryRoutingEnabled = false;
+      state.lootRouteMode = 'loot_box';
+    }
     set({ state });
   },
 
@@ -2687,7 +2806,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     soundEngine.play('rebirth');
     get().pushToast(
       `Rebirth #${newRebirthCount} Complete!`,
-      `Earned ${shardsEarned} Rebirth Shards${eternalsKept > 0 ? ` · ${eternalsKept} ∞ Eternal item${eternalsKept > 1 ? 's' : ''} carried over!` : ' & permanent multipliers.'}`,
+      `Earned ${shardsEarned} Rebirth Shards${eternalsKept > 0 ? ` · ${eternalsKept} ∞ Eternal / ❖ Pinnacle item${eternalsKept > 1 ? 's' : ''} carried over!` : ' & permanent multipliers.'}`,
       'gold',
       'sys_rebirth',
     );

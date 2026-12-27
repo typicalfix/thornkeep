@@ -482,8 +482,8 @@ export function resolveAutoLootAction(
 ): AutoFilterMode {
   const item = ITEMS[itemId];
   if (!item) return 'keep';
-  // Hard safety blocks — never auto-destroy/sell Eternal gear, Master Mantles, or locked items
-  if (item.isEternal || item.stats?.isSkillcape || item.stats?.isMaxCape || state.lockedItems?.[itemId]) {
+  // Hard safety blocks — never auto-destroy/sell Eternal gear, Pinnacle Ultra-Uniques, Master Mantles, or locked items
+  if (item.isEternal || item.isPinnacle || item.stats?.isSkillcape || item.stats?.isMaxCape || state.lockedItems?.[itemId]) {
     return 'keep';
   }
 

@@ -1,4 +1,4 @@
-import type { CombatZoneDef, DungeonDef, MonsterDef, WorldBossDef } from '../types/game';
+import type { CombatZoneDef, DungeonDef, MonsterDef, WorldBossDef, WorldTier, WorldTierDef } from '../types/game';
 
 export const COMBAT_ZONES: CombatZoneDef[] = [
   {
@@ -7,7 +7,7 @@ export const COMBAT_ZONES: CombatZoneDef[] = [
     description: 'Moonlit ancient forest prowled by wolves, goblins, and mossy trolls.',
     backdrop: './assets/sprites/backdrops/zone_woods.webp',
     recommendedLevel: 3,
-    monsterIds: ['dire_wolf', 'goblin_raider', 'plague_toad', 'forest_troll', 'thorn_sprite', 'briar_boar', 'bandit_cutthroat', 'moss_treant'],
+    monsterIds: ['dire_wolf', 'goblin_raider', 'plague_toad', 'forest_troll', 'thorn_sprite', 'briar_boar', 'bandit_cutthroat', 'moss_treant', 'alpha_stag', 'mire_hag'],
   },
   {
     id: 'zone_crypts',
@@ -17,7 +17,7 @@ export const COMBAT_ZONES: CombatZoneDef[] = [
     recommendedLevel: 24,
     hazardType: 'miasma',
     hazardLabel: 'Crypt Miasma (3% HP/hit unwarded)',
-    monsterIds: ['skeleton_warrior', 'crypt_wraith', 'gargoyle_sentinel', 'shadow_assassin', 'tomb_ghoul', 'barrow_knight', 'bone_archer', 'mummy_priest'],
+    monsterIds: ['skeleton_warrior', 'crypt_wraith', 'gargoyle_sentinel', 'shadow_assassin', 'tomb_ghoul', 'barrow_knight', 'bone_archer', 'mummy_priest', 'bone_colossus', 'banshee_cantor'],
   },
   {
     id: 'zone_citadel',
@@ -28,7 +28,7 @@ export const COMBAT_ZONES: CombatZoneDef[] = [
     slayerReq: 25,
     hazardType: 'inferno',
     hazardLabel: 'Searing Ash (5% HP/hit unwarded)',
-    monsterIds: ['cinder_hound', 'blood_knight', 'magma_golem', 'abyssal_naga', 'ash_imp', 'ember_warden', 'flame_cultist', 'obsidian_drake'],
+    monsterIds: ['cinder_hound', 'blood_knight', 'magma_golem', 'abyssal_naga', 'ash_imp', 'ember_warden', 'flame_cultist', 'obsidian_drake', 'pyre_executioner', 'cinder_archer'],
   },
   {
     id: 'zone_drake_ridge',
@@ -39,7 +39,7 @@ export const COMBAT_ZONES: CombatZoneDef[] = [
     slayerReq: 50,
     hazardType: 'frost',
     hazardLabel: 'Bone Chill (6% HP/hit unwarded)',
-    monsterIds: ['bone_dragon', 'lich_lord', 'dread_wyvern', 'ruin_guardian', 'frost_revenant', 'spire_harpy', 'wyrm_cultist'],
+    monsterIds: ['bone_dragon', 'lich_lord', 'dread_wyvern', 'ruin_guardian', 'frost_revenant', 'spire_harpy', 'wyrm_cultist', 'glacier_drake', 'dread_valkyr'],
   },
   {
     id: 'zone_void',
@@ -50,7 +50,7 @@ export const COMBAT_ZONES: CombatZoneDef[] = [
     slayerReq: 70,
     hazardType: 'void',
     hazardLabel: 'Void Erosion (8% HP/hit unwarded)',
-    monsterIds: ['void_stalker', 'astral_golem', 'void_behemoth', 'rift_horror', 'eclipse_acolyte', 'null_weaver'],
+    monsterIds: ['void_stalker', 'astral_golem', 'void_behemoth', 'rift_horror', 'eclipse_acolyte', 'null_weaver', 'void_reaver', 'nebula_watcher'],
   },
   {
     id: 'zone_sanctum',
@@ -61,7 +61,7 @@ export const COMBAT_ZONES: CombatZoneDef[] = [
     slayerReq: 85,
     hazardType: 'void',
     hazardLabel: 'Starlight Burn (9% HP/hit unwarded)',
-    monsterIds: ['starbound_sentinel', 'eclipse_templar', 'cosmic_serpent', 'dawn_valkyrie', 'star_archon', 'celestial_colossus'],
+    monsterIds: ['starbound_sentinel', 'eclipse_templar', 'cosmic_serpent', 'dawn_valkyrie', 'star_archon', 'celestial_colossus', 'solar_paladin', 'aether_phoenix'],
   },
 ];
 
@@ -583,12 +583,77 @@ const MONSTER_LIST: MonsterDef[] = [
       { itemId: 'eternity_ring', min: 1, max: 1, chance: 0.055 },
     ],
   },
+
+  // ============ v2.1.0-beta EXPANDED ZONE MONSTERS (+12, 2 per zone!) ============
+  { id: 'alpha_stag', name: 'Blighted Stag', zoneId: 'zone_woods', style: 'melee', combatLevel: 12, maxHp: 132, attack: 15, strength: 14, defence: 11, accuracy: 36, maxHit: 18, attackIntervalMs: 2250, damageReduction: 3, goldMin: 28, goldMax: 60, xpReward: 48, spriteKey: 'mon_alpha_stag', drops: [{ itemId: 'mat_bones', min: 1, max: 2, chance: 0.78 }, { itemId: 'mat_hide_soft', min: 1, max: 3, chance: 0.52 }, { itemId: 'herb_moonleaf', min: 1, max: 2, chance: 0.4 }, { itemId: 'log_oak', min: 2, max: 4, chance: 0.34 }, { itemId: 'food_trout', min: 1, max: 2, chance: 0.3 }, { itemId: 'chest_wood', min: 1, max: 1, chance: 0.14 }, { itemId: 'uniq_blighted_antler', min: 1, max: 1, chance: 0.032 }] },
+  { id: 'mire_hag', name: 'Bog Hag', zoneId: 'zone_woods', style: 'magic', combatLevel: 18, maxHp: 192, attack: 20, strength: 19, defence: 15, accuracy: 46, maxHit: 26, attackIntervalMs: 2450, damageReduction: 5, goldMin: 46, goldMax: 96, xpReward: 74, spriteKey: 'mon_mire_hag', drops: [{ itemId: 'herb_moonleaf', min: 2, max: 4, chance: 0.55 }, { itemId: 'herb_bloodroot', min: 1, max: 2, chance: 0.32 }, { itemId: 'seed_moonleaf', min: 1, max: 2, chance: 0.25 }, { itemId: 'pot_gather_1', min: 1, max: 1, chance: 0.1 }, { itemId: 'food_trout', min: 1, max: 3, chance: 0.3 }, { itemId: 'chest_wood', min: 1, max: 1, chance: 0.18 }, { itemId: 'uniq_mire_lantern', min: 1, max: 1, chance: 0.03 }] },
+  { id: 'bone_colossus', name: 'Ossuary Brute', zoneId: 'zone_crypts', style: 'melee', combatLevel: 35, maxHp: 465, attack: 42, strength: 44, defence: 40, accuracy: 92, maxHit: 62, attackIntervalMs: 2650, damageReduction: 15, goldMin: 140, goldMax: 270, xpReward: 205, hazardType: 'miasma', hazardDamagePct: 3, spriteKey: 'mon_bone_colossus', drops: [{ itemId: 'mat_bones', min: 3, max: 6, chance: 0.88 }, { itemId: 'bar_steel', min: 1, max: 3, chance: 0.36 }, { itemId: 'bar_mithril', min: 1, max: 2, chance: 0.26 }, { itemId: 'mat_refine_stone', min: 1, max: 1, chance: 0.14 }, { itemId: 'food_salmon', min: 1, max: 3, chance: 0.3 }, { itemId: 'chest_crypt', min: 1, max: 1, chance: 0.18 }, { itemId: 'uniq_ossuary_plate', min: 1, max: 1, chance: 0.028 }] },
+  { id: 'banshee_cantor', name: 'Weeping Banshee', zoneId: 'zone_crypts', style: 'magic', combatLevel: 42, maxHp: 560, attack: 48, strength: 46, defence: 38, accuracy: 108, maxHit: 74, attackIntervalMs: 2250, damageReduction: 13, goldMin: 185, goldMax: 345, xpReward: 260, hazardType: 'miasma', hazardDamagePct: 3, spriteKey: 'mon_banshee_cantor', drops: [{ itemId: 'herb_frostbloom', min: 1, max: 3, chance: 0.34 }, { itemId: 'mat_emerald', min: 1, max: 2, chance: 0.22 }, { itemId: 'mat_bones', min: 2, max: 4, chance: 0.78 }, { itemId: 'pot_xp_1', min: 1, max: 1, chance: 0.12 }, { itemId: 'mat_refine_stone', min: 1, max: 1, chance: 0.12 }, { itemId: 'chest_crypt', min: 1, max: 1, chance: 0.2 }, { itemId: 'uniq_banshee_shroud', min: 1, max: 1, chance: 0.026 }] },
+  { id: 'pyre_executioner', name: 'Pyre Executioner', zoneId: 'zone_citadel', style: 'melee', combatLevel: 64, maxHp: 1340, attack: 74, strength: 78, defence: 68, accuracy: 174, maxHit: 144, attackIntervalMs: 2450, damageReduction: 23, goldMin: 520, goldMax: 960, xpReward: 690, slayerReq: 25, hazardType: 'inferno', hazardDamagePct: 5, spriteKey: 'mon_pyre_executioner', drops: [{ itemId: 'bar_runite', min: 1, max: 3, chance: 0.38 }, { itemId: 'ore_obsidian', min: 1, max: 3, chance: 0.36 }, { itemId: 'mat_ruby', min: 1, max: 2, chance: 0.26 }, { itemId: 'mat_refine_stone', min: 1, max: 2, chance: 0.22 }, { itemId: 'food_ironfin', min: 1, max: 3, chance: 0.32 }, { itemId: 'chest_ashen', min: 1, max: 1, chance: 0.2 }, { itemId: 'uniq_pyre_cleaver', min: 1, max: 1, chance: 0.024 }] },
+  { id: 'cinder_archer', name: 'Ashbow Marksman', zoneId: 'zone_citadel', style: 'ranged', combatLevel: 66, maxHp: 1290, attack: 76, strength: 74, defence: 60, accuracy: 184, maxHit: 148, attackIntervalMs: 2150, damageReduction: 19, goldMin: 550, goldMax: 1010, xpReward: 720, slayerReq: 25, hazardType: 'inferno', hazardDamagePct: 5, spriteKey: 'mon_cinder_archer', drops: [{ itemId: 'log_ashen', min: 2, max: 5, chance: 0.38 }, { itemId: 'mat_hide_shadow', min: 1, max: 3, chance: 0.4 }, { itemId: 'mat_ruby', min: 1, max: 2, chance: 0.24 }, { itemId: 'pot_combat_1', min: 1, max: 1, chance: 0.14 }, { itemId: 'mat_refine_stone', min: 1, max: 2, chance: 0.2 }, { itemId: 'chest_ashen', min: 1, max: 1, chance: 0.22 }, { itemId: 'uniq_ashbow_quiver', min: 1, max: 1, chance: 0.024 }] },
+  { id: 'glacier_drake', name: 'Glacier Drake', zoneId: 'zone_drake_ridge', style: 'ranged', combatLevel: 80, maxHp: 2580, attack: 96, strength: 98, defence: 90, accuracy: 235, maxHit: 222, attackIntervalMs: 2300, damageReduction: 27, goldMin: 980, goldMax: 1820, xpReward: 1260, slayerReq: 50, hazardType: 'frost', hazardDamagePct: 6, spriteKey: 'mon_glacier_drake', drops: [{ itemId: 'mat_dragon_bones', min: 2, max: 5, chance: 0.8 }, { itemId: 'mat_hide_dragon', min: 2, max: 3, chance: 0.48 }, { itemId: 'herb_frostbloom', min: 2, max: 4, chance: 0.38 }, { itemId: 'food_manta', min: 2, max: 4, chance: 0.32 }, { itemId: 'mat_refine_stone', min: 2, max: 3, chance: 0.24 }, { itemId: 'chest_void', min: 1, max: 1, chance: 0.12 }, { itemId: 'uniq_glacier_fang', min: 1, max: 1, chance: 0.022 }] },
+  { id: 'dread_valkyr', name: 'Dreadbone Knight', zoneId: 'zone_drake_ridge', style: 'melee', combatLevel: 88, maxHp: 2950, attack: 106, strength: 110, defence: 102, accuracy: 248, maxHit: 248, attackIntervalMs: 2400, damageReduction: 32, goldMin: 1220, goldMax: 2240, xpReward: 1520, slayerReq: 50, hazardType: 'frost', hazardDamagePct: 6, spriteKey: 'mon_dread_valkyr', drops: [{ itemId: 'bar_obsidian', min: 2, max: 4, chance: 0.42 }, { itemId: 'mat_dragon_bones', min: 2, max: 5, chance: 0.78 }, { itemId: 'mat_void_crystal', min: 1, max: 2, chance: 0.16 }, { itemId: 'mat_refine_stone', min: 2, max: 4, chance: 0.28 }, { itemId: 'pot_dr_1', min: 1, max: 1, chance: 0.12 }, { itemId: 'chest_void', min: 1, max: 1, chance: 0.16 }, { itemId: 'uniq_dreadbone_halberd', min: 1, max: 1, chance: 0.022 }] },
+  { id: 'void_reaver', name: 'Void Reaver', zoneId: 'zone_void', style: 'melee', combatLevel: 100, maxHp: 4950, attack: 128, strength: 134, defence: 120, accuracy: 306, maxHit: 342, attackIntervalMs: 2100, damageReduction: 36, goldMin: 2450, goldMax: 4380, xpReward: 2720, slayerReq: 72, hazardType: 'void', hazardDamagePct: 8, spriteKey: 'mon_void_reaver', drops: [{ itemId: 'ore_void', min: 2, max: 4, chance: 0.48 }, { itemId: 'bar_void', min: 1, max: 2, chance: 0.26 }, { itemId: 'mat_void_crystal', min: 2, max: 3, chance: 0.32 }, { itemId: 'mat_void_bones', min: 2, max: 3, chance: 0.74 }, { itemId: 'mat_refine_stone', min: 2, max: 4, chance: 0.28 }, { itemId: 'chest_void', min: 1, max: 2, chance: 0.24 }, { itemId: 'uniq_void_scythe', min: 1, max: 1, chance: 0.02 }] },
+  { id: 'nebula_watcher', name: 'Nebula Eye', zoneId: 'zone_void', style: 'magic', combatLevel: 106, maxHp: 5650, attack: 134, strength: 136, defence: 126, accuracy: 325, maxHit: 365, attackIntervalMs: 2250, damageReduction: 38, goldMin: 2800, goldMax: 4950, xpReward: 3080, slayerReq: 74, hazardType: 'void', hazardDamagePct: 8, spriteKey: 'mon_nebula_watcher', drops: [{ itemId: 'bar_void', min: 1, max: 3, chance: 0.3 }, { itemId: 'herb_voidshade', min: 2, max: 4, chance: 0.36 }, { itemId: 'mat_void_crystal', min: 2, max: 4, chance: 0.34 }, { itemId: 'pot_void_1', min: 1, max: 1, chance: 0.14 }, { itemId: 'mat_refine_stone', min: 3, max: 5, chance: 0.3 }, { itemId: 'chest_void', min: 1, max: 2, chance: 0.28 }, { itemId: 'uniq_nebula_lens', min: 1, max: 1, chance: 0.02 }] },
+  { id: 'solar_paladin', name: 'Solar Justicar', zoneId: 'zone_sanctum', style: 'melee', combatLevel: 120, maxHp: 9850, attack: 158, strength: 164, defence: 148, accuracy: 392, maxHit: 465, attackIntervalMs: 2300, damageReduction: 42, goldMin: 5600, goldMax: 9900, xpReward: 6050, slayerReq: 88, hazardType: 'void', hazardDamagePct: 9, spriteKey: 'mon_solar_paladin', drops: [{ itemId: 'ore_celestial', min: 2, max: 5, chance: 0.52 }, { itemId: 'bar_celestial', min: 2, max: 3, chance: 0.28 }, { itemId: 'mat_void_crystal', min: 3, max: 5, chance: 0.44 }, { itemId: 'mat_refine_stone', min: 4, max: 7, chance: 0.38 }, { itemId: 'food_leviathan', min: 2, max: 4, chance: 0.36 }, { itemId: 'chest_void', min: 2, max: 3, chance: 0.36 }, { itemId: 'uniq_solar_spear', min: 1, max: 1, chance: 0.018 }] },
+  { id: 'aether_phoenix', name: 'Aether Phoenix', zoneId: 'zone_sanctum', style: 'magic', combatLevel: 124, maxHp: 10900, attack: 166, strength: 168, defence: 152, accuracy: 410, maxHit: 495, attackIntervalMs: 2150, damageReduction: 42, goldMin: 6400, goldMax: 11200, xpReward: 6850, slayerReq: 90, hazardType: 'void', hazardDamagePct: 9, spriteKey: 'mon_aether_phoenix', drops: [{ itemId: 'bar_celestial', min: 2, max: 4, chance: 0.32 }, { itemId: 'mat_void_crystal', min: 3, max: 6, chance: 0.48 }, { itemId: 'mat_ruby', min: 3, max: 6, chance: 0.42 }, { itemId: 'pot_void_1', min: 1, max: 2, chance: 0.16 }, { itemId: 'mat_refine_stone', min: 4, max: 8, chance: 0.42 }, { itemId: 'chest_void', min: 2, max: 3, chance: 0.4 }, { itemId: 'uniq_aether_plume', min: 1, max: 1, chance: 0.018 }] },
+
+  // ============ 3 PINNACLE WORLD BOSSES (Sub-1% Rebirth-Safe Pinnacle Ultra-Uniques!) ============
+  {
+    id: 'boss_malakor', name: 'Malakor, Ashen Worldeater', phaseTwoName: 'Malakor, Caldera Cataclysm', phaseTwoEnrageMult: 1.4,
+    zoneId: 'zone_citadel', style: 'melee', combatLevel: 150, isBoss: true,
+    maxHp: 340000, attack: 205, strength: 215, defence: 185, accuracy: 530, maxHit: 840, attackIntervalMs: 2100, damageReduction: 52,
+    goldMin: 140000, goldMax: 240000, xpReward: 78000, spriteKey: 'boss_malakor',
+    special: { name: 'Worldeater Rupture', intervalAttacks: 3, damageMultiplier: 1.82, bypassDrPct: 28, telegraph: 'Malakor splits the magma crust!' },
+    drops: [
+      { itemId: 'chest_void', min: 5, max: 9, chance: 1.0 },
+      { itemId: 'mat_void_crystal', min: 10, max: 20, chance: 1.0 },
+      { itemId: 'mat_refine_stone', min: 10, max: 18, chance: 0.95 },
+      { itemId: 'bar_celestial', min: 4, max: 8, chance: 0.85 },
+      { itemId: 'food_leviathan', min: 4, max: 8, chance: 0.7 },
+      { itemId: 'pinnacle_worldeater_greataxe', min: 1, max: 1, chance: 0.0055 },
+      { itemId: 'pinnacle_ashen_heart', min: 1, max: 1, chance: 0.0055 },
+    ],
+  },
+  {
+    id: 'boss_nyxara', name: 'Nyxara, Sovereign of the Veil', phaseTwoName: 'Nyxara, Eclipse Empress', phaseTwoEnrageMult: 1.42,
+    zoneId: 'zone_void', style: 'ranged', combatLevel: 158, isBoss: true,
+    maxHp: 450000, attack: 222, strength: 226, defence: 196, accuracy: 570, maxHit: 920, attackIntervalMs: 1950, damageReduction: 50,
+    goldMin: 185000, goldMax: 315000, xpReward: 105000, spriteKey: 'boss_nyxara',
+    special: { name: 'Veilpiercer Barrage', intervalAttacks: 3, damageMultiplier: 1.85, bypassDrPct: 28, healSelfPct: 3, telegraph: 'Nyxara bends eclipse arrows across the veil!' },
+    drops: [
+      { itemId: 'chest_void', min: 6, max: 10, chance: 1.0 },
+      { itemId: 'mat_void_crystal', min: 12, max: 24, chance: 1.0 },
+      { itemId: 'mat_refine_stone', min: 12, max: 20, chance: 0.95 },
+      { itemId: 'bar_celestial', min: 5, max: 10, chance: 0.85 },
+      { itemId: 'pot_void_1', min: 1, max: 3, chance: 0.55 },
+      { itemId: 'pinnacle_veil_longbow', min: 1, max: 1, chance: 0.005 },
+      { itemId: 'pinnacle_eclipse_shroud', min: 1, max: 1, chance: 0.005 },
+    ],
+  },
+  {
+    id: 'boss_aurelion', name: 'Aurelion, Eternal Chronomancer', phaseTwoName: 'Aurelion, Fractured Eternity', phaseTwoEnrageMult: 1.45,
+    zoneId: 'zone_sanctum', style: 'magic', combatLevel: 168, isBoss: true,
+    maxHp: 600000, attack: 242, strength: 248, defence: 215, accuracy: 620, maxHit: 1020, attackIntervalMs: 1900, damageReduction: 54,
+    goldMin: 250000, goldMax: 420000, xpReward: 145000, spriteKey: 'boss_aurelion',
+    special: { name: 'Chronos Collapse', intervalAttacks: 3, damageMultiplier: 1.9, bypassDrPct: 30, healSelfPct: 4, telegraph: 'Aurelion shatters the golden hourglass!' },
+    drops: [
+      { itemId: 'chest_void', min: 7, max: 12, chance: 1.0 },
+      { itemId: 'mat_void_crystal', min: 16, max: 30, chance: 1.0 },
+      { itemId: 'mat_refine_stone', min: 14, max: 24, chance: 0.95 },
+      { itemId: 'bar_celestial', min: 6, max: 12, chance: 0.9 },
+      { itemId: 'pot_void_1', min: 2, max: 4, chance: 0.65 },
+      { itemId: 'pinnacle_chrono_scepter', min: 1, max: 1, chance: 0.0045 },
+      { itemId: 'pinnacle_crown_of_eternity', min: 1, max: 1, chance: 0.0045 },
+    ],
+  },
 ];
 
 // Rebalance drop rates: chests -30% (x0.70), unique drops -1% (0.4% floor, 2.5% base cap), rare equipment -25% (x0.75)
 const NON_EQUIP_DROP_PREFIXES = ['mat_', 'ore_', 'bar_', 'log_', 'fish_', 'food_', 'herb_', 'seed_', 'crop_', 'pot_'];
 for (const mon of MONSTER_LIST) {
   for (const drop of mon.drops) {
+    if (drop.itemId.startsWith('pinnacle_')) continue; // Keep Pinnacle Ultra-Uniques at exact sub-1% rates!
     if (drop.itemId.startsWith('chest_')) {
       drop.chance = Math.round(drop.chance * 0.7 * 10000) / 10000;
     } else if (drop.itemId.startsWith('uniq_')) {
@@ -821,9 +886,65 @@ export const WORLD_BOSSES: WorldBossDef[] = [
     firstClearRewards: [{ itemId: 'chest_void', qty: 7 }, { itemId: 'mat_void_crystal', qty: 20 }],
     factionRepReward: { factionId: 'nyx', amount: 900 },
   },
+  // 3 Pinnacle World Bosses (Drop Rebirth-Safe Sub-1% ❖ Pinnacle Ultra-Uniques!)
+  {
+    id: 'wb_malakor',
+    monsterId: 'boss_malakor',
+    name: 'Malakor, Ashen Worldeater',
+    title: '❖ Pinnacle Sovereign · Melee Ultra-Uniques',
+    description: 'Colossal obsidian demon lord dropping the Rebirth-safe ❖ Worldeater Cataclysm Axe & Heart of the Worldeater (<1%).',
+    backdrop: './assets/sprites/backdrops/zone_citadel.webp',
+    recommendedLevel: 135,
+    rebirthReq: 2,
+    mythicDrops: MONSTERS.boss_malakor.drops,
+    firstClearRewards: [{ itemId: 'chest_void', qty: 8 }, { itemId: 'mat_void_crystal', qty: 24 }],
+    factionRepReward: { factionId: 'ignis', amount: 1100 },
+  },
+  {
+    id: 'wb_nyxara',
+    monsterId: 'boss_nyxara',
+    name: 'Nyxara, Sovereign of the Veil',
+    title: '❖ Pinnacle Sovereign · Ranged Ultra-Uniques',
+    description: 'Eclipse shadow empress dropping the Rebirth-safe ❖ Veilbreaker Eclipse Bow & Shroud of the Veil Empress (<1%).',
+    backdrop: './assets/sprites/backdrops/zone_void.webp',
+    recommendedLevel: 145,
+    rebirthReq: 3,
+    mythicDrops: MONSTERS.boss_nyxara.drops,
+    firstClearRewards: [{ itemId: 'chest_void', qty: 10 }, { itemId: 'mat_void_crystal', qty: 28 }],
+    factionRepReward: { factionId: 'thorne', amount: 1300 },
+  },
+  {
+    id: 'wb_aurelion',
+    monsterId: 'boss_aurelion',
+    name: 'Aurelion, Eternal Chronomancer',
+    title: '❖ Pinnacle Sovereign · Apex Magic Ultra-Uniques',
+    description: 'Transcendent time-sovereign dropping the Rebirth-safe ❖ Hourglass & Crown of Eternal Aeons (<1%).',
+    backdrop: './assets/sprites/backdrops/zone_void.webp',
+    recommendedLevel: 155,
+    rebirthReq: 4,
+    mythicDrops: MONSTERS.boss_aurelion.drops,
+    firstClearRewards: [{ itemId: 'chest_void', qty: 12 }, { itemId: 'mat_void_crystal', qty: 35 }],
+    factionRepReward: { factionId: 'valen', amount: 1600 },
+  },
 ];
 
 export const WORLD_BOSSES_BY_ID: Record<string, WorldBossDef> = Object.fromEntries(WORLD_BOSSES.map((b) => [b.id, b]));
+
+// Opt-In World Tiers I–V (R1+ Awakened Difficulty Scaling)
+export const WORLD_TIERS: WorldTierDef[] = [
+  { tier: 1, roman: 'I', name: 'Standard', rebirthReq: 0, enemyHpMult: 1.0, enemyHitMult: 1.0, enemyDrBonus: 0, rewardMult: 1.0, pinnacleLuckMult: 1.0, bonusSeals: 0, voidCrystalBonusPct: 0, accent: '#9ba5b8', summary: 'Baseline realm difficulty.' },
+  { tier: 2, roman: 'II', name: 'Emberforged', rebirthReq: 1, enemyHpMult: 1.55, enemyHitMult: 1.18, enemyDrBonus: 3, rewardMult: 1.25, pinnacleLuckMult: 1.15, bonusSeals: 1, voidCrystalBonusPct: 20, accent: '#f5a15a', summary: '+55% HP, +18% Hit, +3% DR · +25% Gold/XP, +1 Seal, +15% Pinnacle Luck' },
+  { tier: 3, roman: 'III', name: 'Ashen', rebirthReq: 2, enemyHpMult: 2.25, enemyHitMult: 1.38, enemyDrBonus: 6, rewardMult: 1.55, pinnacleLuckMult: 1.32, bonusSeals: 2, voidCrystalBonusPct: 45, accent: '#ff7059', summary: '+125% HP, +38% Hit, +6% DR · +55% Gold/XP, +2 Seals, +32% Pinnacle Luck' },
+  { tier: 4, roman: 'IV', name: 'Abyssal', rebirthReq: 3, enemyHpMult: 3.1, enemyHitMult: 1.6, enemyDrBonus: 9, rewardMult: 1.9, pinnacleLuckMult: 1.5, bonusSeals: 3, voidCrystalBonusPct: 75, accent: '#c084ff', summary: '+210% HP, +60% Hit, +9% DR · +90% Gold/XP, +3 Seals, +50% Pinnacle Luck' },
+  { tier: 5, roman: 'V', name: 'Sovereign', rebirthReq: 5, enemyHpMult: 4.2, enemyHitMult: 1.85, enemyDrBonus: 12, rewardMult: 2.35, pinnacleLuckMult: 1.7, bonusSeals: 5, voidCrystalBonusPct: 110, accent: '#ffd966', summary: '+320% HP, +85% Hit, +12% DR · +135% Gold/XP, +5 Seals, +70% Pinnacle Luck (<1% cap)' },
+];
+
+export function getWorldTierDef(tier?: WorldTier | number, rebirthCount = 0): WorldTierDef {
+  const wanted = Math.max(1, Math.min(5, Math.floor(Number(tier) || 1))) as WorldTier;
+  const def = WORLD_TIERS.find((w) => w.tier === wanted) ?? WORLD_TIERS[0];
+  if (rebirthCount < def.rebirthReq) return WORLD_TIERS[0];
+  return def;
+}
 
 export function buildScaledDungeonEnemy(dungeon: DungeonDef, floor: number): MonsterDef {
   const isGuardian = floor % 10 === 0;

@@ -17,13 +17,13 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { COMBAT_ZONES, DUNGEONS, DUNGEONS_BY_ID, MONSTERS, WORLD_BOSSES, WORLD_BOSSES_BY_ID } from '../data/combat';
+import { COMBAT_ZONES, DUNGEONS, DUNGEONS_BY_ID, getWorldTierDef, MONSTERS, WORLD_BOSSES, WORLD_BOSSES_BY_ID, WORLD_TIERS } from '../data/combat';
 import { getBestiaryBonuses, getDungeonFloorAffix } from '../data/progressionSystems';
 import { EQUIPMENT_TAG_META, ITEMS } from '../data/items';
 import { PETS_BY_ID } from '../data/realmSystems';
 import { getSkillPassiveSummary } from '../data/skillPassives';
 import { SKILLS, SKILLS_BY_CATEGORY } from '../data/skills';
-import { PRAYERS, SLAYER_SHOP, SLAYER_TIERS } from '../data/supportSystems';
+import { PRAYERS, SLAYER_SHOP, SLAYER_TIERS, SOVEREIGN_SHOP } from '../data/supportSystems';
 import { formatDuration, formatNumber, xpForLevel } from '../data/xp';
 import {
   calculateCombatSafety,
@@ -42,7 +42,7 @@ import { getCachedUiModifiers } from '../engine/modifiers';
 import { REBIRTH_TRIALS_BY_ID, EMBER_ECHOES_BY_ID } from '../data/rebirthMechanics';
 import { isSalvageableItem } from '../engine/salvageEngine';
 import { Tooltip } from './Tooltip';
-import type { CombatXpSkill, ItemDef, MonsterDef } from '../types/game';
+import type { CombatXpSkill, ItemDef, LootRouteCategory, LootRouteMode, MonsterDef } from '../types/game';
 import { resolveCombatHeroSprite, resolveHeroPortraitSrc } from './CharacterCreator';
 import { Sprite } from './Sprite';
 
@@ -100,6 +100,9 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
     toggleDungeonHardcore,
     takeSlayerTask,
     buySlayerItem,
+    buySovereignItem,
+    setAttunedBoss,
+    setWorldTier,
     toggleAutoSlayer,
     lootItemFromBox,
     lootAllFromBox,
@@ -107,6 +110,8 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
     setShowAutoLootModal,
     clearLootBox,
     setLootRouteMode,
+    setLootCategoryRouting,
+    applyLootRoutePreset,
     updateSettings,
   } = useGameStore();
 
@@ -114,6 +119,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
   const [selectedZoneId, setSelectedZoneId] = useState(COMBAT_ZONES[0].id);
   const [dropModalMonster, setDropModalMonster] = useState<MonsterDef | null>(null);
   const [showCombatPassives, setShowCombatPassives] = useState(false);
+  const [showRouteRules, setShowRouteRules] = useState(false);
   const [webglFailed, setWebglFailed] = useState(false);
   const dropDialogRef = useRef<HTMLDialogElement>(null);
 
@@ -330,9 +336,28 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                 <div className="bar-fill" style={{ width: `${c ? Math.min(100, (c.playerAttackProgressMs / mods.attackIntervalMs) * 100) : 0}%`, background: 'var(--gold-bright)' }} />
               </div>
               <div className="tabular" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, color: 'var(--text-dim)', marginTop: 4 }}>
-                <span>Max: {computePlayerMaxHit(state, mods)}</span>
+                <Tooltip
+                  title="Damage Scaling (Diminishing Returns)"
+                  accent="#f2cc76"
+                  lines={[
+                    `Raw Stacked Damage: +${mods.rawStatSummary.damageRawPct}%`,
+                    `Effective Multiplier: ${mods.rawStatSummary.damageEffectiveMult}× (sqrt soft-cap >60%)`,
+                    `Attack Interval: ${(mods.attackIntervalMs / 1000).toFixed(2)}s (min 1.10s)`,
+                  ]}
+                >
+                  <span style={{ cursor: 'help', borderBottom: '1px dotted var(--border-subtle)' }}>Max: {computePlayerMaxHit(state, mods)}</span>
+                </Tooltip>
                 <span>Acc: {computePlayerAccuracy(state, mods)}</span>
-                <span>DR: {mods.damageReduction.toFixed(0)}%</span>
+                <Tooltip
+                  title="Defense & Sustain Caps"
+                  accent="#6fa8dc"
+                  lines={[
+                    `DR: ${mods.rawStatSummary.drRawPct}% raw → ${mods.rawStatSummary.drEffectivePct}% effective (70% cap; up to 74% vs Bosses)`,
+                    `Lifesteal: ${mods.rawStatSummary.lifestealRawPct}% raw → ${mods.rawStatSummary.lifestealEffectivePct}% effective (12% cap · 4% HP/hit, 2% vs Bosses)`,
+                  ]}
+                >
+                  <span style={{ cursor: 'help', borderBottom: '1px dotted var(--border-subtle)' }}>DR: {mods.damageReduction.toFixed(0)}%</span>
+                </Tooltip>
               </div>
               {heroDisplayMode === 'fighter' && activeWeaponItem && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: 'var(--gold-bright)', marginTop: 3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -460,9 +485,28 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
               <div className="bar-fill" style={{ width: `${c ? Math.min(100, (c.playerAttackProgressMs / mods.attackIntervalMs) * 100) : 0}%`, background: 'var(--gold-bright)' }} />
             </div>
             <div className="tabular" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>
-              <span>Max Hit: {computePlayerMaxHit(state, mods)}</span>
+              <Tooltip
+                title="Damage Scaling (Diminishing Returns)"
+                accent="#f2cc76"
+                lines={[
+                  `Raw Stacked Damage: +${mods.rawStatSummary.damageRawPct}%`,
+                  `Effective Multiplier: ${mods.rawStatSummary.damageEffectiveMult}× (sqrt soft-cap >60%)`,
+                  `Attack Interval: ${(mods.attackIntervalMs / 1000).toFixed(2)}s (min 1.10s)`,
+                ]}
+              >
+                <span style={{ cursor: 'help', borderBottom: '1px dotted var(--border-subtle)' }}>Max Hit: {computePlayerMaxHit(state, mods)}</span>
+              </Tooltip>
               <span>Acc: {computePlayerAccuracy(state, mods)}</span>
-              <span>DR: {mods.damageReduction.toFixed(0)}%</span>
+              <Tooltip
+                title="Defense & Sustain Caps"
+                accent="#6fa8dc"
+                lines={[
+                  `DR: ${mods.rawStatSummary.drRawPct}% raw → ${mods.rawStatSummary.drEffectivePct}% effective (70% cap; up to 74% vs Bosses)`,
+                  `Lifesteal: ${mods.rawStatSummary.lifestealRawPct}% raw → ${mods.rawStatSummary.lifestealEffectivePct}% effective (12% cap · 4% HP/hit, 2% vs Bosses)`,
+                ]}
+              >
+                <span style={{ cursor: 'help', borderBottom: '1px dotted var(--border-subtle)' }}>DR: {mods.damageReduction.toFixed(0)}%</span>
+              </Tooltip>
             </div>
           </div>
         </div>
@@ -642,7 +686,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 700, color: odActive ? '#f6d37f' : 'var(--text-main)' }}>
                   <span>
                     {odActive
-                      ? `🔥 BATTLE OVERDRIVE (${(odMs / 1000).toFixed(1)}s) — +${40 + odPow * 8}% ASPD · +${30 + odPow * 10}% DMG · +${18 + odPow * 4}% Crit`
+                      ? `🔥 BATTLE OVERDRIVE (${(odMs / 1000).toFixed(1)}s) — +${22 + odPow * 4}% ASPD · +${18 + odPow * 6}% DMG · +${10 + odPow * 2}% Crit · +${3 + odPow}% LS`
                       : `Battle Surge (${Math.round(odDur / 1000)}s Overdrive · ${Math.round(mods.combatSurgeGainMult * 100)}% Charge Rate)`}
                   </span>
                   <span className="tabular">{odActive ? 'ACTIVE' : `${c.combatSurgeCharge ?? 0}%`}</span>
@@ -754,6 +798,14 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                 </button>
                 <button
                   type="button"
+                  className={`btn btn-sm ${state.lootCategoryRoutingEnabled ? 'btn-violet' : ''}`}
+                  onClick={() => setShowRouteRules((v) => !v)}
+                  title="Per-category auto-loot routing (e.g. bank materials while keeping gear in Loot Box)"
+                >
+                  Route Rules{state.lootCategoryRoutingEnabled ? ' ●' : ''}
+                </button>
+                <button
+                  type="button"
                   className={`btn btn-sm ${autoRulesOn ? 'btn-violet' : ''}`}
                   onClick={() => setShowAutoLootModal(true)}
                   title="Configure Auto-Sell & Auto-Salvage rules for incoming drops"
@@ -775,6 +827,69 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                 )}
               </div>
             </div>
+            {showRouteRules && (
+              <div style={{ marginTop: 10, padding: '10px 12px', borderRadius: 8, background: 'rgba(10,14,22,0.55)', border: '1px solid var(--border-subtle)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(state.lootCategoryRoutingEnabled)}
+                      onChange={(e) => setLootCategoryRouting(e.target.checked)}
+                    />
+                    Selective Per-Category Auto-Loot Routing {autoLvl < 1 && <span style={{ color: '#ff9aa6', fontWeight: 500 }}>(Requires Auto-Loot Magnet Lv 1+)</span>}
+                  </label>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-emerald"
+                      style={{ fontSize: 11.5 }}
+                      onClick={() => applyLootRoutePreset('mats_bank_gear_box')}
+                    >
+                      Mats/Food/Bones/Chests → Bank · Keep Gear in Box
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      style={{ fontSize: 11.5 }}
+                      onClick={() => applyLootRoutePreset('all_box')}
+                    >
+                      Reset All → Box
+                    </button>
+                  </div>
+                </div>
+                <div className="route-rules-grid">
+                  {([
+                    ['materials', 'Materials & Gems'],
+                    ['bones', 'Bones'],
+                    ['food', 'Food & Raw Fish'],
+                    ['consumables', 'Potions / Herbs / Seeds'],
+                    ['chests', 'Chests'],
+                    ['gear_normal', 'Normal Gear'],
+                    ['gear_rare', 'Rare / ✨ / ∞ / ★ / ❖ Gear'],
+                  ] as Array<[LootRouteCategory, string]>).map(([cat, label]) => {
+                    const curMode: LootRouteMode = state.lootCategoryRoutes?.[cat] ?? 'loot_box';
+                    return (
+                      <div key={cat} className="route-rule-row">
+                        <span style={{ fontWeight: 600 }}>{label}</span>
+                        <div style={{ display: 'flex', gap: 3 }}>
+                          {(['loot_box', 'inventory', 'bank'] as LootRouteMode[]).map((m) => (
+                            <button
+                              key={m}
+                              type="button"
+                              className={`btn btn-sm ${curMode === m ? (m === 'bank' ? 'btn-violet' : m === 'inventory' ? 'btn-emerald' : 'btn-gold') : ''}`}
+                              style={{ fontSize: 10.5, padding: '2px 6px' }}
+                              onClick={() => setLootCategoryRouting(true, cat, m)}
+                            >
+                              {m === 'loot_box' ? 'Box' : m === 'inventory' ? 'Inv' : autoLvl < 2 ? '🔒Bank' : 'Bank'}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             {lootEntries.length === 0 ? (
               <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 6 }}>
                 Drops from defeated monsters land here. Click any item to loot it into your Inventory (or buy <strong>Auto-Loot Magnet</strong> in the Shop).
@@ -793,8 +908,8 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                       title={`Click to loot ${it.name}`}
                     >
                       <Sprite spriteKey={it.spriteKey} filter={it.spriteFilter} size={30} />
-                      <span style={{ fontWeight: 700, color: it.isEternal ? '#7cf6ff' : `var(--rarity-${it.rarity})` }}>
-                        {it.isEternal ? '∞ ' : it.isShiny ? '✨ ' : it.uniqueDropFrom ? '★ ' : ''}{it.name}
+                      <span style={{ fontWeight: 700, color: it.isPinnacle ? '#ff9de8' : it.isEternal ? '#7cf6ff' : `var(--rarity-${it.rarity})` }}>
+                        {it.isPinnacle ? '❖ ' : it.isEternal ? '∞ ' : it.isShiny ? '✨ ' : it.uniqueDropFrom ? '★ ' : ''}{it.name}
                       </span>
                       <span className="tabular" style={{ color: 'var(--gold-bright)', fontWeight: 800 }}>
                         ×{formatNumber(qty)}
@@ -1013,6 +1128,43 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                 {SKILLS[soonestSid].name} TTL: <strong>{formatDuration(ttlMs)}</strong>
               </span>
             )}
+            {safety && (
+              <span className="tabular" style={{ marginLeft: 'auto', color: 'var(--text-dim)', fontSize: 12 }}>
+                In: <strong style={{ color: '#ff8da8' }}>{safety.enemyDps} DPS</strong> · Leech: <strong style={{ color: '#5ce09d' }}>{safety.lifestealHps} HP/s</strong> · Food: <strong style={{ color: safety.foodPerMin > 0 ? '#f6d37f' : '#5ce09d' }}>{safety.foodPerMin}/min</strong>
+              </span>
+            )}
+          </div>
+        );
+      })()}
+
+      {/* World Tier I–V Selector Strip */}
+      {(() => {
+        const activeWt = getWorldTierDef(state.worldTier, state.rebirthCount);
+        return (
+          <div className="world-tier-strip">
+            <span style={{ fontSize: 12, fontWeight: 800, color: 'var(--gold-bright)', letterSpacing: '0.04em', marginRight: 4 }}>
+              WORLD TIER:
+            </span>
+            {WORLD_TIERS.map((wt) => {
+              const locked = state.rebirthCount < wt.rebirthReq;
+              const isSelected = activeWt.tier === wt.tier;
+              return (
+                <button
+                  key={wt.tier}
+                  type="button"
+                  className={`btn btn-sm ${isSelected ? 'btn-gold' : ''}`}
+                  disabled={locked}
+                  onClick={() => setWorldTier(wt.tier)}
+                  title={locked ? `Unlocks at Rebirth ${wt.rebirthReq}` : wt.summary}
+                  style={isSelected ? { borderColor: wt.accent, color: wt.accent } : undefined}
+                >
+                  {locked ? `🔒 ` : ''}{wt.roman} · {wt.name}{locked ? ` (R${wt.rebirthReq})` : ''}
+                </button>
+              );
+            })}
+            <span style={{ fontSize: 12, color: 'var(--text-dim)', marginLeft: 'auto' }}>
+              {activeWt.summary}
+            </span>
           </div>
         );
       })()}
@@ -1209,9 +1361,14 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                 </div>
                 <p style={{ fontSize: 13, color: 'var(--text-dim)', margin: '10px 0 8px' }}>{wb.description}</p>
                 {uniqDrop && (
-                  <div className="unique-banner" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span>★ {uniqDrop.name}</span>
-                    {uniqFound && <span style={{ color: '#5ce09d' }}>Collected ✓</span>}
+                  <div className="unique-banner" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                    <span style={{ color: uniqDrop.isPinnacle ? '#ff9de8' : undefined }}>
+                      {uniqDrop.isPinnacle ? '❖ ' : '★ '}{uniqDrop.name}
+                    </span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                      {uniqDrop.isPinnacle && <span className="badge-pinnacle" style={{ fontSize: 10 }}>PINNACLE &lt;1%</span>}
+                      {uniqFound && <span style={{ color: '#5ce09d' }}>Collected ✓</span>}
+                    </div>
                   </div>
                 )}
                 <div style={{ fontSize: 13, color: '#c4a4fa', marginBottom: 10 }}>
@@ -1238,7 +1395,12 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
         </div>
       )}
 
-      {tab === 'slayer' && (
+      {tab === 'slayer' && (() => {
+        const activeWt = getWorldTierDef(state.worldTier, state.rebirthCount);
+        const sovSeals = state.sovereignSeals ?? 0;
+        const sovAttuneUnlocked = (state.sovereignUpgrades?.sovAttune ?? 0) >= 1;
+        return (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div className="grid-2">
           <div className="panel">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
@@ -1246,16 +1408,25 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
               <span className="badge badge-gold tabular">{formatNumber(state.slayerCoins)} Marks</span>
             </div>
             <div style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 10 }}>
-              Every matching kill grants Bounties XP. Higher Bounties Lv unlocks stronger Combat Zones (Lv 25 / 50 / 70 / 85).
+              Every matching kill grants Bounties XP. Higher Bounties Lv unlocks stronger Combat Zones (Lv 25 / 50 / 70 / 85). Boss Contracts award <strong>👑 Sovereign Seals</strong>!
             </div>
             {state.slayerTask ? (
               <div className="card active-card" style={{ marginBottom: 12 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                   <Sprite spriteKey={MONSTERS[state.slayerTask.monsterId]?.spriteKey ?? 'skill_slayer'} filter={MONSTERS[state.slayerTask.monsterId]?.spriteFilter} size={52} />
                   <div style={{ flex: 1 }}>
-                    <div style={{ fontWeight: 700 }}>Hunt {MONSTERS[state.slayerTask.monsterId]?.name}</div>
+                    <div style={{ fontWeight: 700 }}>
+                      {state.slayerTask.isBossContract ? '👑 ' : ''}Hunt {MONSTERS[state.slayerTask.monsterId]?.name}
+                    </div>
                     <div className="tabular" style={{ fontSize: 13, color: 'var(--text-dim)' }}>
-                      Progress: {state.slayerTask.progress} / {state.slayerTask.required} · Reward: {state.slayerTask.rewardCoins} Marks
+                      Progress: {state.slayerTask.progress} / {state.slayerTask.required} · Reward:{' '}
+                      {state.slayerTask.isBossContract ? (
+                        <strong style={{ color: '#ffd966' }}>
+                          👑 {(state.slayerTask.rewardSeals ?? 3) + activeWt.bonusSeals + (state.sovereignUpgrades?.sovSealTithe ?? 0)} Sovereign Seals + Chest
+                        </strong>
+                      ) : (
+                        `${state.slayerTask.rewardCoins} Marks`
+                      )}
                     </div>
                     <div className="bar-track" style={{ marginTop: 6 }}>
                       <div className="bar-fill" style={{ width: `${(state.slayerTask.progress / state.slayerTask.required) * 100}%`, background: '#a64d79' }} />
@@ -1267,6 +1438,10 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                   className="btn btn-sm btn-gold"
                   style={{ marginTop: 8 }}
                   onClick={() => {
+                    if (state.slayerTask?.isBossContract && state.slayerTask.bossId) {
+                      startWorldBoss(state.slayerTask.bossId);
+                      return;
+                    }
                     const m = MONSTERS[state.slayerTask!.monsterId];
                     if (m) startZoneCombat(m.zoneId, m.id);
                   }}
@@ -1275,7 +1450,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                 </button>
               </div>
             ) : (
-              <p style={{ fontSize: 13, color: 'var(--text-dim)' }}>Select a task tier to begin earning Bounty Marks &amp; XP.</p>
+              <p style={{ fontSize: 13, color: 'var(--text-dim)' }}>Select a task tier to begin earning Bounty Marks, 👑 Sovereign Seals &amp; XP.</p>
             )}
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
               {SLAYER_TIERS.map((t) => (
@@ -1285,7 +1460,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                   className={`btn btn-sm ${t.id === 'boss' ? 'btn-crimson' : ''}`}
                   disabled={state.metaCombatLevel < t.combatLevelReq}
                   onClick={() => takeSlayerTask(t.id)}
-                  title={t.id === 'boss' ? 'Special Boss Contract: slay 2–4 World Bosses for big Marks + bonus Chest!' : undefined}
+                  title={t.id === 'boss' ? 'Boss Contract: slay 2–4 World Bosses for 👑 Sovereign Seals + bonus Chest!' : undefined}
                 >
                   {t.id === 'boss' ? '👑 ' : ''}{t.name} (Cb {t.combatLevelReq}+)
                 </button>
@@ -1362,7 +1537,80 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
             </div>
           </div>
         </div>
-      )}
+
+        {/* Sovereign Vault (Boss Contract Currency: 👑 Sovereign Seals — Rebirth-Safe) */}
+        <div className="panel" style={{ borderColor: 'rgba(255,217,102,0.4)' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 10 }}>
+            <div>
+              <h3 style={{ margin: 0, color: '#ffd966' }}>👑 Sovereign Vault (Rebirth-Safe)</h3>
+              <div style={{ fontSize: 12.5, color: 'var(--text-dim)', marginTop: 2 }}>
+                Earned exclusively from Boss Contracts &amp; Awakened World Bosses. World Tier {activeWt.roman} adds +{activeWt.bonusSeals} Seal{activeWt.bonusSeals === 1 ? '' : 's'} per contract.
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+              {(state.awakenedBossCharges ?? 0) > 0 && (
+                <span className="badge badge-violet tabular">Awakened Bosses: {state.awakenedBossCharges}</span>
+              )}
+              {(state.emberbornLureCharges ?? 0) > 0 && (
+                <span className="badge badge-safe tabular">Emberborn Lures: {state.emberbornLureCharges}</span>
+              )}
+              <span className="badge badge-gold tabular" style={{ fontSize: 13 }}>👑 {formatNumber(sovSeals)} Sovereign Seals</span>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 12, padding: '8px 10px', borderRadius: 8, background: 'rgba(10,14,22,0.45)', border: '1px solid var(--border-subtle)' }}>
+            <span style={{ fontSize: 12.5, fontWeight: 700, color: '#ff9de8' }}>❖ Pinnacle Boss Attunement:</span>
+            <select
+              value={state.attunedBossId ?? ''}
+              disabled={!sovAttuneUnlocked}
+              onChange={(e) => setAttunedBoss(e.target.value || null)}
+              style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)', borderRadius: 6, padding: '4px 8px', fontSize: 12.5 }}
+            >
+              <option value="">{sovAttuneUnlocked ? 'None (Choose Boss)' : '🔒 Buy Pinnacle Attunement Seal'}</option>
+              {WORLD_BOSSES.map((wb) => (
+                <option key={wb.id} value={wb.id}>{wb.name}</option>
+              ))}
+            </select>
+            <span style={{ fontSize: 12, color: 'var(--text-dim)' }}>
+              {sovAttuneUnlocked
+                ? 'Attuned boss gains +35% relative ❖ Pinnacle drop luck (still strictly <1% cap).'
+                : 'Unlocks focused Pinnacle drop luck on one chosen World Boss.'}
+            </span>
+          </div>
+
+          <div className="grid-3">
+            {SOVEREIGN_SHOP.map((it) => {
+              const bought = state.sovereignUpgrades?.[it.id] ?? 0;
+              const maxed = it.maxPurchases < 50 && bought >= it.maxPurchases;
+              return (
+                <div key={it.id} className="card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 8 }}>
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                      <strong style={{ fontSize: 13, color: '#ffd966' }}>{it.name}</strong>
+                      {it.maxPurchases < 50 && (
+                        <span className={`badge tabular ${maxed ? 'badge-safe' : 'badge-violet'}`} style={{ fontSize: 10.5 }}>
+                          {bought}/{it.maxPurchases}
+                        </span>
+                      )}
+                    </div>
+                    <div style={{ fontSize: 12.5, color: 'var(--text-dim)', marginTop: 4 }}>{it.description}</div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-gold"
+                    disabled={maxed || sovSeals < it.cost}
+                    onClick={() => buySovereignItem(it.id, 1)}
+                  >
+                    {maxed ? 'Maxed' : `Buy (${it.cost} 👑)`}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+        </div>
+        );
+      })()}
 
       {tab === 'prayer' && (
         <div className="grid-2">
@@ -1488,7 +1736,13 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                   const item = ITEMS[d.itemId];
                   if (!item) return null;
                   const isUnique = Boolean(item.uniqueDropFrom);
-                  const effPct = Math.min(100, d.chance * mods.dropRateMult * 100);
+                  const isPin = Boolean(item.isPinnacle);
+                  const isAttunedModal = Boolean(
+                    state.attunedBossId && WORLD_BOSSES_BY_ID[state.attunedBossId]?.monsterId === dropModalMonster.id,
+                  );
+                  const effPct = isPin
+                    ? Math.min(0.95, d.chance * mods.pinnacleLuckMult * (isAttunedModal ? 1 : 0.85) * 100)
+                    : Math.min(isUnique ? 4 : 100, d.chance * mods.dropRateMult * 100);
                   const owned = state.bank[d.itemId] ?? 0;
                   const found = state.discoveredItems.includes(d.itemId);
                   const statsText = summarizeItemStats(item);
@@ -1497,15 +1751,19 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                       <Sprite spriteKey={item.spriteKey} filter={item.spriteFilter} size={36} />
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                          <span style={{ fontWeight: 700, color: `var(--rarity-${item.rarity})`, fontSize: 13 }}>
-                            {isUnique ? '★ ' : ''}{item.name}
+                          <span style={{ fontWeight: 700, color: isPin ? '#ff9de8' : `var(--rarity-${item.rarity})`, fontSize: 13 }}>
+                            {isPin ? '❖ ' : isUnique ? '★ ' : ''}{item.name}
                           </span>
                           {item.levelReq && item.skillReq && (
                             <span className={`badge ${state.skills[item.skillReq].level >= item.levelReq ? 'badge-safe' : 'badge-lethal'}`} style={{ fontSize: 11 }}>
                               REQ: {item.skillReq.slice(0, 3).toUpperCase()} {item.levelReq}
                             </span>
                           )}
-                          {isUnique && (
+                          {isPin ? (
+                            <span className={found ? 'badge badge-safe' : 'badge-pinnacle'} style={{ fontSize: 10.5 }}>
+                              {found ? 'Collected ✓' : '❖ PINNACLE · <1%'}
+                            </span>
+                          ) : isUnique && (
                             <span className={`badge ${found ? 'badge-safe' : 'badge-unique'}`} style={{ fontSize: 11 }}>
                               {found ? 'Collected ✓' : 'UNIQUE DROP'}
                             </span>
@@ -1524,8 +1782,8 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                           </div>
                         )}
                       </div>
-                      <div className="tabular" style={{ textAlign: 'right', fontWeight: 700, fontSize: 12.5, color: effPct >= 50 ? '#5ce09d' : effPct < 5 ? '#f6d37f' : 'var(--text-main)' }}>
-                        {effPct >= 10 ? effPct.toFixed(0) : effPct.toFixed(1)}%
+                      <div className="tabular" style={{ textAlign: 'right', fontWeight: 700, fontSize: 12.5, color: isPin ? '#ff9de8' : effPct >= 50 ? '#5ce09d' : effPct < 5 ? '#f6d37f' : 'var(--text-main)' }}>
+                        {isPin ? `${effPct.toFixed(2)}%` : effPct >= 10 ? `${effPct.toFixed(0)}%` : `${effPct.toFixed(1)}%`}
                       </div>
                     </div>
                   );

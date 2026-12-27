@@ -34,7 +34,7 @@ export const RebirthView: React.FC = () => {
             <h1 className="page-title">Altar of Rebirth</h1>
             <p className="page-subtitle">
               Master every skill (Lv 100) and claim every quest to ascend for massive permanent rewards:
-              <strong> +50% XP, +35% Gold, +25% Drop Rate, +8% All Damage, +10% Double Loot &amp; +2 free gear refinement (up to +10)</strong> per Rebirth tier!
+              <strong> +18% XP, +15% Gold, +10% Drop Rate, +4% All Damage, +5% Double Loot &amp; +2 free gear refinement (up to +10)</strong> per Rebirth tier (soft-capped smoothly beyond threshold). <strong>∞ Eternal &amp; ❖ Pinnacle gear carry over!</strong>
             </p>
             <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
               <span className="badge badge-violet tabular">Rebirth Tier: {state.rebirthCount}</span>

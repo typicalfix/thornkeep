@@ -308,6 +308,7 @@ export interface ItemDef {
   uniqueEffect?: { id: string; name: string; description: string };
   isShiny?: boolean;
   isEternal?: boolean;
+  isPinnacle?: boolean;
   isSkillingGear?: boolean;
   isLuckyRelic?: boolean;
   baseItemId?: string;
@@ -488,8 +489,53 @@ export interface SlayerTierDef {
   maxKills: number;
   coinRewardMin: number;
   coinRewardMax: number;
+  rewardCurrency?: 'bounty_marks' | 'sovereign_seals';
+  sealRewardMin?: number;
+  sealRewardMax?: number;
   monsterPool: string[];
 }
+
+export interface SovereignShopItemDef {
+  id: string;
+  name: string;
+  description: string;
+  cost: number;
+  maxPurchases: number;
+  upgradeKey?:
+    | 'sovAttune'
+    | 'sovBossResilience'
+    | 'sovBossPrecision'
+    | 'sovOverforgeTome'
+    | 'sovSealTithe';
+  chargeKind?: 'awakened_keystone' | 'emberborn_horn' | 'pet_bond_elixir' | 'reliquary';
+}
+
+export type WorldTier = 1 | 2 | 3 | 4 | 5;
+
+export interface WorldTierDef {
+  tier: WorldTier;
+  roman: string;
+  name: string;
+  rebirthReq: number;
+  enemyHpMult: number;
+  enemyHitMult: number;
+  enemyDrBonus: number;
+  rewardMult: number;
+  pinnacleLuckMult: number;
+  bonusSeals: number;
+  voidCrystalBonusPct: number;
+  accent: string;
+  summary: string;
+}
+
+export type LootRouteCategory =
+  | 'materials'
+  | 'bones'
+  | 'food'
+  | 'consumables'
+  | 'chests'
+  | 'gear_normal'
+  | 'gear_rare';
 
 export interface SlayerShopItemDef {
   id: string;
@@ -779,6 +825,7 @@ export interface SlayerTaskState {
   required: number;
   progress: number;
   rewardCoins: number;
+  rewardSeals?: number;
   isBossContract?: boolean;
   bossId?: string;
 }
@@ -843,6 +890,10 @@ export interface GameSettings {
   adventureFeedHeightPx?: number;
   combatArenaMode?: '3d' | '2d';
   combatHeroDisplay?: 'fighter' | 'portrait';
+  hideClaimedQuests?: boolean;
+  hideCompletedChallenges?: boolean;
+  hideFoundUniques?: boolean;
+  hideUnlockedAchievements?: boolean;
 }
 
 export interface EquipmentLoadout {
@@ -938,6 +989,14 @@ export interface GameState {
   // Core currencies
   gold: number;
   slayerCoins: number;
+  sovereignSeals?: number;
+  sovereignUpgrades?: Record<string, number>;
+  attunedBossId?: string | null;
+  awakenedBossCharges?: number;
+  emberbornLureCharges?: number;
+  worldTier?: WorldTier;
+  lootCategoryRoutingEnabled?: boolean;
+  lootCategoryRoutes?: Partial<Record<LootRouteCategory, LootRouteMode>>;
   huntingTrophies: number;
   rebirthShards: number;
   rebirthCount: number;
@@ -1146,4 +1205,24 @@ export interface ComputedModifiers {
   bountyTaskDamagePct: number;
   bountyTaskAccuracyPct: number;
   bountyTaskDropPct: number;
+  pinnacleLuckMult: number;
+  bossDrBonus: number;
+  bossPrecisionPct: number;
+  bossCritPct: number;
+  overforgeCrystalDiscountPct: number;
+  overforgeSuccessBonusPct: number;
+  rawStatSummary: {
+    damageRawPct: number;
+    damageEffectiveMult: number;
+    xpRawPct: number;
+    xpEffectiveMult: number;
+    goldRawPct: number;
+    goldEffectiveMult: number;
+    dropRawPct: number;
+    dropEffectiveMult: number;
+    drRawPct: number;
+    drEffectivePct: number;
+    lifestealRawPct: number;
+    lifestealEffectivePct: number;
+  };
 }

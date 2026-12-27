@@ -31,10 +31,14 @@ function uniqueStatsPreview(item: ItemDef): string {
 }
 
 export const QuestsCodexView: React.FC = () => {
-  const { state, claimQuest, claimChallenge, claimAllReadyChallenges, startZoneCombat, startWorldBoss } = useGameStore();
+  const { state, claimQuest, claimChallenge, claimAllReadyChallenges, startZoneCombat, startWorldBoss, updateSettings } = useGameStore();
   const [tab, setTab] = useState<'quests' | 'challenges' | 'uniques' | 'achievements' | 'codex'>('quests');
   const [questFilter, setQuestFilter] = useState<'all' | 'ready' | 'active' | 'claimed'>('all');
   const [chFilter, setChFilter] = useState<'all' | 'ready' | 'combat' | 'skilling' | 'economy' | 'rebirth'>('all');
+  const hideClaimedQuests = Boolean(state.settings.hideClaimedQuests);
+  const hideCompletedChallenges = Boolean(state.settings.hideCompletedChallenges);
+  const hideFoundUniques = Boolean(state.settings.hideFoundUniques);
+  const hideUnlockedAchievements = Boolean(state.settings.hideUnlockedAchievements);
 
   const uniquesFound = UNIQUE_DROP_ITEMS.filter((u) => state.discoveredItems.includes(u.id)).length;
   const eligibleQuests = QUESTS.filter((q) => !q.rebirthReq || state.rebirthCount >= q.rebirthReq);
@@ -45,9 +49,11 @@ export const QuestsCodexView: React.FC = () => {
   ).length;
 
   const filteredChallenges = CHALLENGES.filter((ch) => {
+    const done = claimedCh.includes(ch.id);
+    if (hideCompletedChallenges && done) return false;
     if (chFilter === 'all') return true;
     if (chFilter === 'ready') {
-      return !claimedCh.includes(ch.id) && (!ch.rebirthReq || state.rebirthCount >= ch.rebirthReq) && getChallengeProgress(state, ch) >= ch.target;
+      return !done && (!ch.rebirthReq || state.rebirthCount >= ch.rebirthReq) && getChallengeProgress(state, ch) >= ch.target;
     }
     return ch.category === chFilter;
   }).sort((a, b) => {
@@ -60,6 +66,7 @@ export const QuestsCodexView: React.FC = () => {
 
   const filteredQuests = QUESTS.filter((q) => {
     const claimed = state.claimedQuests.includes(q.id);
+    if (hideClaimedQuests && claimed && questFilter !== 'claimed') return false;
     const unlocked = !q.rebirthReq || state.rebirthCount >= q.rebirthReq;
     const ready = unlocked && !claimed && getQuestProgress(state, q) >= q.target;
     if (questFilter === 'ready') return ready;
@@ -144,6 +151,13 @@ export const QuestsCodexView: React.FC = () => {
                 {label}
               </button>
             ))}
+            <button
+              type="button"
+              className={`btn btn-sm ${hideClaimedQuests ? 'btn-violet' : ''}`}
+              onClick={() => updateSettings({ hideClaimedQuests: !hideClaimedQuests })}
+            >
+              {hideClaimedQuests ? 'Showing Unclaimed Only' : 'Hide Claimed'}
+            </button>
             {readyQuestCount > 0 && (
               <button
                 type="button"
@@ -214,6 +228,13 @@ export const QuestsCodexView: React.FC = () => {
                 {label}
               </button>
             ))}
+            <button
+              type="button"
+              className={`btn btn-sm ${hideCompletedChallenges ? 'btn-violet' : ''}`}
+              onClick={() => updateSettings({ hideCompletedChallenges: !hideCompletedChallenges })}
+            >
+              {hideCompletedChallenges ? 'Hiding Completed' : 'Hide Completed'}
+            </button>
             {readyChCount > 0 && (
               <button
                 type="button"
@@ -274,8 +295,21 @@ export const QuestsCodexView: React.FC = () => {
       )}
 
       {tab === 'uniques' && (
-        <div className="grid-3">
-          {UNIQUE_DROP_ITEMS.map((item) => {
+        <div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 8, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 13, color: 'var(--text-dim)' }}>
+              Includes <strong>❖ Pinnacle Ultra-Uniques</strong> (&lt;1% drop chance, Rebirth-safe!).
+            </span>
+            <button
+              type="button"
+              className={`btn btn-sm ${hideFoundUniques ? 'btn-violet' : ''}`}
+              onClick={() => updateSettings({ hideFoundUniques: !hideFoundUniques })}
+            >
+              {hideFoundUniques ? 'Hiding Found' : 'Hide Found'}
+            </button>
+          </div>
+          <div className="grid-3">
+          {UNIQUE_DROP_ITEMS.filter((item) => !hideFoundUniques || !state.discoveredItems.includes(item.id)).map((item) => {
             const found = state.discoveredItems.includes(item.id);
             const srcName = item.uniqueDropFrom ?? '';
             const preview = uniqueStatsPreview(item);
@@ -284,13 +318,16 @@ export const QuestsCodexView: React.FC = () => {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                   <Sprite spriteKey={item.spriteKey} filter={item.spriteFilter} size={46} />
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontWeight: 700, fontSize: 13.5, color: `var(--rarity-${item.rarity})` }}>
-                      ★ {item.name}
+                    <div style={{ fontWeight: 700, fontSize: 13.5, color: item.isPinnacle ? '#ff8ef0' : `var(--rarity-${item.rarity})` }}>
+                      {item.isPinnacle ? '❖ ' : '★ '}{item.name}
                     </div>
                     <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>
                       From: <strong>{srcName}</strong>
                     </div>
                     <div style={{ display: 'flex', gap: 4, marginTop: 4, flexWrap: 'wrap' }}>
+                      {item.isPinnacle && (
+                        <span className="badge badge-pinnacle" style={{ fontSize: 10.5 }}>❖ PINNACLE · &lt;1%</span>
+                      )}
                       <span className={`badge ${found ? 'badge-safe' : 'badge-unique'}`} style={{ fontSize: 11 }}>
                         {found ? 'Collected ✓' : 'Not Found'}
                       </span>
@@ -325,12 +362,23 @@ export const QuestsCodexView: React.FC = () => {
               </div>
             );
           })}
+          </div>
         </div>
       )}
 
       {tab === 'achievements' && (
-        <div className="grid-3">
-          {ACHIEVEMENTS.map((ach) => {
+        <div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
+            <button
+              type="button"
+              className={`btn btn-sm ${hideUnlockedAchievements ? 'btn-violet' : ''}`}
+              onClick={() => updateSettings({ hideUnlockedAchievements: !hideUnlockedAchievements })}
+            >
+              {hideUnlockedAchievements ? 'Hiding Unlocked' : 'Hide Unlocked'}
+            </button>
+          </div>
+          <div className="grid-3">
+          {ACHIEVEMENTS.filter((ach) => !hideUnlockedAchievements || !state.unlockedAchievements.includes(ach.id)).map((ach) => {
             const unlocked = state.unlockedAchievements.includes(ach.id);
             return (
               <div key={ach.id} className={`card ${unlocked ? 'rarity-legendary' : ''}`} style={{ opacity: unlocked ? 1 : 0.6 }}>
@@ -342,6 +390,7 @@ export const QuestsCodexView: React.FC = () => {
               </div>
             );
           })}
+          </div>
         </div>
       )}
 

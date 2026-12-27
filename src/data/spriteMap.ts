@@ -48,6 +48,9 @@ export const SPRITE_PATHS: Record<string, string> = {
   boss_kaelor: './assets/sprites/bosses/boss_kaelor.webp',
   boss_veyla: './assets/sprites/bosses/boss_veyla.webp',
   boss_thalor: './assets/sprites/bosses/boss_thalor.webp',
+  boss_malakor: './assets/sprites/bosses/boss_malakor.webp',
+  boss_nyxara: './assets/sprites/bosses/boss_nyxara.webp',
+  boss_aurelion: './assets/sprites/bosses/boss_aurelion.webp',
 
   // Monsters (43 bespoke monsters â€” 1-to-1 with every zone enemy!)
   mon_dire_wolf: './assets/sprites/monsters/mon_dire_wolf.webp',
@@ -93,6 +96,18 @@ export const SPRITE_PATHS: Record<string, string> = {
   mon_dawn_valkyrie: './assets/sprites/monsters/mon_dawn_valkyrie.webp',
   mon_star_archon: './assets/sprites/monsters/mon_star_archon.webp',
   mon_celestial_colossus: './assets/sprites/monsters/mon_celestial_colossus.webp',
+  mon_alpha_stag: './assets/sprites/monsters/mon_alpha_stag.webp',
+  mon_mire_hag: './assets/sprites/monsters/mon_mire_hag.webp',
+  mon_bone_colossus: './assets/sprites/monsters/mon_bone_colossus.webp',
+  mon_banshee_cantor: './assets/sprites/monsters/mon_banshee_cantor.webp',
+  mon_pyre_executioner: './assets/sprites/monsters/mon_pyre_executioner.webp',
+  mon_cinder_archer: './assets/sprites/monsters/mon_cinder_archer.webp',
+  mon_glacier_drake: './assets/sprites/monsters/mon_glacier_drake.webp',
+  mon_dread_valkyr: './assets/sprites/monsters/mon_dread_valkyr.webp',
+  mon_void_reaver: './assets/sprites/monsters/mon_void_reaver.webp',
+  mon_nebula_watcher: './assets/sprites/monsters/mon_nebula_watcher.webp',
+  mon_solar_paladin: './assets/sprites/monsters/mon_solar_paladin.webp',
+  mon_aether_phoenix: './assets/sprites/monsters/mon_aether_phoenix.webp',
 
   // Pets (16)
   pet_ember_fox: './assets/sprites/pets/pet_ember_fox.webp',

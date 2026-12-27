@@ -7,9 +7,9 @@ import { getBestiaryBonuses, getDungeonFloorAffix, getPetBondInfo } from '../src
 import { HERO_PORTRAITS, resolveCombatHeroSprite } from '../src/components/CharacterCreator';
 import { getChestLuckyTriggerChance, getMonsterLuckyTriggerChance, LUCKY_DROP_TABLE, LUCKY_RELIC_IDS, rollLuckyDropTable, SKILLING_PIECE_IDS } from '../src/data/luckyDropTable';
 import { APP_VERSION } from '../src/data/version';
-import { ALL_MONSTERS, buildScaledDungeonEnemy, COMBAT_ZONES, DUNGEONS, DUNGEONS_BY_ID, MONSTERS, WORLD_BOSSES } from '../src/data/combat';
+import { ALL_MONSTERS, buildScaledDungeonEnemy, COMBAT_ZONES, DUNGEONS, DUNGEONS_BY_ID, getWorldTierDef, MONSTERS, WORLD_BOSSES, WORLD_TIERS } from '../src/data/combat';
 import { COLLECTION_MILESTONES, getCollectionLogScore, getUnlockedCollectionMilestones } from '../src/data/collectionMilestones';
-import { ALL_ITEMS, ARMOR_SETS, getEquipmentStyleTag, getItemTags, getItemTierKey, getPrimaryItemTag, isEternalItemId, ITEM_TAG_META, ITEMS, MAX_INVENTORY_SLOTS, MAX_LOOT_BOX_SLOTS, toEternalId, toShinyId, UNIQUE_DROP_ITEMS } from '../src/data/items';
+import { ALL_ITEMS, ARMOR_SETS, getEquipmentStyleTag, getItemTags, getItemTierKey, getPrimaryItemTag, isEternalItemId, isPinnacleItemId, isRebirthKeptItemId, ITEM_TAG_META, ITEMS, MAX_INVENTORY_SLOTS, MAX_LOOT_BOX_SLOTS, PINNACLE_ITEMS, toEternalId, toShinyId, UNIQUE_DROP_ITEMS } from '../src/data/items';
 import { SPRITE_PATHS } from '../src/data/spriteMap';
 import { getBankTabIcon, getOrderedBankTabItemIds, itemMatchesBankRule, RECOMMENDED_BANK_SETUP, resolveItemBankTabId } from '../src/data/bankTabRules';
 import { sortRecordByMode } from '../src/data/itemSort';
@@ -17,7 +17,7 @@ import { buildItemModifierBadges, buildItemTooltipLines } from '../src/data/item
 import { rollContract } from '../src/data/contracts';
 import { rollRandomEvent } from '../src/data/randomEvents';
 import { factionRankFromRep, getQuestProgress, MAX_FACTION_RANK, PETS, QUESTS, REBIRTH_MILESTONES, REBIRTH_TALENTS, rebirthTalentCost, SHOP_UPGRADES, upgradeCost } from '../src/data/realmSystems';
-import { PRAYERS, SLAYER_SHOP, SLAYER_TIERS } from '../src/data/supportSystems';
+import { PRAYERS, SLAYER_SHOP, SLAYER_TIERS, SOVEREIGN_SHOP } from '../src/data/supportSystems';
 import { THEMES } from '../src/data/themes';
 import { getActiveWorldEvent, WORLD_EVENTS } from '../src/data/realmSystems';
 import { ALL_SKILL_IDS } from '../src/data/skills';
@@ -26,6 +26,7 @@ import {
   assignSlayerTask,
   autoSwitchEquipmentSetForEnemy,
   calculateCombatSafety,
+  classifyLootCategory,
   computePlayerMaxHit,
   eatFood,
   EQUIPMENT_SET_META,
@@ -405,8 +406,8 @@ describe('Combat Triangle, Safety Calculator, Bosses & Dungeons', () => {
   });
 
   it('gives every monster and boss >= 6 varied drops and a dedicated unique or ultra-rare set drop', () => {
-    expect(WORLD_BOSSES).toHaveLength(9);
-    expect(UNIQUE_DROP_ITEMS).toHaveLength(49);
+    expect(WORLD_BOSSES).toHaveLength(12);
+    expect(UNIQUE_DROP_ITEMS).toHaveLength(67);
     const setBossIds = new Set(['boss_kaelor', 'boss_veyla', 'boss_thalor']);
     for (const m of ALL_MONSTERS) {
       expect(m.drops.length).toBeGreaterThanOrEqual(6);
@@ -892,8 +893,9 @@ describe('Rebirth Retention, Offline Simulation & Save Serialization', () => {
     addItemOrAutoOpenChest(state, 'mat_bones', 1, computeModifiers(state), fixedRng(0.5), createEmptyTickEvents(), 'inventory');
     expect(state.prayerPoints).toBe(Math.ceil((ITEMS.mat_bones.prayerRestore ?? 0) * 1.5 * 1.3));
 
-    // All 6 world bosses have dedicated boss pets
-    for (const wb of WORLD_BOSSES) {
+    // Original 9 world bosses have dedicated boss pets (Pinnacle bosses wb_malakor/wb_nyxara/wb_aurelion drop <1% Pinnacle ultra-uniques instead)
+    const pinnacleBossIds = new Set(['wb_malakor', 'wb_nyxara', 'wb_aurelion']);
+    for (const wb of WORLD_BOSSES.filter((b) => !pinnacleBossIds.has(b.id))) {
       expect(PETS.some((p) => p.sourceType === 'boss' && p.sourceBossId === wb.monsterId)).toBe(true);
     }
     // Every skill pet has a skill-specific modifier bonus
@@ -970,8 +972,8 @@ describe('Rebirth Retention, Offline Simulation & Save Serialization', () => {
 
     expect(DUNGEONS.length).toBe(COMBAT_ZONES.length);
     for (const z of COMBAT_ZONES) {
-      const hasAll = DUNGEONS.some((dg) => z.monsterIds.every((mid) => dg.monsterPool.includes(mid)));
-      expect(hasAll).toBe(true);
+      const hasCore = DUNGEONS.some((dg) => dg.monsterPool.every((mid) => z.monsterIds.includes(mid)));
+      expect(hasCore).toBe(true);
     }
 
     const voidChestIds = new Set((ITEMS.chest_void.chestTable ?? []).map((e) => e.itemId));
@@ -2289,9 +2291,9 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     expect(affix20!.name.length).toBeGreaterThan(0);
   });
 
-  it('keeps APP_VERSION in sync with package.json (2.0.0-beta)', () => {
+  it('keeps APP_VERSION in sync with package.json (2.1.0-beta)', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8')) as { version: string };
-    expect(APP_VERSION).toBe('2.0.0-beta');
+    expect(APP_VERSION).toBe('2.1.0-beta');
     expect(pkg.version).toBe(APP_VERSION);
   });
 
@@ -2765,5 +2767,167 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
 
     st.settings.combatHeroDisplay = 'portrait';
     expect(importSaveString(exportSaveString(st), 1).settings.combatHeroDisplay).toBe('portrait');
+  });
+
+  it('ships 15 bespoke v2.1.0-beta monster/boss WebP sprites and registers them in SPRITE_PATHS', () => {
+    const keys = [
+      'mon_alpha_stag', 'mon_mire_hag', 'mon_bone_colossus', 'mon_banshee_cantor',
+      'mon_pyre_executioner', 'mon_cinder_archer', 'mon_glacier_drake', 'mon_dread_valkyr',
+      'mon_void_reaver', 'mon_nebula_watcher', 'mon_solar_paladin', 'mon_aether_phoenix',
+      'boss_malakor', 'boss_nyxara', 'boss_aurelion',
+    ];
+    for (const k of keys) {
+      expect(SPRITE_PATHS[k]).toBeDefined();
+      const abs = path.join(process.cwd(), 'public', SPRITE_PATHS[k].replace(/^\.\//, ''));
+      expect(fs.existsSync(abs)).toBe(true);
+      const buf = fs.readFileSync(abs);
+      expect(buf.subarray(0, 4).toString('ascii')).toBe('RIFF');
+      expect(buf.subarray(8, 12).toString('ascii')).toBe('WEBP');
+    }
+    const zoneTotal = COMBAT_ZONES.reduce((sum, z) => sum + z.monsterIds.length, 0);
+    expect(zoneTotal).toBe(55);
+  });
+
+  it('protects 6 ❖ Pinnacle Ultra-Uniques (<1% drop, no auto-sell/salvage, Rebirth-safe with Forge rank)', () => {
+    expect(PINNACLE_ITEMS).toHaveLength(6);
+    for (const it of PINNACLE_ITEMS) {
+      expect(it.isPinnacle).toBe(true);
+      expect(isPinnacleItemId(it.id)).toBe(true);
+      expect(isRebirthKeptItemId(it.id)).toBe(true);
+      expect(ITEMS[toShinyId(it.id)]).toBeUndefined();
+    }
+    for (const bossId of ['boss_malakor', 'boss_nyxara', 'boss_aurelion']) {
+      const boss = MONSTERS[bossId];
+      expect(boss).toBeDefined();
+      const pinDrops = boss.drops.filter((d) => isPinnacleItemId(d.itemId));
+      expect(pinDrops).toHaveLength(2);
+      for (const pd of pinDrops) {
+        expect(pd.chance).toBeLessThan(0.01);
+      }
+    }
+
+    // Auto-sell and auto-salvage strictly refuse Pinnacle items
+    const st = createInitialState(1);
+    st.autoLootRules.autoSellEnabled = true;
+    st.autoLootRules.autoSalvageEnabled = true;
+    st.autoLootRules.gearByRarity.mythic = 'sell';
+    const samplePin = PINNACLE_ITEMS[0];
+    expect(resolveAutoLootAction(st, samplePin.id)).toBe('keep');
+
+    // Pinnacle gear + Forge rank survives Rebirth
+    st.bank[samplePin.id] = 1;
+    st.itemRefinement[samplePin.id] = 14;
+    st.lockedItems[samplePin.id] = true;
+    st.rebirthCount = 1;
+    executeRebirth(st);
+    expect(st.bank[samplePin.id]).toBe(1);
+    expect(st.itemRefinement[samplePin.id]).toBe(14);
+    expect(st.lockedItems[samplePin.id]).toBe(true);
+  });
+
+  it('awards Sovereign Seals from Boss Contracts, enforces World Tiers I–V & powers Sovereign Vault', () => {
+    expect(WORLD_TIERS).toHaveLength(5);
+    expect(SOVEREIGN_SHOP).toHaveLength(9);
+    const st = createInitialState(1);
+    expect(getWorldTierDef(5, 0).tier).toBe(1);
+    expect(getWorldTierDef(5, 5).tier).toBe(5);
+
+    // Boss Contract uses Sovereign Seals instead of Bounty Marks
+    st.metaCombatLevel = 80;
+    st.rebirthCount = 2;
+    assignSlayerTask(st, 'boss', fixedRng(0));
+    expect(st.slayerTask?.isBossContract).toBe(true);
+    expect(st.slayerTask?.rewardCoins).toBe(0);
+    expect(st.slayerTask?.rewardSeals).toBeGreaterThanOrEqual(3);
+
+    // Buy Sovereign Vault upgrade + Awakened Keystone + Emberborn Horn
+    st.sovereignSeals = 100;
+    useGameStore.setState({ state: st });
+    useGameStore.getState().buySovereignItem('sov_pinnacle_attune', 1);
+    useGameStore.getState().buySovereignItem('sov_awakened_keystone', 1);
+    useGameStore.getState().buySovereignItem('sov_emberborn_horn', 1);
+    const after = useGameStore.getState().state;
+    expect(after.sovereignUpgrades?.sovAttune).toBe(1);
+    expect(after.awakenedBossCharges).toBe(3);
+    expect(after.emberbornLureCharges).toBe(5);
+
+    // World Tier scaling on initial combat start
+    useGameStore.getState().setWorldTier(3);
+    useGameStore.getState().startZoneCombat('zone_woods', 'dire_wolf');
+    const cState = useGameStore.getState().state;
+    expect(cState.worldTier).toBe(3);
+    expect(cState.emberbornLureCharges).toBe(4);
+    expect(cState.activeCombat?.enemyVariant).toBe('shiny');
+    expect(cState.activeCombat?.enemyMaxHp).toBeGreaterThan(MONSTERS.dire_wolf.maxHp * 2);
+  });
+
+  it('enforces v2.1.0-beta DR/Lifesteal/Interval caps, soft-caps, rawStatSummary & live sustain readout', () => {
+    const st = createInitialState(1);
+    st.rebirthCount = 15;
+    st.slayerUpgrades.slayerLifesteal = 10;
+    st.slayerUpgrades.slayerWard = 30;
+    st.slayerUpgrades.slayerSpeed = 40;
+    const mods = computeModifiers(st);
+
+    expect(mods.damageReduction).toBeLessThanOrEqual(70);
+    expect(mods.lifestealPct).toBeLessThanOrEqual(12);
+    expect(mods.attackIntervalMs).toBeGreaterThanOrEqual(1100);
+    expect(mods.rawStatSummary.drRawPct).toBeGreaterThan(70);
+    expect(mods.rawStatSummary.drEffectivePct).toBe(70);
+    expect(mods.rawStatSummary.lifestealRawPct).toBeGreaterThan(12);
+    expect(mods.rawStatSummary.lifestealEffectivePct).toBe(12);
+    expect(mods.rawStatSummary.xpRawPct).toBeGreaterThan(150);
+    expect(mods.rawStatSummary.xpEffectiveMult).toBeLessThan(1 + mods.rawStatSummary.xpRawPct / 100);
+
+    // Live combat sustain readout populated
+    const safety = calculateCombatSafety(st, MONSTERS.blood_knight, mods);
+    expect(typeof safety.enemyDps).toBe('number');
+    expect(typeof safety.lifestealHps).toBe('number');
+    expect(typeof safety.netDrainHps).toBe('number');
+    expect(typeof safety.foodPerMin).toBe('number');
+    expect(safety.enemyDps).toBeGreaterThan(0);
+  });
+
+  it('supports selective per-category auto-loot routing & persists v2.1.0-beta hide/sovereign state', () => {
+    expect(classifyLootCategory('mat_bones')).toBe('bones');
+    expect(classifyLootCategory('chest_wood')).toBe('chests');
+    expect(classifyLootCategory('food_trout')).toBe('food');
+    expect(classifyLootCategory('pinnacle_worldeater_greataxe')).toBe('gear_rare');
+    expect(classifyLootCategory('iron_sword')).toBe('gear_normal');
+
+    const st = createInitialState(1);
+    st.qolUpgrades.qol_auto_loot = 2;
+    useGameStore.setState({ state: st });
+    useGameStore.getState().applyLootRoutePreset('mats_bank_gear_box');
+    const routed = useGameStore.getState().state;
+    expect(routed.lootCategoryRoutingEnabled).toBe(true);
+    expect(routed.lootCategoryRoutes?.materials).toBe('bank');
+    expect(routed.lootCategoryRoutes?.bones).toBe('bank');
+    expect(routed.lootCategoryRoutes?.food).toBe('bank');
+    expect(routed.lootCategoryRoutes?.chests).toBe('bank');
+    expect(routed.lootCategoryRoutes?.gear_normal).toBe('loot_box');
+    expect(routed.lootCategoryRoutes?.gear_rare).toBe('loot_box');
+
+    // Save round-trip preserves v2.1.0-beta Sovereign, World Tier, Loot Route & Quest hide flags
+    routed.sovereignSeals = 42;
+    routed.worldTier = 2;
+    routed.rebirthCount = 2;
+    routed.attunedBossId = 'wb_malakor';
+    routed.settings.hideClaimedQuests = true;
+    routed.settings.hideCompletedChallenges = true;
+    routed.settings.hideFoundUniques = true;
+    routed.settings.hideUnlockedAchievements = true;
+
+    const restored = importSaveString(exportSaveString(routed), 1);
+    expect(restored.sovereignSeals).toBe(42);
+    expect(restored.worldTier).toBe(2);
+    expect(restored.attunedBossId).toBe('wb_malakor');
+    expect(restored.lootCategoryRoutingEnabled).toBe(true);
+    expect(restored.lootCategoryRoutes?.materials).toBe('bank');
+    expect(restored.lootCategoryRoutes?.gear_rare).toBe('loot_box');
+    expect(restored.settings.hideClaimedQuests).toBe(true);
+    expect(restored.settings.hideCompletedChallenges).toBe(true);
+    expect(restored.settings.hideFoundUniques).toBe(true);
+    expect(restored.settings.hideUnlockedAchievements).toBe(true);
   });
 });

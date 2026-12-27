@@ -467,7 +467,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'ach_total_250', title: 'Forgotten Heir', description: 'Reach Total Level 250.', category: 'endgame', target: 250, statKey: 'totalLevel', bonusLabel: '+5% Global XP', modifiers: { globalXpPct: 5 } },
   { id: 'ach_total_600', title: 'Ascendant Soul', description: 'Reach Total Level 600.', category: 'endgame', target: 600, statKey: 'totalLevel', bonusLabel: '+8% XP & -4% Interval', modifiers: { globalXpPct: 8, intervalReductionPct: 4 } },
   { id: 'ach_dg_20', title: 'Spire Delver', description: 'Reach Floor 20 in an Endless Spire.', category: 'endgame', target: 20, statKey: 'bestDungeonFloor', bonusLabel: '+5% Damage Reduction', modifiers: { damageReductionPct: 5 } },
-  { id: 'ach_rebirth_1', title: 'Ashes Reborn', description: 'Complete your first Rebirth.', category: 'endgame', target: 1, statKey: 'rebirthCount', bonusLabel: '+15% Global XP & +10% Drop Rate', modifiers: { globalXpPct: 15, dropRatePct: 10 } },
+  { id: 'ach_rebirth_1', title: 'Ashes Reborn', description: 'Complete your first Rebirth.', category: 'endgame', target: 1, statKey: 'rebirthCount', bonusLabel: '+10% Global XP & +6% Drop Rate', modifiers: { globalXpPct: 10, dropRatePct: 6 } },
 ];
 
 export const ACHIEVEMENTS_BY_ID: Record<string, AchievementDef> = Object.fromEntries(
@@ -476,26 +476,26 @@ export const ACHIEVEMENTS_BY_ID: Record<string, AchievementDef> = Object.fromEnt
 
 // ============ REBIRTH MILESTONES & DEEP TALENT TREE (4 Branches, 16 Nodes) ============
 export const REBIRTH_MILESTONES: Array<{ count: number; title: string; bonusLabel: string; mechanicLabel?: string; modifiers: ModifierBundle }> = [
-  { count: 1, title: 'R1 — Embers Awakened', mechanicLabel: 'Free ∞ Eternal · 1st Echo · Trials · Altar Seals', bonusLabel: '+15% XP, +15% Gold & +25% Frenzy Power', modifiers: { globalXpPct: 15, goldPct: 15 } },
-  { count: 2, title: 'R2 — Forge Awakening', mechanicLabel: '2nd Echo · Overforge (+25 Max Refine)', bonusLabel: '+10% DMG, +10% Drop Rate & +8% Double Loot', modifiers: { damagePct: 10, dropRatePct: 10, doublingPct: 8 } },
-  { count: 3, title: 'R3 — Twin Soul', mechanicLabel: '2nd Active Pet Companion Slot', bonusLabel: '+5% DR, +5% Crit & -6% Interval', modifiers: { damageReductionPct: 5, critChancePct: 5, intervalReductionPct: 6 } },
-  { count: 4, title: 'R4 — Leyline Sovereign', mechanicLabel: '3rd Echo · World Event Attunement (+25%)', bonusLabel: '+18% XP, +15% Gold & +10% Preservation', modifiers: { globalXpPct: 18, goldPct: 15, preservationPct: 10 } },
-  { count: 5, title: 'R5 — Astral Transcendence', mechanicLabel: '4th Echo · Emberforged Infusion · Headstart Lv 10', bonusLabel: '+35% XP, +25% DMG & +15% Lifesteal', modifiers: { globalXpPct: 35, damagePct: 25, lifestealPct: 15 } },
-  { count: 6, title: 'R6 — Cinder Ascendant', bonusLabel: '+20% Gold, +12% Drop Rate & +5% ASPD', modifiers: { goldPct: 20, dropRatePct: 12, attackSpeedPct: 5 } },
-  { count: 7, title: 'R7 — Starforge Herald', bonusLabel: '+25% XP, +10% Double Loot & +6% Crit DMG', modifiers: { globalXpPct: 25, doublingPct: 10, critDamagePct: 6 } },
-  { count: 8, title: 'R8 — Dawnbreaker', mechanicLabel: 'Rebirth Headstart Lv 15', bonusLabel: '+20% DMG, +4% DR & +12% Preservation', modifiers: { damagePct: 20, damageReductionPct: 4, preservationPct: 12 } },
-  { count: 9, title: 'R9 — Veilbreaker', bonusLabel: '+30% Gold, +15% Bounty Marks & -4% Interval', modifiers: { goldPct: 30, slayerCoinsPct: 15, intervalReductionPct: 4 } },
-  { count: 10, title: 'R10 — Eternal Monarch', mechanicLabel: 'Apex Overforge (+30 Max Refine)', bonusLabel: '+100% XP, +100% Gold, +50% DMG & +20% Double', modifiers: { globalXpPct: 100, goldPct: 100, damagePct: 50, doublingPct: 20 } },
-  { count: 11, title: 'R11 — Ember Paragon', bonusLabel: '+25% XP, +15% Drop Rate & +6% Lifesteal', modifiers: { globalXpPct: 25, dropRatePct: 15, lifestealPct: 6 } },
-  { count: 12, title: 'R12 — Prismatic Arbiter', mechanicLabel: 'Headstart Lv 20 · ∞ Eternal Cap 4.5%', bonusLabel: '+30% DMG, +12% Double Loot & +8% ASPD', modifiers: { damagePct: 30, doublingPct: 12, attackSpeedPct: 8 } },
-  { count: 13, title: 'R13 — Ashen Sovereign', bonusLabel: '+35% Gold, +18% Crit DMG & +5% DR', modifiers: { goldPct: 35, critDamagePct: 18, damageReductionPct: 5 } },
-  { count: 14, title: 'R14 — Rift Warden', bonusLabel: '+40% XP, +15% Preservation & +15% Pet Chance', modifiers: { globalXpPct: 40, preservationPct: 15, petChancePct: 15 } },
-  { count: 15, title: 'R15 — Void Sovereign', mechanicLabel: '5th Echo Slot · Headstart Lv 25', bonusLabel: '+60% DMG, +10% ASPD, +10% Lifesteal & -6% Interval', modifiers: { damagePct: 60, attackSpeedPct: 10, lifestealPct: 10, intervalReductionPct: 6 } },
-  { count: 16, title: 'R16 — Astral Regent', bonusLabel: '+45% Gold, +20% Drop Rate & +10% Double', modifiers: { goldPct: 45, dropRatePct: 20, doublingPct: 10 } },
-  { count: 17, title: 'R17 — Dreadspire Lord', bonusLabel: '+50% XP, +20% Boss DMG & +6% Crit', modifiers: { globalXpPct: 50, bossDamagePct: 20, critChancePct: 6 } },
-  { count: 18, title: 'R18 — Eclipse Vanguard', bonusLabel: '+50% DMG, +6% DR & +20% Bounty Marks', modifiers: { damagePct: 50, damageReductionPct: 6, slayerCoinsPct: 20 } },
-  { count: 19, title: 'R19 — Crownbound Immortal', bonusLabel: '+65% XP, +65% Gold & +15% Double Loot', modifiers: { globalXpPct: 65, goldPct: 65, doublingPct: 15 } },
-  { count: 20, title: 'R20 — Sovereign of the Shattered Crown', mechanicLabel: 'Headstart Lv 30 · +100% Rebirth Shards', bonusLabel: '+200% XP, +200% Gold, +100% DMG, +12% DR & +30% Double', modifiers: { globalXpPct: 200, goldPct: 200, damagePct: 100, damageReductionPct: 12, doublingPct: 30 } },
+  { count: 1, title: 'R1 — Embers Awakened', mechanicLabel: 'Free ∞ Eternal · 1st Echo · Trials · Altar Seals · World Tier II', bonusLabel: '+10% XP, +10% Gold & +25% Frenzy Power', modifiers: { globalXpPct: 10, goldPct: 10 } },
+  { count: 2, title: 'R2 — Forge Awakening', mechanicLabel: '2nd Echo · Overforge (+25 Max Refine) · World Tier III', bonusLabel: '+6% DMG, +6% Drop Rate & +4% Double Loot', modifiers: { damagePct: 6, dropRatePct: 6, doublingPct: 4 } },
+  { count: 3, title: 'R3 — Twin Soul', mechanicLabel: '2nd Active Pet Companion Slot · World Tier IV', bonusLabel: '+3% DR, +4% Crit & -4% Interval', modifiers: { damageReductionPct: 3, critChancePct: 4, intervalReductionPct: 4 } },
+  { count: 4, title: 'R4 — Leyline Sovereign', mechanicLabel: '3rd Echo · World Event Attunement (+25%)', bonusLabel: '+12% XP, +10% Gold & +6% Preservation', modifiers: { globalXpPct: 12, goldPct: 10, preservationPct: 6 } },
+  { count: 5, title: 'R5 — Astral Transcendence', mechanicLabel: '4th Echo · Emberforged Infusion · Headstart Lv 10 · World Tier V', bonusLabel: '+20% XP, +14% DMG & +2% Lifesteal', modifiers: { globalXpPct: 20, damagePct: 14, lifestealPct: 2 } },
+  { count: 6, title: 'R6 — Cinder Ascendant', bonusLabel: '+12% Gold, +8% Drop Rate & +4% ASPD', modifiers: { goldPct: 12, dropRatePct: 8, attackSpeedPct: 4 } },
+  { count: 7, title: 'R7 — Starforge Herald', bonusLabel: '+15% XP, +6% Double Loot & +5% Crit DMG', modifiers: { globalXpPct: 15, doublingPct: 6, critDamagePct: 5 } },
+  { count: 8, title: 'R8 — Dawnbreaker', mechanicLabel: 'Rebirth Headstart Lv 15', bonusLabel: '+12% DMG, +2% DR & +8% Preservation', modifiers: { damagePct: 12, damageReductionPct: 2, preservationPct: 8 } },
+  { count: 9, title: 'R9 — Veilbreaker', bonusLabel: '+18% Gold, +10% Bounty Marks & -3% Interval', modifiers: { goldPct: 18, slayerCoinsPct: 10, intervalReductionPct: 3 } },
+  { count: 10, title: 'R10 — Eternal Monarch', mechanicLabel: 'Apex Overforge (+30 Max Refine)', bonusLabel: '+45% XP, +45% Gold, +24% DMG & +10% Double', modifiers: { globalXpPct: 45, goldPct: 45, damagePct: 24, doublingPct: 10 } },
+  { count: 11, title: 'R11 — Ember Paragon', bonusLabel: '+15% XP, +10% Drop Rate & +1.5% Lifesteal', modifiers: { globalXpPct: 15, dropRatePct: 10, lifestealPct: 1.5 } },
+  { count: 12, title: 'R12 — Prismatic Arbiter', mechanicLabel: 'Headstart Lv 20 · ∞ Eternal Cap 4.5%', bonusLabel: '+16% DMG, +6% Double Loot & +5% ASPD', modifiers: { damagePct: 16, doublingPct: 6, attackSpeedPct: 5 } },
+  { count: 13, title: 'R13 — Ashen Sovereign', bonusLabel: '+20% Gold, +10% Crit DMG & +2% DR', modifiers: { goldPct: 20, critDamagePct: 10, damageReductionPct: 2 } },
+  { count: 14, title: 'R14 — Rift Warden', bonusLabel: '+22% XP, +8% Preservation & +10% Pet Chance', modifiers: { globalXpPct: 22, preservationPct: 8, petChancePct: 10 } },
+  { count: 15, title: 'R15 — Void Sovereign', mechanicLabel: '5th Echo Slot · Headstart Lv 25', bonusLabel: '+30% DMG, +6% ASPD, +2% Lifesteal & -4% Interval', modifiers: { damagePct: 30, attackSpeedPct: 6, lifestealPct: 2, intervalReductionPct: 4 } },
+  { count: 16, title: 'R16 — Astral Regent', bonusLabel: '+24% Gold, +12% Drop Rate & +6% Double', modifiers: { goldPct: 24, dropRatePct: 12, doublingPct: 6 } },
+  { count: 17, title: 'R17 — Dreadspire Lord', bonusLabel: '+26% XP, +12% Boss DMG & +4% Crit', modifiers: { globalXpPct: 26, bossDamagePct: 12, critChancePct: 4 } },
+  { count: 18, title: 'R18 — Eclipse Vanguard', bonusLabel: '+24% DMG, +3% DR & +12% Bounty Marks', modifiers: { damagePct: 24, damageReductionPct: 3, slayerCoinsPct: 12 } },
+  { count: 19, title: 'R19 — Crownbound Immortal', bonusLabel: '+30% XP, +30% Gold & +8% Double Loot', modifiers: { globalXpPct: 30, goldPct: 30, doublingPct: 8 } },
+  { count: 20, title: 'R20 — Sovereign of the Shattered Crown', mechanicLabel: 'Headstart Lv 30 · +100% Rebirth Shards', bonusLabel: '+80% XP, +80% Gold, +40% DMG, +5% DR & +14% Double', modifiers: { globalXpPct: 80, goldPct: 80, damagePct: 40, damageReductionPct: 5, doublingPct: 14 } },
 ];
 
 export const REBIRTH_TALENTS: RebirthTalentDef[] = [

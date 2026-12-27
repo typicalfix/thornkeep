@@ -4,6 +4,39 @@ All notable changes to **Thornkeep: Age of Embers** are documented here. Release
 
 ---
 
+## [2.1.0-beta] — 2026-12-27
+
+> **Major Expansion & Firm Rebalance:** Adds **12 new zone monsters** (55 total), **3 Pinnacle World Bosses** (12 total), **6 Rebirth-safe `❖ Pinnacle` Ultra-Uniques (`<1%` drop)**, **`👑 Sovereign Seals` & the Sovereign Vault**, **World Tiers I–V**, **Selective Per-Category Auto-Loot Routing**, and a firm **DR/Lifesteal/Diminishing-Returns rebalance** with transparent tooltips and live combat sustain telemetry. Existing saves migrate seamlessly.
+
+### Added — Monsters, Pinnacle Bosses, Sovereign Vault & World Tiers
+- **SemVer Beta Versioning Scheme:** Adopted `v2.1.0-beta` for major expansions and `v2.1.1-beta`, `v2.1.2-beta` for smaller patches so version numbers scale cleanly.
+- **+12 New Zone Monsters (+2 per zone → 55 total) & 3 Pinnacle World Bosses (12 total):**
+  - 15 bespoke painted WebP sprites installed (`0.48 MB` total): *Alpha Stag*, *Mire Hag*, *Bone Colossus*, *Banshee Cantor*, *Pyre Executioner*, *Cinder Archer*, *Glacier Drake*, *Dread Valkyr*, *Void Reaver*, *Nebula Watcher*, *Solar Paladin*, *Aether Phoenix*, plus Pinnacle bosses **Malakor, Ashen Worldeater** (R2+), **Nyxara, Sovereign of the Veil** (R3+), and **Aurelion, Eternal Chronomancer** (R4+).
+- **6 `❖ Pinnacle` Ultra-Unique Relics (`<1%` Drop, Rebirth-Safe) + 12 Zone Uniques (67 total):**
+  - Sub-1% drops (`0.45%–0.55%` base, strictly capped at `0.95%` even with max World Tier & Attunement).
+  - Auto-locked on drop, excluded from `canBeShiny`, hard-blocked from auto-sell & auto-salvage, and **permanently carry over Rebirth along with their Forge refinement rank**.
+  - Signature Pinnacle effects including **Worldeater Rend**, **Molten Aegis** (+4% Boss DR & 5% Phase 2 heal), **Veil Piercer** (18% ranged 45% echo arrow), **Frost Sunder**, **Briar Thorns**, and **Aeon Sovereign** (+1 bonus Sovereign Seal on Boss Contract).
+- **Boss Contract Currency (`👑 Sovereign Seals`) & Sovereign Vault:**
+  - Boss Contracts now award Rebirth-safe **👑 Sovereign Seals** instead of Bounty Marks (and jump directly into the boss fight).
+  - Dedicated 9-item **Sovereign Vault** inside *Combat → Bounties*: **Pinnacle Attunement Seal** (focus one boss for +35% relative `<1%` Pinnacle luck), **Sovereign Bulwark Sigil**, **Regicide Targeting Crest**, **Overforge Protection Tome**, **Imperial Seal Writ**, **Awakened Boss Keystones** (1.5× HP, 1.2× Hit, +1 extra roll & +1 Seal), **Emberborn Lure Horns**, **Pet Bond Elixirs**, and **Sovereign Reliquary Packs**.
+- **Opt-In World Tiers I–V:**
+  - *Standard* (R0), *Emberforged* (R1), *Ashen* (R2), *Abyssal* (R3), and *Sovereign* (R5) scale enemy HP (`1.0× → 4.2×`), Hit (`1.0× → 1.85×`), DR (`+0 → +12`), Gold/XP rewards (`1.0× → 2.35×`), Void Crystals (`+0% → +110%`), bonus Sovereign Seals (`+0 → +5`), and Pinnacle luck (`1.0× → 1.7×`, still strictly `<1%`).
+
+### Changed — Firm Combat, Lifesteal & Late-Rebirth Rebalance
+- **Damage Reduction Cap:** Hard-capped at **`70%`** (was `85%`; up to `74%` vs World Bosses with Sovereign Bulwark / Molten Aegis). Per-refine DR lowered `+0.2% → +0.12%`.
+- **Lifesteal Cap:** Hard-capped at **`12%`** (was `40%`) with a per-hit leech cap of **`4%` of Max HP** (**`2%`** vs World Bosses).
+- **Pacing & Multiplier Compression:** Minimum attack interval raised `0.90s → 1.10s`; tightened `computePlayerMaxHit`; compressed **Battle Overdrive** (`+22% ASPD / +18% DMG / +10% Crit / +3% LS`), **Rebirth flat bonuses** (`+18% XP / +15% Gold / +10% Drop / +4% DMG / +5% Double`), and R1–R20 milestones.
+- **Universal Diminishing Returns:** Smooth square-root soft-caps on stacked **Damage** (`>60%`), **Global XP** (`>150%`), **Gold** (`>150%`), and **Drop Rate** (`>100%`) so every upgrade helps without runaway late-Rebirth inflation.
+
+### Added — Transparency & Quality of Life
+- **Transparent Diminishing-Returns Tooltips:** Hover `Max`/`DR` in Combat HUD or `DR`/`Gold` in the top Status Bar to see exact `Raw Stacked % → Effective Multiplier/Cap`.
+- **Live Combat Sustain Readout:** Real-time `In DPS · Leech HP/s · Food/min` shown in the Combat Session Tracker.
+- **Selective Per-Category Auto-Loot Routing (`Route Rules`):** Independently route `Materials`, `Bones`, `Food`, `Consumables`, `Chests`, `Normal Gear`, and `Rare/✨/∞/★/❖ Gear` to `Loot Box`, `→ Inv`, or `→ Bank` — with a 1-click *Mats/Food/Bones/Chests → Bank · Keep Gear in Box* preset.
+- **Bank Loadout Slot Picker Polish:** Hides the exact currently equipped item; if a higher variant (`✨ Emberforged` / `∞ Eternal`) is owned, displays only that stronger variant with an `▲ Upgrade Variant` badge.
+- **Quest & Codex Hide-Completed Toggles:** Persisted toggles for `Hide Claimed` (Quests), `Hide Completed` (Challenges), `Hide Found` (Uniques), and `Hide Unlocked` (Achievements).
+
+---
+
 ## [2.0.0-beta] — 2026-12-27
 
 > **Beta Milestone:** Major visual and combat-system update introducing the **HD-2.5D Three.js Animated Combat Arena**, **6 bespoke full-body painted combat heroes**, **max-hit combat rebalance**, **R1–R20 Rebirth Ladder**, **Boss Bounties & Bounty Gear**, **15 Combat + 6 Skilling Blessings**, **64-slot Loot Box**, and **11 themes + OLED Black**. Existing saves migrate seamlessly.

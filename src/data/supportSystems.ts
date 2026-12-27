@@ -3,6 +3,7 @@ import type {
   PrayerDef,
   SlayerShopItemDef,
   SlayerTierDef,
+  SovereignShopItemDef,
 } from '../types/game';
 
 // ============ AGILITY (6 Obstacle Slots, 3 choices each) ============
@@ -74,12 +75,25 @@ export const PRAYERS_BY_ID: Record<string, PrayerDef> = Object.fromEntries(PRAYE
 
 // ============ SLAYER TIERS & SHOP (Rebalanced: -40% Marks, ~2.2× Shop Prices + Boss Contracts & Bounty Gear!) ============
 export const SLAYER_TIERS: SlayerTierDef[] = [
-  { id: 'easy', name: 'Initiate', combatLevelReq: 3, minKills: 10, maxKills: 18, coinRewardMin: 24, coinRewardMax: 45, monsterPool: ['dire_wolf', 'goblin_raider', 'plague_toad', 'thorn_sprite', 'briar_boar', 'bandit_cutthroat', 'moss_treant', 'skeleton_warrior'] },
-  { id: 'normal', name: 'Vanguard', combatLevelReq: 25, minKills: 14, maxKills: 24, coinRewardMin: 57, coinRewardMax: 99, monsterPool: ['forest_troll', 'crypt_wraith', 'gargoyle_sentinel', 'tomb_ghoul', 'barrow_knight', 'bone_archer', 'mummy_priest', 'cinder_hound'] },
-  { id: 'hard', name: 'Warden', combatLevelReq: 48, minKills: 18, maxKills: 30, coinRewardMin: 126, coinRewardMax: 204, monsterPool: ['blood_knight', 'shadow_assassin', 'magma_golem', 'abyssal_naga', 'ash_imp', 'ember_warden', 'flame_cultist', 'obsidian_drake'] },
-  { id: 'elite', name: 'Ascendant', combatLevelReq: 70, minKills: 20, maxKills: 34, coinRewardMin: 252, coinRewardMax: 408, monsterPool: ['bone_dragon', 'lich_lord', 'dread_wyvern', 'ruin_guardian', 'frost_revenant', 'spire_harpy', 'wyrm_cultist'] },
-  { id: 'mythic', name: 'Sovereign', combatLevelReq: 88, minKills: 18, maxKills: 28, coinRewardMin: 492, coinRewardMax: 810, monsterPool: ['void_stalker', 'astral_golem', 'void_behemoth', 'rift_horror', 'eclipse_acolyte', 'null_weaver', 'starbound_sentinel', 'eclipse_templar', 'cosmic_serpent', 'dawn_valkyrie', 'star_archon', 'celestial_colossus'] },
-  { id: 'boss', name: 'Boss Contract', combatLevelReq: 45, minKills: 2, maxKills: 4, coinRewardMin: 360, coinRewardMax: 620, monsterPool: ['wb_kaelith', 'wb_vorgath', 'wb_morvane', 'wb_serath', 'wb_azhurak', 'wb_solarys', 'wb_kaelor', 'wb_veyla', 'wb_thalor'] },
+  { id: 'easy', name: 'Initiate', combatLevelReq: 3, minKills: 10, maxKills: 18, coinRewardMin: 24, coinRewardMax: 45, rewardCurrency: 'bounty_marks', monsterPool: ['dire_wolf', 'goblin_raider', 'plague_toad', 'thorn_sprite', 'briar_boar', 'bandit_cutthroat', 'moss_treant', 'alpha_stag', 'mire_hag', 'skeleton_warrior'] },
+  { id: 'normal', name: 'Vanguard', combatLevelReq: 25, minKills: 14, maxKills: 24, coinRewardMin: 57, coinRewardMax: 99, rewardCurrency: 'bounty_marks', monsterPool: ['forest_troll', 'crypt_wraith', 'gargoyle_sentinel', 'tomb_ghoul', 'barrow_knight', 'bone_archer', 'mummy_priest', 'bone_colossus', 'banshee_cantor', 'cinder_hound'] },
+  { id: 'hard', name: 'Warden', combatLevelReq: 48, minKills: 18, maxKills: 30, coinRewardMin: 126, coinRewardMax: 204, rewardCurrency: 'bounty_marks', monsterPool: ['blood_knight', 'shadow_assassin', 'magma_golem', 'abyssal_naga', 'ash_imp', 'ember_warden', 'flame_cultist', 'obsidian_drake', 'pyre_executioner', 'cinder_archer'] },
+  { id: 'elite', name: 'Ascendant', combatLevelReq: 70, minKills: 20, maxKills: 34, coinRewardMin: 252, coinRewardMax: 408, rewardCurrency: 'bounty_marks', monsterPool: ['bone_dragon', 'lich_lord', 'dread_wyvern', 'ruin_guardian', 'frost_revenant', 'spire_harpy', 'wyrm_cultist', 'glacier_drake', 'dread_valkyr'] },
+  { id: 'mythic', name: 'Sovereign', combatLevelReq: 88, minKills: 18, maxKills: 28, coinRewardMin: 492, coinRewardMax: 810, rewardCurrency: 'bounty_marks', monsterPool: ['void_stalker', 'astral_golem', 'void_behemoth', 'rift_horror', 'eclipse_acolyte', 'null_weaver', 'void_reaver', 'nebula_watcher', 'starbound_sentinel', 'eclipse_templar', 'cosmic_serpent', 'dawn_valkyrie', 'star_archon', 'celestial_colossus', 'solar_paladin', 'aether_phoenix'] },
+  { id: 'boss', name: 'Boss Contract', combatLevelReq: 45, minKills: 2, maxKills: 4, coinRewardMin: 0, coinRewardMax: 0, rewardCurrency: 'sovereign_seals', sealRewardMin: 3, sealRewardMax: 6, monsterPool: ['wb_kaelith', 'wb_vorgath', 'wb_morvane', 'wb_serath', 'wb_azhurak', 'wb_solarys', 'wb_kaelor', 'wb_veyla', 'wb_thalor', 'wb_malakor', 'wb_nyxara', 'wb_aurelion'] },
+];
+
+// ============ SOVEREIGN VAULT (Boss Contract Currency: 👑 Sovereign Seals — Rebirth-Safe) ============
+export const SOVEREIGN_SHOP: SovereignShopItemDef[] = [
+  { id: 'sov_pinnacle_attune', name: 'Pinnacle Attunement Seal', description: 'Unlocks Boss Attunement: focus one chosen World Boss for +35% relative ❖ Pinnacle drop luck (still strictly <1% cap).', cost: 12, maxPurchases: 1, upgradeKey: 'sovAttune' },
+  { id: 'sov_boss_resilience', name: 'Sovereign Bulwark Sigil', description: '+2.5% Boss Damage Reduction & +4% Max HP vs World Bosses per rank.', cost: 10, maxPurchases: 4, upgradeKey: 'sovBossResilience' },
+  { id: 'sov_boss_precision', name: 'Regicide Targeting Crest', description: '+5% Accuracy & +3% Crit Chance vs World Bosses per rank.', cost: 10, maxPurchases: 4, upgradeKey: 'sovBossPrecision' },
+  { id: 'sov_overforge_tome', name: 'Overforge Protection Tome', description: '-15% Void Crystal cost & +6% Forge success bonus above +20 per rank.', cost: 14, maxPurchases: 3, upgradeKey: 'sovOverforgeTome' },
+  { id: 'sov_seal_tithe', name: 'Imperial Seal Writ', description: '+1 bonus 👑 Sovereign Seal on every Boss Contract completion per rank.', cost: 16, maxPurchases: 3, upgradeKey: 'sovSealTithe' },
+  { id: 'sov_awakened_keystone', name: 'Awakened Boss Keystone (×3)', description: 'Grants +3 Awakened Boss charges (+50% HP, +20% Hit, +1 extra loot roll & +1 Seal on kill).', cost: 6, maxPurchases: 999, chargeKind: 'awakened_keystone' },
+  { id: 'sov_emberborn_horn', name: 'Emberborn Lure Horn (×5)', description: 'Guarantees your next 5 zone monster spawns are ✦ Emberborn variants!', cost: 5, maxPurchases: 999, chargeKind: 'emberborn_horn' },
+  { id: 'sov_pet_bond_elixir', name: 'Pet Bond Elixir (+600 XP)', description: 'Grants +600 Bond XP immediately to your active companion pet.', cost: 4, maxPurchases: 999, chargeKind: 'pet_bond_elixir' },
+  { id: 'sov_reliquary', name: 'Sovereign Reliquary Pack', description: 'Instant bundle: 8× Refinement Stones, 4× Void Crystals & 1× Void Sovereign Cache.', cost: 8, maxPurchases: 999, chargeKind: 'reliquary' },
 ];
 
 export const SLAYER_SHOP: SlayerShopItemDef[] = [
@@ -95,7 +109,7 @@ export const SLAYER_SHOP: SlayerShopItemDef[] = [
   { id: 'sl_auto_loadout', name: 'Tactical Loadout Signet', description: 'Automatically switches between your 3 main Equipment Sets (Melee / Ranged / Magic) to counter enemy weaknesses (never overrides your 4th Flex loadout). Shared with Tactical Loadout Codex in Upgrade Shop.', cost: 3300, maxPurchases: 1, upgradeKey: 'autoSwitchLoadout' },
   { id: 'sl_surge_charge', name: 'Battle Surge Conduit', description: '+20% Battle Surge charge rate per rank (triggers Battle Overdrive much faster!).', cost: 2100, maxPurchases: 5, upgradeKey: 'slayerSurgeCharge' },
   { id: 'sl_overdrive_dur', name: 'Overdrive Resonator', description: '+3s Battle Overdrive duration per rank (14s up to 29s!).', cost: 2750, maxPurchases: 5, upgradeKey: 'slayerOverdriveDur' },
-  { id: 'sl_overdrive_pow', name: 'Apex Overdrive Core', description: '+10% DMG, +8% ASPD, +4% Crit & +2% Lifesteal while Battle Overdrive is active per rank.', cost: 3500, maxPurchases: 4, upgradeKey: 'slayerOverdrivePow' },
+  { id: 'sl_overdrive_pow', name: 'Apex Overdrive Core', description: '+6% DMG, +4% ASPD, +2% Crit & +1% Lifesteal while Battle Overdrive is active per rank.', cost: 3500, maxPurchases: 4, upgradeKey: 'slayerOverdrivePow' },
   { id: 'sl_spec_haste', name: 'Chrono Special Mastery', description: '-1.25s Style Special Attack cooldown per rank (12s down to 7s).', cost: 3000, maxPurchases: 4, upgradeKey: 'slayerSpecCd' },
   { id: 'sl_variant_lure', name: 'Emberborn Monster Lure', description: '+1.5% Emberborn monster spawn chance per rank (stronger foes with 3× Gold, 2.5× Drops & +2 bonus loot!).', cost: 3100, maxPurchases: 5, upgradeKey: 'slayerVariantLure' },
   { id: 'sl_scroll', name: 'Bounty Mastery Scroll', description: '+25% Bounty Marks & +10% Bounties XP permanently per rank.', cost: 3750, maxPurchases: 5, upgradeKey: 'slayerScroll' },
@@ -106,7 +120,7 @@ export const SLAYER_SHOP: SlayerShopItemDef[] = [
   { id: 'sl_lucky_coin', name: 'Gilded Trophy Charm', description: '+8% Drop Rate & +10% Gold permanently per rank.', cost: 2200, maxPurchases: 5, upgradeKey: 'slayerDrop' },
   { id: 'sl_chest_doubler', name: "Reliquary Seeker's Eye", description: '+15% Chest Luck & Gold + +5% Double Monster Drop chance per rank.', cost: 3650, maxPurchases: 4, upgradeKey: 'slayerChestLuck' },
   { id: 'sl_ward_relic', name: 'Aegis Sigil', description: '+3% Damage Reduction & +12% Hazard Resist per rank.', cost: 3100, maxPurchases: 4, upgradeKey: 'slayerWard' },
-  { id: 'sl_siphon_glyph', name: 'Vampiric Rune', description: '+3% Lifesteal & +8% Food Healing per rank.', cost: 3950, maxPurchases: 3, upgradeKey: 'slayerLifesteal' },
+  { id: 'sl_siphon_glyph', name: 'Vampiric Rune', description: '+1.5% Lifesteal & +8% Food Healing per rank.', cost: 3950, maxPurchases: 3, upgradeKey: 'slayerLifesteal' },
   { id: 'sl_prayer_chalice', name: 'Sanctified Chalice', description: '-10% Blessing Drain & +15 Max Blessing Pool per rank.', cost: 2650, maxPurchases: 4, upgradeKey: 'slayerPrayer' },
   { id: 'sl_frenzy_ember', name: "Hunter's Spark", description: '+5s Golden Frenzy Duration per rank (60s hard cap).', cost: 3300, maxPurchases: 3, upgradeKey: 'slayerFrenzy' },
   { id: 'sl_slayer_pack_food', name: 'Leviathan Feast Crate x15', description: '15× Leviathan Ambrosia (+720 HP each) for boss pushes.', cost: 1350, maxPurchases: 99, itemRewardId: 'food_leviathan' },

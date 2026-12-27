@@ -124,11 +124,12 @@ export const HeaderStatusBar: React.FC = React.memo(() => {
         </Tooltip>
 
         <Tooltip
-          title="Damage Reduction (DR)"
+          title="Damage Reduction & Lifesteal"
           accent="#6fa8dc"
           lines={[
-            `Incoming damage is reduced by ${mods.damageReduction.toFixed(0)}%.`,
-            'Raised by armor, shields, set bonuses, refinement, and Iron Golemling pet.',
+            `DR: ${mods.rawStatSummary.drRawPct}% raw → ${mods.rawStatSummary.drEffectivePct}% effective (70% hard cap, up to 74% vs Bosses).`,
+            `Lifesteal: ${mods.rawStatSummary.lifestealRawPct}% raw → ${mods.rawStatSummary.lifestealEffectivePct}% effective (12% cap · 4% Max HP/hit, 2% vs Bosses).`,
+            'Raised by armor, shields, set bonuses, refinement (+0.12%/rank), and Iron Golemling pet.',
           ]}
         >
           <div className="status-chip" style={{ cursor: 'help' }}>
@@ -197,11 +198,13 @@ export const HeaderStatusBar: React.FC = React.memo(() => {
         )}
 
         <Tooltip
-          title="Gold Coins"
+          title="Gold Coins & Diminishing Returns"
           accent="var(--gold-bright)"
           lines={[
             `Total in Treasury: ${state.gold.toLocaleString()}g`,
-            `Global Gold Multiplier: ${(mods.goldMult * 100).toFixed(0)}%`,
+            `Gold: +${mods.rawStatSummary.goldRawPct}% raw → ${mods.rawStatSummary.goldEffectiveMult}× effective`,
+            `Global XP: +${mods.rawStatSummary.xpRawPct}% raw → ${mods.rawStatSummary.xpEffectiveMult}× effective`,
+            `Drop Rate: +${mods.rawStatSummary.dropRawPct}% raw → ${mods.rawStatSummary.dropEffectiveMult}× effective`,
             'Used for QoL upgrades, Forge refinement, shop gear, and faction bounties.',
           ]}
         >
@@ -210,6 +213,27 @@ export const HeaderStatusBar: React.FC = React.memo(() => {
             <span className="tabular">{formatNumber(state.gold)}</span>
           </div>
         </Tooltip>
+
+        {(state.sovereignSeals ?? 0) > 0 && (
+          <Tooltip
+            title="Sovereign Seals"
+            accent="#ffd966"
+            lines={[
+              `Balance: ${(state.sovereignSeals ?? 0).toLocaleString()} 👑 Sovereign Seals (Rebirth-safe)`,
+              'Earned exclusively from Boss Contracts & Awakened World Bosses.',
+              'Spend in the Sovereign Vault inside Combat → Bounties.',
+            ]}
+          >
+            <div
+              className="status-chip"
+              style={{ color: '#ffd966', borderColor: 'rgba(255,217,102,0.55)', cursor: 'pointer' }}
+              onClick={() => setView('combat')}
+            >
+              <span>👑</span>
+              <span className="tabular">{formatNumber(state.sovereignSeals ?? 0)}</span>
+            </div>
+          </Tooltip>
+        )}
 
         {state.slayerCoins > 0 && (
           <Tooltip

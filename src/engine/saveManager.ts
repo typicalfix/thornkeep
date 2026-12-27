@@ -3,7 +3,7 @@ import { createInitialContracts } from '../data/contracts';
 import { ALL_SKILL_IDS } from '../data/skills';
 import { createDefaultCombatXpTargets, sanitizeCombatXpTargets } from './combatEngine';
 import { createDefaultAutoLootRules } from './salvageEngine';
-import type { CharacterAppearance, EquipmentLoadout, GameState } from '../types/game';
+import type { CharacterAppearance, EquipmentLoadout, GameState, WorldTier } from '../types/game';
 
 export interface SaveSlotSummary {
   slot: number;
@@ -75,6 +75,14 @@ export function createInitialState(slot = 1, characterName = 'Wanderer'): GameSt
 
     gold: 250,
     slayerCoins: 0,
+    sovereignSeals: 0,
+    sovereignUpgrades: {},
+    attunedBossId: null,
+    awakenedBossCharges: 0,
+    emberbornLureCharges: 0,
+    worldTier: 1,
+    lootCategoryRoutingEnabled: false,
+    lootCategoryRoutes: {},
     huntingTrophies: 0,
     rebirthShards: 0,
     rebirthCount: 0,
@@ -239,6 +247,10 @@ export function createInitialState(slot = 1, characterName = 'Wanderer'): GameSt
       pickerSortMode: 'level',
       combatArenaMode: '3d',
       combatHeroDisplay: 'fighter',
+      hideClaimedQuests: false,
+      hideCompletedChallenges: false,
+      hideFoundUniques: false,
+      hideUnlockedAchievements: false,
     },
   };
 }
@@ -353,11 +365,23 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
       adventureFeedHeightPx: Math.max(110, Math.min(560, Number(parsed.settings?.adventureFeedHeightPx) || 190)),
       combatArenaMode: parsed.settings?.combatArenaMode === '2d' ? '2d' : '3d',
       combatHeroDisplay: parsed.settings?.combatHeroDisplay === 'portrait' ? 'portrait' : 'fighter',
+      hideClaimedQuests: Boolean(parsed.settings?.hideClaimedQuests),
+      hideCompletedChallenges: Boolean(parsed.settings?.hideCompletedChallenges),
+      hideFoundUniques: Boolean(parsed.settings?.hideFoundUniques),
+      hideUnlockedAchievements: Boolean(parsed.settings?.hideUnlockedAchievements),
     },
     equippedEmberEchoes: Array.isArray(parsed.equippedEmberEchoes) ? parsed.equippedEmberEchoes : [],
     activeRebirthTrials: Array.isArray(parsed.activeRebirthTrials) ? parsed.activeRebirthTrials : [],
     claimedChallenges: Array.isArray(parsed.claimedChallenges) ? parsed.claimedChallenges : [],
     challengeStats: { ...(parsed.challengeStats ?? {}) },
+    sovereignSeals: Math.max(0, Number(parsed.sovereignSeals) || 0),
+    sovereignUpgrades: { ...(parsed.sovereignUpgrades ?? {}) },
+    attunedBossId: parsed.attunedBossId ?? null,
+    awakenedBossCharges: Math.max(0, Number(parsed.awakenedBossCharges) || 0),
+    emberbornLureCharges: Math.max(0, Number(parsed.emberbornLureCharges) || 0),
+    worldTier: Math.max(1, Math.min(5, Math.floor(Number(parsed.worldTier) || 1))) as WorldTier,
+    lootCategoryRoutingEnabled: Boolean(parsed.lootCategoryRoutingEnabled),
+    lootCategoryRoutes: { ...base.lootCategoryRoutes, ...(parsed.lootCategoryRoutes ?? {}) },
     dungeonCheckpoints: { ...base.dungeonCheckpoints, ...(parsed.dungeonCheckpoints ?? {}) },
     equipmentSets: [
       cleanLoadout(parsed.equipmentSets?.[0] ?? base.equipmentSets[0]),

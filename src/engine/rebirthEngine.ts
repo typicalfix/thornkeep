@@ -1,5 +1,5 @@
 import { WORLD_BOSSES_BY_ID } from '../data/combat';
-import { isEternalItemId, ITEMS } from '../data/items';
+import { isRebirthKeptItemId, ITEMS } from '../data/items';
 import { getRebirthHeadstartLevel, REBIRTH_TRIALS_BY_ID } from '../data/rebirthMechanics';
 import { QUESTS } from '../data/realmSystems';
 import { ALL_SKILL_IDS } from '../data/skills';
@@ -71,7 +71,10 @@ export function calculateRebirthShards(state: GameState): number {
     (state.bossKills.wb_solarys ?? 0) * 120 +
     (state.bossKills.wb_kaelor ?? 0) * 150 +
     (state.bossKills.wb_veyla ?? 0) * 150 +
-    (state.bossKills.wb_thalor ?? 0) * 165;
+    (state.bossKills.wb_thalor ?? 0) * 165 +
+    (state.bossKills.wb_malakor ?? 0) * 210 +
+    (state.bossKills.wb_nyxara ?? 0) * 240 +
+    (state.bossKills.wb_aurelion ?? 0) * 280;
   const dgPart = Math.floor(
     Object.values(state.dungeonBestFloors).reduce((s, f) => s + f, 0) / 5,
   );
@@ -92,14 +95,14 @@ export function countOwnedEternalItems(state: GameState): number {
   const collected = new Map<string, number>();
   for (const bag of [state.bank, state.inventory ?? {}, state.lootBox ?? {}]) {
     for (const [id, qty] of Object.entries(bag)) {
-      if (qty > 0 && isEternalItemId(id) && ITEMS[id]) {
+      if (qty > 0 && isRebirthKeptItemId(id) && ITEMS[id]) {
         collected.set(id, (collected.get(id) ?? 0) + Math.floor(qty));
       }
     }
   }
   for (const eq of state.equipmentSets) {
     for (const id of Object.values(eq)) {
-      if (id && isEternalItemId(id) && ITEMS[id] && !collected.has(id)) {
+      if (id && isRebirthKeptItemId(id) && ITEMS[id] && !collected.has(id)) {
         collected.set(id, 1);
       }
     }
@@ -116,25 +119,25 @@ export function executeRebirth(state: GameState): {
 } {
   const shardsEarned = calculateRebirthShards(state);
 
-  // Gather ALL ∞ Eternal items (from Bank, Inventory, Loot Box & Equipment Sets) + their Forge refinements!
+  // Gather ALL ∞ Eternal & ❖ Pinnacle items (from Bank, Inventory, Loot Box & Equipment Sets) + their Forge refinements!
   const keptEternals: Record<string, number> = {};
   for (const bag of [state.bank, state.inventory ?? {}, state.lootBox ?? {}]) {
     for (const [id, qty] of Object.entries(bag)) {
-      if (qty > 0 && isEternalItemId(id) && ITEMS[id]) {
+      if (qty > 0 && isRebirthKeptItemId(id) && ITEMS[id]) {
         keptEternals[id] = (keptEternals[id] ?? 0) + Math.floor(qty);
       }
     }
   }
   for (const eq of state.equipmentSets) {
     for (const id of Object.values(eq)) {
-      if (id && isEternalItemId(id) && ITEMS[id] && !keptEternals[id]) {
+      if (id && isRebirthKeptItemId(id) && ITEMS[id] && !keptEternals[id]) {
         keptEternals[id] = 1;
       }
     }
   }
   const keptRefinements: Record<string, number> = {};
   for (const [id, rank] of Object.entries(state.itemRefinement ?? {})) {
-    if (rank > 0 && isEternalItemId(id) && keptEternals[id]) {
+    if (rank > 0 && isRebirthKeptItemId(id) && keptEternals[id]) {
       keptRefinements[id] = rank;
     }
   }

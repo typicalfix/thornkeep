@@ -242,7 +242,7 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
       if (item.stats.rangedStrength) rangedStrength += Math.floor(item.stats.rangedStrength * offRefMult);
       if (item.stats.magicAttack) magicAttack += Math.floor(item.stats.magicAttack * offRefMult);
       if (item.stats.magicDamagePct) magicDamagePct += Math.floor(item.stats.magicDamagePct * offRefMult);
-      if (item.stats.damageReduction) damageReduction += item.stats.damageReduction + totalRefine * 0.2;
+      if (item.stats.damageReduction) damageReduction += item.stats.damageReduction + totalRefine * 0.12;
       if (item.stats.maxHpBonus) maxHpItem += Math.floor(item.stats.maxHpBonus * defRefMult);
       if (item.stats.prayerBonus) prayerBonus += item.stats.prayerBonus;
       if (item.stats.hazardResist) hazardResist += item.stats.hazardResist;
@@ -338,13 +338,13 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     }
   }
 
-  // Battle Overdrive (Combat Frenzy! Scaled by Slayer Overdrive Core ranks & Chrono Surge Echo!)
+  // Battle Overdrive (Combat Frenzy! Firmly rebalanced in v2.1.0-beta)
   const slOdPow = state.slayerUpgrades.slayerOverdrivePow ?? 0;
   if (state.activeCombat && (state.activeCombat.combatOverdriveMs ?? 0) > 0) {
-    acc.attackSpeedPct += 40 + slOdPow * 8 + (activeEchoes.has('echo_chrono_surge') ? 20 : 0);
-    acc.damagePct += 30 + slOdPow * 10;
-    acc.critChancePct += 18 + slOdPow * 4;
-    acc.lifestealPct += 6 + slOdPow * 2;
+    acc.attackSpeedPct += 22 + slOdPow * 4 + (activeEchoes.has('echo_chrono_surge') ? 12 : 0);
+    acc.damagePct += 18 + slOdPow * 6;
+    acc.critChancePct += 10 + slOdPow * 2;
+    acc.lifestealPct += 3 + slOdPow * 1;
   }
 
   // Golden Frenzy Surge (+100% Speed, +50% Double Loot, +35% XP, +30% DMG & 1.45× Emberforged, max 60s)
@@ -529,7 +529,7 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
   }
   const slLs = state.slayerUpgrades.slayerLifesteal ?? 0;
   if (slLs > 0) {
-    acc.lifestealPct += slLs * 3;
+    acc.lifestealPct += slLs * 1.5;
     acc.foodHealingPct += slLs * 8;
   }
   const slPr = state.slayerUpgrades.slayerPrayer ?? 0;
@@ -566,13 +566,13 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     }
   }
 
-  // 12. Rebirth Count Permanent Multipliers, Milestones & Talents
+  // 12. Rebirth Count Permanent Multipliers (compressed in v2.1.0-beta + smooth soft-caps below!)
   if (state.rebirthCount > 0) {
-    acc.globalXpPct += state.rebirthCount * 50;
-    acc.goldPct += state.rebirthCount * 35;
-    acc.dropRatePct += state.rebirthCount * 25;
-    acc.damagePct += state.rebirthCount * 8;
-    acc.doublingPct += state.rebirthCount * 10;
+    acc.globalXpPct += state.rebirthCount * 18;
+    acc.goldPct += state.rebirthCount * 15;
+    acc.dropRatePct += state.rebirthCount * 10;
+    acc.damagePct += state.rebirthCount * 4;
+    acc.doublingPct += state.rebirthCount * 5;
     for (const ms of REBIRTH_MILESTONES) {
       if (state.rebirthCount >= ms.count) merge(acc, ms.modifiers, 1);
     }
@@ -591,11 +591,51 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
   );
   merge(acc, worldEvent.modifiers, 1);
 
-  const globalXpMult = Math.max(0.25, (1 + acc.globalXpPct / 100) * GLOBAL_XP_PACE);
-  const combatXpMult = globalXpMult * (1 + acc.combatXpPct / 100);
-  const totalDr = Math.max(0, Math.min(85, Math.round((damageReduction + acc.damageReductionPct) * 10) / 10));
-  const rawHp = 100 + (state.skills.hitpoints.level - 1) * 10 + maxHpItem + acc.maxHpFlat;
-  const maxHp = Math.max(50, Math.floor(rawHp * (1 + acc.maxHpPct / 100)));
+  // Universal smooth square-root soft-caps (prevents runaway late-Rebirth inflation while every upgrade still helps!)
+  const softCapXp = (rawPct: number) => {
+    if (rawPct <= 150) return Math.max(0.25, 1 + rawPct / 100);
+    return 2.5 + Math.sqrt((rawPct - 150) / 100) * 0.95;
+  };
+  const softCapGold = (rawPct: number) => {
+    if (rawPct <= 150) return Math.max(0.5, 1 + rawPct / 100);
+    return 2.5 + Math.sqrt((rawPct - 150) / 100) * 0.9;
+  };
+  const softCapDrop = (rawPct: number) => {
+    if (rawPct <= 100) return Math.max(0.5, 1 + rawPct / 100);
+    return 2.0 + Math.sqrt((rawPct - 100) / 100) * 0.65;
+  };
+  const softCapDmg = (rawPct: number) => {
+    if (rawPct <= 60) return Math.max(0.5, 1 + rawPct / 100);
+    return 1.6 + Math.sqrt((rawPct - 60) / 100) * 0.55;
+  };
+
+  // Sovereign Vault upgrades
+  const sov = state.sovereignUpgrades ?? {};
+  const sovAttune = (sov.sovAttune ?? 0) >= 1;
+  const bossDrBonus = (sov.sovBossResilience ?? 0) * 2.5;
+  const bossPrecisionPct = (sov.sovBossPrecision ?? 0) * 5;
+  const bossCritPct = (sov.sovBossPrecision ?? 0) * 3;
+  const overforgeCrystalDiscountPct = Math.min(45, (sov.sovOverforgeTome ?? 0) * 15);
+  const overforgeSuccessBonusPct = (sov.sovOverforgeTome ?? 0) * 6;
+  const worldTierNum = Math.max(1, Math.min(5, state.worldTier ?? 1));
+  const worldTierPinnacleLuck =
+    worldTierNum === 5 && state.rebirthCount >= 5 ? 1.7
+    : worldTierNum === 4 && state.rebirthCount >= 3 ? 1.5
+    : worldTierNum === 3 && state.rebirthCount >= 2 ? 1.32
+    : worldTierNum === 2 && state.rebirthCount >= 1 ? 1.15
+    : 1.0;
+  const pinnacleLuckMult = worldTierPinnacleLuck * (sovAttune ? 1.35 : 1.0);
+
+  const globalXpMult = Math.max(0.25, softCapXp(acc.globalXpPct) * GLOBAL_XP_PACE);
+  const combatXpMult = globalXpMult * (1 + Math.min(120, acc.combatXpPct) / 100);
+  const goldMult = softCapGold(acc.goldPct);
+  const dropRateMult = softCapDrop(acc.dropRatePct);
+  const drRawPct = Math.round((damageReduction + acc.damageReductionPct) * 10) / 10;
+  const totalDr = Math.max(0, Math.min(70, drRawPct));
+  const lifestealRawPct = Math.max(0, Math.round(acc.lifestealPct * 10) / 10);
+  const lifestealEffPct = Math.max(0, Math.min(12, lifestealRawPct));
+  const rawHp = 100 + (state.skills.hitpoints.level - 1) * 8 + maxHpItem + acc.maxHpFlat;
+  const maxHp = Math.max(50, Math.floor(rawHp * (1 + Math.min(85, acc.maxHpPct) / 100)));
   const maxPrayer = (50 + state.skills.prayer.level * 5 + prayerBonus) * 3;
   const autoEatTier = state.qolUpgrades.qol_autoeat ?? 0;
   const autoEatThresholdPct = autoEatTier === 0 ? 0 : autoEatTier === 1 ? 0.25 : autoEatTier === 2 ? 0.35 : 0.45;
@@ -603,13 +643,15 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
   const combatSurgeGainMult =
     (1 + (state.huntingUpgrades.hunt_overdrive ?? 0) * 0.12) *
     (1 + (state.slayerUpgrades.slayerSurgeCharge ?? 0) * 0.2) *
-    (activeEchoes.has('echo_chrono_surge') ? 1.35 : 1);
+    (activeEchoes.has('echo_chrono_surge') ? 1.35 : 1) *
+    (uniqueEffects.has('chronos_haste') ? 1.15 : 1);
   const overdriveDurationMs = 14_000 + (state.slayerUpgrades.slayerOverdriveDur ?? 0) * 3_000;
   const specialCooldownMs = Math.max(
     4_000,
     12_000 -
       (state.slayerUpgrades.slayerSpecCd ?? 0) * 1_250 -
-      (activeEchoes.has('echo_chrono_surge') ? 1_500 : 0),
+      (activeEchoes.has('echo_chrono_surge') ? 1_500 : 0) -
+      (uniqueEffects.has('chronos_haste') ? 1_500 : 0),
   );
   const slLure = state.slayerUpgrades.slayerVariantLure ?? 0;
   const shinyMonsterChance = Math.min(0.32, (0.05 + slLure * 0.015) * trialShinyMonsterMult);
@@ -619,6 +661,12 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
   const salvageUpgradeChanceBonus = activeEchoes.has('echo_prismatic_anvil') ? 0.1 : 0;
   const bossDamageMult =
     1 + (state.slayerUpgrades.slayerBossDmg ?? 0) * 0.08 + acc.bossDamagePct / 100 + (activeEchoes.has('echo_boss_breaker') ? 0.3 : 0);
+
+  const curStyle = state.combatStyle;
+  let dmgRawCur = acc.damagePct;
+  if (curStyle === 'melee') dmgRawCur += acc.meleeDamagePct;
+  if (curStyle === 'ranged') dmgRawCur += acc.rangedDamagePct;
+  if (curStyle === 'magic') dmgRawCur += acc.magicDamagePct + magicDamagePct;
 
   return {
     globalXpMult,
@@ -635,8 +683,8 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
       Math.max(0, Math.min(0.8, (acc.preservationPct + (acc.skillPreservationPct[skillId] ?? 0)) / 100)),
     doublingChance: (skillId) =>
       Math.max(0, Math.min(1.0, (acc.doublingPct + (acc.skillDoublingPct[skillId] ?? 0) + (toolYield[skillId] ?? 0)) / 100)),
-    goldMult: Math.max(0.5, 1 + acc.goldPct / 100),
-    dropRateMult: Math.max(0.5, 1 + acc.dropRatePct / 100),
+    goldMult,
+    dropRateMult,
     petChanceMult: Math.max(0.5, 1 + acc.petChancePct / 100),
     attackBonus,
     strengthBonus,
@@ -650,18 +698,17 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
       if (style === 'melee') extra += acc.meleeDamagePct;
       if (style === 'ranged') extra += acc.rangedDamagePct;
       if (style === 'magic') extra += acc.magicDamagePct + magicDamagePct;
-      if (extra <= 100) return Math.max(0.5, 1 + extra / 100);
-      return 2.0 + Math.sqrt((extra - 100) / 100) * 0.75;
+      return softCapDmg(extra);
     },
     accuracyMult: Math.max(0.5, 1 + acc.accuracyPct / 100),
     evasionMult: Math.max(0.5, 1 + acc.evasionPct / 100),
     damageReduction: totalDr,
     maxHp,
     maxPrayer,
-    attackIntervalMs: Math.max(900, Math.floor(weaponIntervalMs / (1 + Math.max(-0.5, acc.attackSpeedPct / 100)))),
+    attackIntervalMs: Math.max(1100, Math.floor(weaponIntervalMs / (1 + Math.max(-0.5, acc.attackSpeedPct / 100)))),
     critChance: Math.max(0.02, Math.min(0.75, 0.05 + acc.critChancePct / 100)),
     critDamageMult: 1.4 + Math.min(0.85, acc.critDamagePct / 140),
-    lifestealPct: Math.max(0, Math.min(40, acc.lifestealPct)),
+    lifestealPct: lifestealEffPct,
     prayerCostMult: Math.max(0.25, 1 - acc.prayerCostReductionPct / 100),
     autoEatTier,
     autoEatThresholdPct,
@@ -710,6 +757,26 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     bountyTaskDamagePct,
     bountyTaskAccuracyPct,
     bountyTaskDropPct,
+    pinnacleLuckMult,
+    bossDrBonus,
+    bossPrecisionPct,
+    bossCritPct,
+    overforgeCrystalDiscountPct,
+    overforgeSuccessBonusPct,
+    rawStatSummary: {
+      damageRawPct: Math.round(dmgRawCur),
+      damageEffectiveMult: Number(softCapDmg(dmgRawCur).toFixed(2)),
+      xpRawPct: Math.round(acc.globalXpPct),
+      xpEffectiveMult: Number(softCapXp(acc.globalXpPct).toFixed(2)),
+      goldRawPct: Math.round(acc.goldPct),
+      goldEffectiveMult: Number(goldMult.toFixed(2)),
+      dropRawPct: Math.round(acc.dropRatePct),
+      dropEffectiveMult: Number(dropRateMult.toFixed(2)),
+      drRawPct: drRawPct,
+      drEffectivePct: totalDr,
+      lifestealRawPct,
+      lifestealEffectivePct: lifestealEffPct,
+    },
   };
 }
 

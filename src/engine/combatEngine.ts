@@ -1,12 +1,13 @@
 import {
   buildScaledDungeonEnemy,
   DUNGEONS_BY_ID,
+  getWorldTierDef,
   MONSTERS,
   WORLD_BOSSES_BY_ID,
 } from '../data/combat';
 import { getUnlockedCollectionMilestones } from '../data/collectionMilestones';
 import { advanceContracts } from '../data/contracts';
-import { getEquipmentStyleTag, ITEMS } from '../data/items';
+import { getEquipmentStyleTag, isPinnacleItemId, ITEMS } from '../data/items';
 import { getMonsterLuckyTriggerChance, rollLuckyDropTable } from '../data/luckyDropTable';
 import { getBestiaryBonuses, getDungeonFloorAffix, getPetBondInfo } from '../data/progressionSystems';
 import { PETS_BY_ID } from '../data/realmSystems';
@@ -20,6 +21,7 @@ import type {
   EquipmentSetIndex,
   GameState,
   ItemDef,
+  LootRouteCategory,
   MeleeStance,
   MonsterDef,
   MonsterVariant,
@@ -316,11 +318,11 @@ export function computePlayerMaxHit(state: GameState, mods: ComputedModifiers): 
   const style = state.combatStyle;
   let base = 10;
   if (style === 'melee') {
-    base = 10 + state.skills.strength.level * 0.9 + mods.strengthBonus * 0.36;
+    base = 9 + state.skills.strength.level * 0.75 + mods.strengthBonus * 0.30;
   } else if (style === 'ranged') {
-    base = 10 + state.skills.ranged.level * 0.95 + mods.rangedStrength * 0.38;
+    base = 9 + state.skills.ranged.level * 0.80 + mods.rangedStrength * 0.31;
   } else {
-    base = 11 + state.skills.magic.level * 1.0 + mods.magicAttack * 0.34;
+    base = 10 + state.skills.magic.level * 0.84 + mods.magicAttack * 0.28;
   }
   return Math.max(5, Math.floor(base * mods.damageMult(style)));
 }
@@ -352,11 +354,18 @@ export interface CombatSafetyReport {
   effectiveDrPct: number;
   triangleLabel: 'Advantage' | 'Neutral' | 'Disadvantage';
   hazardDamage: number;
+  enemyDps: number;
+  lifestealHps: number;
+  netDrainHps: number;
+  foodPerMin: number;
 }
 
 export function calculateCombatSafety(state: GameState, enemy: MonsterDef, mods: ComputedModifiers): CombatSafetyReport {
   const tri = getCombatTriangle(state.combatStyle, enemy.style);
-  const effectiveDr = Math.max(0, Math.min(85, mods.damageReduction + tri.drDelta));
+  const wt = getWorldTierDef(state.worldTier, state.rebirthCount);
+  const bossDrBonus = enemy.isBoss ? (mods.bossDrBonus ?? 0) + (mods.uniqueEffects.has('molten_aegis') ? 4 : 0) : 0;
+  const bossDrCap = enemy.isBoss ? Math.min(74, 70 + bossDrBonus) : 70;
+  const effectiveDr = Math.max(0, Math.min(bossDrCap, mods.damageReduction + tri.drDelta + bossDrBonus));
   const enrageMult = enemy.isBoss ? enemy.phaseTwoEnrageMult ?? 1.25 : 1;
   const specMult = enemy.special ? enemy.special.damageMultiplier : 1;
   const specBypass = enemy.special?.bypassDrPct ?? 0;
@@ -365,7 +374,7 @@ export function calculateCombatSafety(state: GameState, enemy: MonsterDef, mods:
     state.activeCombat?.monsterId === enemy.id
       ? getMonsterVariantStats(state.activeCombat.enemyVariant).hitMult
       : 1;
-  let rawMax = Math.floor(enemy.maxHit * enrageMult * specMult * variantHit * (mods.trialEnemyHitMult ?? 1));
+  let rawMax = Math.floor(enemy.maxHit * enrageMult * specMult * variantHit * (mods.trialEnemyHitMult ?? 1) * wt.enemyHitMult);
   if (mods.protectStyles.has(enemy.style)) {
     rawMax = Math.floor(rawMax * 0.55);
   }
@@ -393,6 +402,23 @@ export function calculateCombatSafety(state: GameState, enemy: MonsterDef, mods:
     status = 'LETHAL';
   }
 
+  // Live Combat Sustain Telemetry (Incoming Enemy DPS vs Lifesteal HP/s vs Est. Food/min)
+  const eHitChance = calculateHitChance(enemy.accuracy, computePlayerEvasion(state, mods));
+  const avgEnemyDmg = Math.max(1, (0.625 * rawMax / specMult) * (1 - effectiveDr / 100)) + hazardDamage;
+  const enemyDps = Math.round((avgEnemyDmg * eHitChance) / Math.max(0.5, enemy.attackIntervalMs / 1000) * 10) / 10;
+
+  const pHitChance = calculateHitChance(computePlayerAccuracy(state, mods) * tri.accuracyMult, enemy.defence);
+  const pMax = Math.floor(computePlayerMaxHit(state, mods) * tri.damageMult);
+  const avgPlayerDmg = Math.max(1, 0.675 * pMax * (1 - Math.min(80, enemy.damageReduction + wt.enemyDrBonus) / 100));
+  const perHitLsCap = Math.max(1, Math.floor(mods.maxHp * (enemy.isBoss ? 0.02 : 0.04)));
+  const avgHealPerHit = mods.lifestealPct > 0 ? Math.min(perHitLsCap, avgPlayerDmg * (mods.lifestealPct / 100)) : 0;
+  const lifestealHps = Math.round((avgHealPerHit * pHitChance) / Math.max(0.6, mods.attackIntervalMs / 1000) * 10) / 10;
+
+  const netDrainHps = Math.max(0, Math.round((enemyDps - lifestealHps) * 10) / 10);
+  const foodItem = state.equippedFoodId ? ITEMS[state.equippedFoodId] : null;
+  const healPerFood = foodItem?.healAmount ? Math.max(1, Math.floor(foodItem.healAmount * mods.foodHealingMult)) : 0;
+  const foodPerMin = healPerFood > 0 && netDrainHps > 0 ? Math.round((netDrainHps * 60) / healPerFood * 10) / 10 : 0;
+
   return {
     enemyMaxHitAfterDr: totalWorstHit,
     autoEatThresholdHp,
@@ -401,6 +427,10 @@ export function calculateCombatSafety(state: GameState, enemy: MonsterDef, mods:
     effectiveDrPct: effectiveDr,
     triangleLabel: tri.label,
     hazardDamage,
+    enemyDps,
+    lifestealHps,
+    netDrainHps,
+    foodPerMin,
   };
 }
 
@@ -418,14 +448,19 @@ export function assignSlayerTask(state: GameState, tierId: SlayerTierDef['id'], 
   const pickedId = pool[Math.floor(rng() * pool.length)];
   const monsterId = isBossContract ? WORLD_BOSSES_BY_ID[pickedId]?.monsterId ?? pickedId : pickedId;
   const required = tier.minKills + Math.floor(rng() * (tier.maxKills - tier.minKills + 1));
-  const rewardCoins = tier.coinRewardMin + Math.floor(rng() * (tier.coinRewardMax - tier.coinRewardMin + 1));
+  const rewardCoins = isBossContract
+    ? 0
+    : tier.coinRewardMin + Math.floor(rng() * (tier.coinRewardMax - tier.coinRewardMin + 1));
+  const rewardSeals = isBossContract
+    ? (tier.sealRewardMin ?? 3) + Math.floor(rng() * ((tier.sealRewardMax ?? 6) - (tier.sealRewardMin ?? 3) + 1))
+    : 0;
   state.slayerTask = {
     tier: tier.id,
     monsterId,
     required,
     progress: 0,
     rewardCoins,
-    ...(isBossContract ? { isBossContract: true, bossId: pickedId } : {}),
+    ...(isBossContract ? { isBossContract: true, bossId: pickedId, rewardSeals } : {}),
   };
 }
 
@@ -464,19 +499,32 @@ function grantSlayerProgress(
   addSkillXp(state, 'slayer', Math.floor((enemy.xpReward ?? 50) * (isShiny ? 0.75 : 0.45) * mods.skillXpMult('slayer')), ev);
   task.progress += 1;
   if (task.progress >= task.required) {
-    const coins = Math.floor(task.rewardCoins * mods.slayerCoinsMult);
-    state.slayerCoins += coins;
-    ev.slayerCoinsGained += coins;
-    addSkillXp(state, 'slayer', Math.floor(coins * 9.5 * mods.skillXpMult('slayer')), ev);
-    ev.notifications.push({
-      title: task.isBossContract ? 'Boss Bounty Complete!' : 'Bounty Contract Complete!',
-      body: `Earned ${coins} Bounty Marks${task.isBossContract ? ' + Bonus Chest!' : '.'}`,
-      tone: 'gold',
-      spriteKey: 'skill_slayer',
-    });
     if (task.isBossContract) {
+      const wt = getWorldTierDef(state.worldTier, state.rebirthCount);
+      const titheBonus = state.sovereignUpgrades?.sovSealTithe ?? 0;
+      const crownBonus = mods.uniqueEffects.has('aeon_sovereign') ? 1 : 0;
+      const seals = Math.max(1, (task.rewardSeals ?? 3) + wt.bonusSeals + titheBonus + crownBonus);
+      state.sovereignSeals = (state.sovereignSeals ?? 0) + seals;
+      addSkillXp(state, 'slayer', Math.floor(seals * 4200 * mods.skillXpMult('slayer')), ev);
       const chestId = state.rebirthCount >= 1 || state.metaCombatLevel >= 110 ? 'chest_void' : 'chest_ashen';
       addItemToBank(state, chestId, 1, ev);
+      ev.notifications.push({
+        title: '👑 Boss Contract Complete!',
+        body: `Earned ${seals} Sovereign Seals + Bonus Chest!`,
+        tone: 'gold',
+        spriteKey: 'skill_slayer',
+      });
+    } else {
+      const coins = Math.floor(task.rewardCoins * mods.slayerCoinsMult);
+      state.slayerCoins += coins;
+      ev.slayerCoinsGained += coins;
+      addSkillXp(state, 'slayer', Math.floor(coins * 9.5 * mods.skillXpMult('slayer')), ev);
+      ev.notifications.push({
+        title: 'Bounty Contract Complete!',
+        body: `Earned ${coins} Bounty Marks.`,
+        tone: 'gold',
+        spriteKey: 'skill_slayer',
+      });
     }
     const prevTier = task.tier;
     state.slayerTask = null;
@@ -491,7 +539,7 @@ function grantSlayerProgress(
           state.activeCombat.zoneId = nextMon.zoneId;
           state.activeCombat.monsterId = nextMon.id;
           state.activeCombat.enemyVariant = nextVariant;
-          state.activeCombat.enemyMaxHp = Math.round(nextMon.maxHp * vStats.hpMult * (mods.trialEnemyHpMult ?? 1));
+          state.activeCombat.enemyMaxHp = Math.round(nextMon.maxHp * vStats.hpMult * (mods.trialEnemyHpMult ?? 1) * getWorldTierDef(state.worldTier, state.rebirthCount).enemyHpMult);
           state.activeCombat.enemyHp = state.activeCombat.enemyMaxHp;
           state.activeCombat.enemyPhase = 1;
           state.activeCombat.enemyAttackCount = 0;
@@ -514,6 +562,22 @@ function grantSlayerProgress(
   }
 }
 
+export function classifyLootCategory(itemId: string): LootRouteCategory {
+  const it = ITEMS[itemId];
+  if (!it) return 'materials';
+  if (it.kind === 'bone') return 'bones';
+  if (it.kind === 'chest') return 'chests';
+  if (it.kind === 'food' || itemId.startsWith('fish_raw_')) return 'food';
+  if (it.kind === 'potion' || it.kind === 'seed' || itemId.startsWith('herb_') || itemId.startsWith('crop_')) {
+    return 'consumables';
+  }
+  if (it.slot) {
+    if (it.isPinnacle || it.isEternal || it.isShiny || it.uniqueDropFrom) return 'gear_rare';
+    return 'gear_normal';
+  }
+  return 'materials';
+}
+
 function deliverCombatDrop(
   state: GameState,
   itemId: string,
@@ -523,10 +587,16 @@ function deliverCombatDrop(
   ev: TickEvents,
 ): void {
   const autoLvl = state.qolUpgrades.qol_auto_loot ?? 0;
+  let desired: 'loot_box' | 'inventory' | 'bank' = state.lootRouteMode;
+  if (state.lootCategoryRoutingEnabled && autoLvl >= 1) {
+    const cat = classifyLootCategory(itemId);
+    const catMode = state.lootCategoryRoutes?.[cat];
+    if (catMode) desired = catMode;
+  }
   const mode =
-    autoLvl >= 2 && state.lootRouteMode === 'bank'
+    autoLvl >= 2 && desired === 'bank'
       ? 'bank'
-      : autoLvl >= 1 && (state.lootRouteMode === 'inventory' || state.lootRouteMode === 'bank')
+      : autoLvl >= 1 && (desired === 'inventory' || desired === 'bank')
         ? 'inventory'
         : 'loot_box';
   addItemOrAutoOpenChest(state, itemId, qty, mods, rng, ev, mode);
@@ -588,6 +658,7 @@ function handleEnemyDefeat(
     c.bossId,
   );
   const spireAffix = c.mode === 'dungeon' ? getDungeonFloorAffix(c.dungeonId, c.dungeonFloor) : null;
+  const wt = getWorldTierDef(state.worldTier, state.rebirthCount);
   const rawGold = enemy.goldMin + rng() * (enemy.goldMax - enemy.goldMin);
   const titheBonus = mods.uniqueEffects.has('greeds_tithe') ? 25 : 0;
   let gold =
@@ -598,6 +669,7 @@ function handleEnemyDefeat(
           mods.goldMult *
           vStats.goldMult *
           bestiary.goldMult *
+          wt.rewardMult *
           (spireAffix?.goldMult ?? 1),
       ),
     ) + titheBonus;
@@ -683,15 +755,35 @@ function handleEnemyDefeat(
   const bountyDropMult = isBountyTarget ? 1 + (mods.bountyTaskDropPct ?? 0) / 100 : 1;
   const effectiveDropBoost = bestiary.dropMult * (spireAffix?.dropMult ?? 1) * bountyDropMult;
   const rollDropTableOnce = (dropBoost: number) => {
+    const isAttunedBoss = c.mode === 'boss' && state.attunedBossId && state.attunedBossId === c.bossId;
     for (const drop of enemy.drops) {
       const baseItem = ITEMS[drop.itemId];
-      const maxEffChance = baseItem?.uniqueDropFrom ? 0.04 : 1;
-      const chance = Math.min(maxEffChance, drop.chance * mods.dropRateMult * dropBoost * effectiveDropBoost);
+      const isPin = Boolean(baseItem?.isPinnacle || isPinnacleItemId(drop.itemId));
+      const maxEffChance = isPin ? 0.0095 : baseItem?.uniqueDropFrom ? 0.04 : 1;
+      const pinLuck = isPin ? mods.pinnacleLuckMult * (isAttunedBoss ? 1 : 0.85) : 1;
+      const chance = isPin
+        ? Math.min(0.0095, drop.chance * pinLuck)
+        : Math.min(maxEffChance, drop.chance * mods.dropRateMult * dropBoost * effectiveDropBoost);
       if (rng() < chance) {
         let qty = drop.min + Math.floor(rng() * (drop.max - drop.min + 1));
+        if (drop.itemId === 'mat_void_crystal' && wt.voidCrystalBonusPct > 0) {
+          qty = Math.max(qty, Math.round(qty * (1 + wt.voidCrystalBonusPct / 100)));
+        }
         if (slDoubleDropChance > 0 && rng() < slDoubleDropChance) qty *= 2;
         const shinyChance = (c.mode === 'boss' ? 0.032 : 0.019) * vStats.shinyGearMult;
-        if (baseItem?.slot && baseItem.kind !== 'potion') {
+        if (isPin) {
+          state.lockedItems[drop.itemId] = true;
+          deliverCombatDrop(state, drop.itemId, 1, mods, rng, ev);
+          droppedSummary.push(`❖ 1× ${baseItem?.name ?? drop.itemId}`);
+          ev.sounds.push('levelup');
+          ev.notifications.push({
+            title: '❖ PINNACLE ULTRA-UNIQUE!',
+            body: `${baseItem?.name ?? drop.itemId} dropped by ${displayEnemyName}! (Locked & Rebirth-Safe)`,
+            tone: 'violet',
+            spriteKey: baseItem?.spriteKey ?? 'item_axe',
+          });
+          pushLog(state, `❖ PINNACLE ULTRA-UNIQUE: ${baseItem?.name ?? drop.itemId}!`);
+        } else if (baseItem?.slot && baseItem.kind !== 'potion') {
           for (let q = 0; q < qty; q++) {
             const finalId = rollShinyItemId(state, drop.itemId, shinyChance, mods, rng, ev, `From ${displayEnemyName}`);
             deliverCombatDrop(state, finalId, 1, mods, rng, ev);
@@ -701,7 +793,7 @@ function handleEnemyDefeat(
           deliverCombatDrop(state, drop.itemId, qty, mods, rng, ev);
           if (baseItem) droppedSummary.push(`${qty}× ${baseItem.name}`);
         }
-        if (baseItem?.uniqueDropFrom) {
+        if (!isPin && baseItem?.uniqueDropFrom) {
           ev.sounds.push('chest');
           ev.notifications.push({
             title: '★ UNIQUE DROP!',
@@ -716,11 +808,21 @@ function handleEnemyDefeat(
   };
 
   rollDropTableOnce(vStats.dropMult);
-  // Extra bonus loot rolls from Emberborn monsters & Sovereign Breaker Echo on World Bosses!
-  const totalExtraRolls = vStats.extraRolls + (c.mode === 'boss' && mods.activeEchoes?.has('echo_boss_breaker') ? 1 : 0);
+  // Extra bonus loot rolls from Emberborn monsters, Awakened Boss Keystone & Sovereign Breaker Echo!
+  const awakenedBonusRoll = c.mode === 'boss' && (state.awakenedBossCharges ?? 0) > 0 ? 1 : 0;
+  if (awakenedBonusRoll > 0) {
+    state.awakenedBossCharges = Math.max(0, (state.awakenedBossCharges ?? 0) - 1);
+    state.sovereignSeals = (state.sovereignSeals ?? 0) + 1;
+    pushLog(state, `👑 Awakened Boss slain! +1 bonus loot roll & +1 Sovereign Seal.`);
+  }
+  const totalExtraRolls =
+    vStats.extraRolls +
+    awakenedBonusRoll +
+    (c.mode === 'boss' && mods.activeEchoes?.has('echo_boss_breaker') ? 1 : 0);
   if (totalExtraRolls > 0 && enemy.drops.length > 0) {
+    const bonusPool = enemy.drops.filter((d) => !isPinnacleItemId(d.itemId));
     for (let r = 0; r < totalExtraRolls; r++) {
-      const bonusDrop = enemy.drops[Math.floor(rng() * enemy.drops.length)];
+      const bonusDrop = bonusPool[Math.floor(rng() * bonusPool.length)];
       if (!bonusDrop) continue;
       const baseItem = ITEMS[bonusDrop.itemId];
       const qty = bonusDrop.min + Math.floor(rng() * (bonusDrop.max - bonusDrop.min + 1));
@@ -894,8 +996,9 @@ function handleEnemyDefeat(
     }
     const nextVariant = rollMonsterVariant(mods, rng, true);
     const nv = getMonsterVariantStats(nextVariant);
+    const awkMult = (state.awakenedBossCharges ?? 0) > 0 ? 1.5 : 1;
     c.enemyVariant = nextVariant;
-    c.enemyMaxHp = Math.round(enemy.maxHp * nv.hpMult * (mods.trialEnemyHpMult ?? 1));
+    c.enemyMaxHp = Math.round(enemy.maxHp * nv.hpMult * (mods.trialEnemyHpMult ?? 1) * wt.enemyHpMult * awkMult);
     c.enemyHp = c.enemyMaxHp;
     c.enemyPhase = 1;
     c.enemyAttackCount = 0;
@@ -917,10 +1020,18 @@ function handleEnemyDefeat(
     pushLog(state, `Defeated ${displayEnemyName}! Boss reforms in 2.2s.`);
   } else {
     const respawnEnemy = c.monsterId !== enemy.id ? MONSTERS[c.monsterId] ?? enemy : enemy;
-    const nextVariant = c.monsterId !== enemy.id ? c.enemyVariant ?? 'normal' : rollMonsterVariant(mods, rng, false);
+    let nextVariant: MonsterVariant;
+    if (c.monsterId !== enemy.id) {
+      nextVariant = c.enemyVariant ?? 'normal';
+    } else if ((state.emberbornLureCharges ?? 0) > 0) {
+      state.emberbornLureCharges = Math.max(0, (state.emberbornLureCharges ?? 0) - 1);
+      nextVariant = 'shiny';
+    } else {
+      nextVariant = rollMonsterVariant(mods, rng, false);
+    }
     const nv = getMonsterVariantStats(nextVariant);
     c.enemyVariant = nextVariant;
-    c.enemyMaxHp = Math.round(respawnEnemy.maxHp * nv.hpMult * (mods.trialEnemyHpMult ?? 1));
+    c.enemyMaxHp = Math.round(respawnEnemy.maxHp * nv.hpMult * (mods.trialEnemyHpMult ?? 1) * wt.enemyHpMult);
     c.enemyHp = c.enemyMaxHp;
     c.enemyPhase = 1;
     c.enemyAttackCount = 0;
@@ -962,10 +1073,10 @@ export function gainCombatSurge(
     c.combatSurgeCharge = 0;
     c.combatOverdriveMs = odDurMs;
     const durSec = Math.round(odDurMs / 1000);
-    const aspd = 40 + odPow * 8;
-    const dmgB = 30 + odPow * 10;
-    const critB = 18 + odPow * 4;
-    const lsB = 6 + odPow * 2;
+    const aspd = 22 + odPow * 4;
+    const dmgB = 18 + odPow * 6;
+    const critB = 10 + odPow * 2;
+    const lsB = 3 + odPow * 1;
     pushLog(state, `🔥 BATTLE OVERDRIVE! ${durSec}s: +${aspd}% ASPD, +${dmgB}% DMG, +${critB}% Crit & +${lsB}% Lifesteal!`);
     ev?.sounds.push('chest');
     ev?.notifications.push({
@@ -1046,6 +1157,13 @@ export function triggerCombatSpecial(
     c.enemyPhase = 2;
     c.enemyTelegraph = `${enemy.phaseTwoName ?? enemy.name} enters ENRAGE!`;
     pushLog(state, `${enemy.name} shifts to Phase 2!`);
+    if (mods.uniqueEffects.has('molten_aegis')) {
+      const heal = Math.floor(mods.maxHp * 0.05);
+      state.currentHp = Math.min(mods.maxHp, state.currentHp + heal);
+      c.lastHealAmount = heal;
+      c.lastHealSeq += 1;
+      pushLog(state, `❖ Molten Aegis restored +${heal} HP on Phase 2!`);
+    }
   }
   if (c.enemyHp <= 0) {
     handleEnemyDefeat(state, enemy, mods, ev, rng);
@@ -1094,6 +1212,7 @@ export function tickCombat(
   const tri = getCombatTriangle(state.combatStyle, enemy.style);
 
   // 1. Player Attack Timer (bounded while-loop keeps offline simulation accurate)
+  const wt = getWorldTierDef(state.worldTier, state.rebirthCount);
   c.playerAttackProgressMs += dtMs;
   let playerSwings = 0;
   while (c.playerAttackProgressMs >= mods.attackIntervalMs && playerSwings < 8) {
@@ -1101,7 +1220,8 @@ export function tickCombat(
     c.playerAttackProgressMs -= mods.attackIntervalMs;
     const isBountyHit = Boolean(state.slayerTask && state.slayerTask.monsterId === enemy.id);
     const bountyAccMult = isBountyHit ? 1 + (mods.bountyTaskAccuracyPct ?? 0) / 100 : 1;
-    const pAcc = computePlayerAccuracy(state, mods) * tri.accuracyMult * bountyAccMult;
+    const bossAccMult = enemy.isBoss ? 1 + (mods.bossPrecisionPct ?? 0) / 100 : 1;
+    const pAcc = computePlayerAccuracy(state, mods) * tri.accuracyMult * bountyAccMult * bossAccMult;
     const hitChance = calculateHitChance(pAcc, enemy.defence);
     drainPrayers(state, 'attack', mods);
     consumeEquippedPotionCharge(state);
@@ -1112,15 +1232,18 @@ export function tickCombat(
       const bountyDmgMult = isBountyHit ? 1 + (mods.bountyTaskDamagePct ?? 0) / 100 : 1;
       const maxHit = Math.floor(computePlayerMaxHit(state, mods) * tri.damageMult * bountyDmgMult);
       const eclipseProc = fx.has('eclipse_ascendant') && (c.lastHitSeq + 1) % 3 === 0;
+      const effCritChance = Math.min(0.85, mods.critChance + (enemy.isBoss ? (mods.bossCritPct ?? 0) / 100 : 0));
       const isCrit =
-        (fx.has('first_strike') && isOpeningHit) || eclipseProc || rng() < mods.critChance;
+        (fx.has('first_strike') && isOpeningHit) || eclipseProc || rng() < effCritChance;
 
       // Armor Shatter / Magma Shatter / Rift Pierce ignore enemy DR
       const activeAffix = c.mode === 'dungeon' ? getDungeonFloorAffix(c.dungeonId, c.dungeonFloor) : null;
-      let effEnemyDr = enemy.damageReduction + (activeAffix?.enemyDrBonus ?? 0);
+      let effEnemyDr = enemy.damageReduction + wt.enemyDrBonus + (activeAffix?.enemyDrBonus ?? 0);
       if (fx.has('armor_shatter')) effEnemyDr = Math.max(0, effEnemyDr - 15);
       if (fx.has('magma_shatter')) effEnemyDr = Math.max(0, effEnemyDr - 20);
       if (fx.has('rift_pierce')) effEnemyDr = Math.max(0, effEnemyDr - 25);
+      if (fx.has('frost_sunder')) effEnemyDr = Math.max(0, effEnemyDr - 12);
+      if (fx.has('worldeater_rend')) effEnemyDr = Math.max(0, effEnemyDr - 20);
 
       const phaseTwoMult = fx.has('ashen_sovereignty') && c.enemyPhase === 2 ? 1.35 : 1;
       const isBossOrGuard = Boolean(enemy.isBoss || enemy.isGuardian);
@@ -1171,6 +1294,13 @@ export function tickCombat(
         pushLog(state, `✦ Twin Ember Strike! (+${echoDmg} echo dmg)`);
       }
 
+      // Veil Piercer (Pinnacle): 18% chance for a 45% shadow echo arrow on ranged hits
+      if (fx.has('veil_piercer') && state.combatStyle === 'ranged' && rng() < 0.18) {
+        const arrowEcho = Math.max(1, Math.floor(dmg * 0.45));
+        dmg += arrowEcho;
+        pushLog(state, `❖ Veil Piercer! (+${arrowEcho} shadow arrow)`);
+      }
+
       gainCombatSurge(state, isCrit ? 12 : 9, ev, mods);
 
       c.enemyHp = Math.max(0, c.enemyHp - dmg);
@@ -1184,7 +1314,8 @@ export function tickCombat(
       ev.sounds.push(isCrit ? 'crit' : 'hit');
 
       if (mods.lifestealPct > 0) {
-        const heal = Math.floor(dmg * (mods.lifestealPct / 100));
+        const perHitCap = Math.max(1, Math.floor(mods.maxHp * (enemy.isBoss ? 0.02 : 0.04)));
+        const heal = Math.min(perHitCap, Math.floor(dmg * (mods.lifestealPct / 100)));
         if (heal > 0) {
           state.currentHp = Math.min(mods.maxHp, state.currentHp + heal);
           c.lastHealAmount = heal;
@@ -1206,6 +1337,13 @@ export function tickCombat(
         c.enemyPhase = 2;
         c.enemyTelegraph = `${enemy.phaseTwoName ?? enemy.name} enters ENRAGE!`;
         pushLog(state, `${enemy.name} shifts to Phase 2!`);
+        if (fx.has('molten_aegis')) {
+          const heal = Math.floor(mods.maxHp * 0.05);
+          state.currentHp = Math.min(mods.maxHp, state.currentHp + heal);
+          c.lastHealAmount = heal;
+          c.lastHealSeq += 1;
+          pushLog(state, `❖ Molten Aegis restored +${heal} HP on Phase 2!`);
+        }
       }
 
       if (c.enemyHp <= 0) {
@@ -1285,7 +1423,11 @@ export function tickCombat(
       }
 
       const bossBreakerDr = enemy.isBoss && mods.activeEchoes?.has('echo_boss_breaker') ? 10 : 0;
-      const effectiveDr = Math.max(0, Math.min(85, mods.damageReduction + tri.drDelta + bossBreakerDr));
+      const bossSovDr = enemy.isBoss ? (mods.bossDrBonus ?? 0) + (fx.has('molten_aegis') ? 4 : 0) : 0;
+      const drCap = enemy.isBoss ? Math.min(74, 70 + bossSovDr) : 70;
+      const effectiveDr = Math.max(0, Math.min(drCap, mods.damageReduction + tri.drDelta + bossBreakerDr + bossSovDr));
+      const wtHit = getWorldTierDef(state.worldTier, state.rebirthCount).enemyHitMult;
+      const awkHit = c.mode === 'boss' && (state.awakenedBossCharges ?? 0) > 0 ? 1.2 : 1;
       const specMult = isSpecial && enemy.special ? enemy.special.damageMultiplier : 1;
       const specBypass = isSpecial && enemy.special?.bypassDrPct ? enemy.special.bypassDrPct : 0;
       const drAfterBypass = Math.max(0, effectiveDr - specBypass);
@@ -1297,6 +1439,8 @@ export function tickCombat(
         enrage *
         specMult *
         variantHitMult *
+        wtHit *
+        awkHit *
         (mods.trialEnemyHitMult ?? 1) *
         (activeAffixHit?.enemyHitMult ?? 1);
       if (isSpecial && fx.has('granite_shell')) raw *= 0.75;
@@ -1325,6 +1469,9 @@ export function tickCombat(
       gainCombatSurge(state, 4, ev, mods);
 
       // Defensive Unique Procs
+      if (fx.has('briar_thorns') && enemy.style === 'melee') {
+        c.enemyHp = Math.max(0, c.enemyHp - Math.floor(dmg * 0.08));
+      }
       if (fx.has('venom_coat')) {
         c.enemyHp = Math.max(0, c.enemyHp - Math.floor(dmg * 0.15));
       }

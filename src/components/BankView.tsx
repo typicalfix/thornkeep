@@ -26,6 +26,7 @@ import {
 import {
   ARMOR_SETS,
   EQUIPMENT_TAG_META,
+  getBaseItemId,
   getEquipmentStyleTag,
   getItemTags,
   getItemTierKey,
@@ -274,9 +275,14 @@ export const BankView: React.FC = () => {
   const pickerSortMode = state.settings.pickerSortMode ?? 'level';
 
   const RARITY_ORDER: Record<string, number> = { mythic: 6, legendary: 5, epic: 4, rare: 3, uncommon: 2, common: 1 };
+  const getVariantRank = (it?: ItemDef | null) => (!it ? 0 : it.isEternal ? 2 : it.isShiny ? 1 : 0);
 
   const pickerCandidates = useMemo(() => {
     if (!pickerSlot) return [];
+    const equippedId = loadout[pickerSlot] ?? null;
+    const equippedIt = equippedId ? ITEMS[equippedId] : null;
+    const equippedBase = equippedId ? getBaseItemId(equippedId) : null;
+    const equippedRank = getVariantRank(equippedIt);
     const counts: Record<string, number> = {};
     for (const [id, q] of Object.entries(state.bank)) {
       if (q > 0 && ITEMS[id]?.slot === pickerSlot) counts[id] = (counts[id] ?? 0) + q;
@@ -288,6 +294,11 @@ export const BankView: React.FC = () => {
       .filter(([id]) => {
         const it = ITEMS[id];
         if (!it) return false;
+        // Never show the exact currently equipped item; only surface strictly stronger variants (Emberforged/Eternal)
+        if (equippedId && id === equippedId) return false;
+        if (equippedBase && getBaseItemId(id) === equippedBase && getVariantRank(it) <= equippedRank) {
+          return false;
+        }
         // For fixed sets #1–#3, strictly allow only matching combat style + hybrid (+ tools/potions)
         if (!isItemAllowedInSet(it, safeEditingIdx)) return false;
         if (pickerHideUnusable && it.levelReq && it.skillReq && (state.skills[it.skillReq]?.level ?? 1) < it.levelReq) {
@@ -499,8 +510,8 @@ export const BankView: React.FC = () => {
                         </span>
                       )}
                     </div>
-                    <div style={{ fontSize: 13, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: item ? (item.isEternal ? '#7cf6ff' : `var(--rarity-${item.rarity})`) : 'var(--text-muted)' }}>
-                      {item ? `${item.isEternal ? '∞ ' : ''}${item.name}${ref > 0 ? ` +${ref}` : ''}` : '—'}
+                    <div style={{ fontSize: 13, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: item ? (item.isPinnacle ? '#ff9de8' : item.isEternal ? '#7cf6ff' : `var(--rarity-${item.rarity})`) : 'var(--text-muted)' }}>
+                      {item ? `${item.isPinnacle ? '❖ ' : item.isEternal ? '∞ ' : ''}${item.name}${ref > 0 ? ` +${ref}` : ''}` : '—'}
                     </div>
                   </div>
                 </button>
@@ -690,6 +701,9 @@ export const BankView: React.FC = () => {
                   const sBadges = buildItemStatBadges(it, ref);
                   const mBadges = buildItemModifierBadges(it);
                   const cmp = buildStatComparison(it, ref, curEq, curRef);
+                  const isVariantUpgrade = Boolean(
+                    curEq && getBaseItemId(cid) === getBaseItemId(curEq.id) && getVariantRank(it) > getVariantRank(curEq),
+                  );
                   return (
                     <div
                       key={`pick-${cid}`}
@@ -698,9 +712,15 @@ export const BankView: React.FC = () => {
                       <Sprite spriteKey={it.spriteKey} filter={it.spriteFilter} size={36} />
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
-                          <span style={{ fontWeight: 700, fontSize: 13, color: it.isEternal ? '#7cf6ff' : `var(--rarity-${it.rarity})` }}>
-                            {it.isEternal ? '∞ ' : it.isShiny ? '✨ ' : ''}{it.name}{ref > 0 ? ` +${ref}` : ''}
+                          <span style={{ fontWeight: 700, fontSize: 13, color: it.isPinnacle ? '#ff9de8' : it.isEternal ? '#7cf6ff' : `var(--rarity-${it.rarity})` }}>
+                            {it.isPinnacle ? '❖ ' : it.isEternal ? '∞ ' : it.isShiny ? '✨ ' : ''}{it.name}{ref > 0 ? ` +${ref}` : ''}
                           </span>
+                          {it.isPinnacle && (
+                            <span className="badge-pinnacle" style={{ fontSize: 10 }}>❖ PINNACLE</span>
+                          )}
+                          {isVariantUpgrade && (
+                            <span className="badge badge-safe" style={{ fontSize: 10.5, padding: '1px 5px' }}>▲ Upgrade Variant</span>
+                          )}
                           {styleTag && (
                             <span className={`equip-tag-badge tag-${styleTag}`}>
                               {EQUIPMENT_TAG_META[styleTag].label}
@@ -1236,10 +1256,11 @@ export const BankView: React.FC = () => {
                         {ITEM_TAG_META[primaryTag].short}
                       </span>
                     )}
-                    {((isLocked && !isPlaceholder) || item.isShiny || item.isEternal) && (
+                    {((isLocked && !isPlaceholder) || item.isShiny || item.isEternal || item.isPinnacle) && (
                       <span style={{ position: 'absolute', top: 3, right: 4, display: 'inline-flex', alignItems: 'center', gap: 2, pointerEvents: 'none' }}>
-                        {item.isEternal && <span style={{ fontSize: 13, fontWeight: 900, color: '#7cf6ff', lineHeight: 1 }} title="Eternal (+40% stats, keeps across Rebirth)">∞</span>}
-                        {item.isShiny && !item.isEternal && <Sparkles size={10} color="#ffe57f" />}
+                        {item.isPinnacle && <span style={{ fontSize: 12, fontWeight: 900, color: '#ff9de8', lineHeight: 1 }} title="Pinnacle Ultra-Unique (keeps across Rebirth)">❖</span>}
+                        {item.isEternal && !item.isPinnacle && <span style={{ fontSize: 13, fontWeight: 900, color: '#7cf6ff', lineHeight: 1 }} title="Eternal (+40% stats, keeps across Rebirth)">∞</span>}
+                        {item.isShiny && !item.isEternal && !item.isPinnacle && <Sparkles size={10} color="#ffe57f" />}
                         {isLocked && !isPlaceholder && <Lock size={11} color="var(--gold-bright)" />}
                       </span>
                     )}
@@ -1262,9 +1283,12 @@ export const BankView: React.FC = () => {
               <Sprite spriteKey={selectedItem.spriteKey} filter={selectedItem.spriteFilter} size={54} />
               <div style={{ flex: 1, minWidth: 200 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                  <span style={{ fontWeight: 800, fontSize: 15, color: selectedItem.isEternal ? '#7cf6ff' : `var(--rarity-${selectedItem.rarity})` }}>
-                    {selectedItem.isEternal ? '∞ ' : selectedItem.isShiny ? '✨ ' : ''}{selectedItem.name}{selectedRef > 0 ? ` +${selectedRef}` : ''}
+                  <span style={{ fontWeight: 800, fontSize: 15, color: selectedItem.isPinnacle ? '#ff9de8' : selectedItem.isEternal ? '#7cf6ff' : `var(--rarity-${selectedItem.rarity})` }}>
+                    {selectedItem.isPinnacle ? '❖ ' : selectedItem.isEternal ? '∞ ' : selectedItem.isShiny ? '✨ ' : ''}{selectedItem.name}{selectedRef > 0 ? ` +${selectedRef}` : ''}
                   </span>
+                  {selectedItem.isPinnacle && (
+                    <span className="badge-pinnacle">❖ PINNACLE · REBIRTH-SAFE</span>
+                  )}
                   {getItemTags(selectedItem).map((tag) => (
                     <span key={tag} className={`equip-tag-badge tag-${tag}`}>
                       {ITEM_TAG_META[tag].label}
