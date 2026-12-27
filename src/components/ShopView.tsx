@@ -1,11 +1,12 @@
 import React from 'react';
+import { SlidersHorizontal } from 'lucide-react';
 import { SHOP_UPGRADES, upgradeCost } from '../data/realmSystems';
 import { formatNumber } from '../data/xp';
 import { useGameStore } from '../engine/gameStore';
 import { Sprite } from './Sprite';
 
 export const ShopView: React.FC = () => {
-  const { state, buyShopUpgrade } = useGameStore();
+  const { state, buyShopUpgrade, setShowAutoLootModal } = useGameStore();
   const qol = SHOP_UPGRADES.filter((u) => u.store === 'qol');
   const hunting = SHOP_UPGRADES.filter((u) => u.store === 'hunting');
 
@@ -15,9 +16,9 @@ export const ShopView: React.FC = () => {
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
           <Sprite spriteKey="item_gold" size={48} />
           <div>
-            <h1 className="page-title">Royal Treasury & Hunting Store</h1>
+            <h1 className="page-title">Upgrade Shop</h1>
             <p className="page-subtitle">
-              All QoL upgrades and Hunting Store relics persist permanently across Rebirths!
+              Spend Gold on permanent Quality-of-Life upgrades, or Hunting Trophies on permanent account relics — <strong>everything here carries over Rebirth!</strong>
             </p>
             <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
               <span className="badge badge-gold tabular">Gold: {formatNumber(state.gold)}</span>
@@ -44,14 +45,25 @@ export const ShopView: React.FC = () => {
                     <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>{u.description}</div>
                     <div style={{ fontSize: 11, color: '#5ce09d', marginTop: 2 }}>{u.effectLabel}</div>
                   </div>
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-gold"
-                    disabled={maxed || state.gold < cost}
-                    onClick={() => buyShopUpgrade(u.id)}
-                  >
-                    {maxed ? 'MAXED' : `${formatNumber(cost)}g`}
-                  </button>
+                  <div style={{ display: 'flex', gap: 6, flexShrink: 0, alignItems: 'center' }}>
+                    {maxed && (u.id === 'qol_auto_sell' || u.id === 'qol_auto_salvage') && (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-violet"
+                        onClick={() => setShowAutoLootModal(true)}
+                      >
+                        <SlidersHorizontal size={12} /> Rules
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-gold"
+                      disabled={maxed || state.gold < cost}
+                      onClick={() => buyShopUpgrade(u.id)}
+                    >
+                      {maxed ? 'MAXED' : `${formatNumber(cost)}g`}
+                    </button>
+                  </div>
                 </div>
               );
             })}

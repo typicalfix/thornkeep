@@ -29,6 +29,8 @@ import { AGILITY_OBSTACLES, PRAYERS_BY_ID, SLAYER_SHOP } from '../data/supportSy
 import type {
   AdventureLogEntry,
   AgilityStance,
+  AutoFilterMode,
+  AutoLootRules,
   BankTabRule,
   CharacterAppearance,
   ChestOpenResult,
@@ -41,6 +43,7 @@ import type {
   MeleeStance,
   NonCombatSkillId,
   OfflineReport,
+  Rarity,
   SkillId,
   SlayerTierDef,
   SortMode,
@@ -60,6 +63,7 @@ import {
 import { computeModifiers } from './modifiers';
 import { simulateOfflineProgress } from './offlineEngine';
 import { canRebirth, executeRebirth } from './rebirthEngine';
+import { isSalvageableItem, previewAutoRulesOnBank } from './salvageEngine';
 import {
   createInitialState,
   deleteSaveSlot,
@@ -82,6 +86,7 @@ import {
   refreshMetaLevels,
   resolveAgilityTrialRun,
   rollChestLoot,
+  salvageItemInState,
   tickSkillTask,
   type TickEvents,
 } from './skillEngine';
@@ -135,6 +140,11 @@ function cloneTickState(s: GameState): GameState {
     unlockedAchievements: [...s.unlockedAchievements],
     adventureLog: s.adventureLog ? [...s.adventureLog] : [],
     contracts: s.contracts ? s.contracts.map((c) => ({ ...c })) : [],
+    autoLootRules: {
+      ...s.autoLootRules,
+      gearByRarity: { ...s.autoLootRules.gearByRarity },
+      itemOverrides: { ...s.autoLootRules.itemOverrides },
+    },
   };
 }
 
@@ -263,10 +273,12 @@ export interface GameStore {
   saveSlots: SaveSlotSummary[];
   showSaveModal: boolean;
   showCharacterEditor: boolean;
+  showAutoLootModal: boolean;
 
   setView: (view: ViewId) => void;
   setShowSaveModal: (open: boolean) => void;
   setShowCharacterEditor: (open: boolean) => void;
+  setShowAutoLootModal: (open: boolean) => void;
   dismissOfflineReport: () => void;
   dismissChestResult: () => void;
   dismissToast: (id: number) => void;
@@ -324,7 +336,15 @@ export interface GameStore {
   setEquipmentSet: (idx: 0 | 1 | 2) => void;
   toggleLockItem: (itemId: string) => void;
   sellItem: (itemId: string, qty: number) => void;
+  sellInventoryItem: (itemId: string, qty: number) => void;
   sellAllUnlockedTrash: () => void;
+  salvageItem: (itemId: string, qty: number, source?: 'bank' | 'inventory' | 'loot_box') => void;
+  salvageAllUnlockedSpareGear: () => void;
+  salvageLootBoxGear: () => void;
+  updateAutoLootRules: (partial: Partial<AutoLootRules>) => void;
+  setAutoLootRarityMode: (rarity: Rarity, mode: AutoFilterMode) => void;
+  setAutoLootItemOverride: (itemId: string, mode: AutoFilterMode | null) => void;
+  applyAutoLootRulesToBank: () => void;
   openChest: (chestId: string, qty: number) => void;
   toggleAutoOpenChests: () => void;
   toggleAutoBuryBones: () => void;
@@ -388,6 +408,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   saveSlots: [],
   showSaveModal: false,
   showCharacterEditor: false,
+  showAutoLootModal: false,
 
   setView: (view) => set({ view }),
   setShowSaveModal: (open) => {
@@ -397,6 +418,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
   },
   setShowCharacterEditor: (open) => set({ showCharacterEditor: open }),
+  setShowAutoLootModal: (open) => set({ showAutoLootModal: open }),
   dismissOfflineReport: () => set({ offlineReport: null }),
   dismissChestResult: () => set({ chestResult: null }),
   dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
@@ -872,7 +894,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const mon = MONSTERS[monsterId];
     if (!mon) return;
     if (mon.slayerReq && state.skills.slayer.level < mon.slayerReq) {
-      get().pushToast(`Requires Bounty Lv ${mon.slayerReq}`, 'Complete Bounty contracts to unlock this hunting ground.', 'crimson');
+      get().pushToast(`Requires Bounties Lv ${mon.slayerReq}`, 'Complete Bounty contracts to unlock this hunting ground.', 'crimson');
       return;
     }
     const mods = computeModifiers(state);
@@ -1244,6 +1266,205 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set({ state });
   },
 
+  sellInventoryItem: (itemId, qty) => {
+    const state = structuredClone(get().state);
+    if (state.lockedItems[itemId]) return;
+    const item = ITEMS[itemId];
+    if (!item) return;
+    const have = state.inventory?.[itemId] ?? 0;
+    const count = Math.min(have, Math.max(0, Math.floor(qty)));
+    if (count <= 0) return;
+    state.inventory[itemId] -= count;
+    if (state.inventory[itemId] <= 0) delete state.inventory[itemId];
+    if (getOwnedQty(state, itemId) <= 0) {
+      for (const eq of state.equipmentSets) {
+        for (const slot of Object.keys(eq) as EquipmentSlot[]) {
+          if (eq[slot] === itemId) eq[slot] = null;
+        }
+      }
+    }
+    const gold = item.value * count;
+    state.gold += gold;
+    state.totalGoldEarned += gold;
+    soundEngine.play('loot');
+    set({ state });
+  },
+
+  salvageItem: (itemId, qty, source = 'bank') => {
+    const state = structuredClone(get().state);
+    const item = ITEMS[itemId];
+    if (!item || !isSalvageableItem(item)) return;
+    if (state.lockedItems[itemId]) {
+      get().pushToast('Item Locked', 'Unlock this item before salvaging.', 'crimson');
+      return;
+    }
+    const ev = createEmptyTickEvents();
+    const res = salvageItemInState(state, itemId, qty, source, Math.random, ev);
+    if (res.count <= 0) return;
+    soundEngine.play('chest');
+    const summary = Object.entries(res.items)
+      .slice(0, 5)
+      .map(([id, q]) => `${q}× ${ITEMS[id]?.name ?? id}`)
+      .join(', ');
+    get().pushToast(
+      `♻ Salvaged ${res.count}× ${item.name}`,
+      summary || 'Materials stored.',
+      res.items.mat_void_crystal || res.items.mat_refine_stone ? 'gold' : 'emerald',
+      item.spriteKey,
+    );
+    set({ state });
+  },
+
+  salvageAllUnlockedSpareGear: () => {
+    const state = structuredClone(get().state);
+    const worn = new Set(
+      state.equipmentSets.flatMap((eq) => Object.values(eq).filter(Boolean) as string[]),
+    );
+    const ev = createEmptyTickEvents();
+    let totalCount = 0;
+    const totalOut: Record<string, number> = {};
+    for (const [id, qty] of Object.entries({ ...state.bank })) {
+      if (qty <= 0 || state.lockedItems[id] || worn.has(id)) continue;
+      const item = ITEMS[id];
+      if (
+        !isSalvageableItem(item) ||
+        item.isShiny ||
+        item.isEternal ||
+        item.uniqueDropFrom ||
+        item.kind === 'tool' ||
+        item.rarity === 'mythic' ||
+        item.rarity === 'legendary'
+      ) {
+        continue;
+      }
+      const res = salvageItemInState(state, id, qty, 'bank', Math.random, ev);
+      totalCount += res.count;
+      for (const [mid, mq] of Object.entries(res.items)) {
+        totalOut[mid] = (totalOut[mid] ?? 0) + mq;
+      }
+    }
+    if (totalCount > 0) {
+      soundEngine.play('chest');
+      const summary = Object.entries(totalOut)
+        .sort((a, b) => {
+          const score = (id: string) => (id === 'mat_void_crystal' ? 3 : id === 'mat_refine_stone' ? 2 : 1);
+          return score(b[0]) - score(a[0]);
+        })
+        .slice(0, 5)
+        .map(([id, q]) => `${q}× ${ITEMS[id]?.name ?? id}`)
+        .join(', ');
+      get().pushToast(
+        `♻ Salvaged ${totalCount} Spare Gear Item${totalCount === 1 ? '' : 's'}`,
+        summary || 'Materials deposited to Bank.',
+        totalOut.mat_void_crystal || totalOut.mat_refine_stone ? 'gold' : 'emerald',
+      );
+    } else {
+      get().pushToast('Nothing to Salvage', 'No unlocked spare Common–Epic gear found in Bank.', 'info');
+    }
+    set({ state });
+  },
+
+  salvageLootBoxGear: () => {
+    const state = structuredClone(get().state);
+    const ev = createEmptyTickEvents();
+    let totalCount = 0;
+    const totalOut: Record<string, number> = {};
+    for (const [id, qty] of Object.entries({ ...(state.lootBox ?? {}) })) {
+      if (qty <= 0 || state.lockedItems[id]) continue;
+      const item = ITEMS[id];
+      if (!isSalvageableItem(item) || item.isShiny || item.isEternal || item.uniqueDropFrom) continue;
+      const res = salvageItemInState(state, id, qty, 'loot_box', Math.random, ev);
+      totalCount += res.count;
+      for (const [mid, mq] of Object.entries(res.items)) {
+        totalOut[mid] = (totalOut[mid] ?? 0) + mq;
+      }
+    }
+    if (totalCount > 0) {
+      soundEngine.play('chest');
+      const summary = Object.entries(totalOut)
+        .slice(0, 5)
+        .map(([id, q]) => `${q}× ${ITEMS[id]?.name ?? id}`)
+        .join(', ');
+      get().pushToast(
+        `♻ Salvaged ${totalCount} Loot Box Item${totalCount === 1 ? '' : 's'}`,
+        summary ? `${summary} (sent to Bank)` : 'Materials sent to Bank.',
+        totalOut.mat_void_crystal || totalOut.mat_refine_stone ? 'gold' : 'emerald',
+      );
+    } else {
+      get().pushToast('No Gear to Salvage', 'Loot Box has no eligible non-Shiny, non-Unique gear.', 'info');
+    }
+    set({ state });
+  },
+
+  updateAutoLootRules: (partial) => {
+    const state = structuredClone(get().state);
+    state.autoLootRules = {
+      ...state.autoLootRules,
+      ...partial,
+      gearByRarity: { ...state.autoLootRules.gearByRarity, ...(partial.gearByRarity ?? {}) },
+      itemOverrides: { ...state.autoLootRules.itemOverrides, ...(partial.itemOverrides ?? {}) },
+    };
+    soundEngine.play('tick');
+    set({ state });
+  },
+
+  setAutoLootRarityMode: (rarity, mode) => {
+    const state = structuredClone(get().state);
+    state.autoLootRules.gearByRarity = { ...state.autoLootRules.gearByRarity, [rarity]: mode };
+    soundEngine.play('tick');
+    set({ state });
+  },
+
+  setAutoLootItemOverride: (itemId, mode) => {
+    const state = structuredClone(get().state);
+    const next = { ...(state.autoLootRules.itemOverrides ?? {}) };
+    if (mode === null) delete next[itemId];
+    else next[itemId] = mode;
+    state.autoLootRules.itemOverrides = next;
+    soundEngine.play('tick');
+    set({ state });
+  },
+
+  applyAutoLootRulesToBank: () => {
+    const state = structuredClone(get().state);
+    const preview = previewAutoRulesOnBank(state);
+    if (preview.toSell.length === 0 && preview.toSalvage.length === 0) {
+      get().pushToast('Nothing Matches Rules', 'No unlocked, unequipped Bank items matched your active rules.', 'info');
+      return;
+    }
+    let soldCount = 0;
+    let soldGold = 0;
+    for (const [id, qty] of preview.toSell) {
+      const it = ITEMS[id];
+      if (!it || !consumeItemFromBank(state, id, qty)) continue;
+      soldCount += qty;
+      soldGold += it.value * qty;
+    }
+    if (soldGold > 0) {
+      state.gold += soldGold;
+      state.totalGoldEarned += soldGold;
+    }
+    let salvagedCount = 0;
+    const totalOut: Record<string, number> = {};
+    const ev = createEmptyTickEvents();
+    for (const [id, qty] of preview.toSalvage) {
+      const res = salvageItemInState(state, id, qty, 'bank', Math.random, ev);
+      salvagedCount += res.count;
+      for (const [mid, mq] of Object.entries(res.items)) {
+        totalOut[mid] = (totalOut[mid] ?? 0) + mq;
+      }
+    }
+    soundEngine.play('chest');
+    const parts: string[] = [];
+    if (soldCount > 0) parts.push(`Sold ${soldCount} (+${soldGold.toLocaleString()}g)`);
+    if (salvagedCount > 0) {
+      const matStr = Object.entries(totalOut).slice(0, 3).map(([id, q]) => `${q}× ${ITEMS[id]?.name ?? id}`).join(', ');
+      parts.push(`Salvaged ${salvagedCount}${matStr ? ` (${matStr})` : ''}`);
+    }
+    get().pushToast('Auto-Rules Applied to Bank', parts.join(' · '), 'gold');
+    set({ state });
+  },
+
   sellAllUnlockedTrash: () => {
     const state = structuredClone(get().state);
     const worn = new Set(
@@ -1329,7 +1550,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (state.autoBuryBonesEnabled) {
       const offered = autoBuryExistingBones(state, computeModifiers(state));
       if (offered.bones > 0) {
-        get().pushToast('Auto-Bury Active!', `Offered ${offered.bones} stored bone(s) (+${offered.prayer} Devotion Pts).`, 'gold', 'skill_prayer');
+        get().pushToast('Auto-Bury Active!', `Offered ${offered.bones} stored bone(s) (+${offered.prayer} Blessing Pts).`, 'gold', 'skill_prayer');
       }
     }
     set({ state });
@@ -1869,6 +2090,14 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
     if (upgradeId === 'qol_auto_bank_skill') state.autoBankSkillingEnabled = true;
     if (upgradeId === 'qol_auto_faction') state.autoFactionEnabled = true;
+    if (upgradeId === 'qol_auto_sell') {
+      state.autoLootRules.autoSellEnabled = true;
+      get().pushToast("Merchant's Ledger Active", 'Configure what to auto-sell via Auto-Rules in Bank or Upgrade Shop.', 'gold');
+    }
+    if (upgradeId === 'qol_auto_salvage') {
+      state.autoLootRules.autoSalvageEnabled = true;
+      get().pushToast("Runesmith's Crucible Active", 'Configure what to auto-salvage via Auto-Rules in Bank or Upgrade Shop.', 'emerald');
+    }
     soundEngine.play('chest');
     get().pushToast(`Upgraded: ${def.name}`, `Level ${cur + 1}/${def.maxLevel}`, 'gold');
     set({ state });

@@ -97,6 +97,25 @@ export const RebirthView: React.FC = () => {
         </div>
       </div>
 
+      {/* Kept Forever vs Resets Breakdown */}
+      <div className="grid-2" style={{ marginBottom: 14 }}>
+        <div className="panel" style={{ padding: '12px 14px', borderColor: 'rgba(52,194,125,0.45)' }}>
+          <div style={{ fontWeight: 700, fontSize: 12.5, color: '#5ce09d', marginBottom: 4 }}>✓ Kept Forever</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-dim)', lineHeight: 1.55 }}>
+            <strong>∞ Eternal Gear</strong> (+ Forge ranks), <strong>Pets</strong>, <strong>Factions &amp; Rep</strong>,{' '}
+            <strong>Upgrade Shop</strong> (Gold &amp; Trophies), <strong>Bank Tabs</strong>, <strong>Achievements</strong>,{' '}
+            <strong>Appearance</strong>, <strong>Dungeon Checkpoints</strong> &amp; <strong>Rebirth Talents</strong>.
+          </div>
+        </div>
+        <div className="panel" style={{ padding: '12px 14px', borderColor: 'rgba(242,124,139,0.4)' }}>
+          <div style={{ fontWeight: 700, fontSize: 12.5, color: '#f28b97', marginBottom: 4 }}>↺ Resets (with Care Package)</div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-dim)', lineHeight: 1.55 }}>
+            All 21 skill levels (back to Lv 1), regular Gold &amp; Bank items, and active Bounty/Combat tasks. You restart with{' '}
+            <strong>{(5000 * (state.rebirthCount + 1)).toLocaleString()}g</strong>, Salmon food, Ashen Chests &amp; Refinement Stones.
+          </div>
+        </div>
+      </div>
+
       {/* Rebirth Milestones */}
       <div className="panel" style={{ marginBottom: 16 }}>
         <h3 style={{ margin: '0 0 10px', color: 'var(--gold-bright)', display: 'flex', alignItems: 'center', gap: 6 }}>

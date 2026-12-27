@@ -113,6 +113,22 @@ export const QuestsCodexView: React.FC = () => {
                 {label}
               </button>
             ))}
+            {readyQuestCount > 0 && (
+              <button
+                type="button"
+                className="btn btn-sm btn-emerald"
+                style={{ marginLeft: 'auto' }}
+                onClick={() => {
+                  for (const q of QUESTS) {
+                    if (!state.claimedQuests.includes(q.id) && getQuestProgress(state, q) >= q.target) {
+                      claimQuest(q.id);
+                    }
+                  }
+                }}
+              >
+                Claim All Ready ({readyQuestCount})
+              </button>
+            )}
           </div>
           <div className="grid-2">
             {filteredQuests.map((q) => {

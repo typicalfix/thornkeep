@@ -32,6 +32,13 @@ import { simulateOfflineProgress } from '../src/engine/offlineEngine';
 import { calculateRebirthShards, canRebirth, countOwnedEternalItems, executeRebirth } from '../src/engine/rebirthEngine';
 import { createInitialState, exportSaveString, importSaveString } from '../src/engine/saveManager';
 import {
+  getSalvagePreview,
+  isSalvageableItem,
+  previewAutoRulesOnBank,
+  resolveAutoLootAction,
+  rollSalvageOutput,
+} from '../src/engine/salvageEngine';
+import {
   addItemOrAutoOpenChest,
   addItemToBank,
   addItemToInventory,
@@ -42,7 +49,9 @@ import {
   getThievingSuccessChance,
   getWayfaringTrapDamage,
   resolveAgilityTrialRun,
+  rollChestLoot,
   rollShinyItemId,
+  salvageItemInState,
   tickCultivatingPlots,
   tickSkillTask,
 } from '../src/engine/skillEngine';
@@ -1500,5 +1509,182 @@ describe('Rebirth Retention, Offline Simulation & Save Serialization', () => {
     rbCol.claimedQuests = Array.from({ length: 30 }, (_, i) => `q_${i}`);
     rbCol.discoveredItems = Array.from({ length: 160 }, (_, i) => `fake_${i}`);
     expect(calculateRebirthShards(rbCol)).toBeGreaterThan(calculateRebirthShards(rbBase));
+  });
+});
+
+describe('Salvage System & Auto-Sell / Auto-Salvage', () => {
+  it('marks only equippable non-potion non-cape gear as salvageable', () => {
+    expect(isSalvageableItem(ITEMS.iron_sword)).toBe(true);
+    expect(isSalvageableItem(ITEMS.adamant_body)).toBe(true);
+    expect(isSalvageableItem(ITEMS.ruby_ring)).toBe(true);
+    expect(isSalvageableItem(ITEMS.tool_pick_iron)).toBe(true);
+    expect(isSalvageableItem(ITEMS.pot_xp_1)).toBe(false);
+    expect(isSalvageableItem(ITEMS.ore_iron)).toBe(false);
+    expect(isSalvageableItem(ITEMS.food_trout)).toBe(false);
+    expect(isSalvageableItem(ITEMS.cape_max)).toBe(false);
+    const skillcape = ALL_ITEMS.find((i) => i.stats?.isSkillcape);
+    expect(skillcape).toBeDefined();
+    expect(isSalvageableItem(skillcape)).toBe(false);
+  });
+
+  it('returns below break-even crafting materials (anti-exploit) plus upgrade odds', () => {
+    const preview = getSalvagePreview('iron_body', 0);
+    const barEst = preview.materials.find((m) => m.itemId === 'bar_iron');
+    expect(barEst).toBeDefined();
+    // iron_body takes 5 bar_iron -> 35% = 1.75 expected (< 50% even at rank 3!)
+    expect(barEst!.expected).toBeLessThan(2.5);
+    expect(barEst!.expected).toBeGreaterThan(1.0);
+    const previewMax = getSalvagePreview('iron_body', 3);
+    const barEstMax = previewMax.materials.find((m) => m.itemId === 'bar_iron')!;
+    expect(barEstMax.expected).toBeLessThan(2.5);
+    expect(barEstMax.expected).toBeGreaterThan(barEst!.expected);
+
+    const mythicPreview = getSalvagePreview('doomblade_sword', 0);
+    expect(mythicPreview.materials.length).toBeGreaterThan(0);
+    expect(mythicPreview.upgradeMats.some((u) => u.itemId === 'mat_refine_stone' && u.min >= 2)).toBe(true);
+    expect(mythicPreview.upgradeMats.some((u) => u.itemId === 'mat_void_crystal' && u.chance >= 0.35)).toBe(true);
+
+    const eternalPreview = getSalvagePreview(toEternalId('iron_sword'), 0);
+    expect(eternalPreview.upgradeMats.some((u) => u.itemId === 'mat_refine_stone' && u.min >= 3)).toBe(true);
+    expect(eternalPreview.upgradeMats.some((u) => u.itemId === 'mat_void_crystal' && u.chance >= 0.6)).toBe(true);
+
+    // Output rolling always yields at least 1 material & handles massive stacks cleanly
+    const singleOut = rollSalvageOutput('bronze_sword', 1, 0, fixedRng(0.99));
+    expect(Object.values(singleOut).reduce((s, q) => s + q, 0)).toBeGreaterThanOrEqual(1);
+    const hugeOut = rollSalvageOutput('iron_body', 500, 1, fixedRng(0.2));
+    expect(hugeOut.bar_iron ?? 0).toBeGreaterThan(500);
+  });
+
+  it('salvages manually from Bank and Inventory while respecting locks', () => {
+    const state = createInitialState(1);
+    state.bank.iron_body = 3;
+    state.lockedItems.iron_body = true;
+    const lockedRes = salvageItemInState(state, 'iron_body', 2, 'bank', fixedRng(0.1));
+    expect(lockedRes.count).toBe(0);
+    expect(state.bank.iron_body).toBe(3);
+
+    state.lockedItems.iron_body = false;
+    const res = salvageItemInState(state, 'iron_body', 2, 'bank', fixedRng(0.01));
+    expect(res.count).toBe(2);
+    expect(state.bank.iron_body).toBe(1);
+    expect(state.totalItemsSalvaged).toBe(2);
+    expect(state.bank.bar_iron ?? 0).toBeGreaterThan(0);
+
+    // Inventory salvage
+    state.inventory.bronze_sword = 1;
+    const invRes = salvageItemInState(state, 'bronze_sword', 1, 'inventory', fixedRng(0.01));
+    expect(invRes.count).toBe(1);
+    expect(state.inventory.bronze_sword ?? 0).toBe(0);
+    expect(state.totalItemsSalvaged).toBe(3);
+  });
+
+  it('gates Auto-Sell and Auto-Salvage behind upgrades and respects all guards and overrides', () => {
+    const state = createInitialState(1);
+    state.discoveredItems.push('iron_sword', 'steel_sword', 'tool_pick_iron', toShinyId('iron_sword'));
+    state.autoLootRules.autoSellEnabled = true;
+    state.autoLootRules.autoSalvageEnabled = true;
+    state.autoLootRules.gearByRarity.common = 'sell';
+    state.autoLootRules.gearByRarity.uncommon = 'salvage';
+
+    // Without owning upgrades, always keep
+    expect(resolveAutoLootAction(state, 'iron_sword')).toBe('keep');
+
+    state.qolUpgrades.qol_auto_sell = 1;
+    state.qolUpgrades.qol_auto_salvage = 1;
+    expect(resolveAutoLootAction(state, 'iron_sword')).toBe('sell');
+    // Crafted gear protected by default
+    expect(resolveAutoLootAction(state, 'iron_sword', { isCrafted: true })).toBe('keep');
+    state.autoLootRules.applyToCraftedGear = true;
+    expect(resolveAutoLootAction(state, 'iron_sword', { isCrafted: true })).toBe('sell');
+    state.autoLootRules.applyToCraftedGear = false;
+
+    // Protected categories
+    expect(resolveAutoLootAction(state, 'tool_pick_iron')).toBe('keep');
+    expect(resolveAutoLootAction(state, toShinyId('iron_sword'))).toBe('keep');
+    expect(resolveAutoLootAction(state, toEternalId('iron_sword'))).toBe('keep');
+    expect(resolveAutoLootAction(state, 'cape_max')).toBe('keep');
+    state.lockedItems.iron_sword = true;
+    expect(resolveAutoLootAction(state, 'iron_sword')).toBe('keep');
+    state.lockedItems.iron_sword = false;
+
+    // Undiscovered item kept when guard is on
+    expect(resolveAutoLootAction(state, 'iron_helm')).toBe('keep');
+    state.autoLootRules.protectUndiscovered = false;
+    expect(resolveAutoLootAction(state, 'iron_helm')).toBe('sell');
+
+    // Per-item override beats rarity default
+    state.autoLootRules.itemOverrides.iron_sword = 'salvage';
+    expect(resolveAutoLootAction(state, 'iron_sword')).toBe('salvage');
+    state.autoLootRules.itemOverrides.steel_sword = 'keep';
+    expect(resolveAutoLootAction(state, 'steel_sword')).toBe('keep');
+
+    // Unique guard
+    const uniq = UNIQUE_DROP_ITEMS[0];
+    state.discoveredItems.push(uniq.id);
+    state.autoLootRules.gearByRarity[uniq.rarity] = 'sell';
+    expect(resolveAutoLootAction(state, uniq.id)).toBe('keep');
+  });
+
+  it('auto-handles incoming drops and chests cleanly without losing discovery credit', () => {
+    const state = createInitialState(1);
+    state.qolUpgrades.qol_auto_sell = 1;
+    state.qolUpgrades.qol_auto_salvage = 1;
+    state.autoLootRules.autoSellEnabled = true;
+    state.autoLootRules.autoSalvageEnabled = true;
+    state.autoLootRules.protectUndiscovered = false;
+    state.autoLootRules.gearByRarity.common = 'sell';
+    state.autoLootRules.itemOverrides.iron_body = 'salvage';
+
+    const startGold = state.gold;
+    const ev = createEmptyTickEvents();
+    addItemOrAutoOpenChest(state, 'iron_sword', 2, computeModifiers(state), fixedRng(0.5), ev, 'inventory');
+    expect(state.inventory.iron_sword ?? 0).toBe(0);
+    expect(state.gold).toBe(startGold + ITEMS.iron_sword.value * 2);
+    expect(state.discoveredItems).toContain('iron_sword');
+
+    addItemOrAutoOpenChest(state, 'iron_body', 1, computeModifiers(state), fixedRng(0.01), ev, 'bank');
+    expect(state.bank.iron_body ?? 0).toBe(0);
+    expect(state.totalItemsSalvaged).toBe(1);
+    expect(state.bank.bar_iron ?? 0).toBeGreaterThan(0);
+
+    // Chest auto-handling doesn't crash and rolls properly
+    const chestRes = rollChestLoot(state, 'chest_wood', 3, computeModifiers(state), fixedRng(0.5), ev, 'bank', 0);
+    expect(chestRes.gold).toBeGreaterThan(0);
+  });
+
+  it('previews bulk bank auto-rules skipping equipped/locked/Eternal and preserves rules across Rebirth & save round-trip', () => {
+    const state = createInitialState(1, 'Salvager');
+    state.qolUpgrades.qol_auto_sell = 1;
+    state.qolUpgrades.qol_auto_salvage = 1;
+    state.qolUpgrades.qol_salvage_mastery = 2;
+    state.autoLootRules.autoSellEnabled = true;
+    state.autoLootRules.autoSalvageEnabled = true;
+    state.autoLootRules.gearByRarity.common = 'sell';
+    state.autoLootRules.itemOverrides.iron_body = 'salvage';
+    state.bank.iron_body = 2;
+    state.bank.iron_helm = 2;
+    state.bank[toEternalId('iron_sword')] = 1;
+    state.equipmentSets[0].weapon = 'bronze_sword';
+
+    const preview = previewAutoRulesOnBank(state);
+    expect(preview.toSell.some(([id]) => id === 'bronze_sword')).toBe(false);
+    expect(preview.toSell.some(([id]) => id === toEternalId('iron_sword'))).toBe(false);
+    expect(preview.toSell.some(([id]) => id === 'iron_helm')).toBe(true);
+    expect(preview.toSalvage.some(([id]) => id === 'iron_body')).toBe(true);
+
+    // Save round-trip preserves rules & counters
+    state.totalItemsSalvaged = 17;
+    const restored = importSaveString(exportSaveString(state), 1);
+    expect(restored.autoLootRules.autoSalvageEnabled).toBe(true);
+    expect(restored.autoLootRules.itemOverrides.iron_body).toBe('salvage');
+    expect(restored.totalItemsSalvaged).toBe(17);
+
+    // Rebirth preserves QoL upgrades & autoLootRules
+    executeRebirth(state);
+    expect(state.qolUpgrades.qol_auto_sell).toBe(1);
+    expect(state.qolUpgrades.qol_auto_salvage).toBe(1);
+    expect(state.qolUpgrades.qol_salvage_mastery).toBe(2);
+    expect(state.autoLootRules.autoSalvageEnabled).toBe(true);
+    expect(state.autoLootRules.itemOverrides.iron_body).toBe('salvage');
   });
 });

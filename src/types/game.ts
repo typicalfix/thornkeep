@@ -742,6 +742,20 @@ export interface EquipmentLoadout {
 
 export type SortMode = 'rarity' | 'style' | 'levelReq' | 'levelReqAsc' | 'slot' | 'value' | 'type' | 'qty' | 'name';
 
+export type AutoFilterMode = 'keep' | 'sell' | 'salvage';
+
+export interface AutoLootRules {
+  autoSellEnabled: boolean;
+  autoSalvageEnabled: boolean;
+  gearByRarity: Record<Rarity, AutoFilterMode>;
+  protectShiny: boolean;
+  protectUnique: boolean;
+  protectUndiscovered: boolean;
+  protectTools: boolean;
+  applyToCraftedGear: boolean;
+  itemOverrides: Record<string, AutoFilterMode>;
+}
+
 export type BankTabRule =
   | 'melee'
   | 'ranged'
@@ -863,6 +877,7 @@ export interface GameState {
   autoBuryBonesEnabled: boolean;
   autoBankSkillingEnabled: boolean;
   autoFactionEnabled: boolean;
+  autoLootRules: AutoLootRules;
   pinnedViews: ViewId[];
   activeRandomEvent: ActiveRandomEvent | null;
   adventureLog: AdventureLogEntry[];
@@ -898,6 +913,7 @@ export interface GameState {
   totalKills: number;
   totalCrafts: number;
   totalChestsOpened: number;
+  totalItemsSalvaged: number;
   totalDeaths: number;
   totalActionsCompleted: number;
   totalFarmHarvests: number;

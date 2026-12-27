@@ -98,18 +98,26 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
             <p className="page-subtitle" style={{ fontSize: 12 }}>{def.description}</p>
             <div style={{ display: 'flex', gap: 6, marginTop: 5, flexWrap: 'wrap' }}>
               <span className="badge badge-gold tabular">Lv {s.level} / 100</span>
-              <span className="badge badge-safe tabular">Double: {dblPct}%</span>
-              <span className="badge badge-violet tabular">Preserve: {presPct}%</span>
-              <span className="badge tabular" style={{ background: 'rgba(84,168,232,0.14)', color: '#7cc2f5', borderColor: 'rgba(84,168,232,0.35)' }}>
-                Speed: {Math.round((1 / intMult) * 100)}%
-              </span>
+              <Tooltip title="Double Loot Chance" lines={[`${dblPct}% chance to gain 2× outputs on every action.`]} accent="#5ce09d">
+                <span className="badge badge-safe tabular" style={{ cursor: 'help' }}>Double: {dblPct}%</span>
+              </Tooltip>
+              <Tooltip title="Resource Preservation" lines={[`${presPct}% chance to keep your input ingredients when crafting.`]} accent="#c4a4fa">
+                <span className="badge badge-violet tabular" style={{ cursor: 'help' }}>Preserve: {presPct}%</span>
+              </Tooltip>
+              <Tooltip title="Action Speed" lines={[`Actions complete at ${Math.round((1 / intMult) * 100)}% speed (shorter interval = faster XP & loot).`]} accent="#7cc2f5">
+                <span className="badge tabular" style={{ background: 'rgba(84,168,232,0.14)', color: '#7cc2f5', borderColor: 'rgba(84,168,232,0.35)', cursor: 'help' }}>
+                  Speed: {Math.round((1 / intMult) * 100)}%
+                </span>
+              </Tooltip>
               {potionItem && potionCharges > 0 && (
                 <span className="badge badge-safe">Potion: {potionItem.name} ({potionCharges})</span>
               )}
               {skillId === 'firemaking' && state.bonfireRemainingMs > 0 && (
-                <span className="badge badge-gold">
-                  <Flame size={10} /> Bonfire +{state.bonfireBonusPct}% XP ({formatDuration(state.bonfireRemainingMs)})
-                </span>
+                <Tooltip title="Active Global XP Bonfire" lines={[`Grants +${state.bonfireBonusPct}% XP across ALL skills and combat.`]} accent="var(--gold-bright)">
+                  <span className="badge badge-gold" style={{ cursor: 'help' }}>
+                    <Flame size={10} /> Bonfire +{state.bonfireBonusPct}% XP ({formatDuration(state.bonfireRemainingMs)})
+                  </span>
+                </Tooltip>
               )}
             </div>
           </div>
@@ -233,7 +241,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
         </div>
       </div>
 
-      {/* Larceny Survival & Auto-Heal Bar */}
+      {/* Heisting Survival & Auto-Heal Bar */}
       {skillId === 'thieving' && (() => {
         const targetAct =
           (state.activeTask?.skillId === 'thieving'
@@ -269,13 +277,13 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
                 Guard Hit: ~{guardDmg} HP ({targetAct?.name ?? 'Heist'})
               </span>
               <Tooltip
-                title={`Larceny Safety: ${safety.status}`}
+                title={`Heisting Safety: ${safety.status}`}
                 subtitle={`Target: ${targetAct?.name ?? 'Heist'} · Caught hit ~${guardDmg} HP`}
                 accent={safety.status === 'SAFE' ? '#5ce09d' : safety.status === 'RISKY' ? '#f6d37f' : '#f27c8b'}
                 lines={[
                   mods.autoEatTier > 0
                     ? `Auto-Heal threshold: ${safety.autoEatThresholdHp} HP (${Math.round(mods.autoEatThresholdPct * 100)}%)`
-                    : 'Buy Auto-Heal Mastery in the QoL Shop to auto-eat when caught.',
+                    : 'Buy Auto-Heal Mastery in the Upgrade Shop to auto-eat when caught.',
                   safety.hasFood
                     ? `Equipped food: ${ITEMS[state.equippedFoodId!]?.name} (×${getOwnedQty(state, state.equippedFoodId!)})`
                     : 'No food equipped — equip food to prevent knockouts.',
@@ -399,7 +407,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
                     <span
                       className={`badge tabular ${getThievingSuccessChance(state, act.levelReq) >= 0.85 ? 'badge-safe' : 'badge-risky'}`}
                       style={{ fontSize: 10 }}
-                      title={`Boosted by +${(state.skills.agility.level * 0.35).toFixed(1)}% stealth from Wayfaring Lv ${state.skills.agility.level}`}
+                      title={`Boosted by +${(state.skills.agility.level * 0.35).toFixed(1)}% stealth from Acrobatics Lv ${state.skills.agility.level}`}
                     >
                       {Math.round(getThievingSuccessChance(state, act.levelReq) * 100)}% Success
                     </span>

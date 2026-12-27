@@ -6,7 +6,8 @@ import { canBeShiny, ITEMS, MAX_INVENTORY_SLOTS, toEternalId, toShinyId } from '
 import { PETS } from '../data/realmSystems';
 import { SKILLS } from '../data/skills';
 import { computeCombatLevel, levelForXp, MAX_SKILL_LEVEL } from '../data/xp';
-import type { AdventureLogEntry, AgilityStance, ComputedModifiers, GameState, NonCombatSkillId, SkillId } from '../types/game';
+import { isSalvageableItem, resolveAutoLootAction, rollSalvageOutput } from './salvageEngine';
+import type { AdventureLogEntry, AgilityStance, ComputedModifiers, EquipmentSlot, GameState, NonCombatSkillId, SkillId } from '../types/game';
 
 export interface TickEvents {
   xpGained: Partial<Record<SkillId, number>>;
@@ -172,6 +173,115 @@ export function rollShinyItemId(
   return itemId;
 }
 
+export function tryAutoHandleLootDrop(
+  state: GameState,
+  itemId: string,
+  qty: number,
+  rng: () => number,
+  ev?: TickEvents,
+  dest: 'bank' | 'inventory' | 'loot_box' = 'inventory',
+  isCrafted = false,
+): { handled: boolean; action?: 'sell' | 'salvage'; gold?: number; items?: Record<string, number> } {
+  const count = Math.floor(qty);
+  if (count <= 0) return { handled: false };
+  const item = ITEMS[itemId];
+  if (!item) return { handled: false };
+
+  const action = resolveAutoLootAction(state, itemId, { isCrafted });
+  if (action === 'keep') return { handled: false };
+
+  recordDiscoveredItem(state, itemId, ev);
+
+  if (action === 'sell') {
+    const gold = item.value * count;
+    state.gold += gold;
+    state.totalGoldEarned += gold;
+    if (ev) ev.goldGained += gold;
+    if (state.activeCombat) {
+      state.activeCombat.goldThisSession += gold;
+      state.activeCombat.recentLogs.unshift(`💰 Auto-sold ${count}× ${item.name} (+${gold.toLocaleString()}g)`);
+      if (state.activeCombat.recentLogs.length > 10) state.activeCombat.recentLogs.length = 10;
+    }
+    ev?.logEntries.push({
+      category: 'drop',
+      title: `💰 Auto-Sold: ${count}× ${item.name}`,
+      body: `+${gold.toLocaleString()} Gold`,
+      tone: 'gold',
+      spriteKey: item.spriteKey,
+    });
+    return { handled: true, action: 'sell', gold };
+  }
+
+  // Auto-Salvage
+  const mastery = state.qolUpgrades.qol_salvage_mastery ?? 0;
+  const out = rollSalvageOutput(itemId, count, mastery, rng);
+  state.totalItemsSalvaged = (state.totalItemsSalvaged ?? 0) + count;
+  const summaryParts: string[] = [];
+  for (const [mid, mq] of Object.entries(out)) {
+    if (mq <= 0) continue;
+    if (dest === 'inventory') addItemToInventory(state, mid, mq, ev);
+    else addItemToBank(state, mid, mq, ev);
+    summaryParts.push(`${mq}× ${ITEMS[mid]?.name ?? mid}`);
+  }
+  const summary = summaryParts.slice(0, 4).join(', ');
+  if (state.activeCombat) {
+    state.activeCombat.recentLogs.unshift(`♻ Auto-salvaged ${count}× ${item.name}${summary ? ` → ${summary}` : ''}`);
+    if (state.activeCombat.recentLogs.length > 10) state.activeCombat.recentLogs.length = 10;
+  }
+  ev?.logEntries.push({
+    category: 'drop',
+    title: `♻ Auto-Salvaged: ${count}× ${item.name}`,
+    body: summary || 'Materials stored',
+    tone: 'emerald',
+    spriteKey: item.spriteKey,
+  });
+  return { handled: true, action: 'salvage', items: out };
+}
+
+export function salvageItemInState(
+  state: GameState,
+  itemId: string,
+  qty: number,
+  source: 'bank' | 'inventory' | 'loot_box',
+  rng: () => number = Math.random,
+  ev?: TickEvents,
+): { count: number; items: Record<string, number> } {
+  const item = ITEMS[itemId];
+  if (!item || !isSalvageableItem(item)) return { count: 0, items: {} };
+  if (state.lockedItems?.[itemId]) return { count: 0, items: {} };
+
+  const bag = source === 'bank' ? state.bank : source === 'inventory' ? state.inventory : state.lootBox;
+  const have = bag?.[itemId] ?? 0;
+  const count = Math.min(have, Math.max(0, Math.floor(qty)));
+  if (count <= 0) return { count: 0, items: {} };
+
+  if (source === 'bank') {
+    consumeItemFromBank(state, itemId, count, ev);
+  } else {
+    bag[itemId] -= count;
+    if (bag[itemId] <= 0) delete bag[itemId];
+    if (ev) ev.itemsConsumed[itemId] = (ev.itemsConsumed[itemId] ?? 0) + count;
+  }
+
+  if (getOwnedQty(state, itemId) <= 0) {
+    for (const eq of state.equipmentSets) {
+      for (const slot of Object.keys(eq) as EquipmentSlot[]) {
+        if (eq[slot] === itemId) eq[slot] = null;
+      }
+    }
+  }
+
+  const mastery = state.qolUpgrades.qol_salvage_mastery ?? 0;
+  const items = rollSalvageOutput(itemId, count, mastery, rng);
+  state.totalItemsSalvaged = (state.totalItemsSalvaged ?? 0) + count;
+  for (const [mid, mq] of Object.entries(items)) {
+    if (mq <= 0) continue;
+    if (source === 'inventory') addItemToInventory(state, mid, mq, ev);
+    else addItemToBank(state, mid, mq, ev);
+  }
+  return { count, items };
+}
+
 export function rollChestLoot(
   state: GameState,
   chestId: string,
@@ -226,15 +336,38 @@ export function rollChestLoot(
           } else if (baseIt?.slot && baseIt.kind !== 'potion') {
             for (let k = 0; k < q; k++) {
               const finalId = rollShinyItemId(state, entry.itemId, 0.055, mods, rng, ev, `From ${chest.name}`);
-              itemsOut[finalId] = (itemsOut[finalId] ?? 0) + 1;
-              routeLoot(finalId, 1);
+              const handled = tryAutoHandleLootDrop(state, finalId, 1, rng, ev, dest, false);
+              if (handled.handled) {
+                if (handled.action === 'sell') {
+                  totalGold += handled.gold ?? 0;
+                } else if (handled.items) {
+                  for (const [mid, mq] of Object.entries(handled.items)) {
+                    itemsOut[mid] = (itemsOut[mid] ?? 0) + mq;
+                  }
+                }
+              } else {
+                itemsOut[finalId] = (itemsOut[finalId] ?? 0) + 1;
+                routeLoot(finalId, 1);
+              }
             }
           } else {
-            itemsOut[entry.itemId] = (itemsOut[entry.itemId] ?? 0) + q;
             if (baseIt?.kind === 'bone') {
+              itemsOut[entry.itemId] = (itemsOut[entry.itemId] ?? 0) + q;
               addItemOrAutoOpenChest(state, entry.itemId, q, mods, rng, ev, dest);
             } else {
-              routeLoot(entry.itemId, q);
+              const handled = tryAutoHandleLootDrop(state, entry.itemId, q, rng, ev, dest, false);
+              if (handled.handled) {
+                if (handled.action === 'sell') {
+                  totalGold += handled.gold ?? 0;
+                } else if (handled.items) {
+                  for (const [mid, mq] of Object.entries(handled.items)) {
+                    itemsOut[mid] = (itemsOut[mid] ?? 0) + mq;
+                  }
+                }
+              } else {
+                itemsOut[entry.itemId] = (itemsOut[entry.itemId] ?? 0) + q;
+                routeLoot(entry.itemId, q);
+              }
             }
           }
           break;
@@ -259,6 +392,7 @@ export function addItemOrAutoOpenChest(
   rng: () => number,
   ev?: TickEvents,
   dest: 'inventory' | 'bank' | 'loot_box' = 'inventory',
+  isCrafted = false,
 ): void {
   const item = ITEMS[itemId];
   // Auto-Bury Bones upgrade (1.5× Prayer Points restore for effortless sustainability!)
@@ -276,7 +410,7 @@ export function addItemOrAutoOpenChest(
       addSkillXp(state, 'prayer', xp, ev);
       recordDiscoveredItem(state, itemId, ev);
       if (state.activeCombat) {
-        state.activeCombat.recentLogs.unshift(`🔥 Auto-buried ${count}× ${item.name} (+${gained} Devotion)`);
+        state.activeCombat.recentLogs.unshift(`🔥 Auto-buried ${count}× ${item.name} (+${gained} Blessings)`);
         if (state.activeCombat.recentLogs.length > 10) state.activeCombat.recentLogs.length = 10;
       }
     }
@@ -301,6 +435,9 @@ export function addItemOrAutoOpenChest(
       tone: 'violet',
       spriteKey: item.spriteKey,
     });
+    return;
+  }
+  if (tryAutoHandleLootDrop(state, itemId, qty, rng, ev, dest, isCrafted).handled) {
     return;
   }
   if (dest === 'bank') addItemToBank(state, itemId, qty, ev);
@@ -476,7 +613,7 @@ export function addSkillXp(state: GameState, skillId: SkillId, rawXp: number, ev
         addItemToBank(state, 'cape_max', 1, ev);
         ev?.notifications.push({
           title: 'Thornkeep Sovereign Mantle Awarded!',
-          body: 'You have mastered all 20 skills to Level 100!',
+          body: 'You have mastered all 21 skills to Level 100!',
           tone: 'gold',
           spriteKey: 'item_cape',
         });
@@ -678,7 +815,7 @@ function runSingleStandardAction(
         state.currentHp = Math.max(25, Math.floor(mods.maxHp * 0.35));
         ev.sounds.push('death');
         ev.notifications.push({
-          title: 'Knocked Out in Larceny!',
+          title: 'Knocked Out in Heisting!',
           body: `Retreated safely from ${action.name}. Equip food & enable Auto-Heal to sustain high-tier heists.`,
           tone: 'crimson',
           spriteKey: 'skill_thieving',
@@ -728,11 +865,13 @@ function runSingleStandardAction(
       const total = out.qty * qtyMult;
       for (let i = 0; i < total; i++) {
         const finalId = rollShinyItemId(state, out.itemId, 0.04, mods, rng, ev, 'Forged Shiny');
-        if (skillDest === 'bank') addItemToBank(state, finalId, 1, ev);
-        else addItemToInventory(state, finalId, 1, ev);
+        if (!tryAutoHandleLootDrop(state, finalId, 1, rng, ev, skillDest, true).handled) {
+          if (skillDest === 'bank') addItemToBank(state, finalId, 1, ev);
+          else addItemToInventory(state, finalId, 1, ev);
+        }
       }
     } else {
-      addItemOrAutoOpenChest(state, out.itemId, out.qty * qtyMult, mods, rng, ev, skillDest);
+      addItemOrAutoOpenChest(state, out.itemId, out.qty * qtyMult, mods, rng, ev, skillDest, true);
     }
     if (state.activeTask) state.activeTask.itemsGainedSession += out.qty * qtyMult;
   }
@@ -1055,7 +1194,7 @@ export function resolveAgilityTrialRun(
     state.currentHp = Math.max(25, Math.floor(mods.maxHp * 0.35));
     ev.sounds.push('death');
     ev.notifications.push({
-      title: 'Exhausted in Wayfaring!',
+      title: 'Exhausted in Acrobatics!',
       body: `Stopped ${trial.name}. Equip food & enable Auto-Heal for Balanced/Reckless trials.`,
       tone: 'crimson',
       spriteKey: 'skill_agility',

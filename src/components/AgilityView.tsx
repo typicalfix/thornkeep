@@ -51,9 +51,9 @@ export const AgilityView: React.FC = () => {
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
           <Sprite spriteKey="skill_agility" size={50} />
           <div>
-            <h1 className="page-title">Shadow Trials</h1>
+            <h1 className="page-title">Acrobatics — Shadow Trials</h1>
             <p className="page-subtitle">
-              Risk/reward parkour gauntlets — pick your stance, build your combo streak, and dash for bonus chests &amp; shiny luck!
+              Pick a risk/reward stance, chain Combo streaks (+5% XP &amp; Gold each, up to +50%), and use Quick Dash for bonus chests &amp; shiny luck!
             </p>
             <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
               <span className="badge badge-gold tabular">Lv {s.level}/100</span>
@@ -92,7 +92,7 @@ export const AgilityView: React.FC = () => {
             lines={
               isRunning
                 ? ['Stops automatic course laps immediately. Your Combo and Dodge Rank are kept.']
-                : [`Begins repeating ${activeTrial.name} every ${(intMs / 1000).toFixed(2)}s for Wayfaring XP, Gold & Chests.`]
+                : [`Begins repeating ${activeTrial.name} every ${(intMs / 1000).toFixed(2)}s for Acrobatics XP, Gold & Chests.`]
             }
           >
             <button
@@ -127,7 +127,7 @@ export const AgilityView: React.FC = () => {
             Trap Hit: ~{trapDmg} HP
           </span>
           <Tooltip
-            title={`Wayfaring Safety: ${safety.status}`}
+            title={`Acrobatics Safety: ${safety.status}`}
             subtitle={`${stCfg.label} Stance · Trap hit ~${trapDmg} HP`}
             accent={safety.status === 'SAFE' ? '#5ce09d' : safety.status === 'RISKY' ? '#f6d37f' : '#f27c8b'}
             lines={[
@@ -176,25 +176,25 @@ export const AgilityView: React.FC = () => {
         </div>
       </div>
 
-      {/* Live Passive Bonuses from Wayfaring Level */}
+      {/* Live Passive Bonuses from Acrobatics Level */}
       <div className="panel" style={{ padding: '12px 16px' }}>
         <div style={{ fontWeight: 700, fontSize: 12.5, color: 'var(--gold-bright)', marginBottom: 8 }}>
-          Passive Wayfaring Bonuses (Active Everywhere · Lv {s.level})
+          Passive Acrobatics Bonuses (Active Everywhere · Lv {s.level})
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
           <span className="badge badge-safe tabular">+{(s.level * 0.25).toFixed(1)}% Evasion</span>
           <span className="badge badge-gold tabular">-{(s.level * 0.1).toFixed(1)}% Action Interval</span>
           <span className="badge badge-violet tabular">+{(s.level * 0.12).toFixed(1)}% Attack Speed</span>
           <span className="badge badge-gold tabular">+{(s.level * 0.2).toFixed(1)}% Gold Gain</span>
-          <span className="badge badge-safe tabular">+{(s.level * 0.35).toFixed(1)}% Larceny Stealth</span>
+          <span className="badge badge-safe tabular">+{(s.level * 0.35).toFixed(1)}% Heisting Stealth</span>
         </div>
         <div style={{ fontSize: 11.5, color: 'var(--text-dim)', marginTop: 6 }}>
-          Every Wayfaring level permanently boosts all five stats above (stacks with Shadow Trials Dodge Rank &amp; Combo).
+          Every Acrobatics level permanently boosts all five stats above (stacks with Shadow Trials Dodge Rank &amp; Combo).
           {' '}
           <strong style={{ color: s.level >= 100 ? 'var(--emerald)' : 'var(--gold-bright)' }}>
             {s.level >= 100 ? '★ Lv 100 Master Perk Active:' : 'Lv 100 Master Perk:'}
           </strong>{' '}
-          -5% Global Interval &amp; +15% Gold (+ Wayfaring Mantle).
+          -5% Global Interval &amp; +15% Gold (+ Acrobatics Mantle).
         </div>
       </div>
 

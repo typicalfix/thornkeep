@@ -1,5 +1,6 @@
 import { createInitialContracts } from '../data/contracts';
 import { ALL_SKILL_IDS } from '../data/skills';
+import { createDefaultAutoLootRules } from './salvageEngine';
 import type { CharacterAppearance, EquipmentLoadout, GameState } from '../types/game';
 
 export interface SaveSlotSummary {
@@ -144,6 +145,7 @@ export function createInitialState(slot = 1, characterName = 'Wanderer'): GameSt
     autoBuryBonesEnabled: false,
     autoBankSkillingEnabled: false,
     autoFactionEnabled: false,
+    autoLootRules: createDefaultAutoLootRules(),
     pinnedViews: [],
     activeRandomEvent: null,
     adventureLog: [],
@@ -176,6 +178,7 @@ export function createInitialState(slot = 1, characterName = 'Wanderer'): GameSt
     totalKills: 0,
     totalCrafts: 0,
     totalChestsOpened: 0,
+    totalItemsSalvaged: 0,
     totalDeaths: 0,
     totalActionsCompleted: 0,
     totalFarmHarvests: 0,
@@ -254,6 +257,18 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
     autoBuryBonesEnabled: parsed.autoBuryBonesEnabled ?? false,
     autoBankSkillingEnabled: parsed.autoBankSkillingEnabled ?? false,
     autoFactionEnabled: parsed.autoFactionEnabled ?? false,
+    autoLootRules: (() => {
+      const def = createDefaultAutoLootRules();
+      const raw = parsed.autoLootRules;
+      if (!raw) return def;
+      return {
+        ...def,
+        ...raw,
+        gearByRarity: { ...def.gearByRarity, ...(raw.gearByRarity ?? {}) },
+        itemOverrides: { ...(raw.itemOverrides ?? {}) },
+      };
+    })(),
+    totalItemsSalvaged: parsed.totalItemsSalvaged ?? 0,
     pinnedViews: Array.isArray(parsed.pinnedViews) ? parsed.pinnedViews : [],
     activeRandomEvent: parsed.activeRandomEvent ?? null,
     adventureLog: Array.isArray(parsed.adventureLog) ? parsed.adventureLog.slice(-400) : [],

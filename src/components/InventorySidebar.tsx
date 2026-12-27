@@ -9,7 +9,9 @@ import {
   KeyRound,
   Lock,
   PackageCheck,
+  Recycle,
   ScrollText,
+  SlidersHorizontal,
   Sparkles,
 } from 'lucide-react';
 import { ARMOR_SETS, getItemTags, getItemTierKey, getPrimaryItemTag, ITEM_TAG_META, ITEMS, MAX_INVENTORY_SLOTS } from '../data/items';
@@ -18,6 +20,7 @@ import { buildItemModifierBadges, buildItemStatBadges, buildItemTooltipLines } f
 import { SKILLS } from '../data/skills';
 import { formatNumber } from '../data/xp';
 import { useGameStore } from '../engine/gameStore';
+import { formatSalvagePreviewLines, isSalvageableItem } from '../engine/salvageEngine';
 import type { SortMode } from '../types/game';
 import { Sprite } from './Sprite';
 import { Tooltip } from './Tooltip';
@@ -34,6 +37,9 @@ export const InventorySidebar: React.FC = () => {
     toggleAutoOpenChests,
     toggleAutoBuryBones,
     toggleAutoBankSkilling,
+    sellInventoryItem,
+    salvageItem,
+    setShowAutoLootModal,
     moveInventoryToBank,
     depositInventoryAll,
     sortInventory,
@@ -299,7 +305,7 @@ export const InventorySidebar: React.FC = () => {
                   <span className="item-stat-pill mod tabular">+{selItem.healAmount} HP</span>
                 )}
                 {selItem.prayerRestore && (
-                  <span className="item-stat-pill mod tabular">+{Math.ceil(selItem.prayerRestore * 1.3)} Dev</span>
+                  <span className="item-stat-pill mod tabular">+{Math.ceil(selItem.prayerRestore * 1.3)} Bls</span>
                 )}
               </div>
             );
@@ -369,6 +375,51 @@ export const InventorySidebar: React.FC = () => {
               → Bank
             </button>
           </div>
+          {!state.lockedItems?.[selItem.id] && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 4 }}>
+              {isSalvageableItem(selItem) && (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-emerald"
+                    style={{ flex: 1, fontSize: 10, padding: '3px 5px' }}
+                    onClick={() => salvageItem(selItem.id, 1, 'inventory')}
+                    title={`Salvage returns: ${formatSalvagePreviewLines(selItem.id, state.qolUpgrades.qol_salvage_mastery ?? 0).join(', ')}`}
+                  >
+                    <Recycle size={10} /> Salv 1
+                  </button>
+                  {selQty > 1 && (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-emerald"
+                      style={{ fontSize: 10, padding: '3px 5px' }}
+                      onClick={() => salvageItem(selItem.id, selQty, 'inventory')}
+                    >
+                      All
+                    </button>
+                  )}
+                </>
+              )}
+              <button
+                type="button"
+                className="btn btn-sm btn-crimson"
+                style={{ flex: 1, fontSize: 10, padding: '3px 5px' }}
+                onClick={() => sellInventoryItem(selItem.id, 1)}
+              >
+                Sell 1
+              </button>
+              {selQty > 1 && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-crimson"
+                  style={{ fontSize: 10, padding: '3px 5px' }}
+                  onClick={() => sellInventoryItem(selItem.id, selQty)}
+                >
+                  All
+                </button>
+              )}
+            </div>
+          )}
         </div>
       ) : (
         <div style={{ marginTop: 10, padding: '10px 8px', textAlign: 'center', fontSize: 11, color: 'var(--text-muted)', border: '1px dashed var(--border-muted)', borderRadius: 8 }}>
@@ -398,7 +449,7 @@ export const InventorySidebar: React.FC = () => {
           <Tooltip
             title="Bonekeeper's Urn — Auto-Bury Bones"
             accent="#e8d089"
-            lines={['When ON, looted bones are immediately offered for Devotion XP & Devotion Points.']}
+            lines={['When ON, looted bones are immediately offered for Blessings XP & Blessing Points (+50% bonus).']}
           >
             <button
               type="button"
@@ -423,6 +474,33 @@ export const InventorySidebar: React.FC = () => {
               onClick={toggleAutoBankSkilling}
             >
               <PackageCheck size={12} /> Auto-Bank Skilling: {state.autoBankSkillingEnabled ? 'ON' : 'OFF'}
+            </button>
+          </Tooltip>
+        )}
+        {((state.qolUpgrades.qol_auto_sell ?? 0) >= 1 || (state.qolUpgrades.qol_auto_salvage ?? 0) >= 1) && (
+          <Tooltip
+            title="Auto-Sell & Auto-Salvage Rules"
+            accent="var(--gold-bright)"
+            lines={['Click to choose which gear rarities or specific items are automatically sold or salvaged on drop.']}
+          >
+            <button
+              type="button"
+              className={`btn btn-sm ${
+                ((state.qolUpgrades.qol_auto_sell ?? 0) >= 1 && state.autoLootRules.autoSellEnabled) ||
+                ((state.qolUpgrades.qol_auto_salvage ?? 0) >= 1 && state.autoLootRules.autoSalvageEnabled)
+                  ? 'btn-gold'
+                  : ''
+              }`}
+              style={{ width: '100%', fontSize: 11.5 }}
+              onClick={() => setShowAutoLootModal(true)}
+            >
+              <SlidersHorizontal size={12} /> Auto-Rules:
+              {(state.qolUpgrades.qol_auto_sell ?? 0) >= 1 && (
+                <span style={{ marginLeft: 3 }}>Sell {state.autoLootRules.autoSellEnabled ? 'ON' : 'OFF'}</span>
+              )}
+              {(state.qolUpgrades.qol_auto_salvage ?? 0) >= 1 && (
+                <span style={{ marginLeft: 4 }}>Salv {state.autoLootRules.autoSalvageEnabled ? 'ON' : 'OFF'}</span>
+              )}
             </button>
           </Tooltip>
         )}

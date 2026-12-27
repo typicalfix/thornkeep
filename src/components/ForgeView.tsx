@@ -93,10 +93,13 @@ export const ForgeView: React.FC = () => {
             <Flame size={26} color="#f5a15a" />
           </div>
           <div>
-            <h1 className="page-title">The Forge</h1>
+            <h1 className="page-title">Upgrade Forge</h1>
             <p className="page-subtitle">
               Temper weapons, armor, relics, and tools up to +20 (+5% base stats &amp; +0.2% DR per rank). <strong>∞ Eternal gear keeps its Forge rank across Rebirth!</strong>
             </p>
+            <div style={{ fontSize: 11.5, color: 'var(--text-dim)', marginTop: 4 }}>
+              Earn Refinement Stones from <strong>Salvaging spare gear</strong>, Chests, Quests, Daily Tribute, Bounty Shop, Reckless Acrobatics, and Lucky Finds.
+            </div>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
               <span className="badge badge-gold tabular">Refinement Stones: {formatNumber(stones)}</span>
               <span className="badge badge-gold tabular">Gold: {formatNumber(state.gold)}g</span>

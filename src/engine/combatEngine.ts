@@ -442,7 +442,7 @@ function handleEnemyDefeat(
         const gained = Math.ceil(it.prayerRestore * 1.5 * 1.3) * qty;
         state.prayerPoints = Math.min(mods.maxPrayer, state.prayerPoints + gained);
         addSkillXp(state, 'prayer', Math.floor(it.prayerRestore * 7.5 * qty * mods.skillXpMult('prayer')), ev);
-        pushLog(state, `🔥 Auto-buried ${qty}× ${it.name} (+${gained} Devotion)`);
+        pushLog(state, `🔥 Auto-buried ${qty}× ${it.name} (+${gained} Blessings)`);
       }
     }
   }

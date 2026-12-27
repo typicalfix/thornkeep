@@ -25,7 +25,7 @@ export const HeaderStatusBar: React.FC = () => {
     taskSprite = `skill_${t.skillId}`;
     activeViewTarget = t.skillId;
     if (t.skillId === 'agility') {
-      taskLabel = 'Wayfaring Trials Running';
+      taskLabel = 'Acrobatics Trials Running';
       taskPct = 50;
     } else {
       const act = ACTIONS_BY_ID[t.actionId];
@@ -91,7 +91,7 @@ export const HeaderStatusBar: React.FC = () => {
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         <Tooltip
-          title={equippedFood ? `HP & Auto-Heal (${equippedFood.name})` : 'Vitality (No Food Equipped)'}
+          title={equippedFood ? `HP & Auto-Heal (${equippedFood.name})` : 'Health (No Food Equipped)'}
           accent="#f28b97"
           lines={[
             `Current HP: ${state.currentHp} / ${mods.maxHp}`,
@@ -177,10 +177,10 @@ export const HeaderStatusBar: React.FC = () => {
 
         {state.bonfireRemainingMs > 0 && (
           <Tooltip
-            title="Kindling Bonfire"
+            title="Bonfire XP Buff"
             subtitle={`${formatDuration(state.bonfireRemainingMs)} remaining`}
             accent="#f5a15a"
-            lines={[`+${state.bonfireBonusPct}% Global XP to all skills and combat.`, 'Click to jump to Kindling to stoke a higher-tier fire.']}
+            lines={[`+${state.bonfireBonusPct}% Global XP to all skills and combat.`, 'Click to jump to Bonfires to stoke a higher-tier fire.']}
           >
             <div
               className="status-chip"
@@ -215,7 +215,7 @@ export const HeaderStatusBar: React.FC = () => {
             lines={[
               `Balance: ${state.slayerCoins.toLocaleString()} BM`,
               `Bounty Mark Multiplier: ${(mods.slayerCoinsMult * 100).toFixed(0)}%`,
-              'Earned from Bounty contracts & quests. Spend in the Bounty Hall for upgrades & gear.',
+              'Earned from Bounty contracts & quests. Spend in the Bounty Shop for upgrades & gear.',
             ]}
           >
             <div className="status-chip" style={{ color: '#e089b4', cursor: 'help' }}>

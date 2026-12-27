@@ -225,7 +225,7 @@ export const HomeView: React.FC = () => {
                   <Sprout size={18} color="#5ce09d" />
                   <div>
                     <div style={{ fontWeight: 700, fontSize: 12.5 }}>{readyPlots} Crop{readyPlots > 1 ? 's' : ''} Ready</div>
-                    <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>Cultivating plots ready to harvest</div>
+                    <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>Farming plots ready to harvest</div>
                   </div>
                 </div>
                 <div style={{ display: 'flex', gap: 5 }}>
@@ -311,7 +311,7 @@ export const HomeView: React.FC = () => {
                 Instant Contracts
               </span>
               <span className="badge badge-gold tabular" style={{ fontSize: 9.5 }}>
-                +20% Frenzy Charge
+                +25% Frenzy Charge
               </span>
             </div>
             <div style={{ display: 'flex', gap: 8, fontSize: 11, color: 'var(--text-dim)', flexWrap: 'wrap' }}>
@@ -319,6 +319,9 @@ export const HomeView: React.FC = () => {
               <span>💰 Goblins: <strong className="tabular">{state.goblinsSlain ?? 0}</strong></span>
               <span>🔥 Best Streak: <strong className="tabular">{state.bestKillStreak ?? 0}</strong></span>
             </div>
+          </div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-dim)', marginTop: -4, marginBottom: 10 }}>
+            Complete quick rotating tasks for Gold, Chests, Refinement Stones, and +25% Golden Frenzy charge.
           </div>
           <div className="grid-3">
             {state.contracts.map((ct) => {

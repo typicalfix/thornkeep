@@ -31,10 +31,10 @@ export const EARLY_GAME_STEPS: GuideStep[] = [
   {
     id: 'step_wood',
     title: '1. Chop Alder Logs',
-    tip: 'Forestry fuels Kindling Bonfires (+Global XP) and Bowcraft bows.',
+    tip: 'Logging fuels Bonfires Bonfires (+Global XP) and Bowcraft bows.',
     sprite: 'skill_woodcutting',
     targetView: 'woodcutting',
-    actionLabel: 'Forestry',
+    actionLabel: 'Logging',
     done: (s) => s.skills.woodcutting.level >= 2 || (s.bank.log_oak ?? 0) + (s.inventory?.log_oak ?? 0) >= 16,
   },
   {
@@ -70,7 +70,7 @@ export const EARLY_GAME_STEPS: GuideStep[] = [
     tip: 'Click any slot in the Bank to browse & compare gear. Editing inactive sets in Bank never disrupts your active combat loadout!',
     sprite: 'sys_chest',
     targetView: 'bank',
-    actionLabel: 'Open Bank',
+    actionLabel: 'Open Bank & Gear',
     done: (s) => {
       const filled = Object.values(s.equipmentSets[s.activeEquipmentSet]).filter(Boolean).length;
       return filled >= 2;
@@ -79,10 +79,10 @@ export const EARLY_GAME_STEPS: GuideStep[] = [
   {
     id: 'step_autoeat',
     title: '6. Buy Auto-Heal Tier 1',
-    tip: 'The #1 early upgrade! Visit Shops & Trophies to unlock automatic healing so you can safely idle Combat, Larceny & Wayfaring.',
+    tip: 'The #1 early upgrade! Visit Upgrade Shop to unlock automatic healing so you can safely idle Combat, Heisting & Acrobatics.',
     sprite: 'item_gold',
     targetView: 'shop',
-    actionLabel: 'QoL Shop',
+    actionLabel: 'Upgrade Shop',
     done: (s) => (s.qolUpgrades.qol_autoeat ?? 0) >= 1,
   },
   {
@@ -96,11 +96,11 @@ export const EARLY_GAME_STEPS: GuideStep[] = [
   },
   {
     id: 'step_farm',
-    title: '8. Plant Seeds in Cultivating',
-    tip: 'Cultivating grows in parallel in the background while you fight or train any other skill!',
+    title: '8. Plant Seeds in Farming',
+    tip: 'Farming grows in parallel in the background while you fight or train any other skill!',
     sprite: 'skill_cultivating',
     targetView: 'cultivating',
-    actionLabel: 'Cultivating',
+    actionLabel: 'Farming',
     done: (s) => s.totalFarmHarvests >= 1 || s.cultivatingPlots.some((p) => Boolean(p.seedId)),
   },
   {
@@ -114,11 +114,11 @@ export const EARLY_GAME_STEPS: GuideStep[] = [
   },
   {
     id: 'step_slayer_forge',
-    title: '10. Start Bounty or Refine Gear at The Forge',
-    tip: 'Bounty unlocks tactical upgrades (like Auto-Switch Loadout) while The Forge tempers any gear up to +20 (+100% stats!).',
+    title: '10. Start Bounty or Refine Gear at Upgrade Forge',
+    tip: 'Bounty unlocks tactical upgrades (like Auto-Switch Loadout) while Upgrade Forge tempers any gear up to +20 (+100% stats!).',
     sprite: 'skill_slayer',
     targetView: 'forge',
-    actionLabel: 'The Forge',
+    actionLabel: 'Upgrade Forge',
     done: (s) =>
       Boolean(s.slayerTask) ||
       s.slayerCoins > 0 ||
@@ -255,10 +255,10 @@ export const GuideView: React.FC = () => {
             </h3>
             <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.65 }}>
               <li><strong>Mining → Smithing:</strong> Smelting only needs <strong>1 ore per bar</strong> (Copper, Iron, Silverite, Cobalt, Malachite, Emerald, Aetherite, Crimsonite, Obsidian, Voidstone, Celestial). Craft melee gear &amp; tools across tier tabs!</li>
-              <li><strong>Forestry → Kindling &amp; Bowcraft:</strong> Burn logs in Kindling for a live <strong>Bonfire Global XP buff</strong>, or carve bows in Bowcraft for Ranged combat.</li>
+              <li><strong>Logging → Bonfires &amp; Bowcraft:</strong> Burn logs in Bonfires for a live <strong>Bonfire Global XP buff</strong>, or carve bows in Bowcraft for Ranged combat.</li>
               <li><strong>Fishing → Cooking:</strong> Catch raw fish and cook them into healing food for combat safety.</li>
               <li><strong>Hunting &amp; Crafting:</strong> Gather hides &amp; gems to craft full Ranged armor, Magic robes, and rings/amulets with special passives.</li>
-              <li><strong>Larceny &amp; Wayfaring:</strong> Larceny generates fast early Gold &amp; chests; leveling <strong>Wayfaring</strong> permanently boosts Evasion, Action Speed, Attack Speed, Gold, and Larceny stealth! Both support <strong>Auto-Heal</strong> &amp; live safety checks for risk-free idling.</li>
+              <li><strong>Heisting &amp; Acrobatics:</strong> Heisting generates fast early Gold &amp; chests; leveling <strong>Acrobatics</strong> permanently boosts Evasion, Action Speed, Attack Speed, Gold, and Heisting stealth! Both support <strong>Auto-Heal</strong> &amp; live safety checks for risk-free idling.</li>
             </ul>
           </div>
 
@@ -267,10 +267,10 @@ export const GuideView: React.FC = () => {
               <Flame size={16} /> Parallel Systems &amp; Golden Frenzy
             </h3>
             <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.65 }}>
-              <li><strong>Parallel Cultivating:</strong> Plant allotment, herb, and spirit seeds — they grow in the background while you do ANY other activity!</li>
+              <li><strong>Parallel Farming:</strong> Plant allotment, herb, and spirit seeds — they grow in the background while you do ANY other activity!</li>
               <li><strong>Golden Frenzy Surge:</strong> Every skilling action charges the gold Surge meter at the top of the screen. At 100%, <strong>Golden Frenzy</strong> erupts (+125% speed, +75% double loot, +45% XP, +35% damage, and <strong>2× Shiny &amp; Eternal odds!</strong>).</li>
               <li><strong>Skill Level Passives:</strong> Every skill shows its live passive bonuses and Lv 100 Master Perk + Master Mantle right at the top of its page!</li>
-              <li><strong>Offline Progress:</strong> Closing the app safely simulates up to 24h (expandable in the QoL Shop) of skilling, cultivating, and combat when you return.</li>
+              <li><strong>Offline Progress:</strong> Closing the app safely simulates up to 24h (expandable in the Upgrade Shop) of skilling, cultivating, and combat when you return.</li>
             </ul>
           </div>
         </div>
@@ -287,18 +287,18 @@ export const GuideView: React.FC = () => {
               <li><strong>Magic Needs No Runes:</strong> Equip any staff and cast freely — zero rune upkeep!</li>
               <li><strong>Equipment Sets Control Style:</strong> Your active Equipment Set (#1, #2, #3) automatically determines your combat style based on the weapon &amp; armor equipped in that set.</li>
               <li><strong>Safe Bank Editing:</strong> You can inspect and swap gear on Set #2 or Set #3 in the <strong>Bank</strong> tab without changing your active combat loadout!</li>
-              <li><strong>Auto-Switch Upgrade:</strong> Buy the <em>Tactical Loadout Signet</em> in the Bounty Hall to automatically swap to whichever unlocked Equipment Set counters each enemy!</li>
+              <li><strong>Auto-Switch Upgrade:</strong> Buy the <em>Tactical Loadout Signet</em> in the Bounty Shop to automatically swap to whichever unlocked Equipment Set counters each enemy!</li>
             </ul>
           </div>
 
           <div className="panel">
             <h3 style={{ margin: '0 0 8px', color: 'var(--gold-bright)', display: 'flex', alignItems: 'center', gap: 7 }}>
-              <Shield size={16} /> Safety Calculator, Overdrive &amp; Devotion
+              <Shield size={16} /> Safety Calculator, Overdrive &amp; Blessings
             </h3>
             <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.65 }}>
               <li><strong>SAFE / RISKY / LETHAL Badge:</strong> Compares the monster&apos;s worst-case hit (including zone hazards &amp; boss specials) against your <strong>Auto-Heal</strong> threshold. Always aim for <span style={{ color: '#5ce09d' }}>SAFE</span> before leaving combat idle!</li>
               <li><strong>Battle Overdrive &amp; Specials:</strong> Fighting charges <strong>Battle Surge</strong>; at 100% you trigger <strong>Battle Overdrive</strong> (+ASPD, +DMG, +Crit, +Lifesteal). Your style Special Attack fires automatically when Auto-Special is ON.</li>
-              <li><strong>Devotion &amp; Auto-Bury:</strong> Bury bones (or buy <em>Bonekeeper&apos;s Urn</em> in the QoL Shop to auto-bury bones in combat!) to sustain vows like Ward of Steel, Ward of Gales, and Ward of Null.</li>
+              <li><strong>Blessings &amp; Auto-Bury:</strong> Bury bones (or buy <em>Bonekeeper&apos;s Urn</em> in the Upgrade Shop to auto-bury bones in combat!) to sustain vows like Ward of Steel, Ward of Gales, and Ward of Null.</li>
               <li><strong>Zone Hazards:</strong> Crypts, Citadel, Dreadspire, Void, and Sanctum deal hazard damage unless countered with Warden&apos;s Ward Shield, Purifier Pendant, high-tier armor, or Aegis Sigils.</li>
             </ul>
           </div>
@@ -309,14 +309,15 @@ export const GuideView: React.FC = () => {
         <div className="grid-2">
           <div className="panel">
             <h3 style={{ margin: '0 0 8px', color: 'var(--gold-bright)', display: 'flex', alignItems: 'center', gap: 7 }}>
-              <Package size={16} /> Inventory, Loot Box, Bank Tags &amp; The Forge
+              <Package size={16} /> Inventory, Loot Box, Bank Tags &amp; Upgrade Forge
             </h3>
             <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.65 }}>
               <li><strong>32-Slot Stackable Inventory (Right):</strong> Skilling items land here first (and overflow safely to Bank if full). Buy <em>Courier&apos;s Satchel</em> to send skilling items straight to Bank.</li>
               <li><strong>Monster Loot Box:</strong> Drops land in the glowing box beneath the enemy. Click to loot, or buy <em>Auto-Loot Magnet</em> (Lv 1 → Inv, Lv 2 → Bank).</li>
               <li><strong>Custom Bank Tabs + Auto-Tags:</strong> Click <strong>+</strong> (or drag any item onto <strong>+</strong>) to create a Bank Tab. Click <strong>+ Add Tags</strong> on any custom tab to auto-collect Metals, Melee, Ranged, Magic, Food, Bones, Chests, Shiny, Eternal, and more!</li>
               <li><strong>Placeholders &amp; Sorting:</strong> Toggle <em>Placeholders</em> so withdrawn items keep their slot, and sort any tab by Rarity, Tag/Style, Req Level, or Slot.</li>
-              <li><strong>The Forge:</strong> Spend Refinement Stones &amp; Gold to temper any gear up to <strong>+20 (+100% base stats &amp; +4% DR)</strong>.</li>
+              <li><strong>Upgrade Forge:</strong> Spend Refinement Stones &amp; Gold to temper any gear up to <strong>+20 (+100% base stats &amp; +4% DR)</strong>.</li>
+              <li><strong>Salvage vs Sell:</strong> Choose to sell unwanted gear for instant Gold or <strong>Salvage</strong> it for crafting materials plus a chance at <strong>Refinement Stones</strong> and <strong>Void Crystals</strong>! Unlock <em>Merchant&apos;s Ledger</em> (Auto-Sell) and <em>Runesmith&apos;s Crucible</em> (Auto-Salvage) in the Upgrade Shop, then customize exact rarity and per-item rules via <strong>Auto-Rules</strong>.</li>
             </ul>
           </div>
 
@@ -341,11 +342,11 @@ export const GuideView: React.FC = () => {
               <Trophy size={16} /> Best Early Upgrades to Prioritize
             </h3>
             <ol style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.7 }}>
-              <li><strong>Auto-Heal Tier 1</strong> (QoL Shop) — enables safe idle combat immediately.</li>
-              <li><strong>Extra Equipment Sets</strong> (QoL Shop) — build Melee, Ranged, and Magic presets.</li>
-              <li><strong>Auto-Loot Magnet</strong> (QoL Shop) — routes monster drops cleanly into Inventory/Bank.</li>
-              <li><strong>Skeleton Key &amp; Bonekeeper&apos;s Urn</strong> (QoL Shop) — auto-opens chests and auto-buries bones for infinite Devotion!</li>
-              <li><strong>Auto-Bounty Writ &amp; Tactical Loadout Signet</strong> (Bounty Hall) — fully automates Bounty farming &amp; triangle countering.</li>
+              <li><strong>Auto-Heal Tier 1</strong> (Upgrade Shop) — enables safe idle combat immediately.</li>
+              <li><strong>Extra Equipment Sets</strong> (Upgrade Shop) — build Melee, Ranged, and Magic presets.</li>
+              <li><strong>Auto-Loot Magnet</strong> (Upgrade Shop) — routes monster drops cleanly into Inventory/Bank.</li>
+              <li><strong>Skeleton Key &amp; Bonekeeper&apos;s Urn</strong> (Upgrade Shop) — auto-opens chests and auto-buries bones for infinite Blessings!</li>
+              <li><strong>Auto-Bounty Writ &amp; Tactical Loadout Signet</strong> (Bounty Shop) — fully automates Bounty farming &amp; triangle countering.</li>
             </ol>
           </div>
 

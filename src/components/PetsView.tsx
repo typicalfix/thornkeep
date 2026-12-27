@@ -14,9 +14,9 @@ export const PetsView: React.FC = () => {
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
           <Sprite spriteKey="pet_ember_fox" size={48} />
           <div>
-            <h1 className="page-title">Wild Pets &amp; Combat Companions</h1>
+            <h1 className="page-title">Pets &amp; Combat Companions</h1>
             <p className="page-subtitle">
-              All {PETS.length} discovered pets grant permanent skill &amp; combat buffs and survive Rebirth! Equip one to fight beside you.
+              Every owned pet grants its passive bonus <strong>permanently — even when NOT equipped!</strong> Equip 1 pet as your Active Companion to strike or heal beside you in battle. All pets survive Rebirth.
             </p>
             <div style={{ display: 'flex', gap: 8, marginTop: 6, flexWrap: 'wrap', alignItems: 'center' }}>
               <span className="badge badge-violet tabular">Collected: {state.ownedPets.length} / {PETS.length}</span>

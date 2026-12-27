@@ -25,15 +25,16 @@ When you download and run **`Thornkeep-Age-of-Embers-Portable.exe`**, Windows De
 ### Why this download is safe
 - **100% open source:** Every single line of game code, Electron shell logic, and packaging configuration is publicly auditable right here in this repository.
 - **Fully offline:** The game has **zero telemetry, zero ads, zero analytics, and zero external network requests**. All save data stays locally on your machine in `%APPDATA%\thornkeep-age-of-embers\saves\`.
-- **Verify the file hash (v1.1.0):** Run this in PowerShell to confirm your download matches the official release asset:
+- **Verify the file hash (v1.2.0):** Run this in PowerShell to confirm your download matches the official release asset:
   ```powershell
   Get-FileHash .\Thornkeep-Age-of-Embers-Portable.exe -Algorithm SHA256
   ```
   Expected SHA-256:
   ```text
-  05905d57ebb6e36222bea73dab79e1854431da59230208304c81b97713cbdc36
+  ca4b9fadcab019455a28c4123593eeaf409fe8bcdfc7b0658aac480968892608
   ```
 - **Or build it yourself:** You can inspect the code and run directly from source using `npm install && npm start`, or build your own executable with `npm run package:portable`.
+- **Patch Notes:** See [CHANGELOG.md](CHANGELOG.md) or browse every version on the [GitHub Releases](https://github.com/typicalfix/thornkeep/releases) page.
 
 ### How to launch past SmartScreen
 - Click **More info** → **Run anyway**, *or* right-click the `.exe` → **Properties** → check **Unblock** → **OK**.
@@ -47,15 +48,15 @@ When you download and run **`Thornkeep-Age-of-Embers-Portable.exe`**, Windows De
 | ![Combat Arena](docs/screenshots/combat.png) | ![Bank and Equipment Sets](docs/screenshots/bank.png) |
 | *Live combat against Obsidian Drake with Battle Overdrive, `SAFE` Auto-Heal indicator, companion pet, Monster Loot Box, Inventory & Adventure Feed.* | *Custom auto-collect Bank tabs, `∞ Eternal` & `Shiny` gear, active 4-piece set bonus, and isolated Equipment Set editing.* |
 
-| Mythic Two-Phase World Bosses | Shadow Trials (Wayfaring) & Skilling Auto-Heal |
+| Mythic Two-Phase World Bosses | Shadow Trials (Acrobatics) & Skilling Auto-Heal |
 | :---: | :---: |
-| ![Mythic World Bosses](docs/screenshots/bosses.png) | ![Wayfaring Shadow Trials](docs/screenshots/skilling.png) |
+| ![Mythic World Bosses](docs/screenshots/bosses.png) | ![Acrobatics Shadow Trials](docs/screenshots/skilling.png) |
 | *9 two-phase World Bosses with bespoke painted sprites, unique drop banners, and Phase 2 enrage mechanics.* | *Risk/reward stances (`Safe` / `Balanced` / `Reckless`), live level passives, and unified Auto-Heal survival bar.* |
 
 | Realm Overview & Action Alerts | Classless 10-Portrait Character Creator |
 | :---: | :---: |
 | ![Overview Dashboard](docs/screenshots/overview.png) | ![Character Creator](docs/screenshots/character-creator.png) |
-| *Track active battles, ready Cultivating plots, unopened chests, Bounty contracts, and Instant Contracts at a glance.* | *Pick any of 10 painted hero portraits with zero class stat bias — every hero starts on equal footing.* |
+| *Track active battles, ready Farming plots, unopened chests, Bounty contracts, and Instant Contracts at a glance.* | *Pick any of 10 painted hero portraits with zero class stat bias — every hero starts on equal footing.* |
 
 ---
 
@@ -65,18 +66,18 @@ When you download and run **`Thornkeep-Age-of-Embers-Portable.exe`**, Windows De
 
 Every skill shows its **live scaling passives** at the top of its screen, culminates in a **Lv 100 Master Perk**, and awards a matching **Master Mantle** cape (plus the **Thornkeep Sovereign Mantle** once all 21 skills reach Lv 100).
 
-- **Combat (8):** *Attack*, *Strength*, *Fortitude*, *Ranged*, *Magic* (no runes required!), *Vitality*, *Devotion* (Sacred Vows fueled by bones & active combat use), and *Bounty* (monster contracts, Bounty Marks, and the Bounty Hall).
-- **Gathering (6):** *Forestry*, *Mining*, *Fishing*, *Hunting* (with Hunting Trophies store), *Cultivating* (parallel background farming that grows during any other activity or offline), and *Larceny* (pickpockets, market stalls, and vaults with stealth scaling from Wayfaring).
-- **Artisan (6):** *Kindling* (Global XP Bonfires), *Smithing* (1-ore → 1-bar smelting across 11 single-ore metals: Copper, Iron, Silverite, Cobalt, Malachite, Emerald, Aetherite, Crimsonite, Obsidian, Voidstone, and Celestial), *Cooking*, *Bowcraft*, *Crafting* (Ranged armor, Magic robes, staves, and tiered jewelry), and *Alchemy* (charged combat & skilling draughts).
-- **Support (1):** *Wayfaring* (Shadow Trials parkour with `Safe` / `Balanced` / `Reckless` stances, Quick Dash, combo streaks, and 5 permanent realm-wide passive bonuses per level).
+- **Combat (8):** *Attack*, *Strength*, *Defense*, *Ranged*, *Magic* (no runes required!), *Health*, *Blessings* (combat vows fueled by bones & active use), and *Bounties* (monster contracts, Bounty Marks, and the Bounty Shop).
+- **Gathering (6):** *Logging*, *Mining*, *Fishing*, *Hunting* (with Hunting Trophies store), *Farming* (parallel background crops that grow during any other activity or offline, with 1-click *Plant All Empty*), and *Heisting* (pickpockets, market stalls, and vaults with stealth scaling from Acrobatics).
+- **Artisan (6):** *Bonfires* (Global XP Bonfires), *Smithing* (1-ore → 1-bar smelting across 11 single-ore metals: Copper, Iron, Silverite, Cobalt, Malachite, Emerald, Aetherite, Crimsonite, Obsidian, Voidstone, and Celestial), *Cooking*, *Bowcraft*, *Crafting* (Ranged armor, Magic robes, staves, and tiered jewelry), and *Alchemy* (charged combat & skilling draughts).
+- **Support (1):** *Acrobatics* (Shadow Trials parkour with `Safe` / `Balanced` / `Reckless` stances, Quick Dash, combo streaks, and 5 permanent realm-wide passive bonuses per level).
 
 ### Tactical Combat & Unified Auto-Heal
 
 - **Strict Combat Triangle:** Melee > Ranged > Magic > Melee, awarding accuracy, damage, and damage-reduction advantages/disadvantages.
 - **Equipment Sets (#1 / #2 / #3):** Your active loadout directly determines your combat style. Editing inactive sets in the **Bank** never interrupts what you're actively fighting with. Unlock the *Tactical Loadout Signet* in the Bounty Hall to auto-switch sets to counter each enemy's weakness.
 - **Battle Surge → Battle Overdrive & Style Specials:** Combat charges Battle Surge into a high-tempo **Battle Overdrive** frenzy (boosted attack speed, damage, crit, and lifesteal). Each combat style fires a distinct Special Attack automatically when Auto-Special is enabled.
-- **Auto-Heal Everywhere:** A single unified **Auto-Heal** system and live `SAFE / RISKY / LETHAL` calculator protect you across **Combat**, **Larceny**, and **Wayfaring**, pulling food from both Inventory and Bank — with peaceful out-of-combat HP regen and safe knockout retreats (no gear loss).
-- **Devotion & Auto-Bury:** Tripled Devotion pool cap, 1.3× bone restore, Devotion XP from active Sacred Vows in combat, and the *Bonekeeper's Urn* upgrade to auto-bury looted bones right in battle.
+- **Auto-Heal Everywhere:** A single unified **Auto-Heal** system and live `SAFE / RISKY / LETHAL` calculator protect you across **Combat**, **Heisting**, and **Acrobatics**, pulling food from both Inventory and Bank — with peaceful out-of-combat HP regen and safe knockout retreats (no gear loss).
+- **Blessings & Auto-Bury:** Tripled Blessing pool cap, 1.3× bone restore, Blessings XP from active vows in combat, and the *Bonekeeper's Urn* upgrade to auto-bury looted bones right in battle.
 
 ### World Content, Dungeons & Rebirth Endgame
 
@@ -84,14 +85,15 @@ Every skill shows its **live scaling passives** at the top of its screen, culmin
 - **✨ Shiny Monsters:** Rare glowing variants with higher HP/damage that drop `3×` Gold, `2.25×` XP, `2.5×` Drop Rate, `3×` Shiny/Eternal gear odds, and `+2` bonus loot rolls.
 - **6 Zone-Cycling Endless Dungeons:** Climb infinite scaled floors with floor-10 guardians, persistent checkpoints, auto-exit targets, and milestone caches.
 - **9 Two-Phase World Bosses:** Including 3 apex sovereigns (*Kaelor*, *Veyla*, *Thalor*) dropping ultra-rare 5-piece Melee, Ranged, and Magic sets.
-- **Altar of Rebirth:** Ascend once all 21 skills hit Lv 100 and eligible quests are claimed. Earn Rebirth Shards (scaling with levels, quests, bosses, dungeons, kills, and Collection Log discovery) for a **16-node Talent Tree** and permanent Ascension Milestones — while preserving Pets, Appearance, Great Houses (up to Rank 20), Hunting Store, QoL Upgrades, Achievements, Bank Tabs, and **∞ Eternal Gear**.
+- **Altar of Rebirth:** Ascend once all 21 skills hit Lv 100 and eligible quests are claimed. Earn Rebirth Shards (scaling with levels, quests, bosses, dungeons, kills, and Collection Log discovery) for a **16-node Talent Tree** and permanent Ascension Milestones — while preserving Pets, Appearance, Factions (up to Rank 20), Hunting Store, QoL Upgrades, Achievements, Bank Tabs, and **∞ Eternal Gear**.
 
-### Inventory, Bank, The Forge & Rare Gear Chase
+### Inventory, Bank, Gear Salvaging, Upgrade Forge & Rare Gear Chase
 
 - **32-Slot Stackable Inventory & Live Adventure Feed:** Tracks kills, drops, level-ups, and Collection Log entries directly above your bag (plus a full searchable Adventure Log page).
-- **Monster Loot Box:** Dedicated drop tray under the enemy with Auto-Loot Magnet routing (`Loot Box` / `→ Inv` / `→ Bank`) and loot-box chest auto-opening.
+- **Monster Loot Box:** Dedicated drop tray under the enemy with Auto-Loot Magnet routing (`Loot Box` / `→ Inv` / `→ Bank`), 1-click **Salvage Gear**, and loot-box chest auto-opening.
 - **Traditional Drag-and-Drop Bank:** Custom player tabs with **18 Auto-Collect Item Tags** (`Melee`, `Ranged`, `Magic`, `Hybrid`, `Accessories`, `Tools`, `Metals`, `Crafting Mat`, `Logs`, `Bones`, `Raw Fish`, `Seeds & Herbs`, `Food`, `Potions`, `Chests`, `Unique`, `Shiny`, `Eternal`), Placeholders, and sorting by Rarity, Tag/Style, Req Lv, Slot, Value, Type, Qty, or Name.
-- **The Forge:** Refine any gear up to **+20** (`+100%` base stats and `+4%` DR).
+- **Gear Salvaging & Auto-Sell / Auto-Salvage:** Choose between selling unwanted gear for Gold or salvaging it into crafting materials plus a chance at **Refinement Stones** and **Void Crystals**. Unlock *Merchant's Ledger* (Auto-Sell), *Runesmith's Crucible* (Auto-Salvage), and *Master Crucible* in the **Upgrade Shop**, then configure rarity rules, safety guards, and per-item overrides inside **Auto-Rules** (never destroys locked, equipped, Master Mantle, or `∞ Eternal` gear).
+- **Upgrade Forge:** Refine any gear up to **+20** (`+100%` base stats and `+4%` DR).
 - **Three Rare Gear Tiers:**
   - **★ Unique Drops:** Monster-exclusive relics with special combat effects that act as **Wildcard Set Pieces** (never break set bonuses).
   - **✨ Shiny Gear:** `+20%` stats, full set-bonus compatibility.

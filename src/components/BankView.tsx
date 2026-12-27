@@ -8,7 +8,9 @@ import {
   Lock,
   Pencil,
   Plus,
+  Recycle,
   Search,
+  SlidersHorizontal,
   Sparkles,
   Tag,
   Trash2,
@@ -37,7 +39,8 @@ import { SKILLS } from '../data/skills';
 import { formatNumber } from '../data/xp';
 import { useGameStore } from '../engine/gameStore';
 import { computeModifiers } from '../engine/modifiers';
-import type { BankTabRule, EquipmentSlot, EquipmentTag, ItemDef, SortMode } from '../types/game';
+import { formatSalvagePreviewLines, isSalvageableItem } from '../engine/salvageEngine';
+import type { AutoFilterMode, BankTabRule, EquipmentSlot, EquipmentTag, ItemDef, SortMode } from '../types/game';
 import { resolveHeroPortraitSrc } from './CharacterCreator';
 import { Sprite } from './Sprite';
 import { Tooltip } from './Tooltip';
@@ -105,6 +108,10 @@ export const BankView: React.FC = () => {
     toggleLockItem,
     sellItem,
     sellAllUnlockedTrash,
+    salvageItem,
+    salvageAllUnlockedSpareGear,
+    setAutoLootItemOverride,
+    setShowAutoLootModal,
     openChest,
     toggleAutoOpenChests,
     equipFood,
@@ -156,6 +163,12 @@ export const BankView: React.FC = () => {
   const heroPortrait = resolveHeroPortraitSrc(state.characterAppearance);
   const bankTabs = state.bankTabs ?? [];
   const autoOpenOwned = (state.qolUpgrades.qol_auto_open_chests ?? 0) >= 1;
+  const autoSellOwned = (state.qolUpgrades.qol_auto_sell ?? 0) >= 1;
+  const autoSalvageOwned = (state.qolUpgrades.qol_auto_salvage ?? 0) >= 1;
+  const salvageMastery = state.qolUpgrades.qol_salvage_mastery ?? 0;
+  const autoRulesActive =
+    (autoSellOwned && state.autoLootRules.autoSellEnabled) ||
+    (autoSalvageOwned && state.autoLootRules.autoSalvageEnabled);
 
   // Placeholder IDs whose qty is currently 0
   const placeholderSet = useMemo(
@@ -551,8 +564,8 @@ export const BankView: React.FC = () => {
             <h3 style={{ margin: 0, color: 'var(--gold-bright)', fontSize: 18 }}>
               Bank ({totalItems}/{state.maxBankSlots})
             </h3>
-            <button type="button" className="btn btn-sm" onClick={() => setView('forge')} title="Open The Forge to refine gear">
-              <Hammer size={12} /> The Forge
+            <button type="button" className="btn btn-sm" onClick={() => setView('forge')} title="Open Upgrade Forge to refine gear up to +20">
+              <Hammer size={12} /> Upgrade Forge
             </button>
           </div>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -571,7 +584,12 @@ export const BankView: React.FC = () => {
                 <option key={m} value={m}>{SORT_MODE_LABELS[m]}</option>
               ))}
             </select>
-            <button type="button" className="btn btn-sm" onClick={() => sortBank(sortMode, activeCustomTab?.id ?? null)}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => sortBank(sortMode, activeCustomTab?.id ?? null)}
+              title="Reorder items inside the active bank tab using the selected sort mode"
+            >
               <ArrowUpDown size={12} /> Sort Tab
             </button>
             <button
@@ -592,14 +610,40 @@ export const BankView: React.FC = () => {
                 type="button"
                 className={`btn btn-sm ${state.autoOpenChestsEnabled ? 'btn-violet' : ''}`}
                 onClick={toggleAutoOpenChests}
+                title="Automatically open newly dropped chests (keeps monster chest loot in your Loot Box)"
               >
                 <KeyRound size={12} /> Auto-Open: {state.autoOpenChestsEnabled ? 'ON' : 'OFF'}
               </button>
             )}
-            <button type="button" className="btn btn-sm btn-crimson" onClick={sellAllUnlockedTrash}>
+            <button
+              type="button"
+              className={`btn btn-sm ${autoRulesActive ? 'btn-violet' : ''}`}
+              onClick={() => setShowAutoLootModal(true)}
+              title="Configure automatic Sell & Salvage rules for loot drops and Bank items"
+            >
+              <SlidersHorizontal size={12} /> Auto-Rules{autoRulesActive ? ' ●' : ''}
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-emerald"
+              onClick={salvageAllUnlockedSpareGear}
+              title="Salvage unlocked, unequipped Common–Epic spare gear into crafting materials & Refinement Stones (never touches Shiny, Unique, Eternal, Tools, or Legendary/Mythic gear)"
+            >
+              <Recycle size={12} /> Salvage Spare
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-crimson"
+              onClick={sellAllUnlockedTrash}
+              title="Sell common unlocked spare gear & materials (never sells locked or ∞ Eternal items)"
+            >
               <Trash2 size={12} /> Sell Trash
             </button>
           </div>
+        </div>
+
+        <div style={{ fontSize: 11, color: 'var(--text-dim)', marginBottom: 8 }}>
+          Click any gear slot to compare &amp; equip · Drag items onto <strong>+</strong> to make Auto-Tag tabs · Editing another Equipment Set never changes active combat until you click <strong>Use in Combat</strong>.
         </div>
 
         {/* Traditional Bank Tab Strip (Main + Player Tabs + Drag-to-Create "+") */}
@@ -1039,7 +1083,7 @@ export const BankView: React.FC = () => {
                     <span className="item-stat-pill mod tabular">Restores {selectedItem.healAmount} HP</span>
                   )}
                   {selectedItem.prayerRestore && (
-                    <span className="item-stat-pill mod tabular">+{Math.ceil(selectedItem.prayerRestore * 1.3)} Dev (Auto: {Math.ceil(selectedItem.prayerRestore * 1.5 * 1.3)})</span>
+                    <span className="item-stat-pill mod tabular">+{Math.ceil(selectedItem.prayerRestore * 1.3)} Bls (Auto: {Math.ceil(selectedItem.prayerRestore * 1.5 * 1.3)})</span>
                   )}
                 </div>
 
@@ -1051,6 +1095,11 @@ export const BankView: React.FC = () => {
                 {selectedItem.uniqueEffect && (
                   <div style={{ fontSize: 11.5, color: '#c4a4fa', marginTop: 3 }}>
                     ⚡ <strong>{selectedItem.uniqueEffect.name}:</strong> {selectedItem.uniqueEffect.description}
+                  </div>
+                )}
+                {isSalvageableItem(selectedItem) && !selectedLocked && (
+                  <div style={{ fontSize: 10.5, color: '#7ceab0', marginTop: 4 }}>
+                    ♻ <strong>Salvage returns:</strong> {formatSalvagePreviewLines(selectedItem.id, salvageMastery).join(' · ')}
                   </div>
                 )}
               </div>
@@ -1077,7 +1126,7 @@ export const BankView: React.FC = () => {
                     type="button"
                     className="btn btn-sm btn-violet"
                     onClick={() => setView('forge')}
-                    title="Refine & temper this item in The Forge"
+                    title="Refine & temper this item in Upgrade Forge"
                   >
                     <Hammer size={12} /> Forge
                   </button>
@@ -1088,11 +1137,50 @@ export const BankView: React.FC = () => {
                 <button type="button" className="btn btn-sm" onClick={() => toggleLockItem(selectedItem.id)}>
                   {selectedLocked ? <Unlock size={12} /> : <Lock size={12} />} {selectedLocked ? 'Unlock' : 'Lock'}
                 </button>
+                {!selectedLocked && isSalvageableItem(selectedItem) && (
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-emerald"
+                      onClick={() => salvageItem(selectedItem.id, 1, 'bank')}
+                      title={`Salvage 1 into: ${formatSalvagePreviewLines(selectedItem.id, salvageMastery).join(', ')}`}
+                    >
+                      <Recycle size={12} /> Salvage 1
+                    </button>
+                    {selectedQty > 1 && (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-emerald"
+                        onClick={() => salvageItem(selectedItem.id, selectedQty, 'bank')}
+                        title={`Salvage all ${selectedQty} copies into materials & upgrade stones`}
+                      >
+                        Salvage All
+                      </button>
+                    )}
+                  </>
+                )}
                 {!selectedLocked && (
                   <>
                     <button type="button" className="btn btn-sm btn-crimson" onClick={() => sellItem(selectedItem.id, 1)}>Sell 1</button>
                     <button type="button" className="btn btn-sm btn-crimson" onClick={() => sellItem(selectedItem.id, selectedQty)}>Sell All</button>
                   </>
+                )}
+                {(autoSellOwned || autoSalvageOwned) && !selectedItem.isEternal && !selectedItem.stats?.isSkillcape && !selectedItem.stats?.isMaxCape && (
+                  <select
+                    className="sort-select"
+                    style={{ width: 'auto', minWidth: 112, fontSize: 11 }}
+                    aria-label="Per-item auto-loot rule"
+                    value={state.autoLootRules.itemOverrides?.[selectedItem.id] ?? ''}
+                    onChange={(e) => {
+                      const val = e.target.value as '' | AutoFilterMode;
+                      setAutoLootItemOverride(selectedItem.id, val === '' ? null : val);
+                    }}
+                  >
+                    <option value="">Rule: Default</option>
+                    <option value="keep">Always Keep</option>
+                    {autoSellOwned && <option value="sell">Auto-Sell</option>}
+                    {autoSalvageOwned && isSalvageableItem(selectedItem) && <option value="salvage">Auto-Salvage</option>}
+                  </select>
                 )}
               </div>
             </div>

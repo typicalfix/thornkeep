@@ -30,7 +30,7 @@ export function simulateOfflineProgress(
   let activityLabel = 'Resting in Thornkeep';
   if (state.activeTask) {
     if (state.activeTask.skillId === 'agility') {
-      activityLabel = 'Running Wayfaring Trials';
+      activityLabel = 'Running Acrobatics Trials';
     } else {
       activityLabel = `${SKILLS[state.activeTask.skillId].name}: ${ACTIONS_BY_ID[state.activeTask.actionId]?.name ?? 'Training'}`;
     }

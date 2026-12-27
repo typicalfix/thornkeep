@@ -24,7 +24,7 @@ export const AGILITY_OBSTACLES: ObstacleDef[] = [
 
   // Slot 3
   { id: 'ag_3_a', slotIndex: 3, name: 'Ashen Lava Leap', description: 'Searing trial for bold warriors.', levelReq: 48, xp: 195, intervalMs: 3600, costGold: 8500, positiveLabel: '+8% All Damage & +4% Crit Chance', negativeLabel: '-2% Food Healing', modifiers: { damagePct: 8, critChancePct: 4, foodHealingPct: -2 } },
-  { id: 'ag_3_b', slotIndex: 3, name: 'Arcane Gap Vault', description: 'Bend leylines beneath your boots.', levelReq: 52, xp: 225, intervalMs: 3800, costGold: 10500, positiveLabel: '+10% Magic Dmg & -8% Devotion Drain', modifiers: { magicDamagePct: 10, prayerCostReductionPct: 8 } },
+  { id: 'ag_3_b', slotIndex: 3, name: 'Arcane Gap Vault', description: 'Bend leylines beneath your boots.', levelReq: 52, xp: 225, intervalMs: 3800, costGold: 10500, positiveLabel: '+10% Magic Dmg & -8% Blessing Drain', modifiers: { magicDamagePct: 10, prayerCostReductionPct: 8 } },
   { id: 'ag_3_c', slotIndex: 3, name: 'Gilded Chandelier', description: 'Graceful theft from vaulted halls.', levelReq: 55, xp: 250, intervalMs: 3900, costGold: 12000, positiveLabel: '+12% Gold & +8% Drop Rate', modifiers: { goldPct: 12, dropRatePct: 8 } },
 
   // Slot 4
@@ -73,7 +73,7 @@ export const SLAYER_SHOP: SlayerShopItemDef[] = [
   { id: 'sl_overdrive_pow', name: 'Apex Overdrive Core', description: '+10% DMG, +8% ASPD, +4% Crit & +2% Lifesteal while Battle Overdrive is active per rank.', cost: 1600, maxPurchases: 4, upgradeKey: 'slayerOverdrivePow' },
   { id: 'sl_spec_haste', name: 'Chrono Special Mastery', description: '-1.25s Style Special Attack cooldown per rank (12s down to 7s).', cost: 1350, maxPurchases: 4, upgradeKey: 'slayerSpecCd' },
   { id: 'sl_variant_lure', name: 'Prismatic Monster Lure', description: '+1.5% Shiny monster spawn chance per rank (stronger foes with 3× Gold, 2.5× Drops & +2 bonus loot!).', cost: 1400, maxPurchases: 5, upgradeKey: 'slayerVariantLure' },
-  { id: 'sl_scroll', name: 'Bounty Mastery Scroll', description: '+25% Bounty Marks & +10% Bounty XP permanently per rank.', cost: 1700, maxPurchases: 5, upgradeKey: 'slayerScroll' },
+  { id: 'sl_scroll', name: 'Bounty Mastery Scroll', description: '+25% Bounty Marks & +10% Bounties XP permanently per rank.', cost: 1700, maxPurchases: 5, upgradeKey: 'slayerScroll' },
   { id: 'sl_blood_tome', name: "Executioner's Codex", description: '+6% All Combat Damage permanently per rank.', cost: 1100, maxPurchases: 5, upgradeKey: 'slayerDamage' },
   { id: 'sl_boss_hunter', name: 'Sovereign Hunter Brand', description: '+8% Damage vs World Bosses & Dungeon Guardians per rank.', cost: 1750, maxPurchases: 4, upgradeKey: 'slayerBossDmg' },
   { id: 'sl_crit_mastery', name: 'Rending Edge Tome', description: '+12% Critical Damage & +2% Crit Chance permanently per rank.', cost: 1200, maxPurchases: 5, upgradeKey: 'slayerCritDmg' },
@@ -82,7 +82,7 @@ export const SLAYER_SHOP: SlayerShopItemDef[] = [
   { id: 'sl_chest_doubler', name: "Reliquary Seeker's Eye", description: '+15% Chest Luck & Gold + +5% Double Monster Drop chance per rank.', cost: 1650, maxPurchases: 4, upgradeKey: 'slayerChestLuck' },
   { id: 'sl_ward_relic', name: 'Aegis Sigil', description: '+3% Damage Reduction & +12% Hazard Resist per rank.', cost: 1400, maxPurchases: 4, upgradeKey: 'slayerWard' },
   { id: 'sl_siphon_glyph', name: 'Vampiric Rune', description: '+3% Lifesteal & +8% Food Healing per rank.', cost: 1800, maxPurchases: 3, upgradeKey: 'slayerLifesteal' },
-  { id: 'sl_prayer_chalice', name: 'Sanctified Chalice', description: '-10% Devotion Drain & +15 Max Devotion per rank.', cost: 1200, maxPurchases: 4, upgradeKey: 'slayerPrayer' },
+  { id: 'sl_prayer_chalice', name: 'Sanctified Chalice', description: '-10% Blessing Drain & +15 Max Blessing Pool per rank.', cost: 1200, maxPurchases: 4, upgradeKey: 'slayerPrayer' },
   { id: 'sl_frenzy_ember', name: "Hunter's Spark", description: '+7s Golden Frenzy Duration per rank.', cost: 1500, maxPurchases: 3, upgradeKey: 'slayerFrenzy' },
   { id: 'sl_slayer_pack_food', name: 'Leviathan Feast Crate x15', description: '15× Leviathan Ambrosia (+720 HP each) for boss pushes.', cost: 620, maxPurchases: 99, itemRewardId: 'food_leviathan' },
   { id: 'sl_slayer_pack_pot', name: 'Sovereign Ambition x2', description: '2× Mythic Sovereign Ambition potions (+18% DMG, +10% DR, +12% XP).', cost: 780, maxPurchases: 99, itemRewardId: 'pot_void_1' },

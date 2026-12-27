@@ -6,9 +6,11 @@ import {
   Gift,
   Heart,
   Package,
+  Recycle,
   Repeat,
   Shield,
   Skull,
+  SlidersHorizontal,
   Sparkles,
   Swords,
   X,
@@ -31,6 +33,7 @@ import {
 } from '../engine/combatEngine';
 import { useGameStore } from '../engine/gameStore';
 import { computeModifiers } from '../engine/modifiers';
+import { isSalvageableItem } from '../engine/salvageEngine';
 import type { ItemDef, MeleeStance, MonsterDef } from '../types/game';
 import { resolveHeroPortraitSrc } from './CharacterCreator';
 import { Sprite } from './Sprite';
@@ -60,7 +63,7 @@ function summarizeItemStats(item: ItemDef): string {
   if (m?.globalXpPct) parts.push(`+${m.globalXpPct}% XP`);
   if (m?.evasionPct) parts.push(`+${m.evasionPct}% Eva`);
   if (m?.foodHealingPct) parts.push(`+${m.foodHealingPct}% Heal`);
-  if (m?.prayerCostReductionPct) parts.push(`-${m.prayerCostReductionPct}% DevDrain`);
+  if (m?.prayerCostReductionPct) parts.push(`-${m.prayerCostReductionPct}% BlsDrain`);
   if (m?.damageReductionPct) parts.push(`+${m.damageReductionPct}% DR`);
   return parts.join(' · ');
 }
@@ -90,6 +93,8 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
     toggleAutoSlayer,
     lootItemFromBox,
     lootAllFromBox,
+    salvageLootBoxGear,
+    setShowAutoLootModal,
     clearLootBox,
     setLootRouteMode,
   } = useGameStore();
@@ -383,6 +388,14 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
       {(() => {
         const lootEntries = Object.entries(state.lootBox ?? {}).filter(([, q]) => q > 0);
         const autoLvl = state.qolUpgrades.qol_auto_loot ?? 0;
+        const salvageableBoxCount = lootEntries.reduce((sum, [id, q]) => {
+          const it = ITEMS[id];
+          if (!it || state.lockedItems?.[id] || !isSalvageableItem(it) || it.isShiny || it.isEternal || it.uniqueDropFrom) return sum;
+          return sum + q;
+        }, 0);
+        const autoRulesOn =
+          ((state.qolUpgrades.qol_auto_sell ?? 0) >= 1 && state.autoLootRules.autoSellEnabled) ||
+          ((state.qolUpgrades.qol_auto_salvage ?? 0) >= 1 && state.autoLootRules.autoSalvageEnabled);
         return (
           <div className={`loot-box-panel ${lootEntries.length > 0 ? 'loot-box-panel-filled' : ''}`}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
@@ -410,7 +423,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                   className={`btn btn-sm ${state.lootRouteMode === 'inventory' ? 'btn-emerald' : ''}`}
                   style={{ fontSize: 10.5, padding: '2px 7px' }}
                   onClick={() => setLootRouteMode('inventory')}
-                  title={autoLvl < 1 ? 'Buy Auto-Loot Magnet Lv 1 in QoL Shop' : 'Send drops straight to Inventory'}
+                  title={autoLvl < 1 ? 'Buy Auto-Loot Magnet Lv 1 in Upgrade Shop' : 'Send drops straight to Inventory'}
                 >
                   {autoLvl < 1 ? '🔒 Inv' : '→ Inv'}
                 </button>
@@ -419,7 +432,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                   className={`btn btn-sm ${state.lootRouteMode === 'bank' ? 'btn-violet' : ''}`}
                   style={{ fontSize: 10.5, padding: '2px 7px' }}
                   onClick={() => setLootRouteMode('bank')}
-                  title={autoLvl < 2 ? 'Buy Auto-Loot Magnet Lv 2 in QoL Shop' : 'Send drops straight to Bank'}
+                  title={autoLvl < 2 ? 'Buy Auto-Loot Magnet Lv 2 in Upgrade Shop' : 'Send drops straight to Bank & Gear'}
                 >
                   {autoLvl < 2 ? '🔒 Bank' : '→ Bank'}
                 </button>
@@ -430,6 +443,23 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                   onClick={() => lootAllFromBox('inventory')}
                 >
                   Loot All
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-emerald"
+                  disabled={salvageableBoxCount === 0}
+                  onClick={salvageLootBoxGear}
+                  title="Salvage all non-Shiny, non-Unique gear in the Loot Box directly into Bank materials & Refinement Stones"
+                >
+                  <Recycle size={12} /> Salvage Gear{salvageableBoxCount > 0 ? ` (${salvageableBoxCount})` : ''}
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${autoRulesOn ? 'btn-violet' : ''}`}
+                  onClick={() => setShowAutoLootModal(true)}
+                  title="Configure Auto-Sell & Auto-Salvage rules for incoming drops"
+                >
+                  <SlidersHorizontal size={12} /> Rules{autoRulesOn ? ' ●' : ''}
                 </button>
                 <button
                   type="button"
@@ -498,8 +528,8 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                 onClick={() => setEquipmentSet(idx as 0 | 1 | 2)}
                 title={
                   unlocked
-                    ? `Equipment Set #${idx + 1} (${EQUIPMENT_TAG_META[setStyle].label}${weapon ? ` · ${weapon.name}` : ' · Unarmed'})`
-                    : 'Unlock extra Equipment Sets in the QoL Shop'
+                    ? `Equipment Set #${idx + 1} (${EQUIPMENT_TAG_META[setStyle].label}${weapon ? ` · ${weapon.name}` : ' · Unarmed'}) — Active set determines your Combat Style (edit safely in Bank & Gear).`
+                    : 'Unlock extra Equipment Sets in the Upgrade Shop'
                 }
               >
                 {unlocked && weapon ? (
@@ -620,10 +650,10 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
         <button type="button" className={`tab-btn ${tab === 'dungeons' ? 'active' : ''}`} onClick={() => setTab('dungeons')}>Endless Dungeons</button>
         <button type="button" className={`tab-btn ${tab === 'bosses' ? 'active' : ''}`} onClick={() => setTab('bosses')}>Mythic World Bosses</button>
         <button type="button" className={`tab-btn ${tab === 'slayer' ? 'active' : ''}`} onClick={() => setTab('slayer')}>
-          Bounty {state.slayerTask ? `(${state.slayerTask.progress}/${state.slayerTask.required})` : ''}
+          Bounties {state.slayerTask ? `(${state.slayerTask.progress}/${state.slayerTask.required})` : ''}
         </button>
         <button type="button" className={`tab-btn ${tab === 'prayer' ? 'active' : ''}`} onClick={() => setTab('prayer')}>
-          Devotion ({state.prayerPoints}/{mods.maxPrayer})
+          Blessings ({state.prayerPoints}/{mods.maxPrayer})
         </button>
       </div>
 
@@ -822,9 +852,12 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
       {tab === 'slayer' && (
         <div className="grid-2">
           <div className="panel">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
               <h3 style={{ margin: 0, color: 'var(--gold-bright)' }}>Bounty Contracts</h3>
               <span className="badge badge-gold tabular">{formatNumber(state.slayerCoins)} Marks</span>
+            </div>
+            <div style={{ fontSize: 11.5, color: 'var(--text-dim)', marginBottom: 10 }}>
+              Every matching kill grants Bounties XP. Higher Bounties Lv unlocks stronger Combat Zones (Lv 25 / 50 / 70 / 85).
             </div>
             {state.slayerTask ? (
               <div className="card active-card" style={{ marginBottom: 12 }}>
@@ -877,7 +910,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
 
           <div className="panel">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-              <h3 style={{ margin: 0, color: 'var(--gold-bright)' }}>Bounty Hall ({SLAYER_SHOP.length})</h3>
+              <h3 style={{ margin: 0, color: 'var(--gold-bright)' }}>Bounty Shop ({SLAYER_SHOP.length})</h3>
               <span className="badge badge-gold tabular">{formatNumber(state.slayerCoins)} BM</span>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 540, overflowY: 'auto', paddingRight: 4 }}>
@@ -918,7 +951,10 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
       {tab === 'prayer' && (
         <div className="grid-2">
           <div className="panel">
-            <h3 style={{ margin: '0 0 10px', color: 'var(--gold-bright)' }}>Sacred Vows</h3>
+            <h3 style={{ margin: '0 0 6px', color: 'var(--gold-bright)' }}>Combat Blessings</h3>
+            <div style={{ fontSize: 11.5, color: 'var(--text-dim)', marginBottom: 10 }}>
+              Toggle Blessings ON during battle for strong buffs — fighting with active Blessings also earns steady Blessings XP!
+            </div>
             <div className="grid-actions">
               {PRAYERS.map((pr) => {
                 const active = state.activePrayers.includes(pr.id);
@@ -958,7 +994,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                         <Sprite spriteKey={item.spriteKey} filter={item.spriteFilter} size={28} />
                         <div>
                           <div style={{ fontWeight: 700 }}>{item.name} ×{qty}</div>
-                          <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>+{Math.ceil((item.prayerRestore ?? 0) * 1.3)} Devotion Pts each</div>
+                          <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>+{Math.ceil((item.prayerRestore ?? 0) * 1.3)} Blessing Pts each</div>
                         </div>
                       </div>
                       <div style={{ display: 'flex', gap: 5 }}>

@@ -47,14 +47,14 @@ export function getSkillPassiveSummary(state: GameState, skillId: SkillId): Skil
       scalingNote = 'Every level permanently adds +10 Base Max HP (amplified by % Max HP bonuses).';
       break;
     case 'prayer': {
-      liveBadges.push(`+${lv * 15} Max Devotion Pool`);
-      scalingNote = 'Every level adds +15 Max Devotion Points (3× cap) & unlocks stronger Sacred Vows.';
+      liveBadges.push(`+${lv * 15} Max Blessing Pool`);
+      scalingNote = 'Every level adds +15 Max Blessing Points (3× cap) & unlocks stronger Combat Blessings.';
       const nextPrayer = PRAYERS.find((p) => p.levelReq > lv);
       if (nextPrayer) nextUnlockLabel = `Lv ${nextPrayer.levelReq}: ${nextPrayer.name}`;
       break;
     }
     case 'slayer':
-      liveBadges.push(`Zones up to Bounty Lv ${lv}`);
+      liveBadges.push(`Zones up to Bounties Lv ${lv}`);
       scalingNote = 'Unlocks high-tier combat zones (Lv 25 Citadel, Lv 50 Ridge, Lv 70 Void, Lv 85 Sanctum).';
       if (lv < 25) nextUnlockLabel = 'Lv 25: Ashen Citadel';
       else if (lv < 50) nextUnlockLabel = 'Lv 50: Dreadspire Ridge';
@@ -67,16 +67,16 @@ export function getSkillPassiveSummary(state: GameState, skillId: SkillId): Skil
         `-${(lv * 0.1).toFixed(1)}% Global Interval`,
         `+${(lv * 0.12).toFixed(1)}% Attack Speed`,
         `+${(lv * 0.2).toFixed(1)}% Gold`,
-        `+${(lv * 0.35).toFixed(1)}% Larceny Stealth`,
+        `+${(lv * 0.35).toFixed(1)}% Heisting Stealth`,
       );
-      scalingNote = 'Every Wayfaring level permanently boosts all 5 realm-wide stats above!';
+      scalingNote = 'Every Acrobatics level permanently boosts all 5 realm-wide stats above!';
       const nextTrial = AGILITY_TRIALS.find((t) => t.levelReq > lv);
       if (nextTrial) nextUnlockLabel = `Lv ${nextTrial.levelReq}: ${nextTrial.name}`;
       break;
     }
     case 'thieving':
-      liveBadges.push(`+${(lv * 0.45).toFixed(1)}% Pickpocket Stealth`, `+${((state.skills.agility?.level ?? 1) * 0.35).toFixed(1)}% from Wayfaring`);
-      scalingNote = 'Higher Larceny & Wayfaring levels boost heist success rate up to 98%.';
+      liveBadges.push(`+${(lv * 0.45).toFixed(1)}% Pickpocket Stealth`, `+${((state.skills.agility?.level ?? 1) * 0.35).toFixed(1)}% from Acrobatics`);
+      scalingNote = 'Higher Heisting & Acrobatics levels boost heist success rate up to 98%.';
       break;
     case 'hunting':
       liveBadges.push(`+${(lv * 0.4).toFixed(1)}% Trophy Drop Scaling`);

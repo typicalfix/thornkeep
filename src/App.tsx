@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { AdventureLogView } from './components/AdventureLogView';
 import { AgilityView } from './components/AgilityView';
+import { AutoLootModal } from './components/AutoLootModal';
 import { BankView } from './components/BankView';
 import { CharacterCreator } from './components/CharacterCreator';
 import { CollectionLogView } from './components/CollectionLogView';
@@ -172,6 +173,7 @@ export const App: React.FC = () => {
         <InventorySidebar />
       </div>
       <ModalsAndToasts />
+      <AutoLootModal />
       {!state.characterCreated && (
         <CharacterCreator
           mode="create"

@@ -16,9 +16,9 @@ export const FactionsView: React.FC = () => {
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
           <Sprite spriteKey="sys_factions" size={48} />
           <div>
-            <h1 className="page-title">The Four Great Houses</h1>
+            <h1 className="page-title">Great Houses (Factions)</h1>
             <p className="page-subtitle">
-              Long-term mastery up to Rank {MAX_FACTION_RANK} per House! Unlock powerful milestone perks at Ranks 5, 10, 15, and 20.
+              Swear an Oath to <strong>1 House at a time</strong> (switch free anytime) for its active Oath Favor. All 4 Houses&apos; Rank Passives &amp; Milestones (R5/10/15/20) stay active permanently!
             </p>
           </div>
         </div>

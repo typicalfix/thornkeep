@@ -20,10 +20,14 @@ export const CultivatingView: React.FC = () => {
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
           <Sprite spriteKey="skill_cultivating" size={48} />
           <div>
-            <h1 className="page-title">Cultivating Plots</h1>
+            <h1 className="page-title">Farming Plots</h1>
             <p className="page-subtitle">
               All plots grow in parallel in real time — even while fighting World Bosses or offline!
             </p>
+            <div style={{ fontSize: 11.5, color: 'var(--text-dim)', marginTop: 4 }}>
+              <strong>Allotment</strong> = Healing Food · <strong>Herb</strong> = Alchemy Herbs · <strong>Spirit</strong> = Endgame Fruit.
+              Seeds drop from Logging, Hunting, Heisting, Chests &amp; Monsters.
+            </div>
             <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
               <span className="badge badge-gold tabular">Lv {s.level}/100</span>
               <span className="badge badge-safe tabular">Yield: {Math.round(mods.farmYieldMult * 100)}%</span>
@@ -31,9 +35,49 @@ export const CultivatingView: React.FC = () => {
             </div>
           </div>
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button type="button" className="btn btn-sm" onClick={toggleAutoReplant}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={toggleAutoReplant}
+            title="Automatically replant the same seed after harvesting when unlocked"
+          >
             Auto-Replant: {state.autoReplantEnabled ? 'ON' : 'OFF'}
+          </button>
+          <button
+            type="button"
+            className="btn btn-gold"
+            onClick={() => {
+              const emptyPlots = state.cultivatingPlots.filter((p) => p.unlocked && !p.seedId);
+              const pool = new Map<string, number>();
+              for (const sd of seeds) {
+                pool.set(sd.id, (state.bank[sd.id] ?? 0) + (state.inventory?.[sd.id] ?? 0));
+              }
+              for (const plot of emptyPlots) {
+                const best = seeds
+                  .filter((sd) => sd.cropType === plot.plotType && (pool.get(sd.id) ?? 0) > 0)
+                  .sort((a, b) => (b.farmXp ?? 0) - (a.farmXp ?? 0))[0];
+                if (best) {
+                  plantSeed(plot.id, best.id, false);
+                  pool.set(best.id, Math.max(0, (pool.get(best.id) ?? 0) - 1));
+                }
+              }
+            }}
+            disabled={
+              !state.cultivatingPlots.some(
+                (p) =>
+                  p.unlocked &&
+                  !p.seedId &&
+                  seeds.some(
+                    (sd) =>
+                      sd.cropType === p.plotType &&
+                      (state.bank[sd.id] ?? 0) + (state.inventory?.[sd.id] ?? 0) > 0,
+                  ),
+              )
+            }
+            title="Automatically plants your highest-XP owned matching seed into every empty plot"
+          >
+            <Sprout size={14} /> Plant All Empty
           </button>
           <button type="button" className="btn btn-emerald" disabled={!anyReady} onClick={harvestAllPlots}>
             <Check size={14} /> Harvest All Ready
@@ -146,7 +190,7 @@ export const CultivatingView: React.FC = () => {
                           <div>
                             <div style={{ fontSize: 12, fontWeight: 600 }}>{sd.name}</div>
                             <div className="tabular" style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
-                              Own {qty} · {formatDuration(sd.growTimeMs ?? 60_000)}
+                              Own {qty} · {formatDuration(sd.growTimeMs ?? 60_000)} · +{Math.floor((sd.farmXp ?? 0) * mods.skillXpMult('cultivating'))} XP
                             </div>
                           </div>
                         </div>

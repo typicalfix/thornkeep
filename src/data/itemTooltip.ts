@@ -21,7 +21,7 @@ export function buildItemStatBadges(item: ItemDef, refineLevel = 0): string[] {
     if (s.damageReduction) badges.push(`+${r(s.damageReduction)}% DR`);
     if (s.maxHpBonus) badges.push(`+${r(s.maxHpBonus)} Max HP`);
     if (s.hazardResist) badges.push(`+${s.hazardResist}% HazRes`);
-    if (s.prayerBonus) badges.push(`+${s.prayerBonus} Devotion`);
+    if (s.prayerBonus) badges.push(`+${s.prayerBonus} Blessings`);
     if (s.toolSpeedPct && s.toolSkill) badges.push(`+${s.toolSpeedPct}% ${SKILLS[s.toolSkill].name} Spd`);
     if (s.toolYieldPct) badges.push(`+${s.toolYieldPct}% Double Yield`);
   }
@@ -53,7 +53,7 @@ export function buildItemModifierBadges(item: ItemDef): string[] {
   if (m.slayerCoinsPct) badges.push(`+${m.slayerCoinsPct}% Bounty Marks`);
   if (m.chestLuckPct) badges.push(`+${m.chestLuckPct}% Chest Luck`);
   if (m.foodHealingPct) badges.push(`+${m.foodHealingPct}% Food Heal`);
-  if (m.prayerCostReductionPct) badges.push(`-${m.prayerCostReductionPct}% Devotion Drain`);
+  if (m.prayerCostReductionPct) badges.push(`-${m.prayerCostReductionPct}% Blessing Drain`);
   if (m.preservationPct) badges.push(`+${m.preservationPct}% Preservation`);
   if (m.doublingPct) badges.push(`+${m.doublingPct}% Double Loot`);
   if (m.intervalReductionPct) badges.push(`-${m.intervalReductionPct}% Interval`);
@@ -85,7 +85,7 @@ export function buildItemTooltipLines(item: ItemDef, qty?: number, refineLevel =
 
   if (item.healAmount) lines.push(`Restores ${item.healAmount} HP when eaten.`);
   if (item.prayerRestore) {
-    lines.push(`Restores ${Math.ceil(item.prayerRestore * 1.3)} Devotion (auto-bury: ${Math.ceil(item.prayerRestore * 1.5 * 1.3)}) & grants Devotion XP.`);
+    lines.push(`Restores ${Math.ceil(item.prayerRestore * 1.3)} Blessing Pts (auto-bury: ${Math.ceil(item.prayerRestore * 1.5 * 1.3)}) & grants Blessings XP.`);
   }
   if (item.potionCharges) lines.push(`Charges: ${item.potionCharges} actions/attacks per vial.`);
   if (item.isEternal) lines.push('∞ Eternal Artifact: +40% stats, shares set bonuses & CARRIES OVER REBIRTH!');

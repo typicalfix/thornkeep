@@ -127,7 +127,7 @@ export const CollectionLogView: React.FC = () => {
           <div style={{ flex: 1, minWidth: 0 }}>
             <h1 className="page-title">Collection Log</h1>
             <p className="page-subtitle">
-              Track every item, unique relic, shiny variant, monster, world boss, and pet across Thornkeep.
+              Track every item, unique relic, shiny variant, monster, world boss, and pet across Thornkeep — discovering entries unlocks <strong>10 permanent stacking buffs!</strong>
             </p>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 8, maxWidth: 460 }}>
               <div className="bar-track" style={{ flex: 1, height: 10 }}>

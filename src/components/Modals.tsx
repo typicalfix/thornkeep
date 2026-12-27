@@ -326,7 +326,7 @@ export const ModalsAndToasts: React.FC = () => {
                 Gameplay &amp; Automation Toggles
               </div>
               <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span>Auto-Heal Food (Combat, Larceny &amp; Wayfaring)</span>
+                <span>Auto-Heal Food (Combat, Heisting &amp; Acrobatics)</span>
                 <input type="checkbox" checked={state.autoEatEnabled} onChange={toggleAutoEat} />
               </label>
               <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -339,7 +339,7 @@ export const ModalsAndToasts: React.FC = () => {
                 />
               </label>
               <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span>Auto-Replant Cultivating Seeds</span>
+                <span>Auto-Replant Farming Seeds</span>
                 <input
                   type="checkbox"
                   disabled={(state.qolUpgrades.qol_auto_replant ?? 0) < 1}
