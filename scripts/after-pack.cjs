@@ -3,8 +3,25 @@ const path = require('node:path');
 
 exports.default = async function afterPack(context) {
   if (context.electronPlatformName !== 'win32') return;
+  const appOutDir = context.appOutDir;
+
+  // Prune unused Chromium locales (~40 MB saved -> much faster portable self-extraction!)
+  const localesDir = path.join(appOutDir, 'locales');
+  if (fs.existsSync(localesDir)) {
+    for (const file of fs.readdirSync(localesDir)) {
+      if (file.toLowerCase() !== 'en-us.pak') {
+        fs.rmSync(path.join(localesDir, file), { force: true });
+      }
+    }
+  }
+  // Remove stray node_modules inside unpacked app dir if ever created
+  const strayNm = path.join(appOutDir, 'resources', 'app', 'node_modules');
+  if (fs.existsSync(strayNm)) {
+    fs.rmSync(strayNm, { recursive: true, force: true });
+  }
+
   const productName = context.packager.appInfo.productName;
-  const exePath = path.join(context.appOutDir, `${productName}.exe`);
+  const exePath = path.join(appOutDir, `${productName}.exe`);
   const icoPath = path.join(context.packager.projectDir, 'public', 'assets', 'sprites', 'branding', 'app_icon.ico');
 
   if (!fs.existsSync(exePath) || !fs.existsSync(icoPath)) {
@@ -12,6 +29,7 @@ exports.default = async function afterPack(context) {
     return;
   }
 
+  const verParts = String(context.packager.appInfo.version || '1.0.0').split('.').map((n) => parseInt(n, 10) || 0);
   const ResEdit = await import('resedit');
   const exeBuf = fs.readFileSync(exePath);
   const exe = ResEdit.NtExecutable.from(exeBuf);
@@ -28,8 +46,8 @@ exports.default = async function afterPack(context) {
   const viList = ResEdit.Resource.VersionInfo.fromEntries(res.entries);
   const vi = viList[0];
   if (vi) {
-    vi.setFileVersion(1, 1, 0, 0, 1033);
-    vi.setProductVersion(1, 1, 0, 0, 1033);
+    vi.setFileVersion(verParts[0] || 1, verParts[1] || 0, verParts[2] || 0, 0, 1033);
+    vi.setProductVersion(verParts[0] || 1, verParts[1] || 0, verParts[2] || 0, 0, 1033);
     vi.setStringValues(
       { lang: 1033, codepage: 1200 },
       {

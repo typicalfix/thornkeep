@@ -7,7 +7,17 @@ import { PETS } from '../data/realmSystems';
 import { SKILLS } from '../data/skills';
 import { computeCombatLevel, levelForXp, MAX_SKILL_LEVEL } from '../data/xp';
 import { isSalvageableItem, resolveAutoLootAction, rollSalvageOutput } from './salvageEngine';
-import type { AdventureLogEntry, AgilityStance, ComputedModifiers, EquipmentSlot, GameState, NonCombatSkillId, SkillId } from '../types/game';
+import type {
+  AdventureLogEntry,
+  AgilityStance,
+  CombatStyle,
+  ComputedModifiers,
+  EquipmentSlot,
+  GameState,
+  NonCombatSkillId,
+  PetDef,
+  SkillId,
+} from '../types/game';
 
 export interface TickEvents {
   xpGained: Partial<Record<SkillId, number>>;
@@ -133,14 +143,15 @@ export function rollShinyItemId(
 ): string {
   const baseDef = ITEMS[itemId];
   if (!canBeShiny(baseDef)) return itemId;
-  const frenzyBonus = state.frenzyRemainingMs > 0 ? 2.0 : 1;
-  const lensBonus = (state.qolUpgrades.qol_shiny_lens ?? 0) * 0.015;
+  const frenzyBonus = state.frenzyRemainingMs > 0 ? 1.65 : 1;
+  const lensBonus = (state.qolUpgrades.qol_shiny_lens ?? 0) * 0.01;
+  const gearMult = mods.shinyGearChanceMult ?? 1;
   const shinyChance = Math.min(
-    0.5,
-    (baseChance + lensBonus) * frenzyBonus * Math.max(1, mods.dropRateMult * 0.65 + 0.35),
+    0.4,
+    (baseChance + lensBonus) * frenzyBonus * Math.max(1, mods.dropRateMult * 0.55 + 0.45) * gearMult,
   );
-  // Ultra-rare ∞ Eternal roll (~6.5% of shiny chance — stronger than Shiny & carries over Rebirth!)
-  const eternalChance = Math.min(0.06, shinyChance * 0.065);
+  // Ultra-rare ∞ Eternal roll (~6% of shiny chance — stronger than Shiny & carries over Rebirth!)
+  const eternalChance = Math.min(0.05, shinyChance * 0.06);
   const roll = rng();
   if (roll < eternalChance) {
     const eternalId = toEternalId(itemId);
@@ -214,7 +225,9 @@ export function tryAutoHandleLootDrop(
 
   // Auto-Salvage
   const mastery = state.qolUpgrades.qol_salvage_mastery ?? 0;
-  const out = rollSalvageOutput(itemId, count, mastery, rng);
+  const extraMatPct = state.equippedEmberEchoes?.includes('echo_prismatic_anvil') && state.rebirthCount >= 1 ? 20 : 0;
+  const extraUpgChance = state.equippedEmberEchoes?.includes('echo_prismatic_anvil') && state.rebirthCount >= 1 ? 0.1 : 0;
+  const out = rollSalvageOutput(itemId, count, mastery, rng, extraMatPct, extraUpgChance);
   state.totalItemsSalvaged = (state.totalItemsSalvaged ?? 0) + count;
   const summaryParts: string[] = [];
   for (const [mid, mq] of Object.entries(out)) {
@@ -272,7 +285,9 @@ export function salvageItemInState(
   }
 
   const mastery = state.qolUpgrades.qol_salvage_mastery ?? 0;
-  const items = rollSalvageOutput(itemId, count, mastery, rng);
+  const extraMatPct = state.equippedEmberEchoes?.includes('echo_prismatic_anvil') && state.rebirthCount >= 1 ? 20 : 0;
+  const extraUpgChance = state.equippedEmberEchoes?.includes('echo_prismatic_anvil') && state.rebirthCount >= 1 ? 0.1 : 0;
+  const items = rollSalvageOutput(itemId, count, mastery, rng, extraMatPct, extraUpgChance);
   state.totalItemsSalvaged = (state.totalItemsSalvaged ?? 0) + count;
   for (const [mid, mq] of Object.entries(items)) {
     if (mq <= 0) continue;
@@ -335,7 +350,7 @@ export function rollChestLoot(
             }
           } else if (baseIt?.slot && baseIt.kind !== 'potion') {
             for (let k = 0; k < q; k++) {
-              const finalId = rollShinyItemId(state, entry.itemId, 0.055, mods, rng, ev, `From ${chest.name}`);
+              const finalId = rollShinyItemId(state, entry.itemId, 0.04, mods, rng, ev, `From ${chest.name}`);
               const handled = tryAutoHandleLootDrop(state, finalId, 1, rng, ev, dest, false);
               if (handled.handled) {
                 if (handled.action === 'sell') {
@@ -476,6 +491,7 @@ export function getOwnedQty(state: GameState, itemId: string): number {
 }
 
 export function eatFood(state: GameState, mods: ComputedModifiers, ev?: TickEvents): boolean {
+  if (state.activeCombat && mods.disableCombatFood) return false;
   const foodId = state.equippedFoodId;
   if (!foodId) return false;
   const item = ITEMS[foodId];
@@ -493,6 +509,7 @@ export function eatFood(state: GameState, mods: ComputedModifiers, ev?: TickEven
 }
 
 export function tryAutoEat(state: GameState, mods: ComputedModifiers, ev?: TickEvents): boolean {
+  if (state.activeCombat && mods.disableCombatFood) return false;
   if (
     !state.autoEatEnabled ||
     mods.autoEatTier <= 0 ||
@@ -651,6 +668,73 @@ export function consumeEquippedPotionCharge(state: GameState): void {
       }
     }
   }
+}
+
+export function scorePetForCombatStyle(pet: PetDef, style: CombatStyle): number {
+  const m = pet.passiveModifiers;
+  const styleBonus =
+    style === 'melee'
+      ? m.meleeDamagePct ?? 0
+      : style === 'ranged'
+        ? m.rangedDamagePct ?? 0
+        : m.magicDamagePct ?? 0;
+  // Exact style bonus dominates, then global damage, speed, crit, lifesteal, DR, and companion power
+  return (
+    styleBonus * 1000 +
+    (m.damagePct ?? 0) * 40 +
+    (m.attackSpeedPct ?? 0) * 25 +
+    (m.critChancePct ?? 0) * 20 +
+    (m.critDamagePct ?? 0) * 12 +
+    (m.lifestealPct ?? 0) * 15 +
+    (m.damageReductionPct ?? 0) * 18 +
+    (pet.companionSkillKind === 'strike' || pet.companionSkillKind === 'hex' ? pet.companionSkillPower * 0.5 : 0)
+  );
+}
+
+export function selectBestCombatPet(state: GameState, style: CombatStyle): PetDef | null {
+  if (!state.ownedPets || state.ownedPets.length === 0) return null;
+  let best: PetDef | null = null;
+  let bestScore = -1;
+  for (const pet of PETS) {
+    if (!state.ownedPets.includes(pet.id)) continue;
+    const score = scorePetForCombatStyle(pet, style);
+    if (score > bestScore) {
+      bestScore = score;
+      best = pet;
+    }
+  }
+  return best;
+}
+
+export function autoEquipMatchingPet(
+  state: GameState,
+  opts: { skillId?: SkillId; combatStyle?: CombatStyle; zoneId?: string; isBoss?: boolean; bossId?: string },
+): string | null {
+  if ((state.qolUpgrades.qol_auto_pet ?? 0) < 1 || !state.autoEquipPetEnabled) return null;
+  let match: PetDef | null = null;
+  if (opts.skillId) {
+    match =
+      PETS.find((p) => p.sourceType === 'skill' && p.sourceSkill === opts.skillId && state.ownedPets.includes(p.id)) ??
+      null;
+  } else {
+    // Combat: pick the owned pet with the highest bonus for the active Combat Style (Melee/Ranged/Magic)!
+    match = selectBestCombatPet(state, opts.combatStyle ?? state.combatStyle);
+    if (!match && opts.isBoss && opts.bossId) {
+      match =
+        PETS.find((p) => p.sourceType === 'boss' && p.sourceBossId === opts.bossId && state.ownedPets.includes(p.id)) ??
+        null;
+    }
+    if (!match && opts.zoneId) {
+      match =
+        PETS.find((p) => p.sourceType === 'combat' && p.sourceZoneId === opts.zoneId && state.ownedPets.includes(p.id)) ??
+        null;
+    }
+  }
+  if (match && state.activePetId !== match.id) {
+    state.activePetId = match.id;
+    return match.name;
+  }
+  return null;
 }
 
 export function rollPetDrop(
@@ -864,7 +948,7 @@ function runSingleStandardAction(
     if (canBeShiny(outItem)) {
       const total = out.qty * qtyMult;
       for (let i = 0; i < total; i++) {
-        const finalId = rollShinyItemId(state, out.itemId, 0.04, mods, rng, ev, 'Forged Shiny');
+        const finalId = rollShinyItemId(state, out.itemId, 0.03, mods, rng, ev, 'Forged Shiny');
         if (!tryAutoHandleLootDrop(state, finalId, 1, rng, ev, skillDest, true).handled) {
           if (skillDest === 'bank') addItemToBank(state, finalId, 1, ev);
           else addItemToInventory(state, finalId, 1, ev);
@@ -940,6 +1024,10 @@ function runSingleStandardAction(
   if (state.activeTask) state.activeTask.xpGainedSession += xpGain;
 
   state.totalActionsCompleted += 1;
+  if (mods.activeTrials?.has('trial_ascetic_rush')) {
+    if (!state.challengeStats) state.challengeStats = {};
+    state.challengeStats.asceticActions = (state.challengeStats.asceticActions ?? 0) + 1;
+  }
   if (skillId === 'smithing' || skillId === 'cooking' || skillId === 'fletching' || skillId === 'crafting' || skillId === 'alchemy') {
     state.totalCrafts += 1;
   }
@@ -957,9 +1045,10 @@ function runSingleStandardAction(
     advanceContracts(state, 'craft', 1);
   }
 
-  // Golden Frenzy Surge Meter (accelerated by Kinetic Catalyst upgrade!)
-  if (state.frenzyRemainingMs <= 0) {
-    const chargeGain = Math.round(5 * (1 + (state.qolUpgrades.qol_frenzy_charge ?? 0) * 0.2));
+  // Golden Frenzy Surge Meter (accelerated by Kinetic Catalyst & Chrono Surge Echo; disabled in Ascetic Rush!)
+  if (!mods.disableFrenzy && state.frenzyRemainingMs <= 0) {
+    const echoMult = mods.activeEchoes?.has('echo_chrono_surge') ? 1.35 : 1;
+    const chargeGain = Math.round(5 * (1 + (state.qolUpgrades.qol_frenzy_charge ?? 0) * 0.2) * echoMult);
     state.surgeCharge = Math.min(100, (state.surgeCharge ?? 0) + chargeGain);
     if (state.surgeCharge >= 100) {
       state.surgeCharge = 0;
@@ -967,7 +1056,7 @@ function runSingleStandardAction(
       ev.sounds.push('levelup');
       ev.notifications.push({
         title: '⚡ GOLDEN FRENZY!',
-        body: `${Math.round(mods.frenzyDurationMs / 1000)}s: +125% Speed, +75% Double, +45% XP, +35% DMG & 2× Shiny!`,
+        body: `${Math.round(mods.frenzyDurationMs / 1000)}s: +125% Speed, +75% Double, +45% XP, +35% DMG & 1.65× Shiny!`,
         tone: 'gold',
         spriteKey: 'skill_firemaking',
       });
@@ -1122,6 +1211,10 @@ export function resolveAgilityTrialRun(
   const success = rng() < stCfg.successChance;
 
   state.totalActionsCompleted += 1;
+  if (mods.activeTrials?.has('trial_ascetic_rush')) {
+    if (!state.challengeStats) state.challengeStats = {};
+    state.challengeStats.asceticActions = (state.challengeStats.asceticActions ?? 0) + 1;
+  }
   if (success) {
     state.agilityCombo = Math.min(10, (state.agilityCombo ?? 0) + 1);
     if (state.agilityCombo > (state.agilityBestCombo ?? 0)) state.agilityBestCombo = state.agilityCombo;
@@ -1152,8 +1245,9 @@ export function resolveAgilityTrialRun(
       else addItemToInventory(state, 'mat_refine_stone', 1, ev);
     }
     maybeRollShrineBlessing(state, state.agilityStance === 'reckless' ? 0.014 : 0.006, rng, ev);
-    if (state.frenzyRemainingMs <= 0) {
-      const chargeGain = Math.round(4 * (1 + (state.qolUpgrades.qol_frenzy_charge ?? 0) * 0.2));
+    if (!mods.disableFrenzy && state.frenzyRemainingMs <= 0) {
+      const echoMult = mods.activeEchoes?.has('echo_chrono_surge') ? 1.35 : 1;
+      const chargeGain = Math.round(4 * (1 + (state.qolUpgrades.qol_frenzy_charge ?? 0) * 0.2) * echoMult);
       state.surgeCharge = Math.min(100, (state.surgeCharge ?? 0) + chargeGain);
       if (state.surgeCharge >= 100) {
         state.surgeCharge = 0;
@@ -1161,7 +1255,7 @@ export function resolveAgilityTrialRun(
         ev.sounds.push('levelup');
         ev.notifications.push({
           title: '⚡ GOLDEN FRENZY!',
-          body: `${Math.round(mods.frenzyDurationMs / 1000)}s: +125% Speed, +75% Double, +45% XP, +35% DMG & 2× Shiny!`,
+          body: `${Math.round(mods.frenzyDurationMs / 1000)}s: +125% Speed, +75% Double, +45% XP, +35% DMG & 1.65× Shiny!`,
           tone: 'gold',
           spriteKey: 'skill_firemaking',
         });

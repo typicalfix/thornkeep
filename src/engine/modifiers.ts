@@ -4,7 +4,7 @@ import { ARMOR_SETS, ITEMS } from '../data/items';
 // Global XP pace calibrated for steady early/mid progression
 export const GLOBAL_XP_PACE = 0.54;
 import {
-  ACHIEVEMENTS,
+  ACHIEVEMENTS_BY_ID,
   FACTION_MILESTONES,
   FACTIONS,
   factionRankFromRep,
@@ -13,15 +13,24 @@ import {
   REBIRTH_MILESTONES,
   REBIRTH_TALENTS,
   SHOP_UPGRADES_BY_ID,
+  WORLD_EVENT_DURATION_MS,
 } from '../data/realmSystems';
-import { AGILITY_OBSTACLES, PRAYERS_BY_ID } from '../data/supportSystems';
+import {
+  CHALLENGES_BY_ID,
+  EMBER_ECHOES_BY_ID,
+  getUnlockedEchoSlots,
+  REBIRTH_TRIALS_BY_ID,
+} from '../data/rebirthMechanics';
+import { AGILITY_OBSTACLES_BY_ID, PRAYERS_BY_ID } from '../data/supportSystems';
 import { SKILLS } from '../data/skills';
 import type {
   ArmorSetId,
   CombatStyle,
   ComputedModifiers,
+  EmberEchoId,
   GameState,
   ModifierBundle,
+  RebirthTrialId,
   SkillId,
 } from '../types/game';
 
@@ -213,8 +222,12 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
         weaponIntervalMs = item.stats.attackIntervalMs;
       }
       if (item.stats.toolSkill) {
-        toolSpeed[item.stats.toolSkill] = (toolSpeed[item.stats.toolSkill] ?? 0) + (item.stats.toolSpeedPct ?? 0);
-        toolYield[item.stats.toolSkill] = (toolYield[item.stats.toolSkill] ?? 0) + (item.stats.toolYieldPct ?? 0);
+        const toolReqMet =
+          !item.levelReq || !item.skillReq || (state.skills[item.skillReq]?.level ?? 1) >= item.levelReq;
+        if (toolReqMet) {
+          toolSpeed[item.stats.toolSkill] = (toolSpeed[item.stats.toolSkill] ?? 0) + (item.stats.toolSpeedPct ?? 0);
+          toolYield[item.stats.toolSkill] = (toolYield[item.stats.toolSkill] ?? 0) + (item.stats.toolYieldPct ?? 0);
+        }
       }
     }
 
@@ -261,27 +274,66 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     acc.damagePct += 20;
   }
 
-  // Battle Overdrive (Combat Frenzy! Scaled by Slayer Overdrive Core ranks!)
+  // Post-Rebirth Ember Echoes & Active Ascended Trials
+  const activeEchoes = new Set<EmberEchoId>();
+  const echoSlotCap = getUnlockedEchoSlots(state.rebirthCount);
+  if (echoSlotCap > 0 && Array.isArray(state.equippedEmberEchoes)) {
+    for (const eid of state.equippedEmberEchoes.slice(0, echoSlotCap)) {
+      const def = EMBER_ECHOES_BY_ID[eid];
+      if (!def || state.rebirthCount < def.rebirthReq) continue;
+      activeEchoes.add(eid);
+      merge(acc, def.modifiers, 1);
+    }
+  }
+
+  const activeTrials = new Set<RebirthTrialId>();
+  let disableCombatFood = false;
+  let disableFrenzy = false;
+  let trialEnemyHpMult = 1;
+  let trialEnemyHitMult = 1;
+  let trialShardBonusPct = 0;
+  let trialShinyMonsterMult = 1;
+  let trialShinyGearMult = 1;
+  if (state.rebirthCount >= 1 && Array.isArray(state.activeRebirthTrials)) {
+    for (const tid of state.activeRebirthTrials) {
+      const def = REBIRTH_TRIALS_BY_ID[tid];
+      if (!def) continue;
+      activeTrials.add(tid);
+      merge(acc, def.modifiers, 1);
+      if (def.disableCombatFood) disableCombatFood = true;
+      if (def.disableFrenzy) disableFrenzy = true;
+      if (def.enemyHpMult) trialEnemyHpMult *= def.enemyHpMult;
+      if (def.enemyHitMult) trialEnemyHitMult *= def.enemyHitMult;
+      if (def.shardBonusPct) trialShardBonusPct += def.shardBonusPct;
+      if (def.shinyMonsterMult) trialShinyMonsterMult *= def.shinyMonsterMult;
+      if (def.shinyGearMult) trialShinyGearMult *= def.shinyGearMult;
+    }
+  }
+
+  // Battle Overdrive (Combat Frenzy! Scaled by Slayer Overdrive Core ranks & Chrono Surge Echo!)
   const slOdPow = state.slayerUpgrades.slayerOverdrivePow ?? 0;
   if (state.activeCombat && (state.activeCombat.combatOverdriveMs ?? 0) > 0) {
-    acc.attackSpeedPct += 40 + slOdPow * 8;
+    acc.attackSpeedPct += 40 + slOdPow * 8 + (activeEchoes.has('echo_chrono_surge') ? 20 : 0);
     acc.damagePct += 30 + slOdPow * 10;
     acc.critChancePct += 18 + slOdPow * 4;
     acc.lifestealPct += 6 + slOdPow * 2;
   }
 
-  // SUPERCHARGED Golden Frenzy Surge (+45% XP, ~2.25× Speed, +75% Double Loot, +35% DMG & 2× Shiny!)
-  if (state.frenzyRemainingMs > 0) {
+  // SUPERCHARGED Golden Frenzy Surge (+45% XP, ~2.25× Speed, +75% Double Loot, +35% DMG & 1.65× Shiny!)
+  if (!disableFrenzy && state.frenzyRemainingMs > 0) {
     acc.globalXpPct += 45;
     acc.intervalReductionPct += 56; // ~2.25x speed
     acc.doublingPct += 75;
     acc.damagePct += 35;
   }
 
-  // Combat Kill Streak (+1% Gold/kill up to +30%, +0.5% Drop/kill up to +15%)
+  // Combat Kill Streak (+1% Gold / +0.5% Drop per kill up to 30; doubled to 60 cap with Soul Harvest Echo!)
+  const hasSoulHarvest = activeEchoes.has('echo_soul_harvest');
+  const maxKillStreak = hasSoulHarvest ? 60 : 30;
   if (state.killStreak > 0) {
-    acc.goldPct += Math.min(30, state.killStreak);
-    acc.dropRatePct += Math.min(15, state.killStreak * 0.5);
+    const capped = Math.min(maxKillStreak, state.killStreak);
+    acc.goldPct += capped * (hasSoulHarvest ? 2 : 1);
+    acc.dropRatePct += capped * (hasSoulHarvest ? 1 : 0.5);
   }
 
   // Active Shrine Blessing (Random RNG micro-buff)
@@ -372,10 +424,10 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     acc.globalXpPct += state.bonfireBonusPct;
   }
 
-  // 6. Agility Course Obstacles
+  // 6. Agility Course Obstacles (O(1) lookup)
   for (const obsId of state.agilityCourse) {
     if (!obsId) continue;
-    const obs = AGILITY_OBSTACLES.find((o) => o.id === obsId);
+    const obs = AGILITY_OBSTACLES_BY_ID[obsId];
     if (obs) merge(acc, obs.modifiers, 1);
   }
 
@@ -468,10 +520,16 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     merge(acc, ms.modifiers, 1);
   }
 
-  // 11. Achievements
+  // 11. Achievements & Claimed Challenges (O(1) lookup)
   for (const achId of state.unlockedAchievements) {
-    const ach = ACHIEVEMENTS.find((a) => a.id === achId);
+    const ach = ACHIEVEMENTS_BY_ID[achId];
     if (ach) merge(acc, ach.modifiers, 1);
+  }
+  if (Array.isArray(state.claimedChallenges)) {
+    for (const chId of state.claimedChallenges) {
+      const ch = CHALLENGES_BY_ID[chId];
+      if (ch) merge(acc, ch.modifiers, 1);
+    }
   }
 
   // 12. Rebirth Count Permanent Multipliers, Milestones & Talents
@@ -505,12 +563,23 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
   const maxOfflineHours = 24 + (state.qolUpgrades.qol_offline_cap ?? 0) * 24;
   const combatSurgeGainMult =
     (1 + (state.huntingUpgrades.hunt_overdrive ?? 0) * 0.12) *
-    (1 + (state.slayerUpgrades.slayerSurgeCharge ?? 0) * 0.2);
+    (1 + (state.slayerUpgrades.slayerSurgeCharge ?? 0) * 0.2) *
+    (activeEchoes.has('echo_chrono_surge') ? 1.35 : 1);
   const overdriveDurationMs = 14_000 + (state.slayerUpgrades.slayerOverdriveDur ?? 0) * 3_000;
-  const specialCooldownMs = Math.max(5_000, 12_000 - (state.slayerUpgrades.slayerSpecCd ?? 0) * 1_250);
+  const specialCooldownMs = Math.max(
+    4_000,
+    12_000 -
+      (state.slayerUpgrades.slayerSpecCd ?? 0) * 1_250 -
+      (activeEchoes.has('echo_chrono_surge') ? 1_500 : 0),
+  );
   const slLure = state.slayerUpgrades.slayerVariantLure ?? 0;
-  const shinyMonsterChance = Math.min(0.2, 0.05 + slLure * 0.015);
-  const bossDamageMult = 1 + (state.slayerUpgrades.slayerBossDmg ?? 0) * 0.08;
+  const shinyMonsterChance = Math.min(0.32, (0.05 + slLure * 0.015) * trialShinyMonsterMult);
+  const shinyGearChanceMult =
+    (activeEchoes.has('echo_prismatic_anvil') ? 1.25 : 1) * trialShinyGearMult;
+  const salvageMatBonusPct = activeEchoes.has('echo_prismatic_anvil') ? 20 : 0;
+  const salvageUpgradeChanceBonus = activeEchoes.has('echo_prismatic_anvil') ? 0.1 : 0;
+  const bossDamageMult =
+    1 + (state.slayerUpgrades.slayerBossDmg ?? 0) * 0.08 + (activeEchoes.has('echo_boss_breaker') ? 0.3 : 0);
 
   return {
     globalXpMult,
@@ -575,6 +644,17 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     overdrivePowerRank: slOdPow,
     specialCooldownMs,
     shinyMonsterChance,
+    shinyGearChanceMult,
+    salvageMatBonusPct,
+    salvageUpgradeChanceBonus,
+    disableCombatFood,
+    disableFrenzy,
+    trialEnemyHpMult,
+    trialEnemyHitMult,
+    trialShardBonusPct,
+    activeEchoes,
+    activeTrials,
+    maxKillStreak,
     bossDamageMult,
     collectionMilestoneCount: unlockedColMilestones.length,
     uniqueEffects,
@@ -584,4 +664,21 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     toolYieldPct: (s) => toolYield[s] ?? 0,
     maxOfflineHours,
   };
+}
+
+// WeakMap cache keyed by state object reference & 15-min world-event slot for O(1) React UI reuse
+const uiModCache = new WeakMap<
+  GameState,
+  { slot: number; offset: number; mods: ComputedModifiers }
+>();
+
+export function getCachedUiModifiers(state: GameState, nowMs = Date.now()): ComputedModifiers {
+  const slot = Math.floor(nowMs / WORLD_EVENT_DURATION_MS);
+  const hit = uiModCache.get(state);
+  if (hit && hit.slot === slot && hit.offset === state.worldEventSeedOffset) {
+    return hit.mods;
+  }
+  const mods = computeModifiers(state, nowMs);
+  uiModCache.set(state, { slot, offset: state.worldEventSeedOffset, mods });
+  return mods;
 }

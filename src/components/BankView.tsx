@@ -37,10 +37,11 @@ import { SORT_MODE_LABELS } from '../data/itemSort';
 import { buildItemModifierBadges, buildItemStatBadges, buildItemTooltipLines } from '../data/itemTooltip';
 import { SKILLS } from '../data/skills';
 import { formatNumber } from '../data/xp';
+import { EQUIPMENT_SET_META, isItemAllowedInSet } from '../engine/combatEngine';
 import { useGameStore } from '../engine/gameStore';
-import { computeModifiers } from '../engine/modifiers';
-import { formatSalvagePreviewLines, isSalvageableItem } from '../engine/salvageEngine';
-import type { AutoFilterMode, BankTabRule, EquipmentSlot, EquipmentTag, ItemDef, SortMode } from '../types/game';
+import { computeModifiers, getCachedUiModifiers } from '../engine/modifiers';
+import { formatSalvagePreviewLines, isSalvageableItem, ownsEternalVariant, ownsShinyOrEternalVariant } from '../engine/salvageEngine';
+import type { AutoFilterMode, BankTabRule, EquipmentSetIndex, EquipmentSlot, EquipmentTag, ItemDef, SortMode } from '../types/game';
 import { resolveHeroPortraitSrc } from './CharacterCreator';
 import { Sprite } from './Sprite';
 import { Tooltip } from './Tooltip';
@@ -112,6 +113,7 @@ export const BankView: React.FC = () => {
     salvageAllUnlockedSpareGear,
     setAutoLootItemOverride,
     setShowAutoLootModal,
+    updateSettings,
     openChest,
     toggleAutoOpenChests,
     equipFood,
@@ -147,15 +149,16 @@ export const BankView: React.FC = () => {
   const [showTagPicker, setShowTagPicker] = useState(false);
 
   // Local Bank loadout editor index — changing gear or browsing sets in Bank NEVER changes the active combat loadout!
-  const [editingSetIdx, setEditingSetIdx] = useState<0 | 1 | 2>(state.activeEquipmentSet);
+  const [editingSetIdx, setEditingSetIdx] = useState<EquipmentSetIndex>(state.activeEquipmentSet);
 
   const maxSets = 1 + (state.qolUpgrades.qol_equip_sets ?? 0);
-  const safeEditingIdx = (editingSetIdx < maxSets ? editingSetIdx : state.activeEquipmentSet) as 0 | 1 | 2;
+  const safeEditingIdx = (editingSetIdx < maxSets ? editingSetIdx : state.activeEquipmentSet) as EquipmentSetIndex;
+  const editingMeta = EQUIPMENT_SET_META[safeEditingIdx];
   const isEditingActiveSet = safeEditingIdx === state.activeEquipmentSet;
   const mods = useMemo(
     () =>
       isEditingActiveSet
-        ? computeModifiers(state)
+        ? getCachedUiModifiers(state)
         : computeModifiers({ ...state, activeEquipmentSet: safeEditingIdx }),
     [state, isEditingActiveSet, safeEditingIdx],
   );
@@ -242,6 +245,13 @@ export const BankView: React.FC = () => {
     setBankTabRules(activeCustomTab.id, next);
   };
 
+  const pickerHideSupersededNormal = state.settings.pickerHideSupersededNormal !== false;
+  const pickerHideSupersededShiny = Boolean(state.settings.pickerHideSupersededShiny);
+  const pickerHideUnusable = Boolean(state.settings.pickerHideUnusable);
+  const pickerSortMode = state.settings.pickerSortMode ?? 'level';
+
+  const RARITY_ORDER: Record<string, number> = { mythic: 6, legendary: 5, epic: 4, rare: 3, uncommon: 2, common: 1 };
+
   const pickerCandidates = useMemo(() => {
     if (!pickerSlot) return [];
     const counts: Record<string, number> = {};
@@ -251,8 +261,59 @@ export const BankView: React.FC = () => {
     for (const [id, q] of Object.entries(state.inventory ?? {})) {
       if (q > 0 && ITEMS[id]?.slot === pickerSlot) counts[id] = (counts[id] ?? 0) + q;
     }
-    return Object.entries(counts).sort((a, b) => (ITEMS[b[0]]?.levelReq ?? 0) - (ITEMS[a[0]]?.levelReq ?? 0));
-  }, [pickerSlot, state.bank, state.inventory]);
+    return Object.entries(counts)
+      .filter(([id]) => {
+        const it = ITEMS[id];
+        if (!it) return false;
+        // For fixed sets #1–#3, strictly allow only matching combat style + hybrid (+ tools/potions)
+        if (!isItemAllowedInSet(it, safeEditingIdx)) return false;
+        if (pickerHideUnusable && it.levelReq && it.skillReq && (state.skills[it.skillReq]?.level ?? 1) < it.levelReq) {
+          return false;
+        }
+        if (pickerHideSupersededNormal && !it.isShiny && !it.isEternal && ownsShinyOrEternalVariant(state, id)) {
+          return false;
+        }
+        if (pickerHideSupersededShiny && it.isShiny && ownsEternalVariant(state, id.replace(/^shiny_/, ''))) {
+          return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        const ia = ITEMS[a[0]];
+        const ib = ITEMS[b[0]];
+        if (!ia || !ib) return 0;
+        if (pickerSortMode === 'rarity') {
+          return (RARITY_ORDER[ib.rarity] ?? 0) - (RARITY_ORDER[ia.rarity] ?? 0) || (ib.levelReq ?? 0) - (ia.levelReq ?? 0);
+        }
+        if (pickerSortMode === 'power') {
+          const pwr = (it: ItemDef, id: string) => {
+            const ref = 1 + (state.itemRefinement[id] ?? 0) * 0.05;
+            const s = it.stats;
+            return (
+              ((s?.attackBonus ?? 0) +
+                (s?.strengthBonus ?? 0) +
+                (s?.rangedAttack ?? 0) +
+                (s?.rangedStrength ?? 0) +
+                (s?.magicAttack ?? 0) +
+                (s?.defenceBonus ?? 0) +
+                (s?.damageReduction ?? 0) * 4 +
+                (s?.toolSpeedPct ?? 0) * 3) *
+              ref
+            );
+          };
+          return pwr(ib, b[0]) - pwr(ia, a[0]);
+        }
+        return (ib.levelReq ?? 0) - (ia.levelReq ?? 0) || Number(Boolean(ib.isEternal)) - Number(Boolean(ia.isEternal)) || Number(Boolean(ib.isShiny)) - Number(Boolean(ia.isShiny));
+      });
+  }, [
+    pickerSlot,
+    state,
+    safeEditingIdx,
+    pickerHideSupersededNormal,
+    pickerHideSupersededShiny,
+    pickerHideUnusable,
+    pickerSortMode,
+  ]);
 
   const pickerStyleCounts = useMemo(() => {
     const counts: Record<EquipmentTag, number> = { melee: 0, ranged: 0, magic: 0, hybrid: 0 };
@@ -264,9 +325,9 @@ export const BankView: React.FC = () => {
   }, [pickerCandidates]);
 
   const filteredPickerCandidates = useMemo(() => {
-    if (pickerStyleFilter === 'all') return pickerCandidates;
+    if (editingMeta.fixedStyle !== null || pickerStyleFilter === 'all') return pickerCandidates;
     return pickerCandidates.filter(([cid]) => getEquipmentStyleTag(ITEMS[cid]) === pickerStyleFilter);
-  }, [pickerCandidates, pickerStyleFilter]);
+  }, [pickerCandidates, pickerStyleFilter, editingMeta.fixedStyle]);
 
   const totalItems = Object.values(state.bank).filter((q) => q > 0).length;
   const selectedItem = selectedId ? ITEMS[selectedId] : null;
@@ -293,25 +354,28 @@ export const BankView: React.FC = () => {
       {/* Left Panel: Equipment Loadout, Hero Card & Interactive Slot Picker */}
       <div className="panel" style={{ minWidth: 0, overflow: 'hidden' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, gap: 6, flexWrap: 'wrap' }}>
-          <h3 style={{ margin: 0, color: 'var(--gold-bright)', fontSize: 16 }}>
-            Equipment Set #{safeEditingIdx + 1}
+          <h3 style={{ margin: 0, color: editingMeta.color, fontSize: 15.5 }}>
+            Set #{safeEditingIdx + 1}: {editingMeta.label}
           </h3>
-          <div style={{ display: 'flex', gap: 4 }}>
-            {[0, 1, 2].map((idx) => (
+          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+            {EQUIPMENT_SET_META.map((meta) => (
               <button
-                key={idx}
+                key={meta.idx}
                 type="button"
-                className={`btn btn-sm ${safeEditingIdx === idx ? 'btn-gold' : ''}`}
-                disabled={idx >= maxSets}
-                onClick={() => setEditingSetIdx(idx as 0 | 1 | 2)}
+                className={`btn btn-sm ${safeEditingIdx === meta.idx ? 'btn-gold' : ''}`}
+                disabled={meta.idx >= maxSets}
+                onClick={() => {
+                  setEditingSetIdx(meta.idx);
+                  setPickerStyleFilter('all');
+                }}
                 title={
-                  idx >= maxSets
-                    ? 'Unlock extra sets in the QoL Shop'
-                    : `Inspect & edit Equipment Set #${idx + 1} (does not change active combat loadout)`
+                  meta.idx >= maxSets
+                    ? 'Unlock extra sets in the Upgrade Shop'
+                    : `Inspect & edit Set #${meta.idx + 1} (${meta.label}) — does not change active combat loadout`
                 }
               >
-                {idx + 1}
-                {state.activeEquipmentSet === idx ? ' ★' : ''}
+                {meta.idx + 1} {meta.shortLabel}
+                {state.activeEquipmentSet === meta.idx ? ' ★' : ''}
               </button>
             ))}
           </div>
@@ -440,7 +504,17 @@ export const BankView: React.FC = () => {
                 </button>
               </div>
             </div>
-            {pickerSlot !== 'tool' && pickerSlot !== 'potion' && pickerCandidates.length > 0 && (
+            {pickerSlot !== 'tool' && pickerSlot !== 'potion' && editingMeta.fixedStyle !== null && (
+              <div style={{ marginTop: 6, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <span className={`equip-tag-badge tag-${editingMeta.fixedStyle}`} style={{ fontSize: 9.5 }}>
+                  Showing {editingMeta.label} + Hybrid Only
+                </span>
+                <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                  (Use Set #4 Flex for mixed styles)
+                </span>
+              </div>
+            )}
+            {pickerSlot !== 'tool' && pickerSlot !== 'potion' && editingMeta.fixedStyle === null && pickerCandidates.length > 0 && (
               <div className="style-filter-bar">
                 <button
                   type="button"
@@ -461,6 +535,44 @@ export const BankView: React.FC = () => {
                 ))}
               </div>
             )}
+            {/* Persistent Slot Picker Filters (remembered in Settings!) */}
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginTop: 7, paddingTop: 6, borderTop: '1px solid var(--border-muted)', fontSize: 10.5, color: 'var(--text-dim)' }}>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, cursor: 'pointer' }} title="Hide normal gear if you already own its Shiny or ∞ Eternal variant">
+                <input
+                  type="checkbox"
+                  checked={pickerHideSupersededNormal}
+                  onChange={(e) => updateSettings({ pickerHideSupersededNormal: e.target.checked })}
+                />
+                Hide Normal if ✨/∞ Owned
+              </label>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, cursor: 'pointer' }} title="Hide Shiny gear if you already own its ∞ Eternal variant">
+                <input
+                  type="checkbox"
+                  checked={pickerHideSupersededShiny}
+                  onChange={(e) => updateSettings({ pickerHideSupersededShiny: e.target.checked })}
+                />
+                Hide ✨ if ∞ Owned
+              </label>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, cursor: 'pointer' }} title="Hide gear whose skill level requirement you haven't met yet">
+                <input
+                  type="checkbox"
+                  checked={pickerHideUnusable}
+                  onChange={(e) => updateSettings({ pickerHideUnusable: e.target.checked })}
+                />
+                Usable Only
+              </label>
+              <select
+                className="sort-select"
+                style={{ width: 'auto', minWidth: 82, fontSize: 10.5, padding: '2px 6px', marginLeft: 'auto' }}
+                value={pickerSortMode}
+                aria-label="Slot picker sort"
+                onChange={(e) => updateSettings({ pickerSortMode: e.target.value as 'level' | 'power' | 'rarity' })}
+              >
+                <option value="level">Sort: Level</option>
+                <option value="power">Sort: Power</option>
+                <option value="rarity">Sort: Rarity</option>
+              </select>
+            </div>
             {filteredPickerCandidates.length === 0 ? (
               <div style={{ fontSize: 11.5, color: 'var(--text-muted)', padding: '12px 4px', textAlign: 'center' }}>
                 {pickerCandidates.length === 0

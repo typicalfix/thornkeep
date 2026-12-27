@@ -34,13 +34,14 @@ export const ShopView: React.FC = () => {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {qol.map((u) => {
               const cur = state.qolUpgrades[u.id] ?? 0;
-              const maxed = cur >= u.maxLevel;
+              const unlockedViaBounty = u.id === 'qol_auto_switch_loadout' && (state.slayerUpgrades.autoSwitchLoadout ?? 0) >= 1;
+              const maxed = cur >= u.maxLevel || unlockedViaBounty;
               const cost = upgradeCost(u, cur);
               return (
                 <div key={u.id} className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
                   <div>
                     <div style={{ fontWeight: 700, fontSize: 13.5 }}>
-                      {u.name} <span className="tabular" style={{ color: 'var(--gold)', fontSize: 11.5 }}>({cur}/{u.maxLevel})</span>
+                      {u.name} <span className="tabular" style={{ color: 'var(--gold)', fontSize: 11.5 }}>({unlockedViaBounty ? '1' : cur}/{u.maxLevel})</span>
                     </div>
                     <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>{u.description}</div>
                     <div style={{ fontSize: 11, color: '#5ce09d', marginTop: 2 }}>{u.effectLabel}</div>
@@ -61,7 +62,7 @@ export const ShopView: React.FC = () => {
                       disabled={maxed || state.gold < cost}
                       onClick={() => buyShopUpgrade(u.id)}
                     >
-                      {maxed ? 'MAXED' : `${formatNumber(cost)}g`}
+                      {unlockedViaBounty ? 'OWNED (Bounty)' : maxed ? 'MAXED' : `${formatNumber(cost)}g`}
                     </button>
                   </div>
                 </div>

@@ -1,5 +1,6 @@
 import React from 'react';
-import { CheckCircle2, Sparkles } from 'lucide-react';
+import { CheckCircle2, Flame, ShieldAlert, Sparkles } from 'lucide-react';
+import { EMBER_ECHOES, getUnlockedEchoSlots, REBIRTH_TRIALS } from '../data/rebirthMechanics';
 import { REBIRTH_MILESTONES, REBIRTH_TALENTS, rebirthTalentCost } from '../data/realmSystems';
 import { calculateRebirthShards, canRebirth, countOwnedEternalItems } from '../engine/rebirthEngine';
 import { useGameStore } from '../engine/gameStore';
@@ -13,10 +14,13 @@ const BRANCHES = [
 ] as const;
 
 export const RebirthView: React.FC = () => {
-  const { state, performRebirth, buyRebirthTalent } = useGameStore();
+  const { state, setView, performRebirth, buyRebirthTalent, toggleEmberEcho, toggleRebirthTrial } = useGameStore();
   const check = canRebirth(state);
   const shardsPending = calculateRebirthShards(state);
   const ownedEternals = countOwnedEternalItems(state);
+  const unlockedEchoSlots = getUnlockedEchoSlots(state.rebirthCount);
+  const equippedEchoes = state.equippedEmberEchoes ?? [];
+  const activeTrials = state.activeRebirthTrials ?? [];
 
   return (
     <div>
@@ -113,6 +117,108 @@ export const RebirthView: React.FC = () => {
             All 21 skill levels (back to Lv 1), regular Gold &amp; Bank items, and active Bounty/Combat tasks. You restart with{' '}
             <strong>{(5000 * (state.rebirthCount + 1)).toLocaleString()}g</strong>, Salmon food, Ashen Chests &amp; Refinement Stones.
           </div>
+        </div>
+      </div>
+
+      {/* Ember Echoes (Slottable Post-Rebirth Powers) */}
+      <div className="panel" style={{ marginBottom: 16, borderColor: unlockedEchoSlots > 0 ? 'rgba(168,130,255,0.5)' : undefined }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+          <h3 style={{ margin: 0, color: '#d6baff', display: 'flex', alignItems: 'center', gap: 7 }}>
+            <Flame size={16} /> Ember Echoes (Post-Rebirth Powers)
+          </h3>
+          <span className={`badge tabular ${unlockedEchoSlots > 0 ? 'badge-violet' : 'badge-gold'}`}>
+            {unlockedEchoSlots > 0
+              ? `Slots Equipped: ${equippedEchoes.length} / ${unlockedEchoSlots}`
+              : 'Unlocks at Rebirth R1 (1 slot R1 · 2 slots R2 · 3 slots R4+)'}
+          </span>
+        </div>
+        <div className="grid-3">
+          {EMBER_ECHOES.map((echo) => {
+            const unlocked = state.rebirthCount >= echo.rebirthReq;
+            const equipped = equippedEchoes.includes(echo.id);
+            return (
+              <div
+                key={echo.id}
+                className={`card ${equipped ? 'active-card rarity-epic' : ''}`}
+                style={{ opacity: unlocked ? 1 : 0.62, display: 'flex', flexDirection: 'column', gap: 6 }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                  <span style={{ fontWeight: 800, fontSize: 13, color: equipped ? '#d8c0ff' : 'var(--gold-bright)' }}>
+                    {echo.name}
+                  </span>
+                  <span className="badge badge-gold" style={{ fontSize: 9.5 }}>R{echo.rebirthReq}+</span>
+                </div>
+                <div style={{ fontSize: 11, color: '#5ce09d', fontWeight: 700 }}>{echo.badgeLabel}</div>
+                <div style={{ fontSize: 11.5, color: 'var(--text-dim)', flex: 1 }}>{echo.description}</div>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${equipped ? 'btn-emerald' : unlocked ? 'btn-violet' : ''}`}
+                  disabled={!unlocked}
+                  onClick={() => toggleEmberEcho(echo.id)}
+                >
+                  {!unlocked ? `Requires R${echo.rebirthReq}` : equipped ? 'Equipped ✓ (Unequip)' : 'Equip Echo'}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Ascended Trials (Optional Risk/Reward Challenge Modes) */}
+      <div className="panel" style={{ marginBottom: 16, borderColor: activeTrials.length > 0 ? 'rgba(207,68,85,0.65)' : undefined }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+          <div>
+            <h3 style={{ margin: 0, color: '#ff948b', display: 'flex', alignItems: 'center', gap: 7 }}>
+              <ShieldAlert size={16} /> Ascended Trials (Stackable Challenges)
+            </h3>
+            <div style={{ fontSize: 11.5, color: 'var(--text-dim)', marginTop: 2 }}>
+              Toggle any combination of risk/reward vows after Rebirth R1 to earn huge bonuses and unlock Ascended Challenges!
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            <span className={`badge tabular ${activeTrials.length > 0 ? 'badge-lethal' : 'badge-gold'}`}>
+              {state.rebirthCount >= 1 ? `${activeTrials.length} Active` : 'Unlocks at Rebirth R1'}
+            </span>
+            <button type="button" className="btn btn-sm" onClick={() => setView('quests')}>
+              View Challenges
+            </button>
+          </div>
+        </div>
+        <div className="grid-2">
+          {REBIRTH_TRIALS.map((trial) => {
+            const unlocked = state.rebirthCount >= 1;
+            const active = activeTrials.includes(trial.id);
+            return (
+              <div
+                key={trial.id}
+                className={`card ${active ? 'rarity-mythic' : ''}`}
+                style={{
+                  opacity: unlocked ? 1 : 0.62,
+                  borderColor: active ? 'rgba(207,68,85,0.75)' : undefined,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 6,
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <span style={{ fontWeight: 800, fontSize: 13.5, color: active ? '#ffb3bd' : 'var(--gold-bright)' }}>
+                    {trial.name}
+                  </span>
+                  <span className="badge badge-lethal" style={{ fontSize: 9.5 }}>{trial.drawbackLabel}</span>
+                </div>
+                <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>{trial.description}</div>
+                <div style={{ fontSize: 11, color: '#5ce09d', fontWeight: 700 }}>Reward: {trial.rewardLabel}</div>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${active ? 'btn-crimson' : unlocked ? 'btn-gold' : ''}`}
+                  disabled={!unlocked}
+                  onClick={() => toggleRebirthTrial(trial.id)}
+                >
+                  {!unlocked ? 'Unlocks at R1' : active ? 'ACTIVE — Click to Disable' : 'Activate Trial'}
+                </button>
+              </div>
+            );
+          })}
         </div>
       </div>
 

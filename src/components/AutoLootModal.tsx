@@ -19,16 +19,18 @@ const MODE_LABELS: Record<AutoFilterMode, string> = {
 };
 
 export const AutoLootModal: React.FC = () => {
-  const {
-    state,
-    showAutoLootModal,
-    setShowAutoLootModal,
-    setView,
-    updateAutoLootRules,
-    setAutoLootRarityMode,
-    setAutoLootItemOverride,
-    applyAutoLootRulesToBank,
-  } = useGameStore();
+  const showAutoLootModal = useGameStore((s) => s.showAutoLootModal);
+  const rules = useGameStore((s) => s.state.autoLootRules);
+  const qolUpgrades = useGameStore((s) => s.state.qolUpgrades);
+  const bank = useGameStore((s) => s.state.bank);
+  const inventory = useGameStore((s) => s.state.inventory);
+  const state = useGameStore((s) => s.state);
+  const setShowAutoLootModal = useGameStore((s) => s.setShowAutoLootModal);
+  const setView = useGameStore((s) => s.setView);
+  const updateAutoLootRules = useGameStore((s) => s.updateAutoLootRules);
+  const setAutoLootRarityMode = useGameStore((s) => s.setAutoLootRarityMode);
+  const setAutoLootItemOverride = useGameStore((s) => s.setAutoLootItemOverride);
+  const applyAutoLootRulesToBank = useGameStore((s) => s.applyAutoLootRulesToBank);
 
   const ref = useRef<HTMLDialogElement>(null);
   const [search, setSearch] = useState('');
@@ -40,10 +42,9 @@ export const AutoLootModal: React.FC = () => {
     if (!showAutoLootModal && el.open) el.close();
   }, [showAutoLootModal]);
 
-  const rules = state.autoLootRules;
-  const sellOwned = (state.qolUpgrades.qol_auto_sell ?? 0) >= 1;
-  const salvageOwned = (state.qolUpgrades.qol_auto_salvage ?? 0) >= 1;
-  const masteryRank = state.qolUpgrades.qol_salvage_mastery ?? 0;
+  const sellOwned = (qolUpgrades.qol_auto_sell ?? 0) >= 1;
+  const salvageOwned = (qolUpgrades.qol_auto_salvage ?? 0) >= 1;
+  const masteryRank = qolUpgrades.qol_salvage_mastery ?? 0;
 
   const bankPreview = useMemo(
     () => (showAutoLootModal ? previewAutoRulesOnBank(state) : { toSell: [], toSalvage: [], totalSellGold: 0 }),
@@ -53,11 +54,12 @@ export const AutoLootModal: React.FC = () => {
   const previewSalvageCount = bankPreview.toSalvage.reduce((s, [, q]) => s + q, 0);
 
   const searchResults = useMemo(() => {
+    if (!showAutoLootModal) return [];
     const q = search.trim().toLowerCase();
     if (!q) return [];
     const ownedSet = new Set([
-      ...Object.keys(state.bank).filter((id) => (state.bank[id] ?? 0) > 0),
-      ...Object.keys(state.inventory ?? {}).filter((id) => (state.inventory[id] ?? 0) > 0),
+      ...Object.keys(bank).filter((id) => (bank[id] ?? 0) > 0),
+      ...Object.keys(inventory ?? {}).filter((id) => (inventory[id] ?? 0) > 0),
     ]);
     return ALL_ITEMS.filter(
       (it) =>
@@ -68,7 +70,7 @@ export const AutoLootModal: React.FC = () => {
     )
       .sort((a, b) => Number(ownedSet.has(b.id)) - Number(ownedSet.has(a.id)) || a.name.localeCompare(b.name))
       .slice(0, 14);
-  }, [search, state.bank, state.inventory]);
+  }, [showAutoLootModal, search, bank, inventory]);
 
   const overrides = Object.entries(rules?.itemOverrides ?? {}).filter(([id]) => Boolean(ITEMS[id]));
 
@@ -238,6 +240,53 @@ export const AutoLootModal: React.FC = () => {
                 </div>
               );
             })}
+          </div>
+        </div>
+
+        {/* Special Rule: Normal Gear when Shiny / Eternal Variant is Owned */}
+        <div
+          className="card"
+          style={{
+            borderColor: (rules.normalIfUpgradedOwned ?? 'keep') !== 'keep' ? 'rgba(124,246,255,0.45)' : undefined,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+            flexWrap: 'wrap',
+          }}
+        >
+          <div>
+            <div style={{ fontWeight: 700, fontSize: 12.5, color: '#7cf6ff' }}>
+              Normal Gear When ✨ Shiny / ∞ Eternal Is Owned
+            </div>
+            <div style={{ fontSize: 11, color: 'var(--text-dim)', marginTop: 2 }}>
+              Automatically sell or salvage regular gear copies once you already own a stronger Shiny or Eternal variant (ignores locked &amp; equipped items).
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+            <button
+              type="button"
+              className={`btn btn-sm ${(rules.normalIfUpgradedOwned ?? 'keep') === 'keep' ? 'btn-violet' : ''}`}
+              onClick={() => updateAutoLootRules({ normalIfUpgradedOwned: 'keep' })}
+            >
+              Keep
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${rules.normalIfUpgradedOwned === 'sell' ? 'btn-gold' : ''}`}
+              disabled={!sellOwned}
+              onClick={() => updateAutoLootRules({ normalIfUpgradedOwned: 'sell' })}
+            >
+              {!sellOwned && <Lock size={10} />} Auto-Sell
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${rules.normalIfUpgradedOwned === 'salvage' ? 'btn-emerald' : ''}`}
+              disabled={!salvageOwned}
+              onClick={() => updateAutoLootRules({ normalIfUpgradedOwned: 'salvage' })}
+            >
+              {!salvageOwned && <Lock size={10} />} Auto-Salvage
+            </button>
           </div>
         </div>
 

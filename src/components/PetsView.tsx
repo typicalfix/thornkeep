@@ -30,8 +30,9 @@ export const PetsView: React.FC = () => {
                   type="button"
                   className={`btn btn-sm ${state.autoEquipPetEnabled ? 'btn-emerald' : ''}`}
                   onClick={toggleAutoEquipPet}
+                  title="In skilling, equips the matching skill pet. In combat, equips the owned pet with the highest damage bonus for your active Combat Style (Melee/Ranged/Magic)."
                 >
-                  Auto-Equip Matching Pet: {state.autoEquipPetEnabled ? 'ON' : 'OFF'}
+                  Auto-Equip Best Pet: {state.autoEquipPetEnabled ? 'ON' : 'OFF'}
                 </button>
               )}
             </div>

@@ -55,7 +55,8 @@ function extractZip(zipPath, targetDir) {
   );
 }
 
-function stampExecutableIconAndMeta(exePath, icoPath) {
+function stampExecutableIconAndMeta(exePath, icoPath, versionStr = '1.2.0') {
+  const verParts = String(versionStr).split('.').map((n) => parseInt(n, 10) || 0);
   const exeBuf = fs.readFileSync(exePath);
   const exe = ResEdit.NtExecutable.from(exeBuf);
   const res = ResEdit.NtExecutableResource.from(exe);
@@ -71,8 +72,8 @@ function stampExecutableIconAndMeta(exePath, icoPath) {
   const viList = ResEdit.Resource.VersionInfo.fromEntries(res.entries);
   const vi = viList[0];
   if (vi) {
-    vi.setFileVersion(1, 1, 0, 0, 1033);
-    vi.setProductVersion(1, 1, 0, 0, 1033);
+    vi.setFileVersion(verParts[0] || 1, verParts[1] || 0, verParts[2] || 0, 0, 1033);
+    vi.setProductVersion(verParts[0] || 1, verParts[1] || 0, verParts[2] || 0, 0, 1033);
     vi.setStringValues(
       { lang: 1033, codepage: 1200 },
       {
@@ -147,8 +148,18 @@ function main() {
   const newExe = path.join(RELEASE_DIR, `${APP_NAME}.exe`);
   fs.renameSync(oldExe, newExe);
 
+  // Prune unused Chromium locales (~40 MB smaller unpacked folder)
+  const localesDir = path.join(RELEASE_DIR, 'locales');
+  if (fs.existsSync(localesDir)) {
+    for (const file of fs.readdirSync(localesDir)) {
+      if (file.toLowerCase() !== 'en-us.pak') {
+        fs.rmSync(path.join(localesDir, file), { force: true });
+      }
+    }
+  }
+
   console.log('Embedding custom Windows icon & PE metadata...');
-  stampExecutableIconAndMeta(newExe, ICO_PATH);
+  stampExecutableIconAndMeta(newExe, ICO_PATH, pkg.version);
 
   const stat = fs.statSync(newExe);
   console.log(`SUCCESS: ${newExe} (${(stat.size / 1024 / 1024).toFixed(1)} MB)`);

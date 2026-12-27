@@ -18,22 +18,27 @@ import {
   autoSwitchEquipmentSetForEnemy,
   calculateCombatSafety,
   eatFood,
+  EQUIPMENT_SET_META,
   gainCombatSurge,
   getCombatTriangle,
   getLoadoutCombatStyle,
   getMonsterVariantStats,
+  hasAutoSwitchLoadout,
+  isItemAllowedInSet,
   rollMonsterVariant,
   tickCombat,
   triggerCombatSpecial,
 } from '../src/engine/combatEngine';
+import { CHALLENGES, EMBER_ECHOES, getChallengeProgress, getUnlockedEchoSlots, REBIRTH_TRIALS } from '../src/data/rebirthMechanics';
 import { autoEquipMatchingPet, autoSwitchMatchingFaction, useGameStore } from '../src/engine/gameStore';
-import { computeModifiers, GLOBAL_XP_PACE } from '../src/engine/modifiers';
+import { computeModifiers, getCachedUiModifiers, GLOBAL_XP_PACE } from '../src/engine/modifiers';
 import { simulateOfflineProgress } from '../src/engine/offlineEngine';
 import { calculateRebirthShards, canRebirth, countOwnedEternalItems, executeRebirth } from '../src/engine/rebirthEngine';
 import { createInitialState, exportSaveString, importSaveString } from '../src/engine/saveManager';
 import {
   getSalvagePreview,
   isSalvageableItem,
+  ownsShinyOrEternalVariant,
   previewAutoRulesOnBank,
   resolveAutoLootAction,
   rollSalvageOutput,
@@ -472,7 +477,7 @@ describe('Rebirth Retention, Offline Simulation & Save Serialization', () => {
     expect(restored.ownedPets).toContain('pet_void_wisp');
   });
 
-  it('auto-equips matching unlocked pets for skills, combat zones, and bosses', () => {
+  it('auto-equips matching unlocked pets for skills and best style-matched pet for combat', () => {
     const state = createInitialState(1);
     state.ownedPets = ['pet_iron_golemling', 'pet_bone_pup', 'pet_mini_phoenix'];
     state.qolUpgrades.qol_auto_pet = 1;
@@ -485,11 +490,24 @@ describe('Rebirth Retention, Offline Simulation & Save Serialization', () => {
     expect(autoEquipMatchingPet(state, { skillId: 'woodcutting' })).toBeNull();
     expect(state.activePetId).toBe('pet_iron_golemling');
 
-    expect(autoEquipMatchingPet(state, { zoneId: 'zone_crypts' })).toBe('Bone Pup');
-    expect(state.activePetId).toBe('pet_bone_pup');
-
-    expect(autoEquipMatchingPet(state, { isBoss: true })).toBe('Mini Phoenix');
+    // In combat, picks highest style-matching / all-damage pet (Mini Phoenix > Bone Pup)
+    expect(autoEquipMatchingPet(state, { zoneId: 'zone_crypts', combatStyle: 'melee' })).toBe('Mini Phoenix');
     expect(state.activePetId).toBe('pet_mini_phoenix');
+
+    // Owning Ranged pets causes Ranged combat to auto-pick the strongest Ranged bonus pet!
+    state.ownedPets.push('pet_shadow_panther', 'pet_venom_spider', 'pet_veyla');
+    expect(autoEquipMatchingPet(state, { combatStyle: 'ranged' })).toBe('Stormrend Falcon');
+    expect(state.activePetId).toBe('pet_veyla');
+
+    // Owning Magic pets causes Magic combat to auto-pick the strongest Magic bonus pet!
+    state.ownedPets.push('pet_crystal_moth', 'pet_thalor');
+    expect(autoEquipMatchingPet(state, { combatStyle: 'magic' })).toBe('Astral Architect');
+    expect(state.activePetId).toBe('pet_thalor');
+
+    // Owning Melee pets causes Melee combat to auto-pick the strongest Melee bonus pet!
+    state.ownedPets.push('pet_cinder_drake', 'pet_kaelor');
+    expect(autoEquipMatchingPet(state, { combatStyle: 'melee' })).toBe('Doomblade Cub');
+    expect(state.activePetId).toBe('pet_kaelor');
   });
 
   it('sorts bank/inventory records by rarity, value, type, qty, and name while dropping zero-qty keys', () => {
@@ -1686,5 +1704,176 @@ describe('Salvage System & Auto-Sell / Auto-Salvage', () => {
     expect(state.qolUpgrades.qol_salvage_mastery).toBe(2);
     expect(state.autoLootRules.autoSalvageEnabled).toBe(true);
     expect(state.autoLootRules.itemOverrides.iron_body).toBe('salvage');
+  });
+});
+
+describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', () => {
+  it('enforces tiered level requirements on all 15 gathering tools in items and modifiers', () => {
+    const tools = ALL_ITEMS.filter((i) => i.kind === 'tool' && !i.isShiny && !i.isEternal);
+    expect(tools).toHaveLength(15);
+    for (const t of tools) {
+      expect(t.levelReq).toBeGreaterThanOrEqual(10);
+      expect(t.skillReq).toBeDefined();
+    }
+    expect(ITEMS.tool_pick_iron.levelReq).toBe(10);
+    expect(ITEMS.tool_pick_celestial.levelReq).toBe(95);
+    expect(ITEMS.tool_axe_steel.levelReq).toBe(20);
+    expect(ITEMS.tool_rod_emerald.levelReq).toBe(45);
+
+    const st = createInitialState(1);
+    st.bank.tool_pick_celestial = 1;
+    st.equipmentSets[0].tool = 'tool_pick_celestial';
+    st.skills.mining.level = 10;
+    expect(computeModifiers(st).toolSpeedPct('mining')).toBe(0);
+    st.skills.mining.level = 95;
+    expect(computeModifiers(st).toolSpeedPct('mining')).toBe(48);
+  });
+
+  it('locks Sets #1–#3 to Melee/Ranged/Magic, unlocks unrestricted #4 Flex, and keeps Auto-Switch off Flex', () => {
+    expect(EQUIPMENT_SET_META).toHaveLength(4);
+    expect(isItemAllowedInSet(ITEMS.iron_sword, 0)).toBe(true);
+    expect(isItemAllowedInSet(ITEMS.oak_bow, 0)).toBe(false);
+    expect(isItemAllowedInSet(ITEMS.oak_bow, 1)).toBe(true);
+    expect(isItemAllowedInSet(ITEMS.apprentice_staff, 2)).toBe(true);
+    expect(isItemAllowedInSet(ITEMS.iron_sword, 2)).toBe(false);
+    // Set #4 Flex allows any style
+    expect(isItemAllowedInSet(ITEMS.iron_sword, 3)).toBe(true);
+    expect(isItemAllowedInSet(ITEMS.oak_bow, 3)).toBe(true);
+    expect(isItemAllowedInSet(ITEMS.apprentice_staff, 3)).toBe(true);
+    // Tools allowed in all sets
+    expect(isItemAllowedInSet(ITEMS.tool_pick_iron, 1)).toBe(true);
+
+    const st = createInitialState(1);
+    expect(st.equipmentSets).toHaveLength(4);
+    st.qolUpgrades.qol_equip_sets = 3; // all 4 sets unlocked
+    st.qolUpgrades.qol_auto_switch_loadout = 1; // Gold shop upgrade!
+    expect(hasAutoSwitchLoadout(st)).toBe(true);
+    st.autoSwitchLoadoutEnabled = true;
+    st.activeEquipmentSet = 0;
+
+    // Counter melee -> magic (set 2)
+    expect(autoSwitchEquipmentSetForEnemy(st, 'melee')).toBe(true);
+    expect(st.activeEquipmentSet).toBe(2);
+    // Counter magic -> ranged (set 1)
+    expect(autoSwitchEquipmentSetForEnemy(st, 'magic')).toBe(true);
+    expect(st.activeEquipmentSet).toBe(1);
+    // Set #4 Flex MUST NEVER be overridden by Auto-Switch!
+    st.activeEquipmentSet = 3;
+    expect(autoSwitchEquipmentSetForEnemy(st, 'ranged')).toBe(false);
+    expect(st.activeEquipmentSet).toBe(3);
+  });
+
+  it('auto-sells or auto-salvages normal gear when Shiny or ∞ Eternal variant is owned', () => {
+    const st = createInitialState(1);
+    st.qolUpgrades.qol_auto_sell = 1;
+    st.qolUpgrades.qol_auto_salvage = 1;
+    st.autoLootRules.autoSellEnabled = true;
+    st.autoLootRules.autoSalvageEnabled = true;
+    st.autoLootRules.normalIfUpgradedOwned = 'salvage';
+    st.bank.iron_sword = 2;
+
+    expect(ownsShinyOrEternalVariant(st, 'iron_sword')).toBe(false);
+    expect(resolveAutoLootAction(st, 'iron_sword')).toBe('keep');
+
+    st.bank[toShinyId('iron_sword')] = 1;
+    expect(ownsShinyOrEternalVariant(st, 'iron_sword')).toBe(true);
+    expect(resolveAutoLootAction(st, 'iron_sword')).toBe('salvage');
+
+    st.autoLootRules.normalIfUpgradedOwned = 'sell';
+    expect(resolveAutoLootAction(st, 'iron_sword')).toBe('sell');
+  });
+
+  it('supports Ember Echoes, Ascended Trials, Challenges, expanded Quests, and cached UI modifiers', () => {
+    expect(EMBER_ECHOES.length).toBeGreaterThanOrEqual(6);
+    expect(REBIRTH_TRIALS.length).toBeGreaterThanOrEqual(4);
+    expect(CHALLENGES.length).toBeGreaterThanOrEqual(18);
+    expect(QUESTS.length).toBeGreaterThanOrEqual(50);
+    expect(getUnlockedEchoSlots(0)).toBe(0);
+    expect(getUnlockedEchoSlots(1)).toBe(1);
+    expect(getUnlockedEchoSlots(2)).toBe(2);
+    expect(getUnlockedEchoSlots(4)).toBe(3);
+
+    const st = createInitialState(1);
+    st.rebirthCount = 2;
+    st.equippedEmberEchoes = ['echo_soul_harvest', 'echo_prismatic_anvil'];
+    st.activeRebirthTrials = ['trial_ironclad', 'trial_apex_hunt', 'trial_ascetic_rush'];
+    const m = computeModifiers(st);
+    expect(m.maxKillStreak).toBe(60);
+    expect(m.salvageMatBonusPct).toBe(20);
+    expect(m.disableCombatFood).toBe(true);
+    expect(m.disableFrenzy).toBe(true);
+    expect(m.trialEnemyHpMult).toBeCloseTo(1.75);
+    expect(m.trialShardBonusPct).toBe(25);
+
+    // Food blocked in combat under Ironclad Vow
+    st.activeCombat = {
+      mode: 'zone',
+      zoneId: 'zone_woods',
+      monsterId: 'dire_wolf',
+      enemyHp: 50,
+      enemyMaxHp: 50,
+      enemyPhase: 1,
+      enemyAttackProgressMs: 0,
+      enemyAttackCount: 0,
+      enemyTelegraph: null,
+      playerAttackProgressMs: 0,
+      petCooldownProgressMs: 0,
+      respawnTimerMs: 0,
+      killsThisSession: 0,
+      goldThisSession: 0,
+      xpThisSession: 0,
+      lastDamageDealt: 0,
+      lastDamageTaken: 0,
+      lastHitSeq: 0,
+      lastHitCrit: false,
+      lastPlayerHitSeq: 0,
+      lastHealSeq: 0,
+      lastHealAmount: 0,
+      lastPetEvent: null,
+      lastPetEventSeq: 0,
+      recentLogs: [],
+    };
+    st.currentHp = 10;
+    expect(eatFood(st, m)).toBe(false);
+
+    // Rebirth shards boosted by Apex Hunt trial
+    const noTrial = { ...st, activeRebirthTrials: [] };
+    expect(calculateRebirthShards(st)).toBeGreaterThan(calculateRebirthShards(noTrial));
+
+    // Cached UI modifiers return same reference for identical state
+    const c1 = getCachedUiModifiers(st, 1_700_000_000_000);
+    const c2 = getCachedUiModifiers(st, 1_700_000_000_100);
+    expect(c1).toBe(c2);
+
+    // canRebirth excludes rebirthReq quests at R0
+    const r0 = createInitialState(1);
+    expect(canRebirth(r0).questsTotal).toBeLessThan(QUESTS.length);
+
+    // Challenge progress tracking works
+    st.totalItemsSalvaged = 30;
+    const scrapCh = CHALLENGES.find((c) => c.id === 'ch_salvage_25')!;
+    expect(getChallengeProgress(st, scrapCh)).toBe(30);
+    st.claimedChallenges.push('ch_salvage_25');
+    expect(computeModifiers(st).preservationChance('smithing')).toBeGreaterThan(0);
+
+    // Rebirth resets active trials but keeps Ember Echoes & claimed Challenges
+    executeRebirth(st);
+    expect(st.activeRebirthTrials).toEqual([]);
+    expect(st.equippedEmberEchoes).toEqual(['echo_soul_harvest', 'echo_prismatic_anvil']);
+    expect(st.claimedChallenges).toContain('ch_salvage_25');
+    expect(st.equipmentSets).toHaveLength(4);
+  });
+
+  it('persists Bank slot picker filters through save export/import', () => {
+    const st = createInitialState(1);
+    st.settings.pickerHideSupersededNormal = false;
+    st.settings.pickerHideSupersededShiny = true;
+    st.settings.pickerHideUnusable = true;
+    st.settings.pickerSortMode = 'power';
+    const restored = importSaveString(exportSaveString(st), 1);
+    expect(restored.settings.pickerHideSupersededNormal).toBe(false);
+    expect(restored.settings.pickerHideSupersededShiny).toBe(true);
+    expect(restored.settings.pickerHideUnusable).toBe(true);
+    expect(restored.settings.pickerSortMode).toBe('power');
   });
 });

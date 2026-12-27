@@ -23,7 +23,13 @@ function formatEventEffects(mods: Record<string, number | undefined>): string[] 
 }
 
 export const TitleBar: React.FC = () => {
-  const { state, view, setView, lastSavedAtUi, saveNow, updateSettings, setShowSaveModal } = useGameStore();
+  const state = useGameStore((s) => s.state);
+  const view = useGameStore((s) => s.view);
+  const setView = useGameStore((s) => s.setView);
+  const lastSavedAtUi = useGameStore((s) => s.lastSavedAtUi);
+  const saveNow = useGameStore((s) => s.saveNow);
+  const updateSettings = useGameStore((s) => s.updateSettings);
+  const setShowSaveModal = useGameStore((s) => s.setShowSaveModal);
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {

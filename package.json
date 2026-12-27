@@ -1,7 +1,7 @@
 {
   "name": "thornkeep-age-of-embers",
   "productName": "Thornkeep - Age of Embers",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Dark-fantasy native Windows idle RPG featuring custom hero creation, gear-reactive avatars, animated combat, 21 interlocking skills, dungeons, world bosses, pets, and rebirth progression.",
   "main": "dist-electron/main.js",
   "scripts": {
@@ -19,7 +19,15 @@
   "build": {
     "appId": "com.thornkeep.ageofembers",
     "productName": "Thornkeep - Age of Embers",
-    "asar": false,
+    "asar": true,
+    "asarUnpack": [
+      "dist/assets/sprites/branding/app_icon.ico",
+      "dist/assets/sprites/branding/app_icon.png"
+    ],
+    "compression": "normal",
+    "electronLanguages": [
+      "en-US"
+    ],
     "afterPack": "scripts/after-pack.cjs",
     "directories": {
       "output": "release"
@@ -27,7 +35,8 @@
     "files": [
       "dist/**/*",
       "dist-electron/**/*",
-      "package.json"
+      "package.json",
+      "!node_modules/**/*"
     ],
     "win": {
       "target": [

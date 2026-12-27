@@ -1,5 +1,6 @@
 import { WORLD_BOSSES_BY_ID } from '../data/combat';
 import { isEternalItemId, ITEMS } from '../data/items';
+import { REBIRTH_TRIALS_BY_ID } from '../data/rebirthMechanics';
 import { QUESTS } from '../data/realmSystems';
 import { ALL_SKILL_IDS } from '../data/skills';
 import { MAX_SKILL_LEVEL } from '../data/xp';
@@ -20,6 +21,7 @@ export function canRebirth(state: GameState): {
   const maxSkillsCount = ALL_SKILL_IDS.filter((sid) => (state.skills[sid]?.level ?? 1) >= MAX_SKILL_LEVEL).length;
   const totalSkillsCount = ALL_SKILL_IDS.length;
   const eligibleQuests = QUESTS.filter((q) => {
+    if (q.rebirthReq && state.rebirthCount < q.rebirthReq) return false;
     if (q.kind === 'rebirth_count' && state.rebirthCount < q.target) return false;
     if (q.bossId) {
       const req = WORLD_BOSSES_BY_ID[q.bossId]?.rebirthReq ?? 0;
@@ -76,7 +78,13 @@ export function calculateRebirthShards(state: GameState): number {
   const killPart = Math.min(120, Math.floor((state.totalKills ?? 0) / 25));
   const collectionPart = Math.floor((state.discoveredItems?.length ?? 0) / 8);
   const raw = 200 + levelPart + questPart + bossPart + dgPart + killPart + collectionPart;
-  return Math.max(250, Math.floor(raw * (1 + state.rebirthCount * 0.35)));
+  let trialBonusPct = 0;
+  if (state.rebirthCount >= 1 && Array.isArray(state.activeRebirthTrials)) {
+    for (const tid of state.activeRebirthTrials) {
+      trialBonusPct += REBIRTH_TRIALS_BY_ID[tid]?.shardBonusPct ?? 0;
+    }
+  }
+  return Math.max(250, Math.floor(raw * (1 + state.rebirthCount * 0.35) * (1 + trialBonusPct / 100)));
 }
 
 export function countOwnedEternalItems(state: GameState): number {
@@ -168,6 +176,8 @@ export function executeRebirth(state: GameState): {
   for (const eid of Object.keys(keptEternals)) {
     state.lockedItems[eid] = true;
   }
+  // Reset active trials safely on fresh Lv 1 restart; preserve Ember Echoes, Challenges & Auto-Loot rules
+  state.activeRebirthTrials = [];
   state.equippedFoodId = 'food_salmon';
   state.equipmentSets = [
     {
@@ -181,6 +191,10 @@ export function executeRebirth(state: GameState): {
       cape: null,
       tool: null,
       potion: null,
+    },
+    {
+      weapon: null, offhand: null, helm: null, body: null, legs: null,
+      ring: null, amulet: null, cape: null, tool: null, potion: null,
     },
     {
       weapon: null, offhand: null, helm: null, body: null, legs: null,

@@ -4,6 +4,46 @@ All notable changes to **Thornkeep: Age of Embers** are documented here. Release
 
 ---
 
+## [1.3.0] — 2026-12-27
+
+### Added — 4 Equipment Loadouts, Tool Level Requirements & Post-Rebirth Mechanics
+- **4 Equipment Loadouts (3 Style-Locked + 1 Flex):**
+  - **Set #1 Melee**, **Set #2 Ranged**, and **Set #3 Magic** only show and accept matching combat-style or Hybrid gear (plus tools & potions).
+  - **Set #4 Flex** accepts any style and is **never overridden by Auto-Switch**.
+  - Added **Tactical Loadout Codex** (`qol_auto_switch_loadout`, Gold Upgrade Shop — shared with Bounty Shop's *Tactical Loadout Signet*) to auto-switch among Sets #1–#3 based on enemy weakness.
+  - Expanded *Armory Loadouts* (`qol_equip_sets`) to 3 ranks (up to all 4 sets).
+- **Persistent Bank Slot Picker Filters:** Remembered across sessions in `settings`:
+  - **Hide Normal if ✨/∞ Owned** (default ON)
+  - **Hide ✨ if ∞ Owned**
+  - **Usable Only**
+  - **Sort:** Level / Power / Rarity
+- **Tiered Tool Level Requirements (All 15 Tools):**
+  - Mining / Logging: Iron `10` · Silverite `20` · Emerald `45` · Aetherite `60` · Void `85` · Celestial `95`
+  - Fishing: Reinforced `10` · Emerald `45` · Void `85`
+  - Enforced both when equipping and during bonus calculation (inherited by Shiny & `∞ Eternal` variants).
+- **Post-Rebirth Ember Echoes & Ascended Trials:**
+  - **6 Ember Echoes** (`1` slot at R1, `2` at R2, `3` at R4+): *Twin Ember Strike*, *Prismatic Anvil*, *Chrono Surge*, *Soul Harvest* (2× Kill Streak cap), *Sovereign Breaker*, and *Echoing Hands*.
+  - **4 Stackable Ascended Trials** (toggleable R1+): *Ironclad Vow* (combat food disabled), *Glass Cannon*, *Apex Hunt* (1.75× enemy HP, 1.35× Hit, 2× Shiny monsters, +35% Shiny/∞ gear, +25% Rebirth Shards), and *Ascetic Rush* (Golden Frenzy disabled, faster baseline skilling).
+- **17 New Quests (56 total) & 18 Challenges:**
+  - Added new **Challenges** tab in **Quests, Challenges & Codex** with 10 anytime + 8 post-Rebirth Ascended challenges, progress bars, permanent passive bonuses, and 1-click **`Claim All Ready`**.
+  - Added quests for Salvaging, Heisting, Blessings, Bounties, Crafting, Cooking, Kaelith, Vorgath, and R1+ post-Rebirth bosses (excluded from R0 Rebirth gating).
+- **Auto-Sell / Auto-Salvage Superseded Normal Gear:** Added **`Normal Gear When ✨ Shiny / ∞ Eternal Is Owned`** rule (`Keep` / `Auto-Sell` / `Auto-Salvage`) inside **Auto-Rules** and bulk Bank apply.
+
+### Changed — Balance & Auto-Equip Pet Fix
+- **Fixed Style-Aware Auto-Equip Pet:** In combat (zones, dungeons, bosses, and loadout switches), *Beastcaller's Collar* now automatically picks the owned pet with the **highest bonus for your active Combat Style** (Melee / Ranged / Magic). Skill tasks continue matching the skill's pet.
+- **Slightly Nerfed Shiny Gear Odds:**
+  - Golden Frenzy multiplier `2.0×` → `1.65×`, Prism Loupe `+1.5%` → `+1.0%` per rank, Eternal sub-roll `6.5%` → `6.0%`.
+  - Base chances tuned: normal drops `3.5%` → `2.6%`, bosses `6%` → `4.5%`, bonus rolls `8%` → `5.5%`, chests `5.5%` → `4.0%`, crafting `4%` → `3.0%`.
+
+### Performance & Faster `.exe` Launch
+- Enabled **`asar: true`** and excluded dead `node_modules` from the bundle (**3,801 loose files / 45.86 MB** → **1 `app.asar` / 19.18 MB** + unpacked icons).
+- Pruned Chromium locales to **`en-US.pak` only** (**55 files / 41.58 MB** → **1 file / 0.48 MB**).
+- Shrank portable executable from **99.23 MB → 91.5 MB** with much faster cold startup/extraction.
+- Added `Menu.setApplicationMenu(null)`, cached window icon, and deferred tray creation (`150ms`).
+- Split Vite chunks (`react-vendor`, `lucide-icons`) and `React.lazy` across secondary views (main bundle `893 kB` → `685 kB`), added O(1) lookup maps, `WeakMap`-cached `getCachedUiModifiers`, 1 Hz idle tick throttling, and targeted Zustand selectors on header/bar/modal components.
+
+---
+
 ## [1.2.0] — 2026-12-27
 
 ### Added — Gear Salvage System & Configurable Auto-Sell / Auto-Salvage

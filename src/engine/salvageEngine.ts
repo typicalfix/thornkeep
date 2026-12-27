@@ -1,5 +1,5 @@
 import { ACTIONS } from '../data/actions';
-import { getEquipmentStyleTag, getItemTierKey, ITEMS } from '../data/items';
+import { getEquipmentStyleTag, getItemTierKey, ITEMS, toEternalId, toShinyId } from '../data/items';
 import type {
   ActionIngredient,
   AutoFilterMode,
@@ -47,6 +47,7 @@ export function createDefaultAutoLootRules(): AutoLootRules {
       legendary: 'keep',
       mythic: 'keep',
     },
+    normalIfUpgradedOwned: 'keep',
     protectShiny: true,
     protectUnique: true,
     protectUndiscovered: true,
@@ -54,6 +55,28 @@ export function createDefaultAutoLootRules(): AutoLootRules {
     applyToCraftedGear: false,
     itemOverrides: {},
   };
+}
+
+function hasAnyCopy(state: GameState, itemId: string): boolean {
+  if ((state.bank[itemId] ?? 0) > 0) return true;
+  if ((state.inventory?.[itemId] ?? 0) > 0) return true;
+  for (const eq of state.equipmentSets) {
+    for (const v of Object.values(eq)) {
+      if (v === itemId) return true;
+    }
+  }
+  return false;
+}
+
+export function ownsEternalVariant(state: GameState, baseItemId: string): boolean {
+  const eternalId = toEternalId(baseItemId);
+  return Boolean(ITEMS[eternalId]) && hasAnyCopy(state, eternalId);
+}
+
+export function ownsShinyOrEternalVariant(state: GameState, baseItemId: string): boolean {
+  const shinyId = toShinyId(baseItemId);
+  if (ITEMS[shinyId] && hasAnyCopy(state, shinyId)) return true;
+  return ownsEternalVariant(state, baseItemId);
 }
 
 export function isSalvageableItem(item: ItemDef | null | undefined): boolean {
@@ -185,7 +208,12 @@ function makeMaterialEstimate(itemId: string, expected: number, isUpgradeMat = f
   return { itemId, min, max, chance: frac, expected: safeExp, isUpgradeMat };
 }
 
-export function getSalvagePreview(itemId: string, salvageMasteryRank = 0): SalvagePreview {
+export function getSalvagePreview(
+  itemId: string,
+  salvageMasteryRank = 0,
+  extraMatPct = 0,
+  extraUpgradeChance = 0,
+): SalvagePreview {
   const item = ITEMS[itemId];
   if (!item || !isSalvageableItem(item)) {
     return { materials: [], upgradeMats: [], fallbackItemId: 'ore_bronze' };
@@ -193,8 +221,8 @@ export function getSalvagePreview(itemId: string, salvageMasteryRank = 0): Salva
 
   const baseId = getBaseItemId(item);
   const mastery = Math.max(0, Math.min(3, Math.floor(salvageMasteryRank)));
-  // Base 35% -> 45.5% at rank 3: strictly below 50% crafting break-even (no craft->salvage exploit!)
-  let rate = 0.35 * (1 + mastery * 0.10);
+  // Base 35% -> 45.5% at rank 3 (plus Echo bonus when slotted): kept strictly below 100% crafting break-even
+  let rate = 0.35 * (1 + mastery * 0.10 + Math.max(0, extraMatPct) / 100);
   if (item.uniqueDropFrom) rate *= 1.35;
   if (item.isShiny) rate *= 1.5;
   if (item.isEternal) rate *= 2.0;
@@ -224,7 +252,7 @@ export function getSalvagePreview(itemId: string, salvageMasteryRank = 0): Salva
 
   // Upgrade materials (Refinement Stones & Void Crystals)
   const upgradeMats: SalvageMaterialEstimate[] = [];
-  const masteryBonus = mastery * 0.05;
+  const masteryBonus = mastery * 0.05 + Math.max(0, extraUpgradeChance);
   const lv = item.levelReq ?? 1;
 
   if (item.isEternal) {
@@ -354,11 +382,13 @@ export function rollSalvageOutput(
   qty: number,
   salvageMasteryRank = 0,
   rng: () => number = Math.random,
+  extraMatPct = 0,
+  extraUpgradeChance = 0,
 ): Record<string, number> {
   const count = Math.floor(qty);
   const out: Record<string, number> = {};
   if (count <= 0) return out;
-  const preview = getSalvagePreview(itemId, salvageMasteryRank);
+  const preview = getSalvagePreview(itemId, salvageMasteryRank, extraMatPct, extraUpgradeChance);
   if (preview.materials.length === 0 && preview.upgradeMats.length === 0) return out;
 
   const directRolls = Math.min(count, 200);
@@ -410,8 +440,13 @@ export function rollSalvageOutput(
   return out;
 }
 
-export function formatSalvagePreviewLines(itemId: string, salvageMasteryRank = 0): string[] {
-  const preview = getSalvagePreview(itemId, salvageMasteryRank);
+export function formatSalvagePreviewLines(
+  itemId: string,
+  salvageMasteryRank = 0,
+  extraMatPct = 0,
+  extraUpgradeChance = 0,
+): string[] {
+  const preview = getSalvagePreview(itemId, salvageMasteryRank, extraMatPct, extraUpgradeChance);
   if (preview.materials.length === 0 && preview.upgradeMats.length === 0) return [];
   const lines: string[] = [];
   for (const est of preview.materials) {
@@ -467,6 +502,19 @@ export function resolveAutoLootAction(
   }
 
   if (!isSalvageableItem(item)) return 'keep';
+
+  // Auto-sell or auto-salvage normal gear when a Shiny or ∞ Eternal variant is already owned
+  if (
+    !item.isShiny &&
+    !item.isEternal &&
+    rules.normalIfUpgradedOwned &&
+    rules.normalIfUpgradedOwned !== 'keep' &&
+    ownsShinyOrEternalVariant(state, itemId)
+  ) {
+    if (rules.normalIfUpgradedOwned === 'sell' && autoSellActive) return 'sell';
+    if (rules.normalIfUpgradedOwned === 'salvage' && autoSalvageActive) return 'salvage';
+  }
+
   if (rules.protectShiny && item.isShiny) return 'keep';
   if (rules.protectUnique && item.uniqueDropFrom) return 'keep';
   if (rules.protectTools && item.kind === 'tool') return 'keep';

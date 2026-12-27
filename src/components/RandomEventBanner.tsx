@@ -5,7 +5,13 @@ import { useGameStore } from '../engine/gameStore';
 import { Sprite } from './Sprite';
 
 export const RandomEventBanner: React.FC = () => {
-  const { state, claimRandomEvent, dismissRandomEvent, claimDailyTribute } = useGameStore();
+  const characterCreated = useGameStore((s) => s.state.characterCreated);
+  const lastDailyClaimDay = useGameStore((s) => s.state.lastDailyClaimDay);
+  const loginStreak = useGameStore((s) => s.state.loginStreak);
+  const activeRandomEvent = useGameStore((s) => s.state.activeRandomEvent);
+  const claimRandomEvent = useGameStore((s) => s.claimRandomEvent);
+  const dismissRandomEvent = useGameStore((s) => s.dismissRandomEvent);
+  const claimDailyTribute = useGameStore((s) => s.claimDailyTribute);
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -14,8 +20,8 @@ export const RandomEventBanner: React.FC = () => {
   }, []);
 
   const today = new Date().toISOString().slice(0, 10);
-  const dailyReady = state.characterCreated && state.lastDailyClaimDay !== today;
-  const re = state.activeRandomEvent;
+  const dailyReady = characterCreated && lastDailyClaimDay !== today;
+  const re = activeRandomEvent;
   const remainingMs = re ? Math.max(0, re.expiresAtMs - now) : 0;
 
   if ((!re || remainingMs <= 0) && !dailyReady) return null;
@@ -53,7 +59,7 @@ export const RandomEventBanner: React.FC = () => {
           <Gift size={24} color="var(--emerald)" style={{ flexShrink: 0 }} />
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontWeight: 800, color: 'var(--emerald)', fontSize: 13 }}>
-              Daily Tribute Ready (Day {(state.loginStreak ?? 0) + 1})
+              Daily Tribute Ready (Day {(loginStreak ?? 0) + 1})
             </div>
             <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>
               Gold, chest, Refinement Stones &amp; +50% Frenzy charge.

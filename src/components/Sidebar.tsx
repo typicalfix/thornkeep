@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, Pin, Search, X } from 'lucide-react';
 import { ALL_ITEMS, ITEMS } from '../data/items';
+import { CHALLENGES, getChallengeProgress } from '../data/rebirthMechanics';
 import { getQuestProgress, PETS, QUESTS } from '../data/realmSystems';
 import { SKILLS, SKILLS_BY_CATEGORY } from '../data/skills';
 import { skillProgressPct } from '../data/xp';
@@ -31,7 +32,9 @@ export const Sidebar: React.FC = () => {
   );
   const refineStones = getOwnedQty(state, 'mat_refine_stone');
   const claimableQuests = useMemo(
-    () => QUESTS.filter((qd) => !state.claimedQuests.includes(qd.id) && getQuestProgress(state, qd) >= qd.target).length,
+    () =>
+      QUESTS.filter((qd) => !state.claimedQuests.includes(qd.id) && (!qd.rebirthReq || state.rebirthCount >= qd.rebirthReq) && getQuestProgress(state, qd) >= qd.target).length +
+      CHALLENGES.filter((ch) => !(state.claimedChallenges ?? []).includes(ch.id) && (!ch.rebirthReq || state.rebirthCount >= ch.rebirthReq) && getChallengeProgress(state, ch) >= ch.target).length,
     [state],
   );
 
@@ -80,7 +83,7 @@ export const Sidebar: React.FC = () => {
       id: 'quests',
       label: 'Quests',
       sprite: 'item_rune',
-      tip: 'Claim guided quests, unique drop checklists, achievements & Item Codex',
+      tip: 'Claim guided quests, permanent challenges, unique checklists, achievements & Item Codex',
       badge: claimableQuests > 0 ? `${claimableQuests}` : undefined,
       badgeClass: 'badge-safe',
     },

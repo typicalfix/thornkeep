@@ -17,6 +17,13 @@ import {
   upgradeCost,
 } from '../data/realmSystems';
 import {
+  CHALLENGES,
+  EMBER_ECHOES_BY_ID,
+  getChallengeProgress,
+  getUnlockedEchoSlots,
+  REBIRTH_TRIALS_BY_ID,
+} from '../data/rebirthMechanics';
+import {
   getOrderedBankTabItemIds,
   itemMatchesBankRule,
   MAX_BANK_TABS,
@@ -35,6 +42,8 @@ import type {
   CharacterAppearance,
   ChestOpenResult,
   CombatStyle,
+  EmberEchoId,
+  EquipmentSetIndex,
   EquipmentSlot,
   FactionId,
   GameSettings,
@@ -44,6 +53,7 @@ import type {
   NonCombatSkillId,
   OfflineReport,
   Rarity,
+  RebirthTrialId,
   SkillId,
   SlayerTierDef,
   SortMode,
@@ -54,8 +64,11 @@ import {
   assignSlayerTask,
   autoSwitchEquipmentSetForEnemy,
   eatFood,
+  EQUIPMENT_SET_META,
   getLoadoutCombatStyle,
   getMonsterVariantStats,
+  hasAutoSwitchLoadout,
+  isItemAllowedInSet,
   rollMonsterVariant,
   tickCombat,
   triggerCombatSpecial,
@@ -78,6 +91,7 @@ import {
   addItemToBank,
   addItemToInventory,
   addSkillXp,
+  autoEquipMatchingPet,
   consumeItemFromBank,
   consumeOwnedItem,
   createEmptyTickEvents,
@@ -91,6 +105,8 @@ import {
   type TickEvents,
 } from './skillEngine';
 import { soundEngine } from './soundEngine';
+
+export { autoEquipMatchingPet } from './skillEngine';
 
 let toastSeq = 1;
 let logSeq = 1;
@@ -108,6 +124,7 @@ let lastSaveWallMs = Date.now();
 let lastTrayUpdateMs = 0;
 let lastRandomEventCheckMs = Date.now();
 let lastRandomEventEndedMs = 0;
+let lastIdleTickMs = 0;
 let isTickRunning = false;
 
 function cloneTickState(s: GameState): GameState {
@@ -135,6 +152,7 @@ function cloneTickState(s: GameState): GameState {
     miningOreRespawnMs: { ...s.miningOreRespawnMs },
     cultivatingPlots: s.cultivatingPlots.map((p) => ({ ...p })),
     factionRep: { ...s.factionRep },
+    challengeStats: { ...(s.challengeStats ?? {}) },
     ownedPets: [...s.ownedPets],
     discoveredItems: [...s.discoveredItems],
     unlockedAchievements: [...s.unlockedAchievements],
@@ -202,35 +220,6 @@ function syncMusicMood(state: GameState): void {
   } else {
     soundEngine.setMusicMood('combat');
   }
-}
-
-export function autoEquipMatchingPet(
-  state: GameState,
-  opts: { skillId?: SkillId; zoneId?: string; isBoss?: boolean; bossId?: string },
-): string | null {
-  if ((state.qolUpgrades.qol_auto_pet ?? 0) < 1 || !state.autoEquipPetEnabled) return null;
-  let match = null;
-  if (opts.isBoss) {
-    if (opts.bossId) {
-      match = PETS.find((p) => p.sourceType === 'boss' && p.sourceBossId === opts.bossId && state.ownedPets.includes(p.id)) ?? null;
-    }
-    if (!match) {
-      match = PETS.find((p) => p.sourceType === 'boss' && state.ownedPets.includes(p.id)) ?? null;
-    }
-  } else if (opts.zoneId) {
-    match =
-      PETS.find((p) => p.sourceType === 'combat' && p.sourceZoneId === opts.zoneId && state.ownedPets.includes(p.id)) ??
-      null;
-  } else if (opts.skillId) {
-    match =
-      PETS.find((p) => p.sourceType === 'skill' && p.sourceSkill === opts.skillId && state.ownedPets.includes(p.id)) ??
-      null;
-  }
-  if (match && state.activePetId !== match.id) {
-    state.activePetId = match.id;
-    return match.name;
-  }
-  return null;
 }
 
 function checkAchievements(state: GameState, ev: TickEvents): void {
@@ -331,9 +320,9 @@ export interface GameStore {
   toggleAutoSwitchLoadout: () => void;
 
   // Bank, Equipment & Forge
-  equipItem: (itemId: string, targetSlot?: EquipmentSlot, setIdx?: 0 | 1 | 2) => void;
-  unequipSlot: (slot: EquipmentSlot, setIdx?: 0 | 1 | 2) => void;
-  setEquipmentSet: (idx: 0 | 1 | 2) => void;
+  equipItem: (itemId: string, targetSlot?: EquipmentSlot, setIdx?: EquipmentSetIndex) => void;
+  unequipSlot: (slot: EquipmentSlot, setIdx?: EquipmentSetIndex) => void;
+  setEquipmentSet: (idx: EquipmentSetIndex) => void;
   toggleLockItem: (itemId: string) => void;
   sellItem: (itemId: string, qty: number) => void;
   sellInventoryItem: (itemId: string, qty: number) => void;
@@ -392,6 +381,10 @@ export interface GameStore {
   setActivePet: (petId: string | null) => void;
   toggleAutoEquipPet: () => void;
   claimQuest: (questId: string) => void;
+  claimChallenge: (challengeId: string) => void;
+  claimAllReadyChallenges: () => void;
+  toggleEmberEcho: (echoId: EmberEchoId) => void;
+  toggleRebirthTrial: (trialId: RebirthTrialId) => void;
   claimContract: (contractId: string) => void;
   performRebirth: () => void;
   buyRebirthTalent: (talentId: string) => void;
@@ -558,7 +551,22 @@ export const useGameStore = create<GameStore>((set, get) => ({
         const store = get();
         if (!store.state.characterCreated) return;
 
-        const state = cloneTickState(store.state);
+        // Throttle completely idle ticks to 1 Hz to save CPU & React renders
+        const cur = store.state;
+        const hasGrowingPlot = cur.cultivatingPlots.some((p) => p.unlocked && p.seedId && !p.ready);
+        const isIdle =
+          !cur.activeTask &&
+          !cur.activeCombat &&
+          !hasGrowingPlot &&
+          cur.bonfireRemainingMs <= 0 &&
+          cur.frenzyRemainingMs <= 0 &&
+          !cur.activeBlessing &&
+          cur.agilityDashCooldownMs <= 0 &&
+          !cur.activeRandomEvent;
+        if (isIdle && now - lastIdleTickMs < 1000) return;
+        lastIdleTickMs = now;
+
+        const state = cloneTickState(cur);
         const ev = createEmptyTickEvents();
 
         const clampedDt = Math.min(rawDt, 4_000);
@@ -901,7 +909,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     autoSwitchEquipmentSetForEnemy(state, mon.style);
     const variant = rollMonsterVariant(mods, Math.random, false);
     const vStats = getMonsterVariantStats(variant);
-    const scaledHp = Math.round(mon.maxHp * vStats.hpMult);
+    const scaledHp = Math.round(mon.maxHp * vStats.hpMult * (mods.trialEnemyHpMult ?? 1));
     state.activeTask = null;
     state.activeCombat = {
       mode: 'zone',
@@ -931,7 +939,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       lastPetEventSeq: 0,
       recentLogs: [`Entered combat with ${vStats.label ? `${vStats.label} ` : ''}${mon.name}.`],
     };
-    const petName = autoEquipMatchingPet(state, { zoneId });
+    const petName = autoEquipMatchingPet(state, { zoneId, combatStyle: state.combatStyle });
     const switchedFaction = autoSwitchMatchingFaction(state, { isCombat: true });
     syncMusicMood(state);
     set({ state, view: 'combat' });
@@ -950,7 +958,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     autoSwitchEquipmentSetForEnemy(state, enemy.style);
     const variant = rollMonsterVariant(mods, Math.random, Boolean(enemy.isGuardian));
     const vStats = getMonsterVariantStats(variant);
-    const scaledHp = Math.round(enemy.maxHp * vStats.hpMult);
+    const scaledHp = Math.round(enemy.maxHp * vStats.hpMult * (mods.trialEnemyHpMult ?? 1));
     state.activeTask = null;
     state.activeCombat = {
       mode: 'dungeon',
@@ -981,8 +989,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
       lastPetEventSeq: 0,
       recentLogs: [`Entered ${dg.name} at Floor ${floor}.`],
     };
+    const petName = autoEquipMatchingPet(state, { combatStyle: state.combatStyle });
+    const switchedFaction = autoSwitchMatchingFaction(state, { isCombat: true });
     syncMusicMood(state);
     set({ state, view: 'combat' });
+    if (petName) get().pushToast(`Auto-Equipped: ${petName}`, `Matched ${state.combatStyle.toUpperCase()} style.`, 'violet');
+    if (switchedFaction) get().pushToast(`Oath Switched: ${FACTIONS[switchedFaction].name}`, `Matched combat style.`, 'gold', 'sys_factions');
   },
 
   startWorldBoss: (bossId) => {
@@ -998,7 +1010,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     autoSwitchEquipmentSetForEnemy(state, mon.style);
     const variant = rollMonsterVariant(mods, Math.random, true);
     const vStats = getMonsterVariantStats(variant);
-    const scaledHp = Math.round(mon.maxHp * vStats.hpMult);
+    const scaledHp = Math.round(mon.maxHp * vStats.hpMult * (mods.trialEnemyHpMult ?? 1));
     state.activeTask = null;
     state.activeCombat = {
       mode: 'boss',
@@ -1028,7 +1040,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       lastPetEventSeq: 0,
       recentLogs: [`Challenged World Boss: ${wb.name}!`],
     };
-    const petName = autoEquipMatchingPet(state, { isBoss: true, bossId: wb.monsterId });
+    const petName = autoEquipMatchingPet(state, { isBoss: true, bossId: wb.monsterId, combatStyle: state.combatStyle });
     const switchedFaction = autoSwitchMatchingFaction(state, { isBoss: true });
     syncMusicMood(state);
     set({ state, view: 'combat' });
@@ -1171,7 +1183,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   toggleAutoSwitchLoadout: () => {
     const state = structuredClone(get().state);
-    if ((state.slayerUpgrades.autoSwitchLoadout ?? 0) < 1) return;
+    if (!hasAutoSwitchLoadout(state)) return;
     state.autoSwitchLoadoutEnabled = state.autoSwitchLoadoutEnabled === false;
     set({ state });
   },
@@ -1190,7 +1202,16 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const unlocked = 1 + (state.qolUpgrades.qol_equip_sets ?? 0);
     const targetSetIdx = setIdx ?? state.activeEquipmentSet;
     if (targetSetIdx >= unlocked) {
-      get().pushToast('Loadout Locked', 'Unlock extra Equipment Sets in the QoL Shop.', 'gold');
+      get().pushToast('Loadout Locked', 'Unlock extra Equipment Sets in the Upgrade Shop.', 'gold');
+      return;
+    }
+    if (!isItemAllowedInSet(item, targetSetIdx)) {
+      const meta = EQUIPMENT_SET_META[targetSetIdx];
+      get().pushToast(
+        `Set #${targetSetIdx + 1} is ${meta.label} Only`,
+        `${item.name} doesn't match ${meta.label} or Hybrid gear. Use Set #4 (Flex) for mixed styles!`,
+        'crimson',
+      );
       return;
     }
     const eq = state.equipmentSets[targetSetIdx];
@@ -1209,7 +1230,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
     eq[slot] = itemId;
     if (targetSetIdx === state.activeEquipmentSet) {
-      state.combatStyle = getLoadoutCombatStyle(eq);
+      state.combatStyle = getLoadoutCombatStyle(eq, targetSetIdx);
     }
     soundEngine.play('tick');
     set({ state });
@@ -1220,7 +1241,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const targetSetIdx = setIdx ?? state.activeEquipmentSet;
     state.equipmentSets[targetSetIdx][slot] = null;
     if (targetSetIdx === state.activeEquipmentSet) {
-      state.combatStyle = getLoadoutCombatStyle(state.equipmentSets[targetSetIdx]);
+      state.combatStyle = getLoadoutCombatStyle(state.equipmentSets[targetSetIdx], targetSetIdx);
     }
     set({ state });
   },
@@ -1229,12 +1250,14 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const state = structuredClone(get().state);
     const unlocked = 1 + (state.qolUpgrades.qol_equip_sets ?? 0);
     if (idx >= unlocked) {
-      get().pushToast('Loadout Locked', 'Unlock extra Equipment Sets in the QoL Shop.', 'gold');
+      get().pushToast('Loadout Locked', 'Unlock extra Equipment Sets in the Upgrade Shop.', 'gold');
       return;
     }
     state.activeEquipmentSet = idx;
-    state.combatStyle = getLoadoutCombatStyle(state.equipmentSets[idx]);
+    state.combatStyle = getLoadoutCombatStyle(state.equipmentSets[idx], idx);
+    const petName = autoEquipMatchingPet(state, { combatStyle: state.combatStyle });
     set({ state });
+    if (petName) get().pushToast(`Auto-Equipped: ${petName}`, `Best owned pet for ${state.combatStyle.toUpperCase()}.`, 'violet');
   },
 
   toggleLockItem: (itemId) => {
@@ -2090,6 +2113,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
     if (upgradeId === 'qol_auto_bank_skill') state.autoBankSkillingEnabled = true;
     if (upgradeId === 'qol_auto_faction') state.autoFactionEnabled = true;
+    if (upgradeId === 'qol_auto_switch_loadout') {
+      state.autoSwitchLoadoutEnabled = true;
+      get().pushToast('Tactical Loadout Codex Active', 'Auto-switches between Sets #1–#3 (Melee/Ranged/Magic) vs enemy weakness!', 'violet');
+    }
     if (upgradeId === 'qol_auto_sell') {
       state.autoLootRules.autoSellEnabled = true;
       get().pushToast("Merchant's Ledger Active", 'Configure what to auto-sell via Auto-Rules in Bank or Upgrade Shop.', 'gold');
@@ -2150,10 +2177,115 @@ export const useGameStore = create<GameStore>((set, get) => ({
   toggleAutoEquipPet: () => {
     const state = structuredClone(get().state);
     if ((state.qolUpgrades.qol_auto_pet ?? 0) < 1) {
-      get().pushToast("Beastcaller's Collar Required", 'Buy it in the QoL Shop to auto-equip matching pets.', 'gold');
+      get().pushToast("Beastcaller's Collar Required", 'Buy it in the Upgrade Shop to auto-equip matching pets.', 'gold');
       return;
     }
     state.autoEquipPetEnabled = !state.autoEquipPetEnabled;
+    if (state.autoEquipPetEnabled) {
+      const petName = state.activeTask
+        ? autoEquipMatchingPet(state, { skillId: state.activeTask.skillId })
+        : autoEquipMatchingPet(state, { combatStyle: state.combatStyle });
+      if (petName) get().pushToast(`Auto-Equipped: ${petName}`, `Best match for current activity.`, 'violet');
+    }
+    set({ state });
+  },
+
+  claimChallenge: (challengeId) => {
+    const state = structuredClone(get().state);
+    if (state.claimedChallenges.includes(challengeId)) return;
+    const ch = CHALLENGES.find((x) => x.id === challengeId);
+    if (!ch) return;
+    if (ch.rebirthReq && state.rebirthCount < ch.rebirthReq) return;
+    if (getChallengeProgress(state, ch) < ch.target) return;
+    state.claimedChallenges.push(ch.id);
+    state.gold += ch.rewardGold;
+    state.totalGoldEarned += ch.rewardGold;
+    if (ch.rewardRebirthShards) state.rebirthShards += ch.rewardRebirthShards;
+    if (ch.rewardItems) {
+      for (const r of ch.rewardItems) addItemToBank(state, r.itemId, r.qty);
+    }
+    soundEngine.play('levelup');
+    get().pushToast(`Challenge Complete: ${ch.title}`, `${ch.rewardLabel}`, 'gold', 'sys_rebirth');
+    set({ state });
+  },
+
+  claimAllReadyChallenges: () => {
+    const state = structuredClone(get().state);
+    let claimed = 0;
+    let totalGold = 0;
+    let totalShards = 0;
+    for (const ch of CHALLENGES) {
+      if (state.claimedChallenges.includes(ch.id)) continue;
+      if (ch.rebirthReq && state.rebirthCount < ch.rebirthReq) continue;
+      if (getChallengeProgress(state, ch) < ch.target) continue;
+      state.claimedChallenges.push(ch.id);
+      state.gold += ch.rewardGold;
+      state.totalGoldEarned += ch.rewardGold;
+      totalGold += ch.rewardGold;
+      if (ch.rewardRebirthShards) {
+        state.rebirthShards += ch.rewardRebirthShards;
+        totalShards += ch.rewardRebirthShards;
+      }
+      if (ch.rewardItems) {
+        for (const r of ch.rewardItems) addItemToBank(state, r.itemId, r.qty);
+      }
+      claimed++;
+    }
+    if (claimed > 0) {
+      soundEngine.play('levelup');
+      get().pushToast(
+        `Claimed ${claimed} Challenge${claimed > 1 ? 's' : ''}!`,
+        `+${totalGold.toLocaleString()}g${totalShards > 0 ? ` · +${totalShards} Shards` : ''}`,
+        'gold',
+        'sys_rebirth',
+      );
+      set({ state });
+    }
+  },
+
+  toggleEmberEcho: (echoId) => {
+    const state = structuredClone(get().state);
+    const def = EMBER_ECHOES_BY_ID[echoId];
+    if (!def) return;
+    if (state.rebirthCount < def.rebirthReq) {
+      get().pushToast(`Requires Rebirth R${def.rebirthReq}`, `Ascend further to unlock ${def.name}.`, 'crimson');
+      return;
+    }
+    const maxSlots = getUnlockedEchoSlots(state.rebirthCount);
+    const cur = [...(state.equippedEmberEchoes ?? [])];
+    if (cur.includes(echoId)) {
+      state.equippedEmberEchoes = cur.filter((id) => id !== echoId);
+      soundEngine.play('tick');
+    } else if (cur.length < maxSlots) {
+      cur.push(echoId);
+      state.equippedEmberEchoes = cur;
+      soundEngine.play('levelup');
+      get().pushToast(`Equipped Echo: ${def.name}`, def.badgeLabel, 'violet', 'sys_rebirth');
+    } else {
+      get().pushToast(`Echo Slots Full (${cur.length}/${maxSlots})`, 'Unequip an Ember Echo first or reach higher Rebirth for more slots.', 'gold');
+      return;
+    }
+    set({ state });
+  },
+
+  toggleRebirthTrial: (trialId) => {
+    const state = structuredClone(get().state);
+    if (state.rebirthCount < 1) {
+      get().pushToast('Requires Rebirth R1', 'Ascended Trials unlock after your first Rebirth.', 'crimson');
+      return;
+    }
+    const def = REBIRTH_TRIALS_BY_ID[trialId];
+    if (!def) return;
+    const cur = [...(state.activeRebirthTrials ?? [])];
+    if (cur.includes(trialId)) {
+      state.activeRebirthTrials = cur.filter((id) => id !== trialId);
+      get().pushToast(`Trial Disabled: ${def.name}`, 'Normal rules restored.', 'info');
+    } else {
+      cur.push(trialId);
+      state.activeRebirthTrials = cur;
+      get().pushToast(`Trial Active: ${def.name}`, `${def.drawbackLabel} · ${def.rewardLabel}`, 'crimson', 'sys_rebirth');
+    }
+    soundEngine.play('chest');
     set({ state });
   },
 
@@ -2162,6 +2294,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (state.claimedQuests.includes(questId)) return;
     const q = QUESTS.find((x) => x.id === questId);
     if (!q) return;
+    if (q.rebirthReq && state.rebirthCount < q.rebirthReq) return;
     state.claimedQuests.push(questId);
     state.gold += q.rewardGold;
     state.totalGoldEarned += q.rewardGold;

@@ -27,12 +27,15 @@ import {
   calculateCombatSafety,
   computePlayerAccuracy,
   computePlayerMaxHit,
+  EQUIPMENT_SET_META,
   getActiveMonsterDef,
   getLoadoutCombatStyle,
   getMonsterVariantStats,
+  hasAutoSwitchLoadout,
 } from '../engine/combatEngine';
 import { useGameStore } from '../engine/gameStore';
-import { computeModifiers } from '../engine/modifiers';
+import { getCachedUiModifiers } from '../engine/modifiers';
+import { REBIRTH_TRIALS_BY_ID, EMBER_ECHOES_BY_ID } from '../data/rebirthMechanics';
 import { isSalvageableItem } from '../engine/salvageEngine';
 import type { ItemDef, MeleeStance, MonsterDef } from '../types/game';
 import { resolveHeroPortraitSrc } from './CharacterCreator';
@@ -115,7 +118,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
     }
   }, [dropModalMonster]);
 
-  const mods = computeModifiers(state);
+  const mods = getCachedUiModifiers(state);
   const enemy = getActiveMonsterDef(state);
   const c = state.activeCombat;
 
@@ -513,10 +516,11 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
       <div className="panel" style={{ marginBottom: 14, display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between' }}>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
           <span style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700 }}>LOADOUTS:</span>
-          {[0, 1, 2].map((idx) => {
+          {EQUIPMENT_SET_META.map((meta) => {
+            const idx = meta.idx;
             const unlocked = idx < 1 + (state.qolUpgrades.qol_equip_sets ?? 0);
             const eq = state.equipmentSets[idx];
-            const setStyle = getLoadoutCombatStyle(eq);
+            const setStyle = getLoadoutCombatStyle(eq, idx);
             const weapon = eq.weapon ? ITEMS[eq.weapon] : null;
             const active = state.activeEquipmentSet === idx;
             return (
@@ -525,10 +529,10 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                 type="button"
                 className={`loadout-set-btn ${active ? 'active' : ''}`}
                 disabled={!unlocked}
-                onClick={() => setEquipmentSet(idx as 0 | 1 | 2)}
+                onClick={() => setEquipmentSet(idx)}
                 title={
                   unlocked
-                    ? `Equipment Set #${idx + 1} (${EQUIPMENT_TAG_META[setStyle].label}${weapon ? ` · ${weapon.name}` : ' · Unarmed'}) — Active set determines your Combat Style (edit safely in Bank & Gear).`
+                    ? `Set #${idx + 1}: ${meta.label}${weapon ? ` · ${weapon.name}` : ' · Unarmed'} — ${meta.fixedStyle ? `Locked to ${meta.label} + Hybrid gear (auto-switch enabled).` : 'Unrestricted Flex loadout (never overridden by Auto-Switch).'}`
                     : 'Unlock extra Equipment Sets in the Upgrade Shop'
                 }
               >
@@ -537,8 +541,8 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                 ) : (
                   <Swords size={13} opacity={unlocked ? 0.8 : 0.4} />
                 )}
-                <span>{unlocked ? `Set #${idx + 1}` : `🔒 #${idx + 1}`}</span>
-                {unlocked && (
+                <span>{unlocked ? `#${idx + 1} ${meta.shortLabel}` : `🔒 #${idx + 1}`}</span>
+                {unlocked && meta.fixedStyle === null && (
                   <span className={`equip-tag-badge tag-${setStyle}`} style={{ fontSize: 8.5, padding: '0 4px' }}>
                     {EQUIPMENT_TAG_META[setStyle].label}
                   </span>
@@ -561,16 +565,26 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
               ))}
             </div>
           )}
-          {(state.slayerUpgrades.autoSwitchLoadout ?? 0) >= 1 && (
+          {hasAutoSwitchLoadout(state) && (
             <button
               type="button"
               className={`btn btn-sm ${state.autoSwitchLoadoutEnabled !== false ? 'btn-violet' : ''}`}
               onClick={toggleAutoSwitchLoadout}
-              title="Automatically switch to the unlocked Equipment Set that counters the current monster's style!"
+              title="Automatically switch among Sets #1–#3 (Melee/Ranged/Magic) to counter enemy weaknesses. Never overrides Set #4 (Flex)!"
             >
               <Repeat size={12} /> Auto-Switch: {state.autoSwitchLoadoutEnabled !== false ? 'ON' : 'OFF'}
             </button>
           )}
+          {mods.activeTrials.size > 0 && Array.from(mods.activeTrials).map((tid) => (
+            <span key={tid} className="badge badge-lethal" style={{ fontSize: 10 }} title={REBIRTH_TRIALS_BY_ID[tid].description}>
+              {REBIRTH_TRIALS_BY_ID[tid].name}
+            </span>
+          ))}
+          {mods.activeEchoes.size > 0 && Array.from(mods.activeEchoes).map((eid) => (
+            <span key={eid} className="badge badge-violet" style={{ fontSize: 10 }} title={EMBER_ECHOES_BY_ID[eid].description}>
+              {EMBER_ECHOES_BY_ID[eid].name}
+            </span>
+          ))}
           <button type="button" className="btn btn-sm" onClick={() => setView('bank')}>
             <Package size={12} /> Gear
           </button>
@@ -585,8 +599,11 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
         </div>
 
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <button type="button" className={`btn btn-sm ${state.autoEatEnabled && mods.autoEatTier > 0 ? 'btn-emerald' : ''}`} onClick={toggleAutoEat}>
-            <Heart size={12} /> Auto-Heal {mods.autoEatTier > 0 ? `T${mods.autoEatTier} (${Math.round(mods.autoEatThresholdPct * 100)}%)` : '(Buy in Shop)'}
+          <button type="button" className={`btn btn-sm ${state.autoEatEnabled && mods.autoEatTier > 0 && !mods.disableCombatFood ? 'btn-emerald' : ''}`} onClick={toggleAutoEat}>
+            <Heart size={12} />{' '}
+            {mods.disableCombatFood
+              ? 'Food Disabled (Ironclad)'
+              : `Auto-Heal ${mods.autoEatTier > 0 ? `T${mods.autoEatTier} (${Math.round(mods.autoEatThresholdPct * 100)}%)` : '(Buy in Shop)'}`}
           </button>
           <select
             value={state.equippedFoodId ?? ''}

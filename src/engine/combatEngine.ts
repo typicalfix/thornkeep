@@ -13,7 +13,9 @@ import type {
   CombatStyle,
   ComputedModifiers,
   EquipmentLoadout,
+  EquipmentSetIndex,
   GameState,
+  ItemDef,
   MonsterDef,
   MonsterVariant,
   SlayerTierDef,
@@ -22,6 +24,7 @@ import {
   addItemOrAutoOpenChest,
   addItemToBank,
   addSkillXp,
+  autoEquipMatchingPet,
   checkCollectionMilestoneUnlock,
   consumeEquippedPotionCharge,
   eatFood,
@@ -35,7 +38,38 @@ import {
 
 export { eatFood } from './skillEngine';
 
-export function getLoadoutCombatStyle(loadout: EquipmentLoadout): CombatStyle {
+export const EQUIPMENT_SET_META: Array<{
+  idx: EquipmentSetIndex;
+  label: string;
+  shortLabel: string;
+  fixedStyle: CombatStyle | null;
+  color: string;
+}> = [
+  { idx: 0, label: 'Melee', shortLabel: 'Melee', fixedStyle: 'melee', color: '#f0746a' },
+  { idx: 1, label: 'Ranged', shortLabel: 'Ranged', fixedStyle: 'ranged', color: '#58d68d' },
+  { idx: 2, label: 'Magic', shortLabel: 'Magic', fixedStyle: 'magic', color: '#a882ff' },
+  { idx: 3, label: 'Flex (Any Style)', shortLabel: 'Flex', fixedStyle: null, color: '#f2cc76' },
+];
+
+export function hasAutoSwitchLoadout(state: GameState): boolean {
+  return (state.slayerUpgrades.autoSwitchLoadout ?? 0) >= 1 || (state.qolUpgrades.qol_auto_switch_loadout ?? 0) >= 1;
+}
+
+export function isItemAllowedInSet(item: ItemDef | null | undefined, setIdx: EquipmentSetIndex): boolean {
+  if (!item || !item.slot) return false;
+  const fixed = EQUIPMENT_SET_META[setIdx]?.fixedStyle ?? null;
+  if (!fixed) return true; // Set #4 (Flex) accepts all items
+  if (item.kind === 'tool' || item.kind === 'potion') return true;
+  const tag = getEquipmentStyleTag(item);
+  if (!tag || tag === 'hybrid') return true;
+  return tag === fixed;
+}
+
+export function getLoadoutCombatStyle(loadout: EquipmentLoadout, setIdx?: EquipmentSetIndex): CombatStyle {
+  if (setIdx !== undefined) {
+    const fixed = EQUIPMENT_SET_META[setIdx]?.fixedStyle;
+    if (fixed) return fixed;
+  }
   if (loadout.weapon) {
     const w = ITEMS[loadout.weapon];
     if (w?.stats?.combatStyle) return w.stats.combatStyle;
@@ -63,34 +97,38 @@ export function autoSwitchEquipmentSetForEnemy(
   enemyStyle: CombatStyle,
   ev?: TickEvents,
 ): boolean {
-  if ((state.slayerUpgrades.autoSwitchLoadout ?? 0) < 1 || state.autoSwitchLoadoutEnabled === false) {
-    // Still keep combatStyle synced to active loadout
-    state.combatStyle = getLoadoutCombatStyle(state.equipmentSets[state.activeEquipmentSet]);
+  const curIdx = state.activeEquipmentSet;
+  // Never override the player's 4th unrestricted Flex loadout!
+  if (curIdx === 3) {
+    state.combatStyle = getLoadoutCombatStyle(state.equipmentSets[3], 3);
+    return false;
+  }
+  if (!hasAutoSwitchLoadout(state) || state.autoSwitchLoadoutEnabled === false) {
+    state.combatStyle = getLoadoutCombatStyle(state.equipmentSets[curIdx], curIdx);
     return false;
   }
   const desired = getCounterStyle(enemyStyle);
-  const unlockedCount = Math.min(3, 1 + (state.qolUpgrades.qol_equip_sets ?? 0));
-  const curStyle = getLoadoutCombatStyle(state.equipmentSets[state.activeEquipmentSet]);
-  if (curStyle === desired) {
+  const styleToSet: Record<CombatStyle, EquipmentSetIndex> = { melee: 0, ranged: 1, magic: 2 };
+  const targetIdx = styleToSet[desired];
+  const unlockedCount = Math.min(4, 1 + (state.qolUpgrades.qol_equip_sets ?? 0));
+  if (targetIdx === curIdx) {
     state.combatStyle = desired;
     return false;
   }
-  for (let i = 0; i < unlockedCount; i++) {
-    const st = getLoadoutCombatStyle(state.equipmentSets[i]);
-    if (st === desired) {
-      state.activeEquipmentSet = i as 0 | 1 | 2;
-      state.combatStyle = desired;
-      ev?.logEntries.push({
-        category: 'combat',
-        title: `Auto-Switched to Set #${i + 1} (${desired.toUpperCase()})`,
-        body: `Countering ${enemyStyle.toUpperCase()} foe weakness`,
-        tone: 'info',
-        spriteKey: 'skill_slayer',
-      });
-      return true;
-    }
+  if (targetIdx < unlockedCount) {
+    state.activeEquipmentSet = targetIdx;
+    state.combatStyle = desired;
+    const petName = autoEquipMatchingPet(state, { combatStyle: desired });
+    ev?.logEntries.push({
+      category: 'combat',
+      title: `Auto-Switched to Set #${targetIdx + 1} (${desired.toUpperCase()})`,
+      body: `Countering ${enemyStyle.toUpperCase()} foe weakness${petName ? ` · Pet: ${petName}` : ''}`,
+      tone: 'info',
+      spriteKey: 'skill_slayer',
+    });
+    return true;
   }
-  state.combatStyle = curStyle;
+  state.combatStyle = getLoadoutCombatStyle(state.equipmentSets[curIdx], curIdx);
   return false;
 }
 
@@ -221,7 +259,7 @@ export function calculateCombatSafety(state: GameState, enemy: MonsterDef, mods:
     state.activeCombat?.monsterId === enemy.id
       ? getMonsterVariantStats(state.activeCombat.enemyVariant).hitMult
       : 1;
-  let rawMax = Math.floor(enemy.maxHit * enrageMult * specMult * variantHit);
+  let rawMax = Math.floor(enemy.maxHit * enrageMult * specMult * variantHit * (mods.trialEnemyHitMult ?? 1));
   if (mods.protectStyles.has(enemy.style)) {
     rawMax = Math.floor(rawMax * 0.55);
   }
@@ -236,7 +274,7 @@ export function calculateCombatSafety(state: GameState, enemy: MonsterDef, mods:
 
   const totalWorstHit = afterDr + hazardDamage;
   const autoEatThresholdHp = Math.floor(mods.maxHp * mods.autoEatThresholdPct);
-  const hasFood = Boolean(state.equippedFoodId && getOwnedQty(state, state.equippedFoodId) > 0);
+  const hasFood = !mods.disableCombatFood && Boolean(state.equippedFoodId && getOwnedQty(state, state.equippedFoodId) > 0);
 
   let status: 'SAFE' | 'RISKY' | 'LETHAL' = 'LETHAL';
   if (state.autoEatEnabled && hasFood && mods.autoEatTier > 0) {
@@ -326,7 +364,7 @@ function grantSlayerProgress(
           state.activeCombat.zoneId = nextMon.zoneId;
           state.activeCombat.monsterId = nextMon.id;
           state.activeCombat.enemyVariant = nextVariant;
-          state.activeCombat.enemyMaxHp = Math.round(nextMon.maxHp * vStats.hpMult);
+          state.activeCombat.enemyMaxHp = Math.round(nextMon.maxHp * vStats.hpMult * (mods.trialEnemyHpMult ?? 1));
           state.activeCombat.enemyHp = state.activeCombat.enemyMaxHp;
           state.activeCombat.enemyPhase = 1;
           state.activeCombat.enemyAttackCount = 0;
@@ -387,6 +425,19 @@ function handleEnemyDefeat(
   state.killStreak = (state.killStreak ?? 0) + 1;
   if (state.killStreak > (state.bestKillStreak ?? 0)) state.bestKillStreak = state.killStreak;
   advanceContracts(state, 'kill', 1);
+
+  // Track post-Rebirth Ascended Trial challenge progress
+  if (mods.activeTrials?.size > 0) {
+    if (!state.challengeStats) state.challengeStats = {};
+    const cs = state.challengeStats;
+    if (mods.activeTrials.has('trial_ironclad')) cs.ironcladKills = (cs.ironcladKills ?? 0) + 1;
+    if (mods.activeTrials.has('trial_glass_cannon')) cs.glassCannonKills = (cs.glassCannonKills ?? 0) + 1;
+    if (mods.activeTrials.has('trial_apex_hunt')) {
+      cs.apexKills = (cs.apexKills ?? 0) + 1;
+      if (c.mode === 'boss') cs.apexBossKills = (cs.apexBossKills ?? 0) + 1;
+    }
+    if (mods.activeTrials.size >= 2) cs.multiTrialKills = (cs.multiTrialKills ?? 0) + 1;
+  }
   const baseKey = enemy.id;
   if (c.mode === 'zone') {
     const firstKill = (state.monsterKills[baseKey] ?? 0) === 0;
@@ -492,7 +543,7 @@ function handleEnemyDefeat(
       if (rng() < chance) {
         let qty = drop.min + Math.floor(rng() * (drop.max - drop.min + 1));
         if (slDoubleDropChance > 0 && rng() < slDoubleDropChance) qty *= 2;
-        const shinyChance = (c.mode === 'boss' ? 0.06 : 0.035) * vStats.shinyGearMult;
+        const shinyChance = (c.mode === 'boss' ? 0.045 : 0.026) * vStats.shinyGearMult;
         const baseItem = ITEMS[drop.itemId];
         if (baseItem?.slot && baseItem.kind !== 'potion') {
           for (let q = 0; q < qty; q++) {
@@ -519,15 +570,16 @@ function handleEnemyDefeat(
   };
 
   rollDropTableOnce(vStats.dropMult);
-  // Extra bonus loot rolls from Shiny / Lucky monsters!
-  if (vStats.extraRolls > 0 && enemy.drops.length > 0) {
-    for (let r = 0; r < vStats.extraRolls; r++) {
+  // Extra bonus loot rolls from Shiny monsters & Sovereign Breaker Echo on World Bosses!
+  const totalExtraRolls = vStats.extraRolls + (c.mode === 'boss' && mods.activeEchoes?.has('echo_boss_breaker') ? 1 : 0);
+  if (totalExtraRolls > 0 && enemy.drops.length > 0) {
+    for (let r = 0; r < totalExtraRolls; r++) {
       const bonusDrop = enemy.drops[Math.floor(rng() * enemy.drops.length)];
       if (!bonusDrop) continue;
       const baseItem = ITEMS[bonusDrop.itemId];
       const qty = bonusDrop.min + Math.floor(rng() * (bonusDrop.max - bonusDrop.min + 1));
       if (baseItem?.slot && baseItem.kind !== 'potion') {
-        const finalId = rollShinyItemId(state, bonusDrop.itemId, 0.08 * vStats.shinyGearMult, mods, rng, ev, `Bonus from ${displayEnemyName}`);
+        const finalId = rollShinyItemId(state, bonusDrop.itemId, 0.055 * vStats.shinyGearMult, mods, rng, ev, `Bonus from ${displayEnemyName}`);
         deliverCombatDrop(state, finalId, 1, mods, rng, ev);
         droppedSummary.push(`1× ${ITEMS[finalId]?.name ?? finalId}`);
       } else {
@@ -607,7 +659,7 @@ function handleEnemyDefeat(
     c.dungeonFloor = nextFloor;
     c.monsterId = nextEnemy.id;
     c.enemyVariant = nextVariant;
-    c.enemyMaxHp = Math.round(nextEnemy.maxHp * nv.hpMult);
+    c.enemyMaxHp = Math.round(nextEnemy.maxHp * nv.hpMult * (mods.trialEnemyHpMult ?? 1));
     c.enemyHp = c.enemyMaxHp;
     c.enemyPhase = 1;
     c.enemyAttackCount = 0;
@@ -656,7 +708,7 @@ function handleEnemyDefeat(
     const nextVariant = rollMonsterVariant(mods, rng, true);
     const nv = getMonsterVariantStats(nextVariant);
     c.enemyVariant = nextVariant;
-    c.enemyMaxHp = Math.round(enemy.maxHp * nv.hpMult);
+    c.enemyMaxHp = Math.round(enemy.maxHp * nv.hpMult * (mods.trialEnemyHpMult ?? 1));
     c.enemyHp = c.enemyMaxHp;
     c.enemyPhase = 1;
     c.enemyAttackCount = 0;
@@ -681,7 +733,7 @@ function handleEnemyDefeat(
     const nextVariant = c.monsterId !== enemy.id ? c.enemyVariant ?? 'normal' : rollMonsterVariant(mods, rng, false);
     const nv = getMonsterVariantStats(nextVariant);
     c.enemyVariant = nextVariant;
-    c.enemyMaxHp = Math.round(respawnEnemy.maxHp * nv.hpMult);
+    c.enemyMaxHp = Math.round(respawnEnemy.maxHp * nv.hpMult * (mods.trialEnemyHpMult ?? 1));
     c.enemyHp = c.enemyMaxHp;
     c.enemyPhase = 1;
     c.enemyAttackCount = 0;
@@ -919,6 +971,13 @@ export function tickCombat(
         c.goldThisSession += bonusGold;
       }
 
+      // Twin Ember Strike Echo: 18% chance to deal an extra 70% damage echo hit
+      if (mods.activeEchoes?.has('echo_twin_strike') && rng() < 0.18) {
+        const echoDmg = Math.max(1, Math.floor(dmg * 0.7));
+        dmg += echoDmg;
+        pushLog(state, `✦ Twin Ember Strike! (+${echoDmg} echo dmg)`);
+      }
+
       gainCombatSurge(state, isCrit ? 12 : 9, ev, mods);
 
       c.enemyHp = Math.max(0, c.enemyHp - dmg);
@@ -1029,12 +1088,13 @@ export function tickCombat(
         return false;
       }
 
-      const effectiveDr = Math.max(0, Math.min(85, mods.damageReduction + tri.drDelta));
+      const bossBreakerDr = enemy.isBoss && mods.activeEchoes?.has('echo_boss_breaker') ? 10 : 0;
+      const effectiveDr = Math.max(0, Math.min(85, mods.damageReduction + tri.drDelta + bossBreakerDr));
       const specMult = isSpecial && enemy.special ? enemy.special.damageMultiplier : 1;
       const specBypass = isSpecial && enemy.special?.bypassDrPct ? enemy.special.bypassDrPct : 0;
       const drAfterBypass = Math.max(0, effectiveDr - specBypass);
       const variantHitMult = getMonsterVariantStats(c.enemyVariant).hitMult;
-      let raw = (isSpecial ? 0.72 + rng() * 0.28 : 0.25 + rng() * 0.75) * enemy.maxHit * enrage * specMult * variantHitMult;
+      let raw = (isSpecial ? 0.72 + rng() * 0.28 : 0.25 + rng() * 0.75) * enemy.maxHit * enrage * specMult * variantHitMult * (mods.trialEnemyHitMult ?? 1);
       if (isSpecial && fx.has('granite_shell')) raw *= 0.75;
       if (c.nextEnemyChilled) {
         raw *= 0.5;

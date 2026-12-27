@@ -18,6 +18,7 @@ let isFlushingSave = false;
 let closeFlushDone = false;
 let minimizeToTray = false;
 let lastTrayTooltip = 'Thornkeep: Age of Embers';
+let cachedWindowIcon: Electron.NativeImage | undefined | null = null;
 
 function getSavesDir(): string {
   const dir = path.join(app.getPath('userData'), 'saves');
@@ -34,6 +35,7 @@ function getSlotPath(slot: number): string {
 
 function resolveAssetPath(...parts: string[]): string {
   const candidates = [
+    path.join(process.resourcesPath, 'app.asar.unpacked', 'dist', ...parts),
     path.join(__dirname, '..', 'dist', ...parts),
     path.join(process.resourcesPath, 'app', 'dist', ...parts),
     path.join(__dirname, '..', 'public', ...parts),
@@ -45,16 +47,24 @@ function resolveAssetPath(...parts: string[]): string {
 }
 
 function createWindowIcon() {
+  if (cachedWindowIcon !== null) return cachedWindowIcon;
   const icoPath = resolveAssetPath('assets', 'sprites', 'branding', 'app_icon.ico');
   if (fs.existsSync(icoPath)) {
     const img = nativeImage.createFromPath(icoPath);
-    if (!img.isEmpty()) return img;
+    if (!img.isEmpty()) {
+      cachedWindowIcon = img;
+      return img;
+    }
   }
   const pngPath = resolveAssetPath('assets', 'sprites', 'branding', 'app_icon.png');
   if (fs.existsSync(pngPath)) {
     const img = nativeImage.createFromPath(pngPath);
-    if (!img.isEmpty()) return img;
+    if (!img.isEmpty()) {
+      cachedWindowIcon = img;
+      return img;
+    }
   }
+  cachedWindowIcon = undefined;
   return undefined;
 }
 
@@ -412,11 +422,12 @@ if (!SINGLE_INSTANCE_LOCK) {
   });
 
   app.whenReady().then(() => {
+    Menu.setApplicationMenu(null);
     if (process.platform === 'win32') {
       app.setAppUserModelId('com.thornkeep.ageofembers');
     }
     createMainWindow();
-    createTray();
+    setTimeout(createTray, 150);
   });
 
   app.on('window-all-closed', () => {

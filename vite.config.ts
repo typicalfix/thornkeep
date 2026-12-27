@@ -8,6 +8,14 @@ export default defineConfig({
     outDir: 'dist',
     emptyOutDir: true,
     target: 'es2022',
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'react-vendor': ['react', 'react-dom', 'zustand'],
+          'lucide-icons': ['lucide-react'],
+        },
+      },
+    },
   },
   server: {
     port: 5173,

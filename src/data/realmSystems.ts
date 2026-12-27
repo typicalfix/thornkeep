@@ -263,7 +263,8 @@ export const SHOP_UPGRADES: ShopUpgradeDef[] = [
   { id: 'qol_autoeat', store: 'qol', name: 'Auto-Heal Mastery', description: 'Automatically eats equipped food in Combat, Heisting, and Acrobatics before knockout. Each tier raises the safe HP threshold (25% / 35% / 45%).', baseCost: 850, costScale: 4.5, maxLevel: 3, currency: 'gold', effectLabel: 'Tier +1 Auto-Heal Threshold' },
   { id: 'qol_bank_slots', store: 'qol', name: 'Vault Expansion', description: 'Adds +25 permanent Bank slots.', baseCost: 500, costScale: 2.2, maxLevel: 6, currency: 'gold', effectLabel: '+25 Bank Slots' },
   { id: 'qol_dual_wc', store: 'qol', name: 'Multi-Tree Axe', description: 'Chop two trees simultaneously in Logging!', baseCost: 4500, costScale: 1, maxLevel: 1, currency: 'gold', effectLabel: 'Unlocks Dual-Tree Logging' },
-  { id: 'qol_equip_sets', store: 'qol', name: 'Armory Loadouts', description: 'Unlock extra Equipment Sets (up to 3 total) for instant Melee / Ranged / Magic swaps.', baseCost: 2500, costScale: 4, maxLevel: 2, currency: 'gold', effectLabel: '+1 Equipment Set Slot' },
+  { id: 'qol_equip_sets', store: 'qol', name: 'Armory Loadouts', description: 'Unlock extra Equipment Sets (up to 4 total: Melee, Ranged, Magic, plus a 4th unrestricted Flex loadout).', baseCost: 2000, costScale: 2.8, maxLevel: 3, currency: 'gold', effectLabel: '+1 Equipment Set Slot' },
+  { id: 'qol_auto_switch_loadout', store: 'qol', name: 'Tactical Loadout Codex', description: 'Automatically switches between your 3 main Equipment Sets (Melee / Ranged / Magic) to counter each enemy’s combat weakness! Never overrides your 4th Flex loadout.', baseCost: 3500, costScale: 1, maxLevel: 1, currency: 'gold', effectLabel: 'Auto-Switch Sets #1–#3 vs Weakness' },
   { id: 'qol_offline_cap', store: 'qol', name: 'Eternal Chronometer', description: 'Extends maximum offline simulation window (24h → 48h → 72h).', baseCost: 3500, costScale: 4, maxLevel: 2, currency: 'gold', effectLabel: '+24h Offline Cap' },
   { id: 'qol_auto_replant', store: 'qol', name: 'Sprinkler Rune', description: 'Automatically replants Farming seeds when harvesting ready plots.', baseCost: 3000, costScale: 1, maxLevel: 1, currency: 'gold', effectLabel: 'Auto-Replant Plots' },
   { id: 'qol_auto_loot', store: 'qol', name: 'Auto-Loot Magnet', description: 'Lv 1: Route monster drops directly to Inventory. Lv 2: Route directly to Bank (toggleable in Combat).', baseCost: 1400, costScale: 5.5, maxLevel: 2, currency: 'gold', effectLabel: 'Direct Drop Routing' },
@@ -275,7 +276,7 @@ export const SHOP_UPGRADES: ShopUpgradeDef[] = [
   { id: 'qol_auto_faction', store: 'qol', name: "Envoy's Signet", description: 'Automatically swears oath to the best matching Great House when starting a skill or combat activity.', baseCost: 3200, costScale: 1, maxLevel: 1, currency: 'gold', effectLabel: 'Auto-Switch Houses' },
   { id: 'qol_frenzy_charge', store: 'qol', name: 'Kinetic Catalyst', description: 'Charges your Golden Frenzy Surge meter faster from every action and kill.', baseCost: 5500, costScale: 3.4, maxLevel: 3, currency: 'gold', effectLabel: '+20% Frenzy Charge / lv' },
   { id: 'qol_lucky_charm', store: 'qol', name: "Gambler's Die", description: 'Boosts Lucky Find procs during skilling and global Gold gain.', baseCost: 6000, costScale: 3.2, maxLevel: 3, currency: 'gold', modifiersPerLevel: { goldPct: 10 }, effectLabel: '+1.5% Lucky Find & +10% Gold / lv' },
-  { id: 'qol_shiny_lens', store: 'qol', name: 'Prism Loupe', description: 'Sharpens your eye for gleaming Shiny & ultra-rare ∞ Eternal gear (+1.5% bonus chance per rank).', baseCost: 8500, costScale: 3.5, maxLevel: 3, currency: 'gold', effectLabel: '+1.5% Shiny & Eternal Chance / lv' },
+  { id: 'qol_shiny_lens', store: 'qol', name: 'Prism Loupe', description: 'Sharpens your eye for gleaming Shiny & ultra-rare ∞ Eternal gear (+1% bonus chance per rank).', baseCost: 8500, costScale: 3.5, maxLevel: 3, currency: 'gold', effectLabel: '+1% Shiny & Eternal Chance / lv' },
   { id: 'qol_chest_luck', store: 'qol', name: 'Master Lockpick', description: 'Pries extra gold and treasure out of every opened chest and reliquary.', baseCost: 4800, costScale: 2.8, maxLevel: 3, currency: 'gold', modifiersPerLevel: { chestLuckPct: 15 }, effectLabel: '+15% Chest Luck / lv' },
   { id: 'qol_auto_sell', store: 'qol', name: "Merchant's Ledger", description: 'Automatically sells newly looted gear or chosen items for Gold using your custom Auto-Sell rules (never sells locked, equipped, or ∞ Eternal items).', baseCost: 1600, costScale: 1, maxLevel: 1, currency: 'gold', effectLabel: 'Unlocks Configurable Auto-Sell' },
   { id: 'qol_auto_salvage', store: 'qol', name: "Runesmith's Crucible", description: 'Automatically salvages newly looted spare gear into crafting materials plus a chance for Refinement Stones & Void Crystals using your custom rules (never salvages locked, equipped, or ∞ Eternal items).', baseCost: 2200, costScale: 1, maxLevel: 1, currency: 'gold', effectLabel: 'Unlocks Configurable Auto-Salvage' },
@@ -364,6 +365,27 @@ export const QUESTS: QuestDef[] = [
   { id: 'q_total_150', title: 'Seasoned Wanderer', description: 'Reach Total Level 150.', kind: 'total_level', target: 150, rewardGold: 2500, rewardItems: [{ itemId: 'chest_crypt', qty: 2 }, { itemId: 'mat_emerald', qty: 4 }], rewardSlayerCoins: 150 },
   { id: 'q_total_400', title: 'Champion of Thornkeep', description: 'Reach Total Level 400.', kind: 'total_level', target: 400, rewardGold: 12000, rewardItems: [{ itemId: 'chest_ashen', qty: 3 }, { itemId: 'mat_void_crystal', qty: 2 }], rewardRebirthShards: 10 },
   { id: 'q_rebirth_1', title: 'Ember Reborn', description: 'Complete your first Rebirth Ascension.', kind: 'rebirth_count', target: 1, rewardGold: 15000, rewardItems: [{ itemId: 'chest_void', qty: 2 }], rewardRebirthShards: 20 },
+
+  // Expanded Early / Mid / Late Quests
+  { id: 'q_salvage_10', title: 'First Salvage', description: 'Salvage 10 pieces of spare gear into materials.', kind: 'salvage_count', target: 10, rewardGold: 1500, rewardItems: [{ itemId: 'mat_refine_stone', qty: 2 }] },
+  { id: 'q_salvage_75', title: 'Master Scrapper', description: 'Salvage 75 pieces of gear (manual or auto).', kind: 'salvage_count', target: 75, rewardGold: 8500, rewardItems: [{ itemId: 'mat_refine_stone', qty: 4 }, { itemId: 'chest_ashen', qty: 1 }] },
+  { id: 'q_thieve_25', title: 'Cutpurse Apprentice', description: 'Reach Heisting Lv 25.', kind: 'skill_level', skillId: 'thieving', target: 25, rewardGold: 2200, rewardItems: [{ itemId: 'chest_wood', qty: 3 }] },
+  { id: 'q_thieve_65', title: 'Vault Phantom', description: 'Reach Heisting Lv 65.', kind: 'skill_level', skillId: 'thieving', target: 65, rewardGold: 12000, rewardItems: [{ itemId: 'chest_ashen', qty: 2 }, { itemId: 'pot_xp_1', qty: 3 }] },
+  { id: 'q_prayer_30', title: 'Voice of Devotion', description: 'Reach Blessings Lv 30.', kind: 'skill_level', skillId: 'prayer', target: 30, rewardGold: 2400, rewardItems: [{ itemId: 'mat_dragon_bones', qty: 10 }] },
+  { id: 'q_prayer_75', title: 'High Confessor', description: 'Reach Blessings Lv 75.', kind: 'skill_level', skillId: 'prayer', target: 75, rewardGold: 14000, rewardItems: [{ itemId: 'mat_void_bones', qty: 12 }, { itemId: 'chest_ashen', qty: 2 }] },
+  { id: 'q_slayer_30', title: 'Contract Enforcer', description: 'Reach Bounties Lv 30.', kind: 'skill_level', skillId: 'slayer', target: 30, rewardGold: 2800, rewardItems: [{ itemId: 'chest_crypt', qty: 2 }], rewardSlayerCoins: 180 },
+  { id: 'q_slayer_70', title: 'Executioner Prime', description: 'Reach Bounties Lv 70.', kind: 'skill_level', skillId: 'slayer', target: 70, rewardGold: 16000, rewardItems: [{ itemId: 'chest_ashen', qty: 2 }], rewardSlayerCoins: 450 },
+  { id: 'q_crafting_50', title: 'Master Jeweler', description: 'Reach Crafting Lv 50.', kind: 'skill_level', skillId: 'crafting', target: 50, rewardGold: 5500, rewardItems: [{ itemId: 'mat_emerald', qty: 6 }, { itemId: 'mat_ruby', qty: 4 }] },
+  { id: 'q_cooking_65', title: 'Royal Chef', description: 'Reach Cooking Lv 65.', kind: 'skill_level', skillId: 'cooking', target: 65, rewardGold: 7500, rewardItems: [{ itemId: 'food_manta', qty: 25 }] },
+  { id: 'q_kaelith', title: 'Plague Purged', description: 'Defeat Kaelith, Plague Sovereign.', kind: 'boss_kill', bossId: 'wb_kaelith', target: 1, rewardGold: 9500, rewardItems: [{ itemId: 'chest_crypt', qty: 3 }, { itemId: 'mat_refine_stone', qty: 3 }], rewardRebirthShards: 10 },
+  { id: 'q_vorgath', title: 'Titan Toppled', description: 'Defeat Vorgath, Magma Colossus.', kind: 'boss_kill', bossId: 'wb_vorgath', target: 1, rewardGold: 16000, rewardItems: [{ itemId: 'chest_ashen', qty: 3 }, { itemId: 'mat_refine_stone', qty: 5 }], rewardRebirthShards: 15 },
+
+  // Post-Rebirth Quests (R1+)
+  { id: 'q_solarys', title: 'Eclipse the Dawn', description: 'Defeat Solarys, Crowned Seraph.', kind: 'boss_kill', bossId: 'wb_solarys', rebirthReq: 1, target: 1, rewardGold: 120000, rewardItems: [{ itemId: 'chest_void', qty: 4 }], rewardRebirthShards: 60 },
+  { id: 'q_kaelor', title: 'Breaker of Doomblade', description: 'Defeat Kaelor, Doomblade Titan.', kind: 'boss_kill', bossId: 'wb_kaelor', rebirthReq: 1, target: 1, rewardGold: 145000, rewardItems: [{ itemId: 'chest_void', qty: 4 }], rewardRebirthShards: 75 },
+  { id: 'q_veyla', title: 'Storm Silenced', description: 'Defeat Veyla, Tempest Empress.', kind: 'boss_kill', bossId: 'wb_veyla', rebirthReq: 1, target: 1, rewardGold: 145000, rewardItems: [{ itemId: 'chest_void', qty: 4 }], rewardRebirthShards: 75 },
+  { id: 'q_thalor', title: 'Unmaking the Stars', description: 'Defeat Thalor, Architect of Stars.', kind: 'boss_kill', bossId: 'wb_thalor', rebirthReq: 1, target: 1, rewardGold: 165000, rewardItems: [{ itemId: 'chest_void', qty: 5 }], rewardRebirthShards: 90 },
+  { id: 'q_rebirth_2', title: 'Twice Forged', description: 'Complete your second Rebirth Ascension.', kind: 'rebirth_count', target: 2, rewardGold: 50000, rewardItems: [{ itemId: 'chest_void', qty: 4 }], rewardRebirthShards: 50 },
 ];
 
 export function getQuestProgress(state: {
@@ -371,6 +393,7 @@ export function getQuestProgress(state: {
   metaTotalLevel: number;
   totalKills: number;
   totalCrafts: number;
+  totalItemsSalvaged?: number;
   totalChestsOpened: number;
   totalFarmHarvests: number;
   totalGoldEarned: number;
@@ -390,6 +413,7 @@ export function getQuestProgress(state: {
     case 'total_level': return state.metaTotalLevel;
     case 'kills': return state.totalKills;
     case 'craft_count': return state.totalCrafts;
+    case 'salvage_count': return state.totalItemsSalvaged ?? 0;
     case 'chest_count': return state.totalChestsOpened;
     case 'farm_harvests': return state.totalFarmHarvests;
     case 'gold_earned': return state.totalGoldEarned;
@@ -426,6 +450,10 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'ach_dg_20', title: 'Spire Delver', description: 'Reach Floor 20 in an Endless Spire.', category: 'endgame', target: 20, statKey: 'bestDungeonFloor', bonusLabel: '+5% Damage Reduction', modifiers: { damageReductionPct: 5 } },
   { id: 'ach_rebirth_1', title: 'Ashes Reborn', description: 'Complete your first Rebirth.', category: 'endgame', target: 1, statKey: 'rebirthCount', bonusLabel: '+15% Global XP & +10% Drop Rate', modifiers: { globalXpPct: 15, dropRatePct: 10 } },
 ];
+
+export const ACHIEVEMENTS_BY_ID: Record<string, AchievementDef> = Object.fromEntries(
+  ACHIEVEMENTS.map((a) => [a.id, a]),
+);
 
 // ============ REBIRTH MILESTONES & DEEP TALENT TREE (4 Branches, 16 Nodes) ============
 export const REBIRTH_MILESTONES: Array<{ count: number; title: string; bonusLabel: string; modifiers: ModifierBundle }> = [

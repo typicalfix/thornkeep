@@ -23,9 +23,13 @@ const VIEW_META: Partial<Record<ViewId, { label: string; sprite: string }>> = {
 };
 
 export const PinnedBar: React.FC = () => {
-  const { state, view, setView, togglePinView } = useGameStore();
-  const pinnedViews = state.pinnedViews ?? [];
-  if (pinnedViews.length === 0) return null;
+  const pinnedViews = useGameStore((s) => s.state.pinnedViews);
+  const skills = useGameStore((s) => s.state.skills);
+  const view = useGameStore((s) => s.view);
+  const setView = useGameStore((s) => s.setView);
+  const togglePinView = useGameStore((s) => s.togglePinView);
+  const list = pinnedViews ?? [];
+  if (list.length === 0) return null;
 
   return (
     <nav className="pinned-bar" aria-label="Pinned Favorites">
@@ -33,7 +37,7 @@ export const PinnedBar: React.FC = () => {
         <Pin size={12} /> Pinned
       </span>
       <div className="pinned-bar-items">
-        {pinnedViews.map((vid) => {
+        {list.map((vid) => {
           const sk = SKILLS[vid as SkillId];
           const meta = VIEW_META[vid];
           const label = meta?.label ?? sk?.name ?? vid;
@@ -49,7 +53,7 @@ export const PinnedBar: React.FC = () => {
                 <Sprite spriteKey={sprite} size={18} />
                 <span>{label}</span>
                 {sk && (
-                  <span className="tabular pinned-pill-lv">{state.skills[sk.id]?.level ?? 1}</span>
+                  <span className="tabular pinned-pill-lv">{skills[sk.id]?.level ?? 1}</span>
                 )}
               </button>
               <button

@@ -537,6 +537,61 @@ export interface WorldEventDef {
   modifiers: ModifierBundle;
 }
 
+export type EquipmentSetIndex = 0 | 1 | 2 | 3;
+
+export type EmberEchoId =
+  | 'echo_twin_strike'
+  | 'echo_prismatic_anvil'
+  | 'echo_chrono_surge'
+  | 'echo_soul_harvest'
+  | 'echo_boss_breaker'
+  | 'echo_artisan_echo';
+
+export type RebirthTrialId =
+  | 'trial_ironclad'
+  | 'trial_glass_cannon'
+  | 'trial_apex_hunt'
+  | 'trial_ascetic_rush';
+
+export interface EmberEchoDef {
+  id: EmberEchoId;
+  name: string;
+  rebirthReq: number;
+  description: string;
+  badgeLabel: string;
+  modifiers: ModifierBundle;
+}
+
+export interface RebirthTrialDef {
+  id: RebirthTrialId;
+  name: string;
+  description: string;
+  drawbackLabel: string;
+  rewardLabel: string;
+  modifiers: ModifierBundle;
+  enemyHpMult?: number;
+  enemyHitMult?: number;
+  disableCombatFood?: boolean;
+  disableFrenzy?: boolean;
+  shinyMonsterMult?: number;
+  shinyGearMult?: number;
+  shardBonusPct?: number;
+}
+
+export interface ChallengeDef {
+  id: string;
+  title: string;
+  description: string;
+  category: 'combat' | 'skilling' | 'economy' | 'rebirth';
+  rebirthReq?: number;
+  target: number;
+  rewardLabel: string;
+  rewardGold: number;
+  rewardItems?: ActionIngredient[];
+  rewardRebirthShards?: number;
+  modifiers: ModifierBundle;
+}
+
 export interface QuestDef {
   id: string;
   title: string;
@@ -550,6 +605,7 @@ export interface QuestDef {
     | 'boss_kill'
     | 'pet_count'
     | 'craft_count'
+    | 'salvage_count'
     | 'faction_rank'
     | 'chest_count'
     | 'unique_count'
@@ -560,6 +616,7 @@ export interface QuestDef {
     | 'rebirth_count';
   skillId?: SkillId;
   bossId?: string;
+  rebirthReq?: number;
   target: number;
   rewardGold: number;
   rewardItems: ActionIngredient[];
@@ -725,6 +782,10 @@ export interface GameSettings {
   nativeNotifications: boolean;
   autoSaveIntervalSec: number;
   compactMode: boolean;
+  pickerHideSupersededNormal?: boolean;
+  pickerHideSupersededShiny?: boolean;
+  pickerHideUnusable?: boolean;
+  pickerSortMode?: 'level' | 'power' | 'rarity';
 }
 
 export interface EquipmentLoadout {
@@ -748,6 +809,7 @@ export interface AutoLootRules {
   autoSellEnabled: boolean;
   autoSalvageEnabled: boolean;
   gearByRarity: Record<Rarity, AutoFilterMode>;
+  normalIfUpgradedOwned: AutoFilterMode;
   protectShiny: boolean;
   protectUnique: boolean;
   protectUndiscovered: boolean;
@@ -834,8 +896,8 @@ export interface GameState {
   bankPlaceholdersEnabled?: boolean;
   lockedItems: Record<string, boolean>;
   maxBankSlots: number;
-  equipmentSets: [EquipmentLoadout, EquipmentLoadout, EquipmentLoadout];
-  activeEquipmentSet: 0 | 1 | 2;
+  equipmentSets: [EquipmentLoadout, EquipmentLoadout, EquipmentLoadout, EquipmentLoadout];
+  activeEquipmentSet: EquipmentSetIndex;
   itemRefinement: Record<string, number>;
   activePotionCharges: Record<string, number>;
   equippedFoodId: string | null;
@@ -905,6 +967,10 @@ export interface GameState {
   qolUpgrades: Record<string, number>;
   huntingUpgrades: Record<string, number>;
   rebirthTalents: Record<string, number>;
+  equippedEmberEchoes: EmberEchoId[];
+  activeRebirthTrials: RebirthTrialId[];
+  claimedChallenges: string[];
+  challengeStats: Record<string, number>;
   claimedQuests: string[];
   unlockedAchievements: string[];
   discoveredItems: string[];
@@ -984,6 +1050,17 @@ export interface ComputedModifiers {
   overdrivePowerRank: number;
   specialCooldownMs: number;
   shinyMonsterChance: number;
+  shinyGearChanceMult: number;
+  salvageMatBonusPct: number;
+  salvageUpgradeChanceBonus: number;
+  disableCombatFood: boolean;
+  disableFrenzy: boolean;
+  trialEnemyHpMult: number;
+  trialEnemyHitMult: number;
+  trialShardBonusPct: number;
+  activeEchoes: Set<EmberEchoId>;
+  activeTrials: Set<RebirthTrialId>;
+  maxKillStreak: number;
   bossDamageMult: number;
   collectionMilestoneCount: number;
   uniqueEffects: Set<string>;

@@ -98,6 +98,7 @@ export function createInitialState(slot = 1, characterName = 'Wanderer'): GameSt
       { ...emptyLoadout(), weapon: 'bronze_sword' },
       emptyLoadout(),
       emptyLoadout(),
+      emptyLoadout(),
     ],
     activeEquipmentSet: 0,
     itemRefinement: {},
@@ -171,6 +172,10 @@ export function createInitialState(slot = 1, characterName = 'Wanderer'): GameSt
     qolUpgrades: {},
     huntingUpgrades: {},
     rebirthTalents: {},
+    equippedEmberEchoes: [],
+    activeRebirthTrials: [],
+    claimedChallenges: [],
+    challengeStats: {},
     claimedQuests: [],
     unlockedAchievements: [],
     discoveredItems: ['bronze_sword', 'food_trout', 'log_oak', 'seed_turnip', 'seed_moonleaf', 'chest_wood'],
@@ -216,6 +221,10 @@ export function createInitialState(slot = 1, characterName = 'Wanderer'): GameSt
       nativeNotifications: true,
       autoSaveIntervalSec: 30,
       compactMode: false,
+      pickerHideSupersededNormal: true,
+      pickerHideSupersededShiny: false,
+      pickerHideUnusable: false,
+      pickerSortMode: 'level',
     },
   };
 }
@@ -264,6 +273,7 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
       return {
         ...def,
         ...raw,
+        normalIfUpgradedOwned: raw.normalIfUpgradedOwned ?? 'keep',
         gearByRarity: { ...def.gearByRarity, ...(raw.gearByRarity ?? {}) },
         itemOverrides: { ...(raw.itemOverrides ?? {}) },
       };
@@ -296,12 +306,21 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
       ...base.settings,
       ...(parsed.settings ?? {}),
       uiScale: Math.max(0.85, Math.min(1.4, Number(parsed.settings?.uiScale) || 1)),
+      pickerHideSupersededNormal: parsed.settings?.pickerHideSupersededNormal ?? true,
+      pickerHideSupersededShiny: parsed.settings?.pickerHideSupersededShiny ?? false,
+      pickerHideUnusable: parsed.settings?.pickerHideUnusable ?? false,
+      pickerSortMode: parsed.settings?.pickerSortMode ?? 'level',
     },
+    equippedEmberEchoes: Array.isArray(parsed.equippedEmberEchoes) ? parsed.equippedEmberEchoes : [],
+    activeRebirthTrials: Array.isArray(parsed.activeRebirthTrials) ? parsed.activeRebirthTrials : [],
+    claimedChallenges: Array.isArray(parsed.claimedChallenges) ? parsed.claimedChallenges : [],
+    challengeStats: { ...(parsed.challengeStats ?? {}) },
     dungeonCheckpoints: { ...base.dungeonCheckpoints, ...(parsed.dungeonCheckpoints ?? {}) },
     equipmentSets: [
       cleanLoadout(parsed.equipmentSets?.[0] ?? base.equipmentSets[0]),
       cleanLoadout(parsed.equipmentSets?.[1]),
       cleanLoadout(parsed.equipmentSets?.[2]),
+      cleanLoadout(parsed.equipmentSets?.[3]),
     ],
   };
 

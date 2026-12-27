@@ -1,31 +1,33 @@
-import React, { useEffect } from 'react';
-import { AdventureLogView } from './components/AdventureLogView';
-import { AgilityView } from './components/AgilityView';
+import React, { lazy, Suspense, useEffect } from 'react';
 import { AutoLootModal } from './components/AutoLootModal';
 import { BankView } from './components/BankView';
 import { CharacterCreator } from './components/CharacterCreator';
-import { CollectionLogView } from './components/CollectionLogView';
 import { CombatView } from './components/CombatView';
-import { CultivatingView } from './components/CultivatingView';
-import { FactionsView } from './components/FactionsView';
-import { ForgeView } from './components/ForgeView';
-import { GuideView } from './components/GuideView';
 import { HeaderStatusBar } from './components/HeaderStatusBar';
 import { HomeView } from './components/HomeView';
 import { InventorySidebar } from './components/InventorySidebar';
 import { ModalsAndToasts } from './components/Modals';
-import { PetsView } from './components/PetsView';
 import { PinnedBar } from './components/PinnedBar';
-import { QuestsCodexView } from './components/QuestsCodexView';
 import { RandomEventBanner } from './components/RandomEventBanner';
-import { RebirthView } from './components/RebirthView';
-import { ShopView } from './components/ShopView';
 import { Sidebar } from './components/Sidebar';
 import { SkillView } from './components/SkillView';
 import { TitleBar } from './components/TitleBar';
 import { useGameStore } from './engine/gameStore';
 import { soundEngine } from './engine/soundEngine';
 import type { NonCombatSkillId } from './types/game';
+
+// Lazy-load secondary views so initial launch mounts fast
+const AdventureLogView = lazy(() => import('./components/AdventureLogView').then((m) => ({ default: m.AdventureLogView })));
+const AgilityView = lazy(() => import('./components/AgilityView').then((m) => ({ default: m.AgilityView })));
+const CollectionLogView = lazy(() => import('./components/CollectionLogView').then((m) => ({ default: m.CollectionLogView })));
+const CultivatingView = lazy(() => import('./components/CultivatingView').then((m) => ({ default: m.CultivatingView })));
+const FactionsView = lazy(() => import('./components/FactionsView').then((m) => ({ default: m.FactionsView })));
+const ForgeView = lazy(() => import('./components/ForgeView').then((m) => ({ default: m.ForgeView })));
+const GuideView = lazy(() => import('./components/GuideView').then((m) => ({ default: m.GuideView })));
+const PetsView = lazy(() => import('./components/PetsView').then((m) => ({ default: m.PetsView })));
+const QuestsCodexView = lazy(() => import('./components/QuestsCodexView').then((m) => ({ default: m.QuestsCodexView })));
+const RebirthView = lazy(() => import('./components/RebirthView').then((m) => ({ default: m.RebirthView })));
+const ShopView = lazy(() => import('./components/ShopView').then((m) => ({ default: m.ShopView })));
 
 export const App: React.FC = () => {
   const {
@@ -166,7 +168,15 @@ export const App: React.FC = () => {
           <HeaderStatusBar />
           <PinnedBar />
           <main className="view-scroll">
-            {renderView()}
+            <Suspense
+              fallback={
+                <div style={{ padding: 36, textAlign: 'center', color: 'var(--text-dim)', fontSize: 13 }}>
+                  Loading...
+                </div>
+              }
+            >
+              {renderView()}
+            </Suspense>
           </main>
           <RandomEventBanner />
         </div>

@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Swords } from 'lucide-react';
+import { Swords, Trophy } from 'lucide-react';
 import { ALL_MONSTERS, WORLD_BOSSES } from '../data/combat';
 import { ALL_ITEMS, ITEMS, UNIQUE_DROP_ITEMS } from '../data/items';
+import { CHALLENGES, getChallengeProgress } from '../data/rebirthMechanics';
 import { ACHIEVEMENTS, getQuestProgress, QUESTS } from '../data/realmSystems';
 import { formatNumber } from '../data/xp';
 import { useGameStore } from '../engine/gameStore';
@@ -30,16 +31,37 @@ function uniqueStatsPreview(item: ItemDef): string {
 }
 
 export const QuestsCodexView: React.FC = () => {
-  const { state, claimQuest, startZoneCombat, startWorldBoss } = useGameStore();
-  const [tab, setTab] = useState<'quests' | 'uniques' | 'achievements' | 'codex'>('quests');
+  const { state, claimQuest, claimChallenge, claimAllReadyChallenges, startZoneCombat, startWorldBoss } = useGameStore();
+  const [tab, setTab] = useState<'quests' | 'challenges' | 'uniques' | 'achievements' | 'codex'>('quests');
   const [questFilter, setQuestFilter] = useState<'all' | 'ready' | 'active' | 'claimed'>('all');
+  const [chFilter, setChFilter] = useState<'all' | 'ready' | 'combat' | 'skilling' | 'economy' | 'rebirth'>('all');
 
   const uniquesFound = UNIQUE_DROP_ITEMS.filter((u) => state.discoveredItems.includes(u.id)).length;
-  const readyQuestCount = QUESTS.filter((q) => !state.claimedQuests.includes(q.id) && getQuestProgress(state, q) >= q.target).length;
+  const eligibleQuests = QUESTS.filter((q) => !q.rebirthReq || state.rebirthCount >= q.rebirthReq);
+  const readyQuestCount = eligibleQuests.filter((q) => !state.claimedQuests.includes(q.id) && getQuestProgress(state, q) >= q.target).length;
+  const claimedCh = state.claimedChallenges ?? [];
+  const readyChCount = CHALLENGES.filter(
+    (ch) => !claimedCh.includes(ch.id) && (!ch.rebirthReq || state.rebirthCount >= ch.rebirthReq) && getChallengeProgress(state, ch) >= ch.target,
+  ).length;
+
+  const filteredChallenges = CHALLENGES.filter((ch) => {
+    if (chFilter === 'all') return true;
+    if (chFilter === 'ready') {
+      return !claimedCh.includes(ch.id) && (!ch.rebirthReq || state.rebirthCount >= ch.rebirthReq) && getChallengeProgress(state, ch) >= ch.target;
+    }
+    return ch.category === chFilter;
+  }).sort((a, b) => {
+    const aDone = claimedCh.includes(a.id);
+    const bDone = claimedCh.includes(b.id);
+    const aReady = !aDone && (!a.rebirthReq || state.rebirthCount >= a.rebirthReq) && getChallengeProgress(state, a) >= a.target;
+    const bReady = !bDone && (!b.rebirthReq || state.rebirthCount >= b.rebirthReq) && getChallengeProgress(state, b) >= b.target;
+    return Number(bReady) - Number(aReady) || Number(aDone) - Number(bDone);
+  });
 
   const filteredQuests = QUESTS.filter((q) => {
     const claimed = state.claimedQuests.includes(q.id);
-    const ready = !claimed && getQuestProgress(state, q) >= q.target;
+    const unlocked = !q.rebirthReq || state.rebirthCount >= q.rebirthReq;
+    const ready = unlocked && !claimed && getQuestProgress(state, q) >= q.target;
     if (questFilter === 'ready') return ready;
     if (questFilter === 'active') return !claimed && !ready;
     if (questFilter === 'claimed') return claimed;
@@ -47,9 +69,11 @@ export const QuestsCodexView: React.FC = () => {
   }).sort((a, b) => {
     const aClaimed = state.claimedQuests.includes(a.id);
     const bClaimed = state.claimedQuests.includes(b.id);
-    const aReady = !aClaimed && getQuestProgress(state, a) >= a.target;
-    const bReady = !bClaimed && getQuestProgress(state, b) >= b.target;
-    return Number(bReady) - Number(aReady) || Number(aClaimed) - Number(bClaimed);
+    const aUnlocked = !a.rebirthReq || state.rebirthCount >= a.rebirthReq;
+    const bUnlocked = !b.rebirthReq || state.rebirthCount >= b.rebirthReq;
+    const aReady = aUnlocked && !aClaimed && getQuestProgress(state, a) >= a.target;
+    const bReady = bUnlocked && !bClaimed && getQuestProgress(state, b) >= b.target;
+    return Number(bReady) - Number(aReady) || Number(aClaimed) - Number(bClaimed) || Number(bUnlocked) - Number(aUnlocked);
   });
 
   const handleHuntSource = (sourceName: string) => {
@@ -70,12 +94,13 @@ export const QuestsCodexView: React.FC = () => {
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
           <Sprite spriteKey="item_rune" size={48} />
           <div>
-            <h1 className="page-title">Quests, Unique Drops &amp; Codex</h1>
+            <h1 className="page-title">Quests, Challenges &amp; Codex</h1>
             <p className="page-subtitle">
-              Track quests, permanent achievements, and hunt all {UNIQUE_DROP_ITEMS.length} monster-exclusive unique relics!
+              Track quests, permanent challenges, achievements, and hunt all {UNIQUE_DROP_ITEMS.length} monster-exclusive unique relics!
             </p>
             <div style={{ display: 'flex', gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
               <span className="badge badge-gold tabular">Quests: {state.claimedQuests.length}/{QUESTS.length}</span>
+              <span className="badge badge-safe tabular">Challenges: {claimedCh.length}/{CHALLENGES.length}</span>
               <span className="badge badge-unique tabular">★ Uniques: {uniquesFound}/{UNIQUE_DROP_ITEMS.length}</span>
               <span className="badge badge-violet tabular">Achievements: {state.unlockedAchievements.length}/{ACHIEVEMENTS.length}</span>
               <span className="badge badge-safe tabular">
@@ -87,7 +112,13 @@ export const QuestsCodexView: React.FC = () => {
       </div>
 
       <div className="tabs-row">
-        <button type="button" className={`tab-btn ${tab === 'quests' ? 'active' : ''}`} onClick={() => setTab('quests')}>Guided Quests</button>
+        <button type="button" className={`tab-btn ${tab === 'quests' ? 'active' : ''}`} onClick={() => setTab('quests')}>
+          Guided Quests{readyQuestCount > 0 ? ` (${readyQuestCount})` : ''}
+        </button>
+        <button type="button" className={`tab-btn ${tab === 'challenges' ? 'active' : ''}`} onClick={() => setTab('challenges')}>
+          <Trophy size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} />
+          Challenges ({claimedCh.length}/{CHALLENGES.length}){readyChCount > 0 ? ` · ${readyChCount}!` : ''}
+        </button>
         <button type="button" className={`tab-btn ${tab === 'uniques' ? 'active' : ''}`} onClick={() => setTab('uniques')}>
           ★ Unique Drops ({uniquesFound}/{UNIQUE_DROP_ITEMS.length})
         </button>
@@ -134,13 +165,15 @@ export const QuestsCodexView: React.FC = () => {
             {filteredQuests.map((q) => {
               const prog = getQuestProgress(state, q);
               const claimed = state.claimedQuests.includes(q.id);
-              const ready = prog >= q.target && !claimed;
+              const unlocked = !q.rebirthReq || state.rebirthCount >= q.rebirthReq;
+              const ready = unlocked && prog >= q.target && !claimed;
               return (
-                <div key={q.id} className={`card ${ready ? 'active-card' : ''}`}>
+                <div key={q.id} className={`card ${ready ? 'active-card' : ''}`} style={{ opacity: unlocked ? 1 : 0.62 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
                     <div>
                       <div style={{ fontWeight: 700, color: claimed ? 'var(--emerald)' : 'var(--gold-bright)' }}>
                         {q.title} {claimed ? '✓' : ''}
+                        {q.rebirthReq && <span className="badge badge-violet" style={{ marginLeft: 6, fontSize: 9 }}>R{q.rebirthReq}+</span>}
                       </div>
                       <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>{q.description}</div>
                       <div className="tabular" style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
@@ -151,8 +184,87 @@ export const QuestsCodexView: React.FC = () => {
                       </div>
                     </div>
                     <button type="button" className={`btn btn-sm ${ready ? 'btn-emerald' : ''}`} disabled={!ready} onClick={() => claimQuest(q.id)}>
-                      {claimed ? 'Claimed' : ready ? 'Claim!' : 'In Progress'}
+                      {claimed ? 'Claimed' : !unlocked ? `R${q.rebirthReq}+` : ready ? 'Claim!' : 'In Progress'}
                     </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {tab === 'challenges' && (
+        <div>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
+            {([
+              ['all', `All (${CHALLENGES.length})`],
+              ['ready', `Ready (${readyChCount})`],
+              ['combat', 'Combat'],
+              ['skilling', 'Skilling'],
+              ['economy', 'Economy'],
+              ['rebirth', 'Ascended (R1+)'],
+            ] as const).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                className={`btn btn-sm ${chFilter === key ? (key === 'ready' ? 'btn-emerald' : 'btn-gold') : ''}`}
+                onClick={() => setChFilter(key)}
+              >
+                {label}
+              </button>
+            ))}
+            {readyChCount > 0 && (
+              <button
+                type="button"
+                className="btn btn-sm btn-emerald"
+                style={{ marginLeft: 'auto' }}
+                onClick={claimAllReadyChallenges}
+              >
+                Claim All Ready ({readyChCount})
+              </button>
+            )}
+          </div>
+          <div className="grid-2">
+            {filteredChallenges.map((ch) => {
+              const prog = getChallengeProgress(state, ch);
+              const claimed = claimedCh.includes(ch.id);
+              const unlocked = !ch.rebirthReq || state.rebirthCount >= ch.rebirthReq;
+              const ready = unlocked && !claimed && prog >= ch.target;
+              const pct = Math.min(100, Math.round((prog / Math.max(1, ch.target)) * 100));
+              return (
+                <div
+                  key={ch.id}
+                  className={`card ${ready ? 'active-card' : claimed ? 'rarity-legendary' : ''}`}
+                  style={{ opacity: unlocked ? 1 : 0.62, display: 'flex', flexDirection: 'column', gap: 6 }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                    <div>
+                      <div style={{ fontWeight: 700, color: claimed ? 'var(--emerald)' : ch.category === 'rebirth' ? '#d8c0ff' : 'var(--gold-bright)' }}>
+                        {ch.title} {claimed ? '✓' : ''}
+                        {ch.rebirthReq && <span className="badge badge-violet" style={{ marginLeft: 6, fontSize: 9 }}>R{ch.rebirthReq}+</span>}
+                      </div>
+                      <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>{ch.description}</div>
+                    </div>
+                    <button type="button" className={`btn btn-sm ${ready ? 'btn-emerald' : ''}`} disabled={!ready} onClick={() => claimChallenge(ch.id)}>
+                      {claimed ? 'Claimed' : !unlocked ? `R${ch.rebirthReq}+` : ready ? 'Claim!' : `${pct}%`}
+                    </button>
+                  </div>
+                  <div className="bar-track" style={{ height: 6 }}>
+                    <div
+                      className="bar-fill"
+                      style={{
+                        width: `${pct}%`,
+                        background: claimed ? 'var(--emerald)' : 'linear-gradient(90deg, var(--gold), var(--violet))',
+                      }}
+                    />
+                  </div>
+                  <div className="tabular" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--text-muted)', flexWrap: 'wrap', gap: 6 }}>
+                    <span>{Math.min(prog, ch.target)} / {ch.target}</span>
+                    <span style={{ color: '#5ce09d' }}>
+                      Permanent: {ch.rewardLabel} · +{formatNumber(ch.rewardGold)}g
+                      {ch.rewardRebirthShards ? ` · +${ch.rewardRebirthShards} Shards` : ''}
+                    </span>
                   </div>
                 </div>
               );

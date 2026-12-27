@@ -38,6 +38,10 @@ export const AGILITY_OBSTACLES: ObstacleDef[] = [
   { id: 'ag_5_c', slotIndex: 5, name: 'Eternal Relay', description: 'Infinite skilling mastery loop.', levelReq: 88, xp: 710, intervalMs: 4800, costGold: 70000, positiveLabel: '+10% Double Loot, +10% Preservation & -5% Interval', modifiers: { doublingPct: 10, preservationPct: 10, intervalReductionPct: 5 } },
 ];
 
+export const AGILITY_OBSTACLES_BY_ID: Record<string, ObstacleDef> = Object.fromEntries(
+  AGILITY_OBSTACLES.map((o) => [o.id, o]),
+);
+
 // ============ PRAYERS (10 toggleable vows — reduced drain for smooth sustainability!) ============
 export const PRAYERS: PrayerDef[] = [
   { id: 'pr_precision', name: 'Vow of Precision', levelReq: 1, costPerAttack: 0.6, costPerHitTaken: 0, description: '+10% Accuracy.', modifiers: { accuracyPct: 10 } },
@@ -67,7 +71,7 @@ export const SLAYER_SHOP: SlayerShopItemDef[] = [
   { id: 'sl_ward_shield', name: "Warden's Ward Shield", description: '+60% Hazard Resist shield for dangerous zones.', cost: 900, maxPurchases: 1, itemRewardId: 'slayer_ward_shield' },
   { id: 'sl_miasma_amulet', name: 'Purifier Pendant', description: '+40% Hazard Resist & +10% Bounty Marks amulet.', cost: 700, maxPurchases: 1, itemRewardId: 'miasma_amulet' },
   { id: 'sl_auto', name: 'Auto-Bounty Writ', description: 'Automatically accept & jump to the next Bounty contract upon completion.', cost: 1200, maxPurchases: 1, upgradeKey: 'autoSlayer' },
-  { id: 'sl_auto_loadout', name: 'Tactical Loadout Signet', description: 'Automatically switches your active Equipment Set to counter the current monster’s combat weakness!', cost: 1500, maxPurchases: 1, upgradeKey: 'autoSwitchLoadout' },
+  { id: 'sl_auto_loadout', name: 'Tactical Loadout Signet', description: 'Automatically switches between your 3 main Equipment Sets (Melee / Ranged / Magic) to counter enemy weaknesses (never overrides your 4th Flex loadout). Shared with Tactical Loadout Codex in Upgrade Shop.', cost: 1500, maxPurchases: 1, upgradeKey: 'autoSwitchLoadout' },
   { id: 'sl_surge_charge', name: 'Battle Surge Conduit', description: '+20% Battle Surge charge rate per rank (triggers Battle Overdrive much faster!).', cost: 950, maxPurchases: 5, upgradeKey: 'slayerSurgeCharge' },
   { id: 'sl_overdrive_dur', name: 'Overdrive Resonator', description: '+3s Battle Overdrive duration per rank (14s up to 29s!).', cost: 1250, maxPurchases: 5, upgradeKey: 'slayerOverdriveDur' },
   { id: 'sl_overdrive_pow', name: 'Apex Overdrive Core', description: '+10% DMG, +8% ASPD, +4% Crit & +2% Lifesteal while Battle Overdrive is active per rank.', cost: 1600, maxPurchases: 4, upgradeKey: 'slayerOverdrivePow' },
