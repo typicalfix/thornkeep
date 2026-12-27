@@ -119,6 +119,7 @@ export const App: React.FC = () => {
       switch (e.key.toLowerCase()) {
         case 'h': setView('home'); break;
         case 'g': setView('guide'); break;
+        case 'l': setView('collection'); break;
         case 'c': setView('combat'); break;
         case 'b': setView('bank'); break;
         case 'f': setView('forge'); break;

@@ -7,6 +7,7 @@ import {
 import { getUnlockedCollectionMilestones } from '../data/collectionMilestones';
 import { advanceContracts } from '../data/contracts';
 import { getEquipmentStyleTag, ITEMS } from '../data/items';
+import { getMonsterLuckyTriggerChance, rollLuckyDropTable } from '../data/luckyDropTable';
 import { getBestiaryBonuses, getDungeonFloorAffix, getPetBondInfo } from '../data/progressionSystems';
 import { PETS_BY_ID } from '../data/realmSystems';
 import { PRAYERS_BY_ID, SLAYER_TIERS } from '../data/supportSystems';
@@ -140,6 +141,7 @@ export function hasAutoSwitchLoadout(state: GameState): boolean {
 
 export function isItemAllowedInSet(item: ItemDef | null | undefined, setIdx: EquipmentSetIndex): boolean {
   if (!item || !item.slot) return false;
+  if (item.isLuckyRelic) return true; // Lucky-Exclusive Relics work in all 5 sets!
   // Set #5 (Skilling) accepts skilling outfits, tools, potions, capes, and utility accessories
   if (setIdx === 4) {
     if (item.isSkillingGear || item.kind === 'tool' || item.kind === 'potion' || item.kind === 'cape') return true;
@@ -708,6 +710,34 @@ function handleEnemyDefeat(
         if (baseItem) droppedSummary.push(`${qty}× ${baseItem.name}`);
       }
     }
+  }
+
+  // Shared Lucky Drop Table roll (< 2% trigger chance across monsters & chests!)
+  const luckyTrigger = getMonsterLuckyTriggerChance(mods, c.mode === 'boss', variant === 'shiny');
+  if (rng() < luckyTrigger) {
+    const lk = rollLuckyDropTable(state, rng);
+    state.luckyDropsFound = (state.luckyDropsFound ?? 0) + 1;
+    deliverCombatDrop(state, lk.itemId, lk.qty, mods, rng, ev);
+    const lkName = ITEMS[lk.itemId]?.name ?? lk.itemId;
+    droppedSummary.push(`🍀 ${lk.qty}× ${lkName}`);
+    ev.sounds.push('levelup');
+    ev.notifications.push({
+      title: lk.isEternal
+        ? '∞🍀 ETERNAL LUCKY JACKPOT!'
+        : lk.isJackpot
+          ? '✨🍀 EMBERFORGED LUCKY JACKPOT!'
+          : '🍀 LUCKY DROP!',
+      body: `${lk.qty}× ${lkName} from ${displayEnemyName}`,
+      tone: lk.isEternal ? 'violet' : 'emerald',
+      spriteKey: ITEMS[lk.itemId]?.spriteKey ?? 'sys_chest',
+    });
+    ev.logEntries.push({
+      category: 'drop',
+      title: `🍀 Lucky Drop: ${lk.qty}× ${lkName}`,
+      body: lk.isJackpot ? `Prismatic Jackpot from ${displayEnemyName}!` : `Shared Lucky Table (${(luckyTrigger * 100).toFixed(2)}% roll)`,
+      tone: 'emerald',
+      spriteKey: ITEMS[lk.itemId]?.spriteKey ?? 'sys_chest',
+    });
   }
 
   // Record every monster kill & its drops directly to the live Adventure Feed!

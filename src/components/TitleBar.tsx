@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Minus, Music, Palette, Plus, Save, Settings, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import { BookOpen, Compass, Minus, Music, Palette, Plus, Save, Settings, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import { ALL_ITEMS, ITEMS } from '../data/items';
 import { getActiveWorldEvent } from '../data/realmSystems';
 import { THEMES, THEMES_BY_ID } from '../data/themes';
 import { APP_VERSION } from '../data/version';
@@ -33,6 +34,10 @@ export const TitleBar: React.FC = React.memo(() => {
   const rebirthShards = useGameStore((s) => s.state.rebirthShards);
   const metaTotalLevel = useGameStore((s) => s.state.metaTotalLevel);
   const claimedQuestsLen = useGameStore((s) => s.state.claimedQuests.length);
+  const discoveredBaseCount = useGameStore((s) =>
+    s.state.discoveredItems.filter((id) => Boolean(ITEMS[id] && !ITEMS[id].isShiny && !ITEMS[id].isEternal)).length,
+  );
+  const collectionPct = Math.round((discoveredBaseCount / Math.max(1, ALL_ITEMS.length)) * 100);
   const view = useGameStore((s) => s.view);
   const setView = useGameStore((s) => s.setView);
   const lastSavedAtUi = useGameStore((s) => s.lastSavedAtUi);
@@ -111,6 +116,53 @@ export const TitleBar: React.FC = React.memo(() => {
       </div>
 
       <div className="titlebar-right">
+        <Tooltip
+          title="Gameplay Guide (G)"
+          subtitle="10-step roadmap & mechanics reference"
+          accent="#69c2f2"
+          lines={['Quickly browse early-game tips, combat mechanics, loadouts, and rare gear rules.']}
+        >
+          <button
+            type="button"
+            className="titlebar-btn"
+            onClick={() => setView('guide')}
+            style={{
+              borderColor: view === 'guide' ? 'var(--gold-bright)' : 'rgba(105,194,242,0.4)',
+              background: view === 'guide' ? 'rgba(105,194,242,0.22)' : 'rgba(105,194,242,0.1)',
+              color: view === 'guide' ? 'var(--gold-bright)' : '#a8dbf7',
+              fontWeight: 600,
+            }}
+            aria-label="Open Gameplay Guide"
+          >
+            <Compass size={14} />
+            <span>Guide</span>
+          </button>
+        </Tooltip>
+        <Tooltip
+          title="Collection Log (L)"
+          subtitle="Items, Monsters, Bosses, Lucky Table & Skilling Sets"
+          accent="#5ce09d"
+          lines={['Track discovered items, Bestiary kills, Lucky Drop Table odds, and 7 skilling outfits for 10 permanent milestone buffs.']}
+        >
+          <button
+            type="button"
+            className="titlebar-btn"
+            onClick={() => setView('collection')}
+            style={{
+              borderColor: view === 'collection' ? 'var(--gold-bright)' : 'rgba(92,224,157,0.4)',
+              background: view === 'collection' ? 'rgba(92,224,157,0.22)' : 'rgba(92,224,157,0.1)',
+              color: view === 'collection' ? 'var(--gold-bright)' : '#8ef0bf',
+              fontWeight: 600,
+            }}
+            aria-label="Open Collection Log"
+          >
+            <BookOpen size={14} />
+            <span>Collection</span>
+            <span className="badge tabular badge-safe" style={{ fontSize: 10.5, padding: '1px 5px' }}>
+              {collectionPct}%
+            </span>
+          </button>
+        </Tooltip>
         <Tooltip
           title="Altar of Rebirth"
           subtitle={

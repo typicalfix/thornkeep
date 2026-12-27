@@ -87,7 +87,7 @@ export const SLAYER_SHOP: SlayerShopItemDef[] = [
   { id: 'sl_ward_relic', name: 'Aegis Sigil', description: '+3% Damage Reduction & +12% Hazard Resist per rank.', cost: 1400, maxPurchases: 4, upgradeKey: 'slayerWard' },
   { id: 'sl_siphon_glyph', name: 'Vampiric Rune', description: '+3% Lifesteal & +8% Food Healing per rank.', cost: 1800, maxPurchases: 3, upgradeKey: 'slayerLifesteal' },
   { id: 'sl_prayer_chalice', name: 'Sanctified Chalice', description: '-10% Blessing Drain & +15 Max Blessing Pool per rank.', cost: 1200, maxPurchases: 4, upgradeKey: 'slayerPrayer' },
-  { id: 'sl_frenzy_ember', name: "Hunter's Spark", description: '+7s Golden Frenzy Duration per rank.', cost: 1500, maxPurchases: 3, upgradeKey: 'slayerFrenzy' },
+  { id: 'sl_frenzy_ember', name: "Hunter's Spark", description: '+5s Golden Frenzy Duration per rank (60s hard cap).', cost: 1500, maxPurchases: 3, upgradeKey: 'slayerFrenzy' },
   { id: 'sl_slayer_pack_food', name: 'Leviathan Feast Crate x15', description: '15× Leviathan Ambrosia (+720 HP each) for boss pushes.', cost: 620, maxPurchases: 99, itemRewardId: 'food_leviathan' },
   { id: 'sl_slayer_pack_pot', name: 'Sovereign Ambition x2', description: '2× Mythic Sovereign Ambition potions (+18% DMG, +10% DR, +12% XP).', cost: 780, maxPurchases: 99, itemRewardId: 'pot_void_1' },
   { id: 'sl_chest_ashen', name: 'Ashen Warchest', description: 'Instant high-tier treasure chest.', cost: 560, maxPurchases: 99, itemRewardId: 'chest_ashen' },

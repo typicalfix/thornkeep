@@ -45,7 +45,6 @@ export const Sidebar: React.FC = React.memo(() => {
 
   const adventureItems: Array<{ id: ViewId; label: string; sprite: string; tip: string; badge?: string; badgeClass?: string }> = [
     { id: 'home', label: 'Overview', sprite: 'app_icon', tip: 'Summary dashboard, alerts, and next recommended steps (H)' },
-    { id: 'guide', label: 'Gameplay Guide', sprite: 'item_rune', tip: '10-step early-game roadmap and mechanics reference (G)' },
     { id: 'combat', label: 'Combat Zones', sprite: 'skill_attack', tip: 'Fight monsters, complete Bounties, and use Combat Blessings (C)', badge: state.activeCombat?.mode === 'zone' ? 'LIVE' : undefined, badgeClass: 'badge-safe' },
     { id: 'dungeons', label: 'Endless Dungeons', sprite: 'skill_slayer', tip: 'Climb infinite scaled floors with guardians and checkpoints', badge: state.activeCombat?.mode === 'dungeon' ? `F${state.activeCombat.dungeonFloor}` : undefined, badgeClass: 'badge-violet' },
     { id: 'bosses', label: 'World Bosses', sprite: 'boss_morvane', tip: 'Challenge 2-phase mythic bosses for rare weapons & sets', badge: state.activeCombat?.mode === 'boss' ? 'LIVE' : undefined, badgeClass: 'badge-lethal' },
@@ -64,14 +63,6 @@ export const Sidebar: React.FC = React.memo(() => {
       tip: 'Refine gear up to +20 (+100% base stats) using Refinement Stones (F)',
       badge: refineStones > 0 ? `${refineStones}` : undefined,
       badgeClass: 'badge-gold',
-    },
-    {
-      id: 'collection',
-      label: 'Collection Log',
-      sprite: 'sys_chest',
-      tip: 'Track discovered items, monsters, bosses & pets for 10 permanent buffs',
-      badge: `${Math.round((state.discoveredItems.filter((id) => Boolean(ITEMS[id] && !ITEMS[id].isShiny && !ITEMS[id].isEternal)).length / Math.max(1, ALL_ITEMS.length)) * 100)}%`,
-      badgeClass: 'badge-violet',
     },
     {
       id: 'log',

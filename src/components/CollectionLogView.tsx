@@ -8,18 +8,26 @@ import {
   getNextCollectionMilestone,
   getUnlockedCollectionMilestones,
 } from '../data/collectionMilestones';
-import { ALL_ITEMS, ITEMS, UNIQUE_DROP_ITEMS } from '../data/items';
+import { ALL_ITEMS, ARMOR_SETS, ITEMS, UNIQUE_DROP_ITEMS } from '../data/items';
+import {
+  ARTISAN_THREAD_EXCHANGE_COST,
+  getLuckyTableOddsDisplay,
+  getMonsterLuckyTriggerChance,
+  SKILLING_SET_IDS,
+} from '../data/luckyDropTable';
 import { PETS } from '../data/realmSystems';
 import { formatNumber } from '../data/xp';
 import { useGameStore } from '../engine/gameStore';
+import { getCachedUiModifiers } from '../engine/modifiers';
 import type { ItemKind } from '../types/game';
 import { Sprite } from './Sprite';
 import { Tooltip } from './Tooltip';
 
-type LogTab = 'overview' | 'monsters' | 'bosses' | 'uniques' | 'shiny' | 'eternal' | 'pets' | 'items';
+type LogTab = 'overview' | 'monsters' | 'bosses' | 'uniques' | 'lucky' | 'shiny' | 'eternal' | 'pets' | 'items';
 
 export const CollectionLogView: React.FC = () => {
-  const { state, startZoneCombat, startWorldBoss } = useGameStore();
+  const { state, setView, startZoneCombat, startWorldBoss } = useGameStore();
+  const mods = getCachedUiModifiers(state);
   const [tab, setTab] = useState<LogTab>('overview');
   const [query, setQuery] = useState('');
   const [itemStatus, setItemStatus] = useState<'all' | 'found' | 'missing'>('all');
@@ -152,6 +160,7 @@ export const CollectionLogView: React.FC = () => {
           ['monsters', `Bestiary (${stats.monstersSlain}/${stats.monstersTotal})`],
           ['bosses', `Bosses (${stats.bossesSlain}/${stats.bossesTotal})`],
           ['uniques', `★ Uniques (${stats.uniquesFound}/${stats.uniquesTotal})`],
+          ['lucky', `🍀 Lucky & Skilling`],
           ['shiny', `✨ Emberforged (${stats.shinyCount})`],
           ['eternal', `∞ Eternal (${stats.eternalCount})`],
           ['pets', `Pets (${stats.petsOwned}/${stats.petsTotal})`],
@@ -624,6 +633,160 @@ export const CollectionLogView: React.FC = () => {
           </div>
         </div>
       )}
+
+      {tab === 'lucky' && (() => {
+        const normalTrigger = (getMonsterLuckyTriggerChance(mods, false, false) * 100).toFixed(2);
+        const eliteTrigger = (getMonsterLuckyTriggerChance(mods, true, true) * 100).toFixed(2);
+        const oddsRows = getLuckyTableOddsDisplay(state);
+        return (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div className="panel" style={{ borderColor: 'rgba(92,224,157,0.45)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                <div>
+                  <h3 style={{ margin: 0, color: '#5ce09d' }}>Shared Lucky Drop Table (&lt; 2% Trigger)</h3>
+                  <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-dim)' }}>
+                    Every monster kill and opened treasure chest rolls a shared sub-2% Lucky Drop Table containing all <strong>28 skilling outfit pieces</strong>, <strong>4 Lucky-Exclusive Relics</strong>, upgrade caches, and a <strong>Prismatic Jackpot</strong>. Missing skilling pieces get a <strong>2× smart-bias</strong>!
+                  </p>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
+                    <span className="badge badge-safe tabular">Monsters: {normalTrigger}%</span>
+                    <span className="badge badge-gold tabular">Boss / Emberborn: {eliteTrigger}%</span>
+                    <span className="badge badge-violet tabular">Chests: 1.20%–1.80%</span>
+                    <span className="badge tabular">Hard Cap: 1.95%</span>
+                    <span className="badge badge-safe tabular">Triggered: {state.luckyDropsFound ?? 0}×</span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-emerald"
+                  onClick={() => setView('shop')}
+                >
+                  Artisan Exchange ({state.artisanThreads ?? 0} 🧵 · {ARTISAN_THREAD_EXCHANGE_COST}/pc)
+                </button>
+              </div>
+            </div>
+
+            {/* 7-Set Skilling Outfit Checklist */}
+            <div className="panel">
+              <h3 style={{ margin: '0 0 10px', color: 'var(--gold-bright)' }}>7 Skilling Outfits (Lucky Drops &amp; Chests Only)</h3>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: 10 }}>
+                {SKILLING_SET_IDS.map((setId) => {
+                  const def = ARMOR_SETS[setId];
+                  if (!def) return null;
+                  const foundCount = def.pieces.filter((pid) => discoveredSet.has(pid)).length;
+                  return (
+                    <div
+                      key={setId}
+                      className="card"
+                      style={{
+                        borderColor: foundCount === 4 ? 'rgba(92,224,157,0.65)' : undefined,
+                        background: foundCount === 4 ? 'rgba(52,194,125,0.06)' : undefined,
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                        <strong style={{ fontSize: 13.5, color: foundCount === 4 ? '#5ce09d' : 'var(--gold-bright)' }}>
+                          {def.name}
+                        </strong>
+                        <span className={`badge tabular ${foundCount === 4 ? 'badge-safe' : 'badge-gold'}`} style={{ fontSize: 11 }}>
+                          {foundCount}/4
+                        </span>
+                      </div>
+                      <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 3 }}>
+                        {def.twoPieceLabel} · {def.fourPieceLabel}
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 5, marginTop: 8 }}>
+                        {def.pieces.map((pid) => {
+                          const it = ITEMS[pid];
+                          if (!it) return null;
+                          const found = discoveredSet.has(pid);
+                          return (
+                            <Tooltip
+                              key={pid}
+                              title={it.name}
+                              subtitle={found ? 'Discovered' : 'Missing · 2× Lucky Bias'}
+                              lines={[it.description]}
+                            >
+                              <div
+                                style={{
+                                  padding: 5,
+                                  borderRadius: 6,
+                                  border: `1px solid ${found ? 'rgba(92,224,157,0.5)' : 'var(--border-muted)'}`,
+                                  background: 'rgba(0,0,0,0.35)',
+                                  textAlign: 'center',
+                                  opacity: found ? 1 : 0.45,
+                                }}
+                              >
+                                <Sprite
+                                  spriteKey={it.spriteKey}
+                                  filter={found ? it.spriteFilter : 'brightness(0.15) saturate(0)'}
+                                  size={28}
+                                />
+                              </div>
+                            </Tooltip>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Lucky Table Odds Inspector */}
+            <div className="panel">
+              <h3 style={{ margin: '0 0 10px', color: '#5ce09d' }}>Lucky Drop Table Odds (When Activated)</h3>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', gap: 7 }}>
+                {oddsRows.map(({ entry, effectivePct, biased, owned }) => {
+                  const it = entry.itemId ? ITEMS[entry.itemId] : null;
+                  const catLabel =
+                    entry.category === 'jackpot'
+                      ? 'Jackpot'
+                      : entry.category === 'relic'
+                        ? 'Lucky Relic'
+                        : entry.category === 'cache'
+                          ? 'Cache'
+                          : 'Skilling';
+                  return (
+                    <div
+                      key={entry.id}
+                      className="card"
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 8,
+                        padding: '7px 9px',
+                        borderColor: entry.category === 'jackpot' ? 'rgba(124,246,255,0.5)' : entry.category === 'relic' ? 'rgba(242,204,118,0.45)' : undefined,
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                        <Sprite spriteKey={it?.spriteKey ?? 'sys_chest'} filter={it?.spriteFilter} size={26} />
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontSize: 12.5, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            {owned ? '✓ ' : ''}{entry.label}
+                          </div>
+                          <div style={{ display: 'flex', gap: 4, alignItems: 'center', marginTop: 2, flexWrap: 'wrap' }}>
+                            <span style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+                              {catLabel}{entry.max > 1 ? ` (${entry.min}–${entry.max}×)` : ''}
+                            </span>
+                            {biased && (
+                              <span className="badge badge-safe" style={{ fontSize: 9.5, padding: '0 4px' }}>
+                                2× Bias
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                      <span className="badge badge-gold tabular" style={{ fontSize: 11, flexShrink: 0 }}>
+                        {effectivePct.toFixed(2)}%
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };

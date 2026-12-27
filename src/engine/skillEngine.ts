@@ -3,6 +3,7 @@ import { AGILITY_TRIALS_BY_ID, SHRINE_BLESSINGS, STANCE_CONFIG } from '../data/a
 import { getUnlockedCollectionMilestones } from '../data/collectionMilestones';
 import { advanceContracts } from '../data/contracts';
 import { canBeShiny, ITEMS, MAX_INVENTORY_SLOTS, toEternalId, toShinyId } from '../data/items';
+import { getChestLuckyTriggerChance, rollLuckyDropTable } from '../data/luckyDropTable';
 import { getPetBondInfo } from '../data/progressionSystems';
 import { PETS } from '../data/realmSystems';
 import { SKILLS } from '../data/skills';
@@ -233,6 +234,8 @@ export function tryAutoHandleLootDrop(
   const extraUpgChance = state.equippedEmberEchoes?.includes('echo_prismatic_anvil') && state.rebirthCount >= 1 ? 0.1 : 0;
   const out = rollSalvageOutput(itemId, count, mastery, rng, extraMatPct, extraUpgChance);
   state.totalItemsSalvaged = (state.totalItemsSalvaged ?? 0) + count;
+  const threadsGained = item.isSkillingGear ? count : 0;
+  if (threadsGained > 0) state.artisanThreads = (state.artisanThreads ?? 0) + threadsGained;
   const summaryParts: string[] = [];
   for (const [mid, mq] of Object.entries(out)) {
     if (mq <= 0) continue;
@@ -240,6 +243,7 @@ export function tryAutoHandleLootDrop(
     else addItemToBank(state, mid, mq, ev);
     summaryParts.push(`${mq}× ${ITEMS[mid]?.name ?? mid}`);
   }
+  if (threadsGained > 0) summaryParts.unshift(`+${threadsGained} Artisan Thread`);
   const summary = summaryParts.slice(0, 4).join(', ');
   if (state.activeCombat) {
     state.activeCombat.recentLogs.unshift(`♻ Auto-salvaged ${count}× ${item.name}${summary ? ` → ${summary}` : ''}`);
@@ -262,15 +266,15 @@ export function salvageItemInState(
   source: 'bank' | 'inventory' | 'loot_box',
   rng: () => number = Math.random,
   ev?: TickEvents,
-): { count: number; items: Record<string, number> } {
+): { count: number; items: Record<string, number>; threadsGained: number } {
   const item = ITEMS[itemId];
-  if (!item || !isSalvageableItem(item)) return { count: 0, items: {} };
-  if (state.lockedItems?.[itemId]) return { count: 0, items: {} };
+  if (!item || !isSalvageableItem(item)) return { count: 0, items: {}, threadsGained: 0 };
+  if (state.lockedItems?.[itemId]) return { count: 0, items: {}, threadsGained: 0 };
 
   const bag = source === 'bank' ? state.bank : source === 'inventory' ? state.inventory : state.lootBox;
   const have = bag?.[itemId] ?? 0;
   const count = Math.min(have, Math.max(0, Math.floor(qty)));
-  if (count <= 0) return { count: 0, items: {} };
+  if (count <= 0) return { count: 0, items: {}, threadsGained: 0 };
 
   if (source === 'bank') {
     consumeItemFromBank(state, itemId, count, ev);
@@ -293,12 +297,14 @@ export function salvageItemInState(
   const extraUpgChance = state.equippedEmberEchoes?.includes('echo_prismatic_anvil') && state.rebirthCount >= 1 ? 0.1 : 0;
   const items = rollSalvageOutput(itemId, count, mastery, rng, extraMatPct, extraUpgChance);
   state.totalItemsSalvaged = (state.totalItemsSalvaged ?? 0) + count;
+  const threadsGained = item.isSkillingGear ? count : 0;
+  if (threadsGained > 0) state.artisanThreads = (state.artisanThreads ?? 0) + threadsGained;
   for (const [mid, mq] of Object.entries(items)) {
     if (mq <= 0) continue;
     if (source === 'inventory') addItemToInventory(state, mid, mq, ev);
     else addItemToBank(state, mid, mq, ev);
   }
-  return { count, items };
+  return { count, items, threadsGained };
 }
 
 export function rollChestLoot(
@@ -400,6 +406,37 @@ export function rollChestLoot(
     state.totalGoldEarned += totalGold;
     if (ev) ev.goldGained += totalGold;
   }
+
+  // Shared Lucky Drop Table roll per chest opened (< 2% trigger chance)
+  const chestLuckyChance = getChestLuckyTriggerChance(chestId);
+  for (let i = 0; i < count; i++) {
+    if (rng() < chestLuckyChance) {
+      const lk = rollLuckyDropTable(state, rng);
+      state.luckyDropsFound = (state.luckyDropsFound ?? 0) + 1;
+      const lkName = ITEMS[lk.itemId]?.name ?? lk.itemId;
+      itemsOut[lk.itemId] = (itemsOut[lk.itemId] ?? 0) + lk.qty;
+      routeLoot(lk.itemId, lk.qty);
+      ev?.sounds.push('levelup');
+      ev?.notifications.push({
+        title: lk.isEternal
+          ? '∞🍀 ETERNAL LUCKY JACKPOT!'
+          : lk.isJackpot
+            ? '✨🍀 EMBERFORGED LUCKY JACKPOT!'
+            : '🍀 LUCKY DROP!',
+        body: `${lk.qty}× ${lkName} from ${chest.name}`,
+        tone: lk.isEternal ? 'violet' : 'emerald',
+        spriteKey: ITEMS[lk.itemId]?.spriteKey ?? 'sys_chest',
+      });
+      ev?.logEntries.push({
+        category: 'drop',
+        title: `🍀 Lucky Drop: ${lk.qty}× ${lkName}`,
+        body: lk.isJackpot ? `Prismatic Jackpot inside ${chest.name}!` : `Shared Lucky Table (${(chestLuckyChance * 100).toFixed(2)}% roll)`,
+        tone: 'emerald',
+        spriteKey: ITEMS[lk.itemId]?.spriteKey ?? 'sys_chest',
+      });
+    }
+  }
+
   return { gold: totalGold, items: itemsOut };
 }
 
@@ -1076,15 +1113,15 @@ function runSingleStandardAction(
   // Golden Frenzy Surge Meter (accelerated by Kinetic Catalyst & Chrono Surge Echo; disabled in Ascetic Rush!)
   if (!mods.disableFrenzy && state.frenzyRemainingMs <= 0) {
     const echoMult = mods.activeEchoes?.has('echo_chrono_surge') ? 1.35 : 1;
-    const chargeGain = Math.round(5 * (1 + (state.qolUpgrades.qol_frenzy_charge ?? 0) * 0.2) * echoMult);
-    state.surgeCharge = Math.min(100, (state.surgeCharge ?? 0) + chargeGain);
+    const chargeGain = Math.round(3.5 * (1 + (state.qolUpgrades.qol_frenzy_charge ?? 0) * 0.2) * echoMult * 10) / 10;
+    state.surgeCharge = Math.min(100, Math.round(((state.surgeCharge ?? 0) + chargeGain) * 10) / 10);
     if (state.surgeCharge >= 100) {
       state.surgeCharge = 0;
       state.frenzyRemainingMs = mods.frenzyDurationMs;
       ev.sounds.push('levelup');
       ev.notifications.push({
         title: '⚡ GOLDEN FRENZY!',
-        body: `${Math.round(mods.frenzyDurationMs / 1000)}s: +125% Speed, +75% Double, +45% XP, +35% DMG & 1.45× Emberforged!`,
+        body: `${Math.round(mods.frenzyDurationMs / 1000)}s: +100% Speed, +50% Double, +35% XP, +30% DMG & 1.45× Emberforged!`,
         tone: 'gold',
         spriteKey: 'skill_firemaking',
       });
@@ -1275,15 +1312,15 @@ export function resolveAgilityTrialRun(
     maybeRollShrineBlessing(state, state.agilityStance === 'reckless' ? 0.014 : 0.006, rng, ev);
     if (!mods.disableFrenzy && state.frenzyRemainingMs <= 0) {
       const echoMult = mods.activeEchoes?.has('echo_chrono_surge') ? 1.35 : 1;
-      const chargeGain = Math.round(4 * (1 + (state.qolUpgrades.qol_frenzy_charge ?? 0) * 0.2) * echoMult);
-      state.surgeCharge = Math.min(100, (state.surgeCharge ?? 0) + chargeGain);
+      const chargeGain = Math.round(2.8 * (1 + (state.qolUpgrades.qol_frenzy_charge ?? 0) * 0.2) * echoMult * 10) / 10;
+      state.surgeCharge = Math.min(100, Math.round(((state.surgeCharge ?? 0) + chargeGain) * 10) / 10);
       if (state.surgeCharge >= 100) {
         state.surgeCharge = 0;
         state.frenzyRemainingMs = mods.frenzyDurationMs;
         ev.sounds.push('levelup');
         ev.notifications.push({
           title: '⚡ GOLDEN FRENZY!',
-          body: `${Math.round(mods.frenzyDurationMs / 1000)}s: +125% Speed, +75% Double, +45% XP, +35% DMG & 1.45× Emberforged!`,
+          body: `${Math.round(mods.frenzyDurationMs / 1000)}s: +100% Speed, +50% Double, +35% XP, +30% DMG & 1.45× Emberforged!`,
           tone: 'gold',
           spriteKey: 'skill_firemaking',
         });

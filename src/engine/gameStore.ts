@@ -394,6 +394,7 @@ export interface GameStore {
   toggleRebirthTrial: (trialId: RebirthTrialId) => void;
   buyAutoClaimRandomEvents: () => void;
   toggleAutoClaimRandomEvents: () => void;
+  claimSkillingPieceWithThreads: (itemId: string) => void;
   claimContract: (contractId: string) => void;
   performRebirth: () => void;
   buyRebirthTalent: (talentId: string) => void;
@@ -631,14 +632,14 @@ export const useGameStore = create<GameStore>((set, get) => ({
                 addItemOrAutoOpenChest(state, evObj.itemId, evObj.itemQty ?? 1, mods, Math.random, ev, 'bank');
               }
               if (evObj.frenzyCharge && state.frenzyRemainingMs <= 0) {
-                const fc = Math.round(evObj.frenzyCharge * bonusMult);
+                const fc = Math.max(1, Math.round(evObj.frenzyCharge * 0.7 * bonusMult));
                 state.surgeCharge = Math.min(100, (state.surgeCharge ?? 0) + fc);
                 if (state.surgeCharge >= 100) {
                   state.surgeCharge = 0;
                   state.frenzyRemainingMs = mods.frenzyDurationMs;
                   ev.notifications.push({
                     title: '⚡ GOLDEN FRENZY!',
-                    body: `${Math.round(mods.frenzyDurationMs / 1000)}s: +125% Speed, +75% Double, +45% XP, +35% DMG & 1.45× Emberforged!`,
+                    body: `${Math.round(mods.frenzyDurationMs / 1000)}s: +100% Speed, +50% Double, +35% XP, +30% DMG & 1.45× Emberforged!`,
                     tone: 'gold',
                     spriteKey: 'skill_firemaking',
                   });
@@ -1346,6 +1347,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
       }
     }
     eq[slot] = itemId;
+    const isToolSlot = slot === 'toolPickaxe' || slot === 'toolHatchet' || slot === 'toolRod';
+    if (isToolSlot && state.settings.syncToolsAcrossLoadouts !== false) {
+      for (const s of state.equipmentSets) s[slot] = itemId;
+    }
     if (targetSetIdx === state.activeEquipmentSet) {
       state.combatStyle = getLoadoutCombatStyle(eq, targetSetIdx);
     }
@@ -1357,6 +1362,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const state = structuredClone(get().state);
     const targetSetIdx = setIdx ?? state.activeEquipmentSet;
     state.equipmentSets[targetSetIdx][slot] = null;
+    const isToolSlot = slot === 'toolPickaxe' || slot === 'toolHatchet' || slot === 'toolRod';
+    if (isToolSlot && state.settings.syncToolsAcrossLoadouts !== false) {
+      for (const s of state.equipmentSets) s[slot] = null;
+    }
     if (targetSetIdx === state.activeEquipmentSet) {
       state.combatStyle = getLoadoutCombatStyle(state.equipmentSets[targetSetIdx], targetSetIdx);
     }
@@ -1448,7 +1457,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       .join(', ');
     get().pushToast(
       `♻ Salvaged ${res.count}× ${item.name}`,
-      summary || 'Materials stored.',
+      `${res.threadsGained > 0 ? `+${res.threadsGained} Artisan Thread · ` : ''}${summary || 'Materials stored.'}`,
       res.items.mat_void_crystal || res.items.mat_refine_stone ? 'gold' : 'emerald',
       item.spriteKey,
     );
@@ -1772,11 +1781,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
       addItemOrAutoOpenChest(state, re.itemId, re.itemQty ?? 1, mods, Math.random, ev, 'bank');
     }
     if (re.frenzyCharge && state.frenzyRemainingMs <= 0) {
-      state.surgeCharge = Math.min(100, (state.surgeCharge ?? 0) + re.frenzyCharge);
+      const fc = Math.max(1, Math.round(re.frenzyCharge * 0.7));
+      state.surgeCharge = Math.min(100, (state.surgeCharge ?? 0) + fc);
       if (state.surgeCharge >= 100) {
         state.surgeCharge = 0;
         state.frenzyRemainingMs = mods.frenzyDurationMs;
-        get().pushToast('⚡ GOLDEN FRENZY!', `${Math.round(mods.frenzyDurationMs / 1000)}s: +125% Speed, +75% Double, +45% XP, +35% DMG & 1.45× Emberforged!`, 'gold', 'skill_firemaking');
+        get().pushToast('⚡ GOLDEN FRENZY!', `${Math.round(mods.frenzyDurationMs / 1000)}s: +100% Speed, +50% Double, +35% XP, +30% DMG & 1.45× Emberforged!`, 'gold', 'skill_firemaking');
       }
     }
     soundEngine.play('chest');
@@ -1815,13 +1825,13 @@ export const useGameStore = create<GameStore>((set, get) => ({
     addItemOrAutoOpenChest(state, chestId, 1, mods, Math.random, ev, 'bank');
     addItemToBank(state, 'mat_refine_stone', stones, ev);
     if (state.frenzyRemainingMs <= 0) {
-      state.surgeCharge = Math.min(100, (state.surgeCharge ?? 0) + 50);
+      state.surgeCharge = Math.min(100, (state.surgeCharge ?? 0) + 35);
     }
 
     soundEngine.play('levelup');
     get().pushToast(
       `Daily Tribute (Day ${state.loginStreak})!`,
-      `+${gold.toLocaleString()}g, +${bonusMarks} BM, +${bonusTrophies} Trophies, 1× ${ITEMS[chestId]?.name}, ${stones}× Refine Stone & +50% Frenzy!`,
+      `+${gold.toLocaleString()}g, +${bonusMarks} BM, +${bonusTrophies} Trophies, 1× ${ITEMS[chestId]?.name}, ${stones}× Refine Stone & +35% Frenzy!`,
       'gold',
       'item_chest',
     );
@@ -2459,6 +2469,23 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set({ state });
   },
 
+  claimSkillingPieceWithThreads: (itemId) => {
+    const state = structuredClone(get().state);
+    const item = ITEMS[itemId];
+    if (!item || !item.isSkillingGear) return;
+    const cost = 4;
+    if ((state.artisanThreads ?? 0) < cost) {
+      get().pushToast('Need 4 Artisan Threads', `Salvage duplicate skilling gear to earn Threads (you have ${state.artisanThreads ?? 0}).`, 'crimson');
+      return;
+    }
+    state.artisanThreads = (state.artisanThreads ?? 0) - cost;
+    const ev = createEmptyTickEvents();
+    addItemToBank(state, itemId, 1, ev);
+    soundEngine.play('chest');
+    get().pushToast('Artisan Exchange!', `Claimed 1× ${item.name} (-${cost} Artisan Threads).`, 'emerald', item.spriteKey);
+    set({ state });
+  },
+
   claimContract: (contractId) => {
     const state = structuredClone(get().state);
     const idx = state.contracts.findIndex((c) => c.id === contractId);
@@ -2473,11 +2500,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
     if (ct.rewardSurge && state.frenzyRemainingMs <= 0) {
       const mods = computeModifiers(state);
-      state.surgeCharge = Math.min(100, (state.surgeCharge ?? 0) + ct.rewardSurge);
+      const fc = Math.max(1, Math.round(ct.rewardSurge * 0.7));
+      state.surgeCharge = Math.min(100, (state.surgeCharge ?? 0) + fc);
       if (state.surgeCharge >= 100) {
         state.surgeCharge = 0;
         state.frenzyRemainingMs = mods.frenzyDurationMs;
-        get().pushToast('⚡ GOLDEN FRENZY!', `${Math.round(mods.frenzyDurationMs / 1000)}s: +125% Speed, +75% Double, +45% XP, +35% DMG & 1.45× Emberforged!`, 'gold', 'skill_firemaking');
+        get().pushToast('⚡ GOLDEN FRENZY!', `${Math.round(mods.frenzyDurationMs / 1000)}s: +100% Speed, +50% Double, +35% XP, +30% DMG & 1.45× Emberforged!`, 'gold', 'skill_firemaking');
       }
     }
 

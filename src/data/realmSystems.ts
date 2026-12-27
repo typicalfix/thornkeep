@@ -269,7 +269,7 @@ export const SHOP_UPGRADES: ShopUpgradeDef[] = [
   { id: 'qol_auto_replant', store: 'qol', name: 'Sprinkler Rune', description: 'Automatically replants Farming seeds when harvesting ready plots.', baseCost: 3000, costScale: 1, maxLevel: 1, currency: 'gold', effectLabel: 'Auto-Replant Plots' },
   { id: 'qol_auto_loot', store: 'qol', name: 'Auto-Loot Magnet', description: 'Lv 1: Route monster drops directly to Inventory. Lv 2: Route directly to Bank (toggleable in Combat).', baseCost: 1400, costScale: 5.5, maxLevel: 2, currency: 'gold', effectLabel: 'Direct Drop Routing' },
   { id: 'qol_auto_open_chests', store: 'qol', name: 'Skeleton Key', description: 'Automatically opens treasure chests & reliquaries as soon as you receive them (toggleable in Bank & Inventory).', baseCost: 2200, costScale: 1, maxLevel: 1, currency: 'gold', effectLabel: 'Auto-Open Chests' },
-  { id: 'qol_frenzy_duration', store: 'qol', name: 'Frenzy Hourglass', description: 'Extends Golden Frenzy duration by +10.5 seconds per level (base 42s → up to 105s with Quest, Bounty & Rebirth).', baseCost: 4000, costScale: 4.5, maxLevel: 2, currency: 'gold', effectLabel: '+10.5s Frenzy Duration' },
+  { id: 'qol_frenzy_duration', store: 'qol', name: 'Frenzy Hourglass', description: 'Extends Golden Frenzy duration by +5s per level (base 25s → capped at 60s max with Quest, Bounty & Rebirth).', baseCost: 4000, costScale: 4.5, maxLevel: 2, currency: 'gold', effectLabel: '+5s Frenzy Duration' },
   { id: 'qol_auto_pet', store: 'qol', name: "Beastcaller's Collar", description: 'Automatically equips the matching unlocked Pet when training a skill or entering a pet’s combat zone or World Boss.', baseCost: 2800, costScale: 1, maxLevel: 1, currency: 'gold', effectLabel: 'Auto-Equip Pets' },
   { id: 'qol_auto_bury', store: 'qol', name: "Bonekeeper's Urn", description: 'Automatically offers looted bones for Blessings XP and Blessing Points so they never clutter your inventory or bank.', baseCost: 1800, costScale: 1, maxLevel: 1, currency: 'gold', effectLabel: 'Auto-Bury Bones' },
   { id: 'qol_auto_bank_skill', store: 'qol', name: "Courier's Satchel", description: 'Automatically sends items gathered or crafted from skilling directly to your Bank instead of filling your 32 inventory slots.', baseCost: 2400, costScale: 1, maxLevel: 1, currency: 'gold', effectLabel: 'Auto-Bank Skilling' },
@@ -357,7 +357,7 @@ export const QUESTS: QuestDef[] = [
   { id: 'q_azhurak', title: 'Eclipse Shattered', description: 'Defeat Azhurak, Void Sovereign.', kind: 'boss_kill', bossId: 'wb_azhurak', target: 1, rewardGold: 100000, rewardItems: [{ itemId: 'chest_void', qty: 6 }, { itemId: 'mat_void_crystal', qty: 12 }], rewardRebirthShards: 80 },
 
   // Collection, Momentum (Frenzy Bonus!), Factions & Endgame
-  { id: 'q_frenzy_master', title: 'Master of Momentum', description: 'Open 25 treasure chests to extend Golden Frenzy permanently by +10.5s!', kind: 'chest_count', target: 25, rewardGold: 4500, rewardItems: [{ itemId: 'chest_crypt', qty: 2 }], rewardFrenzySec: 10.5 },
+  { id: 'q_frenzy_master', title: 'Master of Momentum', description: 'Open 25 treasure chests to extend Golden Frenzy permanently by +5s!', kind: 'chest_count', target: 25, rewardGold: 4500, rewardItems: [{ itemId: 'chest_crypt', qty: 2 }], rewardFrenzySec: 5 },
   { id: 'q_uniques_3', title: 'Relic Hunter', description: 'Discover 3 unique monster-exclusive equipment drops.', kind: 'unique_count', target: 3, rewardGold: 6000, rewardItems: [{ itemId: 'chest_crypt', qty: 2 }, { itemId: 'mat_refine_stone', qty: 3 }] },
   { id: 'q_shiny_3', title: 'Emberforged Hoard', description: 'Obtain 3 Emberforged gear pieces from crafting, drops, or chests.', kind: 'shiny_count', target: 3, rewardGold: 8000, rewardItems: [{ itemId: 'chest_ashen', qty: 2 }, { itemId: 'mat_refine_stone', qty: 4 }] },
   { id: 'q_pet_2', title: 'Beastcaller', description: 'Discover 2 Wild Pets.', kind: 'pet_count', target: 2, rewardGold: 3500, rewardItems: [{ itemId: 'mat_refine_stone', qty: 3 }] },
@@ -486,7 +486,7 @@ export const REBIRTH_TALENTS: RebirthTalentDef[] = [
   // Mastery Branch
   { id: 'rt_xp', branch: 'mastery', name: 'Echoes of Wisdom', description: '+22% Global XP per rank.', maxRank: 10, costPerRank: 8, costScale: 1.45, modifiersPerRank: { globalXpPct: 22 } },
   { id: 'rt_mastery', branch: 'mastery', name: 'Mnemonic Star', description: '+15% Global XP & +6% Double Loot per rank.', maxRank: 6, costPerRank: 10, costScale: 1.55, modifiersPerRank: { globalXpPct: 15, doublingPct: 6 } },
-  { id: 'rt_frenzy', branch: 'mastery', name: 'Burning Momentum', description: '+3.5s Golden Frenzy duration & +5% XP per rank.', maxRank: 3, costPerRank: 12, costScale: 1.65, modifiersPerRank: { globalXpPct: 5 } },
+  { id: 'rt_frenzy', branch: 'mastery', name: 'Burning Momentum', description: '+2s Golden Frenzy duration (60s cap) & +5% XP per rank.', maxRank: 3, costPerRank: 12, costScale: 1.65, modifiersPerRank: { globalXpPct: 5 } },
   { id: 'rt_prayer', branch: 'mastery', name: 'Halo of Grace', description: '-12% Blessing Drain & +12% Food Healing per rank.', maxRank: 5, costPerRank: 10, costScale: 1.55, modifiersPerRank: { prayerCostReductionPct: 12, foodHealingPct: 12 } },
 ];
 

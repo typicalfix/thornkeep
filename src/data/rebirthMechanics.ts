@@ -334,6 +334,39 @@ export const CHALLENGES: ChallengeDef[] = [
     rewardRebirthShards: 150,
     modifiers: { globalXpPct: 35, goldPct: 25 },
   },
+  {
+    id: 'ch_lucky_5',
+    title: 'Touched by Fortune',
+    description: 'Trigger 5 Lucky Drops from monsters or treasure chests.',
+    category: 'economy',
+    target: 5,
+    rewardLabel: '+2% Drop Rate',
+    rewardGold: 12000,
+    rewardItems: [{ itemId: 'chest_crypt', qty: 2 }],
+    modifiers: { dropRatePct: 2 },
+  },
+  {
+    id: 'ch_lucky_25',
+    title: 'Child of Providence',
+    description: 'Trigger 25 Lucky Drops from monsters or treasure chests.',
+    category: 'economy',
+    target: 25,
+    rewardLabel: '+4% Drop Rate & +5% Gold',
+    rewardGold: 65000,
+    rewardItems: [{ itemId: 'chest_ashen', qty: 3 }],
+    modifiers: { dropRatePct: 4, goldPct: 5 },
+  },
+  {
+    id: 'ch_skilling_set_1',
+    title: 'Master Outfitter',
+    description: 'Discover 12 distinct Skilling Outfit pieces from Lucky Drops or Chests.',
+    category: 'skilling',
+    target: 12,
+    rewardLabel: '+5% Global XP & +4% Double Loot',
+    rewardGold: 45000,
+    rewardItems: [{ itemId: 'chest_ashen', qty: 2 }],
+    modifiers: { globalXpPct: 5, doublingPct: 4 },
+  },
 ];
 
 export const CHALLENGES_BY_ID: Record<string, ChallengeDef> = Object.fromEntries(
@@ -363,6 +396,20 @@ export function getChallengeProgress(state: GameState, ch: ChallengeDef): number
     case 'ch_rb_apex_trio':
       return ['wb_kaelor', 'wb_veyla', 'wb_thalor'].filter((id) => (state.bossKills[id] ?? 0) > 0).length;
     case 'ch_rb_triple_ascend': return state.rebirthCount ?? 0;
+    case 'ch_lucky_5':
+    case 'ch_lucky_25': return state.luckyDropsFound ?? 0;
+    case 'ch_skilling_set_1': {
+      const skIds = [
+        'sk_thief_helm', 'sk_thief_body', 'sk_thief_legs', 'sk_thief_offhand',
+        'sk_cook_helm', 'sk_cook_body', 'sk_cook_legs', 'sk_cook_offhand',
+        'sk_farm_helm', 'sk_farm_body', 'sk_farm_legs', 'sk_farm_offhand',
+        'sk_mine_helm', 'sk_mine_body', 'sk_mine_legs', 'sk_mine_offhand',
+        'sk_wood_helm', 'sk_wood_body', 'sk_wood_legs', 'sk_wood_offhand',
+        'sk_alch_helm', 'sk_alch_body', 'sk_alch_legs', 'sk_alch_offhand',
+        'sk_hunt_helm', 'sk_hunt_body', 'sk_hunt_legs', 'sk_hunt_offhand',
+      ];
+      return skIds.filter((id) => state.discoveredItems?.includes(id)).length;
+    }
     default: return 0;
   }
 }

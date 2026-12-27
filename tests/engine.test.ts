@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { findSourceSkillForItem, getActionsForSkill } from '../src/data/actions';
 import { EARLY_GAME_STEPS } from '../src/data/guideSteps';
 import { getBestiaryBonuses, getDungeonFloorAffix, getPetBondInfo } from '../src/data/progressionSystems';
+import { HERO_PORTRAITS } from '../src/components/CharacterCreator';
+import { getChestLuckyTriggerChance, getMonsterLuckyTriggerChance, LUCKY_DROP_TABLE, LUCKY_RELIC_IDS, rollLuckyDropTable, SKILLING_PIECE_IDS } from '../src/data/luckyDropTable';
 import { APP_VERSION } from '../src/data/version';
 import { ALL_MONSTERS, buildScaledDungeonEnemy, COMBAT_ZONES, DUNGEONS, DUNGEONS_BY_ID, MONSTERS, WORLD_BOSSES } from '../src/data/combat';
 import { COLLECTION_MILESTONES, getCollectionLogScore, getUnlockedCollectionMilestones } from '../src/data/collectionMilestones';
@@ -231,23 +233,24 @@ describe('Skilling, Agility & Parallel Cultivating', () => {
     expect(ev.notifications.some((n) => n.title.includes('Auto-Opened'))).toBe(true);
   });
 
-  it('has 35+ quests and scales Golden Frenzy (30% shorter, stronger burst)', () => {
+  it('has 35+ quests and scales Golden Frenzy cleanly (25s base -> 60s hard cap)', () => {
     expect(QUESTS.length).toBeGreaterThanOrEqual(35);
     const state = createInitialState(1);
-    expect(computeModifiers(state).frenzyDurationMs).toBe(42_000);
+    expect(computeModifiers(state).frenzyDurationMs).toBe(25_000);
 
-    state.qolUpgrades.qol_frenzy_duration = 2; // +21s
-    expect(computeModifiers(state).frenzyDurationMs).toBe(63_000);
+    state.qolUpgrades.qol_frenzy_duration = 2; // +10s
+    expect(computeModifiers(state).frenzyDurationMs).toBe(35_000);
 
-    state.claimedQuests.push('q_frenzy_master'); // +10.5s
-    expect(computeModifiers(state).frenzyDurationMs).toBe(73_500);
+    state.claimedQuests.push('q_frenzy_master'); // +5s
+    expect(computeModifiers(state).frenzyDurationMs).toBe(40_000);
 
-    state.rebirthTalents.rt_frenzy = 3; // +10.5s
-    expect(computeModifiers(state).frenzyDurationMs).toBe(84_000);
+    state.rebirthTalents.rt_frenzy = 3; // +6s
+    expect(computeModifiers(state).frenzyDurationMs).toBe(46_000);
 
     state.totalChestsOpened = 25;
     const fq = QUESTS.find((q) => q.id === 'q_frenzy_master')!;
     expect(getQuestProgress(state, fq)).toBe(25);
+    expect(fq.rewardFrenzySec).toBe(5);
   });
 
   it('gives all 49 unique items special effects and preserves set bonuses as wildcards', () => {
@@ -378,7 +381,7 @@ describe('Combat Triangle, Safety Calculator, Bosses & Dungeons', () => {
   it('triggers Golden Frenzy Surge and boosts kill streak gold/drops', () => {
     const state = createInitialState(1);
     const baseMods = computeModifiers(state);
-    state.surgeCharge = 95;
+    state.surgeCharge = 97;
     state.activeTask = {
       skillId: 'woodcutting',
       actionId: 'wc_oak',
@@ -785,7 +788,7 @@ describe('Rebirth Retention, Offline Simulation & Save Serialization', () => {
     state.rebirthTalents.rt_frenzy = 3;
     const slMods = computeModifiers(state);
     expect(slMods.damageMult('melee')).toBeGreaterThan(1.1);
-    expect(slMods.frenzyDurationMs).toBe(105_000);
+    expect(slMods.frenzyDurationMs).toBe(60_000);
 
     // Random event generator produces valid claimable events
     const re = rollRandomEvent(state, Date.now(), fixedRng(0.1));
@@ -1733,7 +1736,7 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
 
     const st = createInitialState(1);
     st.bank.tool_pick_celestial = 1;
-    st.equipmentSets[0].tool = 'tool_pick_celestial';
+    st.equipmentSets[0].toolPickaxe = 'tool_pick_celestial';
     st.skills.mining.level = 10;
     expect(computeModifiers(st).toolSpeedPct('mining')).toBe(0);
     st.skills.mining.level = 95;
@@ -2283,10 +2286,163 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     expect(affix20!.name.length).toBeGreaterThan(0);
   });
 
-  it('keeps APP_VERSION in sync with package.json (1.5.0-beta)', () => {
+  it('keeps APP_VERSION in sync with package.json (1.6.0-beta)', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8')) as { version: string };
-    expect(APP_VERSION).toBe('1.5.0-beta');
+    expect(APP_VERSION).toBe('1.6.0-beta');
     expect(pkg.version).toBe(APP_VERSION);
   });
-});
 
+  it('ships 9 new lore-friendly helm WebPs, 8 new non-combat portrait WebPs, and 18 Hero Portraits', () => {
+    const newHelms = [
+      'item_helm_kettle', 'item_helm_war', 'item_coif', 'item_ranger_hood',
+      'item_wizard_hat', 'item_circlet', 'item_cutpurse_cowl', 'item_hearth_cap', 'item_straw_hat',
+    ];
+    for (const k of newHelms) {
+      expect(SPRITE_PATHS[k]).toBeDefined();
+      const abs = path.join(process.cwd(), 'public', SPRITE_PATHS[k].replace(/^\.\//, ''));
+      expect(fs.existsSync(abs)).toBe(true);
+    }
+    const newPortraits = [
+      'hero_blacksmith', 'hero_alchemist', 'hero_merchant', 'hero_chef',
+      'hero_chronicler', 'hero_angler', 'hero_emissary', 'hero_wayfarer',
+    ];
+    for (const k of newPortraits) {
+      expect(SPRITE_PATHS[k]).toBeDefined();
+      const abs = path.join(process.cwd(), 'public', SPRITE_PATHS[k].replace(/^\.\//, ''));
+      expect(fs.existsSync(abs)).toBe(true);
+    }
+    expect(HERO_PORTRAITS).toHaveLength(18);
+    expect(HERO_PORTRAITS.filter((p) => p.group === 'warriors')).toHaveLength(10);
+    expect(HERO_PORTRAITS.filter((p) => p.group === 'artisans')).toHaveLength(8);
+  });
+
+  it('supports 3 dedicated tool slots (Pickaxe, Hatchet, Rod), legacy migration, and Sync toggle', () => {
+    const st = createInitialState(1);
+    st.skills.mining.level = 95;
+    st.skills.woodcutting.level = 95;
+    st.skills.fishing.level = 95;
+    st.bank.tool_pick_emerald = 1;
+    st.bank.tool_axe_iron = 1;
+    st.bank.tool_rod_void = 1;
+    st.qolUpgrades.qol_equip_sets = 4;
+    st.settings.syncToolsAcrossLoadouts = true;
+    useGameStore.setState({ state: st });
+
+    useGameStore.getState().equipItem('tool_pick_emerald', 'toolPickaxe', 0);
+    useGameStore.getState().equipItem('tool_axe_iron', 'toolHatchet', 0);
+    useGameStore.getState().equipItem('tool_rod_void', 'toolRod', 0);
+    const afterSync = useGameStore.getState().state;
+    // Synced across all 5 sets
+    for (let i = 0; i < 5; i++) {
+      expect(afterSync.equipmentSets[i].toolPickaxe).toBe('tool_pick_emerald');
+      expect(afterSync.equipmentSets[i].toolHatchet).toBe('tool_axe_iron');
+      expect(afterSync.equipmentSets[i].toolRod).toBe('tool_rod_void');
+    }
+    const m = computeModifiers(afterSync);
+    expect(m.toolSpeedPct('mining')).toBe(25);
+    expect(m.toolSpeedPct('woodcutting')).toBe(12);
+    expect(m.toolSpeedPct('fishing')).toBe(40);
+
+    // Turning sync OFF affects only the target set
+    afterSync.settings.syncToolsAcrossLoadouts = false;
+    useGameStore.setState({ state: afterSync });
+    useGameStore.getState().unequipSlot('toolPickaxe', 1);
+    const afterUnsync = useGameStore.getState().state;
+    expect(afterUnsync.equipmentSets[0].toolPickaxe).toBe('tool_pick_emerald');
+    expect(afterUnsync.equipmentSets[1].toolPickaxe).toBeNull();
+
+    // Legacy single 'tool' save migrates cleanly into its typed slot
+    const legacy = JSON.parse(JSON.stringify(createInitialState(1))) as Record<string, unknown>;
+    (legacy.equipmentSets as Array<Record<string, unknown>>)[0] = { weapon: 'bronze_sword', tool: 'tool_rod_emerald' };
+    const b64 = Buffer.from(JSON.stringify(legacy), 'utf8').toString('base64');
+    const restored = importSaveString(b64, 1);
+    expect(restored.equipmentSets[0].toolRod).toBe('tool_rod_emerald');
+    expect(restored.equipmentSets[0].toolPickaxe).toBeNull();
+  });
+
+  it('rebalances Golden Frenzy to +100% speed, trimmed buffs, 60s cap, and -30% recharge', () => {
+    const base = createInitialState(1);
+    const baseMods = computeModifiers(base);
+    const frenzy = createInitialState(1);
+    frenzy.frenzyRemainingMs = 20_000;
+    const fMods = computeModifiers(frenzy);
+
+    // +100% speed = 50% interval cut = 0.5x intervalMult
+    expect(fMods.intervalMult('woodcutting') / baseMods.intervalMult('woodcutting')).toBeCloseTo(0.5, 2);
+    expect(fMods.globalXpMult / baseMods.globalXpMult).toBeCloseTo(1.35, 3);
+    expect(fMods.doublingChance('woodcutting') - baseMods.doublingChance('woodcutting')).toBeCloseTo(0.5, 4);
+    expect(fMods.damageMult('melee') - baseMods.damageMult('melee')).toBeCloseTo(0.3, 4);
+
+    // Hard capped at 60s even with every duration upgrade stacked
+    frenzy.qolUpgrades.qol_frenzy_duration = 2;
+    frenzy.claimedQuests.push('q_frenzy_master');
+    frenzy.rebirthTalents.rt_frenzy = 3;
+    frenzy.slayerUpgrades.slayerFrenzy = 3;
+    expect(computeModifiers(frenzy).frenzyDurationMs).toBe(60_000);
+  });
+
+  it('implements Shared Lucky Drop Table (<2%), exclusive skilling gear, Lucky Relics, Artisan Threads & new challenges', () => {
+    // 1. Skilling gear removed from Crafting & Heisting
+    expect(getActionsForSkill('crafting').filter((a) => a.category === 'Skilling Gear')).toHaveLength(0);
+    for (const act of getActionsForSkill('thieving')) {
+      expect((act.bonusOutputs ?? []).some((b) => b.itemId.startsWith('sk_'))).toBe(false);
+    }
+
+    // 2. Trigger odds strictly < 2% everywhere
+    const st = createInitialState(1);
+    const mods = computeModifiers(st);
+    expect(getMonsterLuckyTriggerChance(mods, false, false)).toBeLessThan(0.02);
+    expect(getMonsterLuckyTriggerChance(mods, true, true)).toBeLessThan(0.02);
+    for (const cid of ['chest_wood', 'chest_crypt', 'chest_ashen', 'chest_void']) {
+      expect(getChestLuckyTriggerChance(cid)).toBeLessThan(0.02);
+    }
+
+    // 3. All 28 skilling pieces are in Lucky Table & across the 4 chests
+    const tableIds = new Set(LUCKY_DROP_TABLE.map((e) => e.itemId).filter(Boolean));
+    const chestIds = new Set<string>();
+    for (const cid of ['chest_wood', 'chest_crypt', 'chest_ashen', 'chest_void']) {
+      for (const e of ITEMS[cid].chestTable!) chestIds.add(e.itemId);
+    }
+    expect(SKILLING_PIECE_IDS).toHaveLength(28);
+    for (const skId of SKILLING_PIECE_IDS) {
+      expect(tableIds.has(skId)).toBe(true);
+      expect(chestIds.has(skId)).toBe(true);
+    }
+
+    // 4. All 4 Lucky Relics allowed in ALL 5 equipment sets
+    for (const rid of LUCKY_RELIC_IDS) {
+      expect(ITEMS[rid]?.isLuckyRelic).toBe(true);
+      for (let i = 0; i < 5; i++) {
+        expect(isItemAllowedInSet(ITEMS[rid], i as 0 | 1 | 2 | 3 | 4)).toBe(true);
+      }
+    }
+
+    // 5. Prismatic Jackpot rolls Emberforged at R0 and can roll Eternal at R1+
+    const r0 = createInitialState(1);
+    const jp0 = rollLuckyDropTable(r0, fixedRng(0.99));
+    expect(jp0.isJackpot).toBe(true);
+    expect(jp0.isEternal).toBe(false);
+
+    // 6. Artisan Thread pity on skilling gear salvage + exchange + Rebirth persistence
+    const pv = createInitialState(1);
+    pv.bank.sk_thief_helm = 2;
+    useGameStore.setState({ state: pv });
+    useGameStore.getState().salvageItem('sk_thief_helm', 2, 'bank');
+    expect(useGameStore.getState().state.artisanThreads).toBe(2);
+
+    const ex = useGameStore.getState().state;
+    ex.artisanThreads = 4;
+    useGameStore.setState({ state: ex });
+    useGameStore.getState().claimSkillingPieceWithThreads('sk_cook_helm');
+    const afterEx = useGameStore.getState().state;
+    expect(afterEx.artisanThreads).toBe(0);
+    expect(afterEx.bank.sk_cook_helm).toBe(1);
+
+    // Lucky challenges track progress
+    afterEx.luckyDropsFound = 6;
+    const ch5 = CHALLENGES.find((c) => c.id === 'ch_lucky_5')!;
+    expect(getChallengeProgress(afterEx, ch5)).toBe(6);
+    const chSk = CHALLENGES.find((c) => c.id === 'ch_skilling_set_1')!;
+    expect(getChallengeProgress(afterEx, chSk)).toBeGreaterThanOrEqual(1);
+  });
+});

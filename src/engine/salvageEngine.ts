@@ -33,6 +33,7 @@ export interface SalvagePreview {
   materials: SalvageMaterialEstimate[];
   upgradeMats: SalvageMaterialEstimate[];
   fallbackItemId: string;
+  artisanThreads: number;
 }
 
 export function createDefaultAutoLootRules(): AutoLootRules {
@@ -216,7 +217,7 @@ export function getSalvagePreview(
 ): SalvagePreview {
   const item = ITEMS[itemId];
   if (!item || !isSalvageableItem(item)) {
-    return { materials: [], upgradeMats: [], fallbackItemId: 'ore_bronze' };
+    return { materials: [], upgradeMats: [], fallbackItemId: 'ore_bronze', artisanThreads: 0 };
   }
 
   const baseId = getBaseItemId(item);
@@ -359,7 +360,7 @@ export function getSalvagePreview(
     }
   }
 
-  return { materials, upgradeMats, fallbackItemId };
+  return { materials, upgradeMats, fallbackItemId, artisanThreads: item.isSkillingGear ? 1 : 0 };
 }
 
 function rollEstimateOnce(est: SalvageMaterialEstimate, rng: () => number): number {

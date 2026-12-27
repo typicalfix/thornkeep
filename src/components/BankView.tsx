@@ -55,9 +55,32 @@ const EQUIP_SLOTS: Array<{ key: EquipmentSlot; label: string }> = [
   { key: 'ring', label: 'Ring' },
   { key: 'amulet', label: 'Amulet' },
   { key: 'cape', label: 'Cape' },
-  { key: 'tool', label: 'Tool' },
   { key: 'potion', label: 'Potion' },
 ];
+
+const TOOL_SLOTS: Array<{ key: EquipmentSlot; label: string }> = [
+  { key: 'toolPickaxe', label: 'Pickaxe' },
+  { key: 'toolHatchet', label: 'Hatchet' },
+  { key: 'toolRod', label: 'Fishing Rod' },
+];
+
+const isToolSlot = (slot: EquipmentSlot): boolean =>
+  slot === 'toolPickaxe' || slot === 'toolHatchet' || slot === 'toolRod';
+
+const SLOT_LABELS: Record<EquipmentSlot, string> = {
+  weapon: 'Weapon',
+  offhand: 'Offhand',
+  helm: 'Helm',
+  body: 'Body',
+  legs: 'Legs',
+  ring: 'Ring',
+  amulet: 'Amulet',
+  cape: 'Cape',
+  toolPickaxe: 'Pickaxe',
+  toolHatchet: 'Hatchet',
+  toolRod: 'Fishing Rod',
+  potion: 'Potion',
+};
 
 function buildStatComparison(
   item: ItemDef,
@@ -486,12 +509,86 @@ export const BankView: React.FC = () => {
           })}
         </div>
 
+        {/* Dedicated 3-Slot Gathering Toolbelt */}
+        <div style={{ marginTop: 10 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, gap: 8 }}>
+            <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-muted)' }}>
+              Gathering Tools
+            </span>
+            <button
+              type="button"
+              className={`btn btn-sm ${(state.settings.syncToolsAcrossLoadouts ?? true) ? 'btn-emerald' : ''}`}
+              style={{ fontSize: 11, padding: '2px 8px' }}
+              onClick={() => updateSettings({ syncToolsAcrossLoadouts: !(state.settings.syncToolsAcrossLoadouts ?? true) })}
+              title="When ON, equipping or unequipping a Pickaxe, Hatchet, or Rod updates all 5 Equipment Sets at once."
+            >
+              Sync Tools: {(state.settings.syncToolsAcrossLoadouts ?? true) ? 'ON' : 'OFF'}
+            </button>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6 }}>
+            {TOOL_SLOTS.map(({ key, label }) => {
+              const id = loadout[key];
+              const item = id ? ITEMS[id] : null;
+              const ref = id ? state.itemRefinement[id] ?? 0 : 0;
+              const tierKey = id ? getItemTierKey(id) : null;
+              const isPicking = pickerSlot === key;
+              return (
+                <Tooltip
+                  key={key}
+                  title={item ? `${item.name}${ref > 0 ? ` +${ref}` : ''}` : `${label} (Empty)`}
+                  lines={item ? buildItemTooltipLines(item, 1, ref) : [`Click to equip a ${label}.`]}
+                  footer="Click to choose tool · Right-click to unequip."
+                >
+                  <button
+                    type="button"
+                    className={`card paper-doll-slot ${item ? `rarity-${item.rarity}` : ''} ${item?.isEternal ? 'eternal-frame' : item?.isShiny ? 'shiny-frame' : ''} ${tierKey ? `tier-${tierKey}` : ''}`}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 7,
+                      padding: '6px 8px',
+                      textAlign: 'left',
+                      cursor: 'pointer',
+                      width: '100%',
+                      outline: isPicking ? '2px solid var(--gold-bright)' : undefined,
+                    }}
+                    onClick={() => {
+                      setPickerSlot(isPicking ? null : key);
+                      setPickerStyleFilter('all');
+                    }}
+                    onContextMenu={(e) => {
+                      if (id) {
+                        e.preventDefault();
+                        unequipSlot(key, safeEditingIdx);
+                      }
+                    }}
+                  >
+                    {item ? (
+                      <Sprite spriteKey={item.spriteKey} filter={item.spriteFilter} size={26} />
+                    ) : (
+                      <div style={{ width: 26, height: 26, borderRadius: 6, background: 'rgba(255,255,255,0.04)', flexShrink: 0 }} />
+                    )}
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontSize: 10.5, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)' }}>
+                        {label}
+                      </div>
+                      <div style={{ fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: item ? (item.isEternal ? '#7cf6ff' : `var(--rarity-${item.rarity})`) : 'var(--text-muted)' }}>
+                        {item ? `${item.isEternal ? '∞ ' : ''}${item.name}` : '—'}
+                      </div>
+                    </div>
+                  </button>
+                </Tooltip>
+              );
+            })}
+          </div>
+        </div>
+
         {/* Inline Slot Picker */}
         {pickerSlot && (
           <div className="card" style={{ marginTop: 12, borderColor: 'var(--gold-bright)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-              <strong style={{ color: 'var(--gold-bright)', fontSize: 12.5, textTransform: 'capitalize' }}>
-                Equip {pickerSlot} ({filteredPickerCandidates.length}{pickerStyleFilter !== 'all' ? `/${pickerCandidates.length}` : ''})
+              <strong style={{ color: 'var(--gold-bright)', fontSize: 12.5 }}>
+                Equip {SLOT_LABELS[pickerSlot]} ({filteredPickerCandidates.length}{pickerStyleFilter !== 'all' ? `/${pickerCandidates.length}` : ''})
               </strong>
               <div style={{ display: 'flex', gap: 4 }}>
                 {loadout[pickerSlot] && (
@@ -504,7 +601,7 @@ export const BankView: React.FC = () => {
                 </button>
               </div>
             </div>
-            {pickerSlot !== 'tool' && pickerSlot !== 'potion' && editingMeta.fixedStyle !== null && (
+            {!isToolSlot(pickerSlot) && pickerSlot !== 'potion' && editingMeta.fixedStyle !== null && (
               <div style={{ marginTop: 6, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                 <span className={`equip-tag-badge tag-${editingMeta.fixedStyle}`} style={{ fontSize: 11 }}>
                   Showing {editingMeta.label} + Hybrid Only
@@ -514,7 +611,7 @@ export const BankView: React.FC = () => {
                 </span>
               </div>
             )}
-            {pickerSlot !== 'tool' && pickerSlot !== 'potion' && editingMeta.fixedStyle === null && pickerCandidates.length > 0 && (
+            {!isToolSlot(pickerSlot) && pickerSlot !== 'potion' && editingMeta.fixedStyle === null && pickerCandidates.length > 0 && (
               <div className="style-filter-bar">
                 <button
                   type="button"

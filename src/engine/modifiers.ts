@@ -329,12 +329,12 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     acc.lifestealPct += 6 + slOdPow * 2;
   }
 
-  // SUPERCHARGED Golden Frenzy Surge (+45% XP, ~2.25× Speed, +75% Double Loot, +35% DMG & 1.65× Shiny!)
+  // Golden Frenzy Surge (+100% Speed, +50% Double Loot, +35% XP, +30% DMG & 1.45× Emberforged, max 60s)
   if (!disableFrenzy && state.frenzyRemainingMs > 0) {
-    acc.globalXpPct += 45;
-    acc.intervalReductionPct += 56; // ~2.25x speed
-    acc.doublingPct += 75;
-    acc.damagePct += 35;
+    acc.globalXpPct += 35;
+    acc.intervalReductionPct += 50; // exact 2.0x (+100%) speed
+    acc.doublingPct += 50;
+    acc.damagePct += 30;
   }
 
   // Combat Kill Streak (+1% Gold / +0.5% Drop per kill up to 30; doubled to 60 cap with Soul Harvest Echo!)
@@ -647,12 +647,12 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     huntingTrophyMult: Math.max(0.5, 1 + acc.huntingTrophyPct / 100),
     agilityDodgeBonus: acc.agilityDodgePct / 100,
     frenzyDurationMs: Math.min(
-      105_000,
-      42_000 +
-        (state.qolUpgrades.qol_frenzy_duration ?? 0) * 10_500 +
-        (state.claimedQuests.includes('q_frenzy_master') ? 10_500 : 0) +
-        (state.rebirthTalents.rt_frenzy ?? 0) * 3_500 +
-        (state.slayerUpgrades.slayerFrenzy ?? 0) * 7_000,
+      60_000,
+      25_000 +
+        (state.qolUpgrades.qol_frenzy_duration ?? 0) * 5_000 +
+        (state.claimedQuests.includes('q_frenzy_master') ? 5_000 : 0) +
+        (state.rebirthTalents.rt_frenzy ?? 0) * 2_000 +
+        (state.slayerUpgrades.slayerFrenzy ?? 0) * 5_000,
     ),
     combatSurgeGainMult,
     overdriveDurationMs,

@@ -4,6 +4,34 @@ All notable changes to **Thornkeep: Age of Embers** are documented here. Release
 
 ---
 
+## [1.6.0-beta] — 2026-12-27
+
+### Added — Dedicated Tool Slots, Bespoke Helm & Portrait Art, Lucky Drop Table & Pity
+- **3 Dedicated Tool Slots per Loadout + Sync Toggle:**
+  - Replaced the single shared `tool` slot with **`Pickaxe`**, **`Hatchet`**, and **`Fishing Rod`** slots on every Equipment Set (`toolPickaxe`, `toolHatchet`, `toolRod`).
+  - Added a **`Sync Tools: ON / OFF`** toggle in **Bank & Gear** (default ON) so upgrading a tool updates all 5 loadouts at once.
+  - Added inline **Equipped Tool Pills** on **Mining**, **Logging**, and **Fishing** headers showing active speed/yield bonuses (clicking jumps to Bank).
+  - Legacy saves migrate automatically from `tool` into the matching typed slot.
+- **9 New Lore-Friendly Helm Sprites (All 42 Helms Reassigned):** Added painted WebP silhouettes for Open Iron Kettle Helm, Horned Crowned Warhelm, Stitched Leather Coif, Cloaked Ranger Hood, Pointed Arcanist Wizard Hat, Runed Mage Circlet/Diadem, Cutpurse Shadow Cowl, Hearthkeeper Chef Toque, and Woven Straw Sunhat (Emberforged & `∞ Eternal` variants inherit them automatically).
+- **8 New Non-Combat / Artisan Hero Portraits (18 Total):** Added Master Blacksmith, Apothecary Alchemist, Guild Merchant, Hearthkeeper Chef, Royal Chronicler, Harbor Captain/Angler, Court Emissary, and Cloaked Wayfarer, plus an **`All` · `Warriors` · `Artisans & Folk`** filter bar in the Character Creator.
+- **Shared Lucky Drop Table (`< 2%` Trigger) & Skilling Gear Exclusivity:**
+  - Every monster kill (**`1.2%`–`1.95%`** hard cap) and opened treasure chest (**`1.2%`–`1.8%`**) rolls a shared sub-2% **Lucky Drop Table** containing all **28 skilling outfit pieces** (with **`2×` smart-bias** toward missing pieces), **4 Lucky-Exclusive Relics** (*Clover Ember Charm*, *Fortune's Signet*, *Cloak of Providence*, *Prism of Fortune* — allowed in all 5 sets), upgrade/chest caches, and a **Prismatic Jackpot** (drops **✨ Emberforged**, or **`∞ Eternal`** at R1+!).
+  - Removed all 28 `Skilling Gear` Crafting recipes and direct Heisting `sk_thief_*` drops — skilling outfits are now exclusively earned from **Lucky Drops** and **Chests** (all 28 pieces distributed across all 4 chests).
+- **Artisan Thread Pity System:** Salvaging (manual or auto-salvage) any duplicate skilling outfit piece grants **`+1 Artisan Thread`**. Exchange **`4 Threads`** in the **Upgrade Shop → Artisan Thread Exchange** for any specific missing skilling piece (Rebirth-safe).
+- **`🍀 Lucky & Skilling` Tab in Collection Log:** Live trigger odds, Lucky Drops counter, 7-set `X/4` skilling outfit checklist, and full Lucky Drop Table odds inspector with `2× Bias` badges.
+- **3 New Challenges:** *Touched by Fortune* (`5` Lucky Drops), *Child of Providence* (`25` Lucky Drops), and *Master Outfitter* (`12` Skilling Outfit pieces).
+- **Top-Bar Navigation & Shortcut:** Moved **Gameplay Guide (`G`)** and **Collection Log (`L`, with live `%` badge)** to the top title bar beside **Rebirth**, decluttering the left sidebar.
+
+### Changed — Golden Frenzy Rebalance & Dependency Hygiene
+- **Golden Frenzy Nerf & Rescaling:**
+  - Speed nerfed to exact **`+100%`** (`50%` interval cut).
+  - Duration **hard-capped at `60s` (1 min)** and smoothly rescaled (`25s` base + QoL `+5s × 2` + Quest `+5s` + Rebirth `+2s × 3` + Bounty `+5s`).
+  - Recharge nerfed **`-30%`** across all sources (`3.5` / skill action, `2.8` Agility, Daily `+35%`, Events & Contracts `× 0.7`).
+  - Secondary buffs slightly trimmed to **`+50%` Double Loot, `+35%` Global XP, `+30%` All DMG** (keeps `1.45× Emberforged`).
+- **Dependency Audit Cleanup:** Ran safe `npm audit fix` (0 production vulnerabilities via `npm audit --omit=dev`). Remaining advisories are dev-only major bumps (`electron 35`, `vitest 3`, `@electron/packager 18`, `electron-builder`) intentionally held back to preserve build stability.
+
+---
+
 ## [1.5.0-beta] — 2026-12-27
 
 > **Beta Status:** Thornkeep: Age of Embers is currently in active **Beta** (`v1.5.0-beta`). Core systems, balance, and new features are actively being refined based on player feedback, and existing saves remain compatible across updates.

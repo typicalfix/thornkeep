@@ -189,24 +189,26 @@ export function executeRebirth(state: GameState): {
       ring: null,
       amulet: null,
       cape: null,
-      tool: null,
+      toolPickaxe: null,
+      toolHatchet: null,
+      toolRod: null,
       potion: null,
     },
     {
       weapon: null, offhand: null, helm: null, body: null, legs: null,
-      ring: null, amulet: null, cape: null, tool: null, potion: null,
+      ring: null, amulet: null, cape: null, toolPickaxe: null, toolHatchet: null, toolRod: null, potion: null,
     },
     {
       weapon: null, offhand: null, helm: null, body: null, legs: null,
-      ring: null, amulet: null, cape: null, tool: null, potion: null,
+      ring: null, amulet: null, cape: null, toolPickaxe: null, toolHatchet: null, toolRod: null, potion: null,
     },
     {
       weapon: null, offhand: null, helm: null, body: null, legs: null,
-      ring: null, amulet: null, cape: null, tool: null, potion: null,
+      ring: null, amulet: null, cape: null, toolPickaxe: null, toolHatchet: null, toolRod: null, potion: null,
     },
     {
       weapon: null, offhand: null, helm: null, body: null, legs: null,
-      ring: null, amulet: null, cape: null, tool: null, potion: null,
+      ring: null, amulet: null, cape: null, toolPickaxe: null, toolHatchet: null, toolRod: null, potion: null,
     },
   ];
   state.activeEquipmentSet = 0;

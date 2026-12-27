@@ -1,3 +1,4 @@
+import { ITEMS } from '../data/items';
 import { createInitialContracts } from '../data/contracts';
 import { ALL_SKILL_IDS } from '../data/skills';
 import { createDefaultCombatXpTargets, sanitizeCombatXpTargets } from './combatEngine';
@@ -53,7 +54,9 @@ export function defaultAppearance(): CharacterAppearance {
 function emptyLoadout(): EquipmentLoadout {
   return {
     weapon: null, offhand: null, helm: null, body: null, legs: null,
-    ring: null, amulet: null, cape: null, tool: null, potion: null,
+    ring: null, amulet: null, cape: null,
+    toolPickaxe: null, toolHatchet: null, toolRod: null,
+    potion: null,
   };
 }
 
@@ -190,6 +193,8 @@ export function createInitialState(slot = 1, characterName = 'Wanderer'): GameSt
     totalCrafts: 0,
     totalChestsOpened: 0,
     totalItemsSalvaged: 0,
+    artisanThreads: 0,
+    luckyDropsFound: 0,
     totalDeaths: 0,
     totalActionsCompleted: 0,
     totalFarmHarvests: 0,
@@ -226,6 +231,7 @@ export function createInitialState(slot = 1, characterName = 'Wanderer'): GameSt
       minimizeToTray: false,
       nativeNotifications: true,
       autoSaveIntervalSec: 30,
+      syncToolsAcrossLoadouts: true,
       compactMode: false,
       pickerHideSupersededNormal: true,
       pickerHideSupersededShiny: false,
@@ -243,18 +249,32 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
       if (parsed.skills[sid]) validSkills[sid] = parsed.skills[sid];
     }
   }
-  const cleanLoadout = (raw?: Partial<EquipmentLoadout>): EquipmentLoadout => ({
-    weapon: raw?.weapon ?? null,
-    offhand: raw?.offhand ?? null,
-    helm: raw?.helm ?? null,
-    body: raw?.body ?? null,
-    legs: raw?.legs ?? null,
-    ring: raw?.ring ?? null,
-    amulet: raw?.amulet ?? null,
-    cape: raw?.cape ?? null,
-    tool: raw?.tool ?? null,
-    potion: raw?.potion ?? null,
-  });
+  const cleanLoadout = (raw?: Partial<EquipmentLoadout> & { tool?: string | null }): EquipmentLoadout => {
+    let toolPickaxe = raw?.toolPickaxe ?? null;
+    let toolHatchet = raw?.toolHatchet ?? null;
+    let toolRod = raw?.toolRod ?? null;
+    const legacyTool = raw?.tool ?? null;
+    if (legacyTool && ITEMS[legacyTool]?.stats?.toolSkill) {
+      const tSkill = ITEMS[legacyTool].stats!.toolSkill;
+      if (tSkill === 'mining' && !toolPickaxe) toolPickaxe = legacyTool;
+      else if (tSkill === 'woodcutting' && !toolHatchet) toolHatchet = legacyTool;
+      else if (tSkill === 'fishing' && !toolRod) toolRod = legacyTool;
+    }
+    return {
+      weapon: raw?.weapon ?? null,
+      offhand: raw?.offhand ?? null,
+      helm: raw?.helm ?? null,
+      body: raw?.body ?? null,
+      legs: raw?.legs ?? null,
+      ring: raw?.ring ?? null,
+      amulet: raw?.amulet ?? null,
+      cape: raw?.cape ?? null,
+      toolPickaxe,
+      toolHatchet,
+      toolRod,
+      potion: raw?.potion ?? null,
+    };
+  };
 
   const merged: GameState = {
     ...base,
@@ -285,6 +305,8 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
       };
     })(),
     totalItemsSalvaged: parsed.totalItemsSalvaged ?? 0,
+    artisanThreads: parsed.artisanThreads ?? 0,
+    luckyDropsFound: parsed.luckyDropsFound ?? 0,
     pinnedViews: Array.isArray(parsed.pinnedViews) ? parsed.pinnedViews : [],
     activeRandomEvent: parsed.activeRandomEvent ?? null,
     autoClaimRandomEventsUnlocked: parsed.autoClaimRandomEventsUnlocked ?? false,
@@ -319,6 +341,7 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
       pickerHideSupersededShiny: parsed.settings?.pickerHideSupersededShiny ?? false,
       pickerHideUnusable: parsed.settings?.pickerHideUnusable ?? false,
       pickerSortMode: parsed.settings?.pickerSortMode ?? 'level',
+      syncToolsAcrossLoadouts: parsed.settings?.syncToolsAcrossLoadouts ?? true,
     },
     equippedEmberEchoes: Array.isArray(parsed.equippedEmberEchoes) ? parsed.equippedEmberEchoes : [],
     activeRebirthTrials: Array.isArray(parsed.activeRebirthTrials) ? parsed.activeRebirthTrials : [],

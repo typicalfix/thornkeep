@@ -112,6 +112,42 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
               {potionItem && potionCharges > 0 && (
                 <span className="badge badge-safe">Potion: {potionItem.name} ({potionCharges})</span>
               )}
+              {(skillId === 'mining' || skillId === 'woodcutting' || skillId === 'fishing') && (() => {
+                const toolSlot = skillId === 'mining' ? 'toolPickaxe' : skillId === 'woodcutting' ? 'toolHatchet' : 'toolRod';
+                const tId = eq[toolSlot];
+                const tItem = tId ? ITEMS[tId] : null;
+                const reqOk = tItem && (!tItem.levelReq || s.level >= tItem.levelReq);
+                return (
+                  <Tooltip
+                    title={tItem ? tItem.name : 'No Gathering Tool Equipped'}
+                    lines={
+                      tItem
+                        ? [
+                            reqOk
+                              ? `+${tItem.stats?.toolSpeedPct ?? 0}% Speed · +${tItem.stats?.toolYieldPct ?? 0}% Double Yield`
+                              : `Requires ${def.name} Lv ${tItem.levelReq} to activate bonuses!`,
+                            'Click to change tool in Bank & Gear.',
+                          ]
+                        : ['Equip a Pickaxe, Hatchet, or Fishing Rod in Bank & Gear for speed & yield bonuses.']
+                    }
+                    accent={tItem && reqOk ? '#5ce09d' : '#f2cc76'}
+                  >
+                    <button
+                      type="button"
+                      className={`badge ${tItem && reqOk ? 'badge-safe' : 'badge-gold'}`}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer', background: tItem && reqOk ? 'rgba(52,194,125,0.14)' : 'rgba(212,168,79,0.14)' }}
+                      onClick={() => setView('bank')}
+                    >
+                      {tItem && <Sprite spriteKey={tItem.spriteKey} filter={tItem.spriteFilter} size={14} />}
+                      <span>
+                        {tItem
+                          ? `${tItem.name}${reqOk ? ` (+${tItem.stats?.toolSpeedPct ?? 0}% spd)` : ' (Req Lv)'}`
+                          : 'No Tool — Equip in Bank'}
+                      </span>
+                    </button>
+                  </Tooltip>
+                );
+              })()}
               {skillId === 'firemaking' && state.bonfireRemainingMs > 0 && (
                 <Tooltip title="Active Global XP Bonfire" lines={[`Grants +${state.bonfireBonusPct}% XP across ALL skills and combat.`]} accent="var(--gold-bright)">
                   <span className="badge badge-gold" style={{ cursor: 'help' }}>

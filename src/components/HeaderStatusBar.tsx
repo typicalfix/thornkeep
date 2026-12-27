@@ -143,12 +143,12 @@ export const HeaderStatusBar: React.FC = React.memo(() => {
             subtitle={`Active for ${formatDuration(state.frenzyRemainingMs)}`}
             accent="#f6d37f"
             lines={[
-              '+125% Action & Attack Speed (-56% interval)',
-              '+75% Double Loot Chance',
-              '+45% Global XP & +35% All Combat Damage',
+              '+100% Action & Attack Speed (-50% interval)',
+              '+50% Double Loot Chance',
+              '+35% Global XP & +30% All Combat Damage',
               '1.45× Emberforged Gear Drop Chance!',
             ]}
-            footer="Base 42s burst (30% shorter, much stronger) — extendable up to 1m45s."
+            footer="Base 25s burst — extendable up to 60s max with upgrades, quest, Bounty & Rebirth."
           >
             <div
               className="status-chip"

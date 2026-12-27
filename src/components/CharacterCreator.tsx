@@ -7,20 +7,29 @@ export const HERO_PORTRAITS: Array<{
   id: HeroPortraitId;
   label: string;
   archetype: string;
+  group: 'warriors' | 'artisans';
   bodyType: 'masculine' | 'feminine';
   src: string;
   accent: string;
 }> = [
-  { id: 'male_melee', label: 'Vanguard Knight', archetype: 'Armored Warrior', bodyType: 'masculine', src: './assets/sprites/heroes/hero_melee.webp', accent: '#d4a84f' },
-  { id: 'female_melee', label: 'Shieldmaiden', archetype: 'Steel Guardian', bodyType: 'feminine', src: './assets/sprites/heroes/hero_melee_f.webp', accent: '#e07a5f' },
-  { id: 'male_ranged', label: 'Wildland Ranger', archetype: 'Bowman', bodyType: 'masculine', src: './assets/sprites/heroes/hero_ranged.webp', accent: '#34c27d' },
-  { id: 'female_ranged', label: 'Grove Huntress', archetype: 'Sharpshooter', bodyType: 'feminine', src: './assets/sprites/heroes/hero_ranged_f.webp', accent: '#5ce09d' },
-  { id: 'male_magic', label: 'Arcane Scholar', archetype: 'Spellweaver', bodyType: 'masculine', src: './assets/sprites/heroes/hero_magic.webp', accent: '#9564ed' },
-  { id: 'female_magic', label: 'Star Sorceress', archetype: 'Mystic', bodyType: 'feminine', src: './assets/sprites/heroes/hero_magic_f.webp', accent: '#c4a4fa' },
-  { id: 'paladin', label: 'Radiant Paladin', archetype: 'Dawn Templar', bodyType: 'masculine', src: './assets/sprites/heroes/hero_paladin.webp', accent: '#f2cc76' },
-  { id: 'rogue', label: 'Shadow Rogue', archetype: 'Nightblade', bodyType: 'masculine', src: './assets/sprites/heroes/hero_rogue.webp', accent: '#69c2f2' },
-  { id: 'druid', label: 'Wild Druid', archetype: 'Forest Warden', bodyType: 'masculine', src: './assets/sprites/heroes/hero_druid.webp', accent: '#52d49b' },
-  { id: 'necromancer', label: 'Dread Necromancer', archetype: 'Grave Lord', bodyType: 'masculine', src: './assets/sprites/heroes/hero_necromancer.webp', accent: '#b78aff' },
+  { id: 'male_melee', label: 'Vanguard Knight', archetype: 'Armored Warrior', group: 'warriors', bodyType: 'masculine', src: './assets/sprites/heroes/hero_melee.webp', accent: '#d4a84f' },
+  { id: 'female_melee', label: 'Shieldmaiden', archetype: 'Steel Guardian', group: 'warriors', bodyType: 'feminine', src: './assets/sprites/heroes/hero_melee_f.webp', accent: '#e07a5f' },
+  { id: 'male_ranged', label: 'Wildland Ranger', archetype: 'Bowman', group: 'warriors', bodyType: 'masculine', src: './assets/sprites/heroes/hero_ranged.webp', accent: '#34c27d' },
+  { id: 'female_ranged', label: 'Grove Huntress', archetype: 'Sharpshooter', group: 'warriors', bodyType: 'feminine', src: './assets/sprites/heroes/hero_ranged_f.webp', accent: '#5ce09d' },
+  { id: 'male_magic', label: 'Arcane Scholar', archetype: 'Spellweaver', group: 'warriors', bodyType: 'masculine', src: './assets/sprites/heroes/hero_magic.webp', accent: '#9564ed' },
+  { id: 'female_magic', label: 'Star Sorceress', archetype: 'Mystic', group: 'warriors', bodyType: 'feminine', src: './assets/sprites/heroes/hero_magic_f.webp', accent: '#c4a4fa' },
+  { id: 'paladin', label: 'Radiant Paladin', archetype: 'Dawn Templar', group: 'warriors', bodyType: 'masculine', src: './assets/sprites/heroes/hero_paladin.webp', accent: '#f2cc76' },
+  { id: 'rogue', label: 'Shadow Rogue', archetype: 'Nightblade', group: 'warriors', bodyType: 'masculine', src: './assets/sprites/heroes/hero_rogue.webp', accent: '#69c2f2' },
+  { id: 'druid', label: 'Wild Druid', archetype: 'Forest Warden', group: 'warriors', bodyType: 'masculine', src: './assets/sprites/heroes/hero_druid.webp', accent: '#52d49b' },
+  { id: 'necromancer', label: 'Dread Necromancer', archetype: 'Grave Lord', group: 'warriors', bodyType: 'masculine', src: './assets/sprites/heroes/hero_necromancer.webp', accent: '#b78aff' },
+  { id: 'blacksmith', label: 'Master Blacksmith', archetype: 'Forge Artisan', group: 'artisans', bodyType: 'masculine', src: './assets/sprites/heroes/hero_blacksmith.webp', accent: '#f08c4b' },
+  { id: 'alchemist', label: 'Apothecary', archetype: 'Alchemist', group: 'artisans', bodyType: 'feminine', src: './assets/sprites/heroes/hero_alchemist.webp', accent: '#4de09d' },
+  { id: 'merchant', label: 'Guild Merchant', archetype: 'Trader & Broker', group: 'artisans', bodyType: 'masculine', src: './assets/sprites/heroes/hero_merchant.webp', accent: '#f2cc76' },
+  { id: 'chef', label: 'Hearthkeeper', archetype: 'Tavern Chef', group: 'artisans', bodyType: 'masculine', src: './assets/sprites/heroes/hero_chef.webp', accent: '#e8a26d' },
+  { id: 'chronicler', label: 'Royal Chronicler', archetype: 'Archivist', group: 'artisans', bodyType: 'masculine', src: './assets/sprites/heroes/hero_chronicler.webp', accent: '#a8b8e0' },
+  { id: 'angler', label: 'Harbor Captain', archetype: 'Sea Angler', group: 'artisans', bodyType: 'masculine', src: './assets/sprites/heroes/hero_angler.webp', accent: '#69c2f2' },
+  { id: 'emissary', label: 'Court Emissary', archetype: 'Noble Envoy', group: 'artisans', bodyType: 'feminine', src: './assets/sprites/heroes/hero_emissary.webp', accent: '#e8c474' },
+  { id: 'wayfarer', label: 'Cloaked Wayfarer', archetype: 'Traveler', group: 'artisans', bodyType: 'masculine', src: './assets/sprites/heroes/hero_wayfarer.webp', accent: '#a9b7c9' },
 ];
 
 export function resolveHeroPortraitSrc(appearance: CharacterAppearance, fallbackStyle?: 'melee' | 'ranged' | 'magic'): string {
@@ -54,8 +63,10 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
 
   const [name, setName] = useState(initialName);
   const [selectedId, setSelectedId] = useState<HeroPortraitId>(defaultId);
+  const [groupFilter, setGroupFilter] = useState<'all' | 'warriors' | 'artisans'>('all');
 
   const selected = HERO_PORTRAITS.find((p) => p.id === selectedId) ?? HERO_PORTRAITS[0];
+  const visiblePortraits = groupFilter === 'all' ? HERO_PORTRAITS : HERO_PORTRAITS.filter((p) => p.group === groupFilter);
 
   const handleConfirm = () => {
     const nextAppearance: CharacterAppearance = {
@@ -142,9 +153,27 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
           </button>
         </div>
 
-        {/* 10-Portrait Gallery */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(156px, 1fr))', gap: 10 }}>
-          {HERO_PORTRAITS.map((p) => {
+        {/* Portrait Filter Bar */}
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+          {([
+            ['all', `All (${HERO_PORTRAITS.length})`],
+            ['warriors', `Warriors (${HERO_PORTRAITS.filter((p) => p.group === 'warriors').length})`],
+            ['artisans', `Artisans & Folk (${HERO_PORTRAITS.filter((p) => p.group === 'artisans').length})`],
+          ] as const).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              className={`btn btn-sm ${groupFilter === key ? 'btn-gold' : ''}`}
+              onClick={() => setGroupFilter(key)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {/* Portrait Gallery */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(142px, 1fr))', gap: 10 }}>
+          {visiblePortraits.map((p) => {
             const active = p.id === selectedId;
             return (
               <button

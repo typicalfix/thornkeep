@@ -57,7 +57,15 @@ export type HeroPortraitId =
   | 'paladin'
   | 'rogue'
   | 'druid'
-  | 'necromancer';
+  | 'necromancer'
+  | 'blacksmith'
+  | 'alchemist'
+  | 'merchant'
+  | 'chef'
+  | 'chronicler'
+  | 'angler'
+  | 'emissary'
+  | 'wayfarer';
 
 export interface CharacterAppearance {
   bodyType: 'masculine' | 'feminine';
@@ -104,7 +112,9 @@ export type EquipmentSlot =
   | 'ring'
   | 'amulet'
   | 'cape'
-  | 'tool'
+  | 'toolPickaxe'
+  | 'toolHatchet'
+  | 'toolRod'
   | 'potion';
 
 export type ArmorSetId =
@@ -287,6 +297,7 @@ export interface ItemDef {
   isShiny?: boolean;
   isEternal?: boolean;
   isSkillingGear?: boolean;
+  isLuckyRelic?: boolean;
   baseItemId?: string;
   stats?: ItemStats;
   modifiers?: ModifierBundle;
@@ -808,6 +819,7 @@ export interface GameSettings {
   pickerHideSupersededShiny?: boolean;
   pickerHideUnusable?: boolean;
   pickerSortMode?: 'level' | 'power' | 'rarity';
+  syncToolsAcrossLoadouts?: boolean;
 }
 
 export interface EquipmentLoadout {
@@ -819,7 +831,9 @@ export interface EquipmentLoadout {
   ring: string | null;
   amulet: string | null;
   cape: string | null;
-  tool: string | null;
+  toolPickaxe: string | null;
+  toolHatchet: string | null;
+  toolRod: string | null;
   potion: string | null;
 }
 
@@ -1007,6 +1021,8 @@ export interface GameState {
   totalCrafts: number;
   totalChestsOpened: number;
   totalItemsSalvaged: number;
+  artisanThreads: number;
+  luckyDropsFound: number;
   totalDeaths: number;
   totalActionsCompleted: number;
   totalFarmHarvests: number;
@@ -1014,7 +1030,7 @@ export interface GameState {
 
   // Fun & Momentum Gameplay Systems
   surgeCharge: number; // 0..100 — triggers Golden Frenzy
-  frenzyRemainingMs: number; // 30s Golden Frenzy (+40% Speed, +35% Double, +20% XP)
+  frenzyRemainingMs: number; // Golden Frenzy (+100% Speed, +50% Double, +35% XP, +30% DMG, max 60s)
   killStreak: number; // consecutive combat kills (+1% Gold & +0.5% Drop per kill, capped)
   bestKillStreak: number;
   luckyFinds: number;

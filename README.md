@@ -1,6 +1,6 @@
 # Thornkeep: Age of Embers
 
-> **Beta Status (`v1.5.0-beta`):** *Thornkeep: Age of Embers* is currently in active **Beta**. Gameplay systems, tier balance, and drop rates are actively being tuned based on feedback, and existing saves remain compatible across updates.
+> **Beta Status (`v1.6.0-beta`):** *Thornkeep: Age of Embers* is currently in active **Beta**. Gameplay systems, tier balance, and drop rates are actively being tuned based on feedback, and existing saves remain compatible across updates.
 
 **Thornkeep: Age of Embers** is a dark-fantasy native Windows idle RPG **inspired by Melvor Idle**, built with **Electron 35**, **React 18**, **Vite 6**, **Zustand 5**, and **TypeScript**.
 
@@ -27,13 +27,13 @@ When you download and run **`Thornkeep-Age-of-Embers-Portable.exe`**, Windows De
 ### Why this download is safe
 - **100% open source:** Every single line of game code, Electron shell logic, and packaging configuration is publicly auditable right here in this repository.
 - **Fully offline:** The game has **zero telemetry, zero ads, zero analytics, and zero external network requests**. All save data stays locally on your machine in `%APPDATA%\thornkeep-age-of-embers\saves\`.
-- **Verify the file hash (v1.5.0-beta):** Run this in PowerShell to confirm your download matches the official release asset:
+- **Verify the file hash (v1.6.0-beta):** Run this in PowerShell to confirm your download matches the official release asset:
   ```powershell
   Get-FileHash .\Thornkeep-Age-of-Embers-Portable.exe -Algorithm SHA256
   ```
   Expected SHA-256:
   ```text
-  d39e3e6242e2343f509e65d98df9580faa17b806c790bcd6fdff37be49f679fa
+  b1ee40bf7f35aa28bcd454c8ee926cbb3fe87161208b0690f1bbf0a801857662
   ```
 - **Or build it yourself:** You can inspect the code and run directly from source using `npm install && npm start`, or build your own executable with `npm run package:portable`.
 - **Patch Notes:** See [CHANGELOG.md](CHANGELOG.md) or browse every version on the [GitHub Releases](https://github.com/typicalfix/thornkeep/releases) page.
@@ -77,7 +77,8 @@ Every skill shows its **live scaling passives** at the top of its screen, culmin
 
 - **Strict Combat Triangle:** Melee > Ranged > Magic > Melee, awarding accuracy, damage, and damage-reduction advantages/disadvantages.
 - **Shared Combat XP Training:** Click any combination of combat skills directly in the Combat bar (`TRAIN XP:`) to split XP evenly — **Attack / Strength / Defense** for Melee, **Ranged / Defense** for Ranged, and **Magic / Defense** for Magic. Every combat style remembers its own split independently.
-- **5 Equipment Loadouts (3 Fixed + 1 Flex + `#5 Skilling`):** Sets `#1 Melee`, `#2 Ranged`, and `#3 Magic` only accept matching style or Hybrid gear, Set `#4 Flex` accepts any style and is never overridden by Auto-Switch, and **Set `#5 Skilling`** holds **7 balanced 4-piece skilling outfits** (28 pieces with 2pc/4pc bonuses), tools, and utility gear (auto-equipping on skill start via *Tactical Loadout Codex* and safely falling back when entering combat). Editing inactive sets in **Bank & Gear** never interrupts active combat, and slot picker filters (*Hide Normal if ✨/∞ Owned*, *Hide ✨ if ∞ Owned*, *Usable Only*, and Sort) are remembered across sessions. Unlock *Tactical Loadout Codex* (Upgrade Shop) or *Tactical Loadout Signet* (Bounty Shop) to auto-switch Sets `#1–#3` vs enemy weaknesses — and *Beastcaller's Collar* automatically equips your strongest owned pet for the active combat style!
+- **5 Equipment Loadouts (3 Fixed + 1 Flex + `#5 Skilling`) & 3 Dedicated Tool Slots:** Sets `#1 Melee`, `#2 Ranged`, and `#3 Magic` only accept matching style or Hybrid gear, Set `#4 Flex` accepts any style and is never overridden by Auto-Switch, and **Set `#5 Skilling`** holds **7 balanced 4-piece skilling outfits** (28 pieces with 2pc/4pc bonuses, earned via Lucky Drops & Chests + Artisan Thread pity) and utility gear. Every loadout has **3 separate tool slots (`Pickaxe`, `Hatchet`, `Fishing Rod`)** with an optional **Sync Tools** toggle in Bank and inline tool pills on Mining, Logging, and Fishing headers!
+- **Shared Lucky Drop Table (`< 2%`):** Monsters (`1.2%–1.95%` cap) and Chests (`1.2%–1.8%`) roll a shared sub-2% Lucky Drop Table containing all **28 skilling outfit pieces** (`2×` smart-bias toward missing pieces), **4 Lucky-Exclusive Relics**, caches, and a **Prismatic Jackpot** (inspect live odds in **Collection Log `L` → Lucky & Skilling**).
 - **Live Session Tracker & Bestiary Milestones:** Real-time `XP/hr`, `Gold/hr` (or `Yield/hr`), `Kills/hr`, and **`TTL`** (Time to Next Level) on Combat and Skill views, plus Bestiary kill-count milestones (`100/500/2000` zone kills, `10/50/150` boss kills) awarding `+5% DMG`, `+8% Gold`, and `+10% Drop Rate`.
 - **Battle Surge → Battle Overdrive & Style Specials:** Combat charges Battle Surge into a high-tempo **Battle Overdrive** frenzy (boosted attack speed, damage, crit, and lifesteal). Each combat style fires a distinct Special Attack automatically when Auto-Special is enabled.
 - **Auto-Heal Everywhere:** A single unified **Auto-Heal** system and live `SAFE / RISKY / LETHAL` calculator protect you across **Combat**, **Heisting**, and **Acrobatics**, pulling food from both Inventory and Bank — with peaceful out-of-combat HP regen and safe knockout retreats (no gear loss).
@@ -105,8 +106,8 @@ Every skill shows its **live scaling passives** at the top of its screen, culmin
 
 ### Customization & Quality of Life
 
-- **10-Portrait Classless Character Creator:** Switch portraits anytime from the Bank.
-- **Collection Log:** 10 permanent stacking milestone buffs as you discover items, monsters, bosses, and pets (undiscovered pets remain hidden as `???`).
+- **18-Portrait Classless Character Creator:** 10 warrior archetypes + 8 artisan/neutral portraits (*Blacksmith*, *Apothecary*, *Merchant*, *Chef*, *Chronicler*, *Angler*, *Emissary*, *Wayfarer*) with filter tabs — switch anytime from the Bank.
+- **Collection Log (`L`) & Top-Bar Guide (`G`):** Quick-access buttons beside **Rebirth** tracking 10 permanent stacking milestone buffs, Bestiary kills, **Lucky Drop Table odds**, and **7 Skilling Outfits** (undiscovered pets stay hidden as `???`).
 - **6 UI Themes & Live UI Scaling:** Switch between *Thornkeep Gold*, *Emberforge*, *Frostveil*, *Verdant Grove*, *Astral Abyss*, and *Chronicle Light* with `85%–140%` live scaling.
 - **Offline Simulation:** Simulates up to 24h (expandable to 72h) of skilling, cultivating, and combat while closed.
 - **Interactive Gameplay Guide (`G`):** Built-in 10-step early-game roadmap and mechanics reference, plus horizontal Pinned Favorites bar and keyboard shortcuts (`H`, `G`, `C`, `B`, `F`, `M`, `S`).
