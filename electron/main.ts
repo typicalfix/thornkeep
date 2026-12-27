@@ -211,7 +211,7 @@ function createMainWindow(): void {
     minWidth: 1024,
     minHeight: 680,
     backgroundColor: '#0b0e14',
-    title: 'Thornkeep: Age of Embers',
+    title: `Thornkeep: Age of Embers (v${app.getVersion()})`,
     icon,
     titleBarStyle: 'hidden',
     titleBarOverlay: {

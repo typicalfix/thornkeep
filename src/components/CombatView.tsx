@@ -17,12 +17,13 @@ import {
   Zap,
 } from 'lucide-react';
 import { COMBAT_ZONES, DUNGEONS, DUNGEONS_BY_ID, MONSTERS, WORLD_BOSSES, WORLD_BOSSES_BY_ID } from '../data/combat';
+import { getBestiaryBonuses, getDungeonFloorAffix } from '../data/progressionSystems';
 import { EQUIPMENT_TAG_META, ITEMS } from '../data/items';
 import { PETS_BY_ID } from '../data/realmSystems';
 import { getSkillPassiveSummary } from '../data/skillPassives';
 import { SKILLS, SKILLS_BY_CATEGORY } from '../data/skills';
 import { PRAYERS, SLAYER_SHOP, SLAYER_TIERS } from '../data/supportSystems';
-import { formatNumber } from '../data/xp';
+import { formatDuration, formatNumber, xpForLevel } from '../data/xp';
 import {
   calculateCombatSafety,
   COMBAT_XP_OPTIONS_BY_STYLE,
@@ -286,6 +287,24 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                     {vStats.goldMult}× Gold · {vStats.dropMult}× Drops · +{vStats.extraRolls} Bonus Loot
                   </div>
                 )}
+                {(() => {
+                  const affix = c.mode === 'dungeon' ? getDungeonFloorAffix(c.dungeonId, c.dungeonFloor) : null;
+                  const best = getBestiaryBonuses(state, enemy.id, Boolean(enemy.isBoss), c.bossId);
+                  return (
+                    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 3 }}>
+                      {affix && (
+                        <span className="badge" style={{ fontSize: 11, borderColor: affix.color, color: affix.color }} title={affix.description}>
+                          ✦ {affix.badgeLabel}
+                        </span>
+                      )}
+                      {best.tier > 0 && (
+                        <span className="badge badge-gold" style={{ fontSize: 11 }} title={`Bestiary Rank ${best.tier}/3: ${best.summaryLabel}`}>
+                          ★ Bestiary {best.tier === 3 ? 'III' : best.tier === 2 ? 'II' : 'I'}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
                 <div className="bar-track" style={{ height: 10, marginTop: 3 }}>
                   <div className="bar-fill" style={{ width: `${(c.enemyHp / Math.max(1, c.enemyMaxHp)) * 100}%`, background: enemy.isBoss ? 'linear-gradient(90deg, #9b2c68, #e84b7a)' : isShiny ? 'linear-gradient(90deg, #d4a84f, #fff099)' : 'linear-gradient(90deg, #8e5ce6, #b584ff)' }} />
                 </div>
@@ -518,7 +537,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
       <div className="panel" style={{ marginBottom: 14, display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between' }}>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
           <span style={{ fontSize: 13, color: 'var(--text-muted)', fontWeight: 700 }}>LOADOUTS:</span>
-          {EQUIPMENT_SET_META.map((meta) => {
+          {EQUIPMENT_SET_META.filter((m) => m.idx < 4).map((meta) => {
             const idx = meta.idx;
             const unlocked = idx < 1 + (state.qolUpgrades.qol_equip_sets ?? 0);
             const eq = state.equipmentSets[idx];
@@ -696,6 +715,33 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
         </div>
       )}
 
+      {/* Live Combat Session Tracker */}
+      {c && (() => {
+        const elapsedHours = Math.max(1 / 3600, (Date.now() - (c.startedAt ?? Date.now())) / 3_600_000);
+        const xpHr = Math.round(c.xpThisSession / elapsedHours);
+        const goldHr = Math.round(c.goldThisSession / elapsedHours);
+        const killsHr = Math.round(c.killsThisSession / elapsedHours);
+        const activeXpSkills = getActiveCombatXpSkills(state);
+        const xpPerSkillHr = xpHr / Math.max(1, activeXpSkills.length);
+        const soonestSid = activeXpSkills[0];
+        const sk = state.skills[soonestSid];
+        const xpLeft = sk.level < 100 ? Math.max(0, xpForLevel(sk.level + 1) - sk.xp) : 0;
+        const ttlMs = xpPerSkillHr > 10 && xpLeft > 0 ? (xpLeft / xpPerSkillHr) * 3_600_000 : 0;
+        return (
+          <div className="panel" style={{ marginBottom: 12, padding: '8px 14px', display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center', fontSize: 13 }}>
+            <strong style={{ color: 'var(--gold-bright)' }}>Session:</strong>
+            <span className="tabular">XP/hr: <strong style={{ color: '#7cc2f5' }}>{formatNumber(xpHr)}</strong></span>
+            <span className="tabular">Gold/hr: <strong style={{ color: 'var(--gold-bright)' }}>{formatNumber(goldHr)}</strong></span>
+            <span className="tabular">Kills/hr: <strong style={{ color: '#f28b97' }}>{formatNumber(killsHr)}</strong></span>
+            {ttlMs > 0 && (
+              <span className="tabular" style={{ color: '#5ce09d' }}>
+                {SKILLS[soonestSid].name} TTL: <strong>{formatDuration(ttlMs)}</strong>
+              </span>
+            )}
+          </div>
+        );
+      })()}
+
       {/* Sub-navigation Tabs */}
       <div className="tabs-row">
         <button type="button" className={`tab-btn ${tab === 'zones' ? 'active' : ''}`} onClick={() => setTab('zones')}>Combat Zones</button>
@@ -757,6 +803,14 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                               <span className="badge tabular" style={{ fontSize: 11 }}>
                                 Kills: {state.monsterKills[mid] ?? 0}
                               </span>
+                              {(() => {
+                                const b = getBestiaryBonuses(state, mid, false);
+                                return b.tier > 0 ? (
+                                  <span className="badge badge-gold" style={{ fontSize: 11 }} title={b.summaryLabel}>
+                                    ★ {b.tier === 3 ? 'III' : b.tier === 2 ? 'II' : 'I'}
+                                  </span>
+                                ) : null;
+                              })()}
                             </div>
                           </div>
                         </div>

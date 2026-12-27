@@ -7,6 +7,7 @@ import {
 import { getUnlockedCollectionMilestones } from '../data/collectionMilestones';
 import { advanceContracts } from '../data/contracts';
 import { getEquipmentStyleTag, ITEMS } from '../data/items';
+import { getBestiaryBonuses, getDungeonFloorAffix, getPetBondInfo } from '../data/progressionSystems';
 import { PETS_BY_ID } from '../data/realmSystems';
 import { PRAYERS_BY_ID, SLAYER_TIERS } from '../data/supportSystems';
 import type {
@@ -32,6 +33,7 @@ import {
   consumeEquippedPotionCharge,
   eatFood,
   getOwnedQty,
+  grantPetBondXp,
   maybeRollShrineBlessing,
   rollPetDrop,
   rollShinyItemId,
@@ -122,12 +124,14 @@ export const EQUIPMENT_SET_META: Array<{
   label: string;
   shortLabel: string;
   fixedStyle: CombatStyle | null;
+  isSkillingSet?: boolean;
   color: string;
 }> = [
   { idx: 0, label: 'Melee', shortLabel: 'Melee', fixedStyle: 'melee', color: '#f0746a' },
   { idx: 1, label: 'Ranged', shortLabel: 'Ranged', fixedStyle: 'ranged', color: '#58d68d' },
   { idx: 2, label: 'Magic', shortLabel: 'Magic', fixedStyle: 'magic', color: '#a882ff' },
   { idx: 3, label: 'Flex (Any Style)', shortLabel: 'Flex', fixedStyle: null, color: '#f2cc76' },
+  { idx: 4, label: 'Skilling', shortLabel: 'Skilling', fixedStyle: null, isSkillingSet: true, color: '#5ce09d' },
 ];
 
 export function hasAutoSwitchLoadout(state: GameState): boolean {
@@ -136,8 +140,17 @@ export function hasAutoSwitchLoadout(state: GameState): boolean {
 
 export function isItemAllowedInSet(item: ItemDef | null | undefined, setIdx: EquipmentSetIndex): boolean {
   if (!item || !item.slot) return false;
+  // Set #5 (Skilling) accepts skilling outfits, tools, potions, capes, and utility accessories
+  if (setIdx === 4) {
+    if (item.isSkillingGear || item.kind === 'tool' || item.kind === 'potion' || item.kind === 'cape') return true;
+    if ((item.kind === 'accessory' || item.slot === 'ring' || item.slot === 'amulet') && !item.stats?.combatStyle) {
+      return true;
+    }
+    return false;
+  }
   const fixed = EQUIPMENT_SET_META[setIdx]?.fixedStyle ?? null;
   if (!fixed) return true; // Set #4 (Flex) accepts all items
+  if (item.isSkillingGear) return false; // Keep skilling outfits out of combat-locked Sets #1–#3
   if (item.kind === 'tool' || item.kind === 'potion') return true;
   const tag = getEquipmentStyleTag(item);
   if (!tag || tag === 'hybrid') return true;
@@ -182,14 +195,20 @@ export function autoSwitchEquipmentSetForEnemy(
     state.combatStyle = getLoadoutCombatStyle(state.equipmentSets[3], 3);
     return false;
   }
-  if (!hasAutoSwitchLoadout(state) || state.autoSwitchLoadoutEnabled === false) {
-    state.combatStyle = getLoadoutCombatStyle(state.equipmentSets[curIdx], curIdx);
-    return false;
-  }
   const desired = getCounterStyle(enemyStyle);
   const styleToSet: Record<CombatStyle, EquipmentSetIndex> = { melee: 0, ranged: 1, magic: 2 };
   const targetIdx = styleToSet[desired];
   const unlockedCount = Math.min(4, 1 + (state.qolUpgrades.qol_equip_sets ?? 0));
+  if (!hasAutoSwitchLoadout(state) || state.autoSwitchLoadoutEnabled === false) {
+    // If entering combat while wearing Set #5 (Skilling), safely fall back to Set #1 (Melee)
+    if (curIdx === 4) {
+      state.activeEquipmentSet = 0;
+      state.combatStyle = getLoadoutCombatStyle(state.equipmentSets[0], 0);
+      return true;
+    }
+    state.combatStyle = getLoadoutCombatStyle(state.equipmentSets[curIdx], curIdx);
+    return false;
+  }
   if (targetIdx === curIdx) {
     state.combatStyle = desired;
     return false;
@@ -205,6 +224,12 @@ export function autoSwitchEquipmentSetForEnemy(
       tone: 'info',
       spriteKey: 'skill_slayer',
     });
+    return true;
+  }
+  // If desired combat set isn't unlocked yet and currently on Skilling Set #5, swap to Set #1 (Melee)
+  if (curIdx === 4) {
+    state.activeEquipmentSet = 0;
+    state.combatStyle = getLoadoutCombatStyle(state.equipmentSets[0], 0);
     return true;
   }
   state.combatStyle = getLoadoutCombatStyle(state.equipmentSets[curIdx], curIdx);
@@ -533,9 +558,26 @@ function handleEnemyDefeat(
     }
   }
 
+  const bestiary = getBestiaryBonuses(
+    state,
+    c.mode === 'boss' ? enemy.id : enemy.id,
+    Boolean(enemy.isBoss),
+    c.bossId,
+  );
+  const spireAffix = c.mode === 'dungeon' ? getDungeonFloorAffix(c.dungeonId, c.dungeonFloor) : null;
   const rawGold = enemy.goldMin + rng() * (enemy.goldMax - enemy.goldMin);
   const titheBonus = mods.uniqueEffects.has('greeds_tithe') ? 25 : 0;
-  let gold = Math.max(1, Math.floor(rawGold * mods.goldMult * vStats.goldMult)) + titheBonus;
+  let gold =
+    Math.max(
+      1,
+      Math.floor(
+        rawGold *
+          mods.goldMult *
+          vStats.goldMult *
+          bestiary.goldMult *
+          (spireAffix?.goldMult ?? 1),
+      ),
+    ) + titheBonus;
   if (mods.uniqueEffects.has('midas_touch') && rng() < 0.2) {
     gold = Math.floor(gold * 1.45);
     pushLog(state, `✦ Midas Touch! Bonus gold burst (+${gold.toLocaleString()}g).`);
@@ -545,14 +587,18 @@ function handleEnemyDefeat(
   ev.goldGained += gold;
   c.goldThisSession += gold;
 
-  // Bonus kill XP for Shiny / Lucky monster variants
-  if (vStats.xpMult > 1) {
-    const bonusXp = Math.floor(enemy.xpReward * (vStats.xpMult - 1) * mods.combatXpMult);
+  // Bonus kill XP for Emberborn monster variants & Spire Affixes
+  const affixXpMult = spireAffix?.xpMult ?? 1;
+  if (vStats.xpMult > 1 || affixXpMult > 1) {
+    const bonusXp = Math.floor(enemy.xpReward * (vStats.xpMult * affixXpMult - 1) * mods.combatXpMult);
     if (bonusXp > 0) {
       grantCombatStyleXp(state, state.combatStyle, bonusXp, ev);
       c.xpThisSession += bonusXp;
     }
   }
+
+  // Pet Bond XP for active companion
+  grantPetBondXp(state, c.mode === 'boss' ? 15 : 4, ev);
 
   // Safety sweep: ensure auto-bury catches any bone stacks sitting in lootBox/inventory right in combat
   if (state.autoBuryBonesEnabled && (state.qolUpgrades.qol_auto_bury ?? 0) >= 1) {
@@ -610,14 +656,16 @@ function handleEnemyDefeat(
   }
 
   const slDoubleDropChance = Math.min(0.4, (state.slayerUpgrades.slayerChestLuck ?? 0) * 0.05);
+  const effectiveDropBoost = bestiary.dropMult * (spireAffix?.dropMult ?? 1);
   const rollDropTableOnce = (dropBoost: number) => {
     for (const drop of enemy.drops) {
-      const chance = Math.min(1, drop.chance * mods.dropRateMult * dropBoost);
+      const baseItem = ITEMS[drop.itemId];
+      const maxEffChance = baseItem?.uniqueDropFrom ? 0.04 : 1;
+      const chance = Math.min(maxEffChance, drop.chance * mods.dropRateMult * dropBoost * effectiveDropBoost);
       if (rng() < chance) {
         let qty = drop.min + Math.floor(rng() * (drop.max - drop.min + 1));
         if (slDoubleDropChance > 0 && rng() < slDoubleDropChance) qty *= 2;
-        const shinyChance = (c.mode === 'boss' ? 0.045 : 0.026) * vStats.shinyGearMult;
-        const baseItem = ITEMS[drop.itemId];
+        const shinyChance = (c.mode === 'boss' ? 0.032 : 0.019) * vStats.shinyGearMult;
         if (baseItem?.slot && baseItem.kind !== 'potion') {
           for (let q = 0; q < qty; q++) {
             const finalId = rollShinyItemId(state, drop.itemId, shinyChance, mods, rng, ev, `From ${displayEnemyName}`);
@@ -643,7 +691,7 @@ function handleEnemyDefeat(
   };
 
   rollDropTableOnce(vStats.dropMult);
-  // Extra bonus loot rolls from Shiny monsters & Sovereign Breaker Echo on World Bosses!
+  // Extra bonus loot rolls from Emberborn monsters & Sovereign Breaker Echo on World Bosses!
   const totalExtraRolls = vStats.extraRolls + (c.mode === 'boss' && mods.activeEchoes?.has('echo_boss_breaker') ? 1 : 0);
   if (totalExtraRolls > 0 && enemy.drops.length > 0) {
     for (let r = 0; r < totalExtraRolls; r++) {
@@ -652,7 +700,7 @@ function handleEnemyDefeat(
       const baseItem = ITEMS[bonusDrop.itemId];
       const qty = bonusDrop.min + Math.floor(rng() * (bonusDrop.max - bonusDrop.min + 1));
       if (baseItem?.slot && baseItem.kind !== 'potion') {
-        const finalId = rollShinyItemId(state, bonusDrop.itemId, 0.055 * vStats.shinyGearMult, mods, rng, ev, `Bonus from ${displayEnemyName}`);
+        const finalId = rollShinyItemId(state, bonusDrop.itemId, 0.038 * vStats.shinyGearMult, mods, rng, ev, `Bonus from ${displayEnemyName}`);
         deliverCombatDrop(state, finalId, 1, mods, rng, ev);
         droppedSummary.push(`1× ${ITEMS[finalId]?.name ?? finalId}`);
       } else {
@@ -691,6 +739,15 @@ function handleEnemyDefeat(
     if (clearedFloor > prevBest) {
       state.dungeonBestFloors[dg.id] = clearedFloor;
     }
+    // Endless Spire F20+ affix bonus materials every 5 floors
+    if (spireAffix && clearedFloor % 5 === 0) {
+      if (spireAffix.bonusStoneOnF5 > 0) addItemToBank(state, 'mat_refine_stone', spireAffix.bonusStoneOnF5, ev);
+      if (spireAffix.bonusCrystalOnF5 > 0) addItemToBank(state, 'mat_void_crystal', spireAffix.bonusCrystalOnF5, ev);
+      pushLog(
+        state,
+        `✦ ${spireAffix.name} F${clearedFloor} bonus: ${spireAffix.bonusStoneOnF5}× Refine Stone${spireAffix.bonusCrystalOnF5 > 0 ? `, ${spireAffix.bonusCrystalOnF5}× Void Crystal` : ''}`,
+      );
+    }
     if (clearedFloor % 10 === 0) {
       const prevCp = state.dungeonCheckpoints[dg.id] ?? 1;
       if (clearedFloor > prevCp) {
@@ -727,12 +784,16 @@ function handleEnemyDefeat(
 
     const nextFloor = clearedFloor + 1;
     const nextEnemy = buildScaledDungeonEnemy(dg, nextFloor);
-    const nextVariant = rollMonsterVariant(mods, rng, Boolean(nextEnemy.isGuardian));
+    const nextAffix = getDungeonFloorAffix(dg.id, nextFloor);
+    const nextMods = nextAffix && nextAffix.shinyMonsterMult > 1
+      ? { ...mods, shinyMonsterChance: Math.min(0.45, mods.shinyMonsterChance * nextAffix.shinyMonsterMult) }
+      : mods;
+    const nextVariant = rollMonsterVariant(nextMods, rng, Boolean(nextEnemy.isGuardian));
     const nv = getMonsterVariantStats(nextVariant);
     c.dungeonFloor = nextFloor;
     c.monsterId = nextEnemy.id;
     c.enemyVariant = nextVariant;
-    c.enemyMaxHp = Math.round(nextEnemy.maxHp * nv.hpMult * (mods.trialEnemyHpMult ?? 1));
+    c.enemyMaxHp = Math.round(nextEnemy.maxHp * nv.hpMult * (mods.trialEnemyHpMult ?? 1) * (nextAffix?.enemyHpMult ?? 1));
     c.enemyHp = c.enemyMaxHp;
     c.enemyPhase = 1;
     c.enemyAttackCount = 0;
@@ -996,14 +1057,16 @@ export function tickCombat(
         (fx.has('first_strike') && isOpeningHit) || eclipseProc || rng() < mods.critChance;
 
       // Armor Shatter / Magma Shatter / Rift Pierce ignore enemy DR
-      let effEnemyDr = enemy.damageReduction;
+      const activeAffix = c.mode === 'dungeon' ? getDungeonFloorAffix(c.dungeonId, c.dungeonFloor) : null;
+      let effEnemyDr = enemy.damageReduction + (activeAffix?.enemyDrBonus ?? 0);
       if (fx.has('armor_shatter')) effEnemyDr = Math.max(0, effEnemyDr - 15);
       if (fx.has('magma_shatter')) effEnemyDr = Math.max(0, effEnemyDr - 20);
       if (fx.has('rift_pierce')) effEnemyDr = Math.max(0, effEnemyDr - 25);
 
       const phaseTwoMult = fx.has('ashen_sovereignty') && c.enemyPhase === 2 ? 1.35 : 1;
       const isBossOrGuard = Boolean(enemy.isBoss || enemy.isGuardian);
-      const apexBossMult = (enemy.isBoss && fx.has('apex_hunter') ? 1.1 : 1) * (isBossOrGuard ? mods.bossDamageMult : 1);
+      const bestiaryDmgMult = getBestiaryBonuses(state, enemy.id, Boolean(enemy.isBoss), c.bossId).dmgMult;
+      const apexBossMult = (enemy.isBoss && fx.has('apex_hunter') ? 1.1 : 1) * (isBossOrGuard ? mods.bossDamageMult : 1) * bestiaryDmgMult;
       const critBonus = isCrit && fx.has('titans_cleave') ? 0.3 : 0;
       let dmg = Math.max(
         1,
@@ -1105,7 +1168,8 @@ export function tickCombat(
       if (c.petCooldownProgressMs >= pet.companionSkillIntervalMs) {
         c.petCooldownProgressMs -= pet.companionSkillIntervalMs;
         const scale = 1 + state.metaCombatLevel * 0.03 + state.rebirthCount * 0.25;
-        const power = Math.floor(pet.companionSkillPower * scale);
+        const bondMult = getPetBondInfo(state.petBondXp?.[state.activePetId] ?? 0).bonusMult;
+        const power = Math.floor(pet.companionSkillPower * scale * bondMult);
         if (pet.companionSkillKind === 'strike' || pet.companionSkillKind === 'hex') {
           c.enemyHp = Math.max(0, c.enemyHp - power);
           c.lastPetEvent = `${pet.name} (${pet.companionSkillName}): ${power}`;
@@ -1159,7 +1223,15 @@ export function tickCombat(
       const specBypass = isSpecial && enemy.special?.bypassDrPct ? enemy.special.bypassDrPct : 0;
       const drAfterBypass = Math.max(0, effectiveDr - specBypass);
       const variantHitMult = getMonsterVariantStats(c.enemyVariant).hitMult;
-      let raw = (isSpecial ? 0.72 + rng() * 0.28 : 0.25 + rng() * 0.75) * enemy.maxHit * enrage * specMult * variantHitMult * (mods.trialEnemyHitMult ?? 1);
+      const activeAffixHit = c.mode === 'dungeon' ? getDungeonFloorAffix(c.dungeonId, c.dungeonFloor) : null;
+      let raw =
+        (isSpecial ? 0.72 + rng() * 0.28 : 0.25 + rng() * 0.75) *
+        enemy.maxHit *
+        enrage *
+        specMult *
+        variantHitMult *
+        (mods.trialEnemyHitMult ?? 1) *
+        (activeAffixHit?.enemyHitMult ?? 1);
       if (isSpecial && fx.has('granite_shell')) raw *= 0.75;
       if (c.nextEnemyChilled) {
         raw *= 0.5;
@@ -1175,6 +1247,9 @@ export function tickCombat(
 
       if (isSpecial && enemy.special?.healSelfPct) {
         c.enemyHp = Math.min(c.enemyMaxHp, c.enemyHp + Math.floor(c.enemyMaxHp * (enemy.special.healSelfPct / 100)));
+      }
+      if (activeAffixHit && activeAffixHit.enemyLifestealPct > 0) {
+        c.enemyHp = Math.min(c.enemyMaxHp, c.enemyHp + Math.floor(dmg * (activeAffixHit.enemyLifestealPct / 100)));
       }
 
       state.currentHp = Math.max(0, state.currentHp - dmg);

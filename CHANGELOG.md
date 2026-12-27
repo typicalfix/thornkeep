@@ -4,6 +4,43 @@ All notable changes to **Thornkeep: Age of Embers** are documented here. Release
 
 ---
 
+## [1.5.0-beta] — 2026-12-27
+
+> **Beta Status:** Thornkeep: Age of Embers is currently in active **Beta** (`v1.5.0-beta`). Core systems, balance, and new features are actively being refined based on player feedback, and existing saves remain compatible across updates.
+
+### Added — Beta Designation, Auto-Claim Events, Skilling Outfits & Progression Systems
+- **Beta Version Branding (`v1.5.0-beta`):** Added a visible `v1.5.0-beta` badge in the top title bar, `(Beta)` in the renderer document title, `Thornkeep: Age of Embers (v1.5.0-beta)` in the Electron window title, and `ProductVersion: 1.5.0-beta` in Windows PE executable metadata.
+- **Auto-Claim Random Events (Rebirth 1+):** New *Ember Herald's Seal* upgrade in the **Altar of Rebirth** (costs **45 Rebirth Shards**, requires `rebirthCount >= 1`, toggleable ON/OFF). Auto-claims spawned Random Events immediately with **`+15%` bonus Gold & Frenzy charge**, logged quietly to the Adventure Feed.
+- **7 Balanced 4-Piece Skilling Outfits (28 items) & Set `#5 Skilling` Loadout:**
+  - Dedicated 4-piece skilling sets (`helm`, `body`, `legs`, `offhand`, zero combat damage stats, 2pc/4pc set bonuses) for Heisting (*Cutpurse*), Cooking, Farming, Mining/Smithing, Logging/Fishing, Alchemy/Crafting, and Hunting/Acrobatics (*Trailstrider*).
+  - New **Set `#5 Skilling`** loadout accepts skilling outfits, tools, potions, capes, and utility accessories while keeping combat gear isolated. Automatically equips on skill start when *Tactical Loadout Codex* is active and safely falls back to Set `#1` when entering combat.
+- **4 Bonus Progression Systems:**
+  - **Bestiary Kill-Count Milestones:** `100 / 500 / 2,000` zone monster kills (`10 / 50 / 150` boss kills) grant **`+5% DMG` / `+8% Gold` / `+10% Drop Rate`**.
+  - **Live Session Tracker:** Real-time `XP/hr`, `Gold/hr` (or `Yield/hr`), `Kills/hr`, and **`TTL`** (Time to Next Level) on both Combat and Skill views.
+  - **Pet Bond Ranks (`Lv 1–10`):** Active pet earns Bond XP (`+2` per skill action, `+4` per monster kill, `+15` per boss kill), scaling pet passives and companion skill power **`+5%/rank`** up to **`+45%` at Lv 10** (preserved across Rebirth).
+  - **Endless Spire Floor Affixes (F20+):** 5 rotating affixes (*Vampiric*, *Gilded Vault*, *Ember-Touched*, *Fortified Bastion*, *Twin Surge*) active from Floor 20+, granting bonus Refinement Stones & Void Crystals every 5 floors.
+
+### Changed — Smooth Skill Tiers, Chest Weapons & Drop-Rate Rebalance
+- **Smoother Skill Tier Progression & More Craftable Staves:**
+  - **Bowcraft:** 10 bows (`Lv 1 / 10 / 18 / 28 / 38 / 48 / 60 / 72 / 82 / 90`).
+  - **Crafting Staves:** Expanded to **9 craftable staves** (`Lv 1 / 10 / 20 / 30 / 44 / 56 / 70 / 82 / 92`).
+  - **Crafting Ranged & Magic Armor:** Added 2 new early/mid 4-piece sets per style (`32` recipes per style).
+  - **Hunting:** 9 hunts (`Lv 1 / 10 / 20 / 32 / 45 / 58 / 70 / 78 / 88`).
+  - **Heisting:** Expanded to **13 targets** (added Lv 10 Tavern Patron, Lv 30 Spice Market Stall, Lv 48 Jeweler's Stall + Cutpurse gear drops).
+  - **Alchemy:** Added Lv 8 *Swift-Hands Draught* and Lv 26 *Prospector's Brew* (`8` potions total).
+  - **Bonfires:** Added Lv 82 *Burn Emberwood Log*.
+  - **Chests (`chest_wood`, `chest_crypt`, `chest_ashen`, `chest_void`):** Added balanced Melee, Ranged, and Magic weapons plus skilling outfit pieces across all 4 chests.
+- **Drop-Rate Rebalance & Free Rebirth 1+ `∞ Eternal` Unlock:**
+  - **Emberforged (`Shiny`) gear:** Normal `1.9%`, boss `3.2%`, Emberborn bonus `3.8%`, chests `2.6%`, crafting `2.0%`, Frenzy `1.45×`, *Emberglass Loupe* `+0.6%/lv`, hard cap `25%`.
+  - **Unique drops:** Reduced by exact **`-1.0%`** across the board from previous effective rates with **`0.4%` floor**, **`2.5%` base cap**, and **`4.0%` effective cap** after Drop Rate bonuses.
+  - **`∞ Eternal` gear:** Now unlocks **automatically and free at Rebirth 1+** (no purchase needed), scaling `+10%` per Rebirth (up to +50% at R6, capped at `3.5%`).
+  - **Pet drop rates:** Nerfed ~30% across all 26 pets (skill `0.15%–0.18%`, zone combat `0.22%–0.25%`, boss `2.8%–4.8%`).
+
+### Fixed
+- **Source-Skill Lookup (`findSourceSkillForItem`):** Prioritizes Farming crops (`cropOutputId`) before Heisting `bonusOutputs`, so herbs such as `herb_moonleaf` correctly resolve to **Farming** (`cultivating`).
+
+---
+
 ## [1.4.0] — 2026-12-27
 
 ### Added — Shared Combat XP Training & GitHub Actions CI

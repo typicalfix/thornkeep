@@ -585,16 +585,16 @@ const MONSTER_LIST: MonsterDef[] = [
   },
 ];
 
-// Rebalance drop rates: chests -30% (x0.70), rare & unique equipment drops -25% (x0.75)
+// Rebalance drop rates: chests -30% (x0.70), unique drops -1% (0.4% floor, 2.5% base cap), rare equipment -25% (x0.75)
 const NON_EQUIP_DROP_PREFIXES = ['mat_', 'ore_', 'bar_', 'log_', 'fish_', 'food_', 'herb_', 'seed_', 'crop_', 'pot_'];
 for (const mon of MONSTER_LIST) {
   for (const drop of mon.drops) {
     if (drop.itemId.startsWith('chest_')) {
       drop.chance = Math.round(drop.chance * 0.7 * 10000) / 10000;
-    } else if (
-      drop.itemId.startsWith('uniq_') ||
-      (!NON_EQUIP_DROP_PREFIXES.some((p) => drop.itemId.startsWith(p)) && drop.chance <= 0.16)
-    ) {
+    } else if (drop.itemId.startsWith('uniq_')) {
+      const prev = Math.round(drop.chance * 0.75 * 10000) / 10000;
+      drop.chance = Math.min(0.025, Math.max(0.004, Math.round((prev - 0.01) * 10000) / 10000));
+    } else if (!NON_EQUIP_DROP_PREFIXES.some((p) => drop.itemId.startsWith(p)) && drop.chance <= 0.16) {
       drop.chance = Math.round(drop.chance * 0.75 * 10000) / 10000;
     }
   }

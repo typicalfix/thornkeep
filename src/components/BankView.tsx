@@ -510,7 +510,7 @@ export const BankView: React.FC = () => {
                   Showing {editingMeta.label} + Hybrid Only
                 </span>
                 <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                  (Use Set #4 Flex for mixed styles)
+                  (Use Set #4 Flex for mixed styles, Set #5 Skilling for skilling outfits)
                 </span>
               </div>
             )}

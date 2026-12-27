@@ -27,6 +27,7 @@ export const ITEM_TAG_META: Record<ItemTag, ItemTagMeta> = {
   hybrid: { label: 'Hybrid', short: 'HYB', color: '#f2cc76', group: 'combat', searchAliases: 'all-style tank' },
   accessories: { label: 'Accessory', short: 'ACC', color: '#7cc2f5', group: 'combat', searchAliases: 'ring amulet cape jewelry' },
   tools: { label: 'Tool', short: 'TOOL', color: '#b8c7dc', group: 'combat', searchAliases: 'pickaxe hatchet rod' },
+  skilling: { label: 'Skilling Gear', short: 'SKL', color: '#5ce09d', group: 'combat', searchAliases: 'skilling outfit apron hat hood lockpick skillet creel alembic' },
   metals: { label: 'Metals', short: 'MTL', color: '#e8a86b', group: 'material', searchAliases: 'metal ore bar ingot mining smithing' },
   crafting: { label: 'Crafting Mat', short: 'MAT', color: '#52d4c8', group: 'material', searchAliases: 'material hide gem scale crystal stone' },
   wood: { label: 'Logs', short: 'LOG', color: '#c99a6b', group: 'material', searchAliases: 'wood timber log' },
@@ -42,7 +43,7 @@ export const ITEM_TAG_META: Record<ItemTag, ItemTagMeta> = {
 };
 
 export function getEquipmentStyleTag(item: ItemDef | null | undefined): EquipmentTag | null {
-  if (!item || !item.slot || item.kind === 'potion' || item.kind === 'tool') return null;
+  if (!item || !item.slot || item.kind === 'potion' || item.kind === 'tool' || item.isSkillingGear) return null;
   if (item.combatTag) return item.combatTag;
   if (item.stats?.combatStyle) return item.stats.combatStyle;
 
@@ -76,6 +77,7 @@ export function getItemTags(item: ItemDef | null | undefined): ItemTag[] {
 
   if (item.kind === 'accessory' || item.kind === 'cape') tags.push('accessories');
   if (item.kind === 'tool') tags.push('tools');
+  if (item.isSkillingGear) tags.push('skilling');
   if (item.id.startsWith('ore_') || item.id.startsWith('bar_')) tags.push('metals');
   if (item.kind === 'material' || item.kind === 'currency_item') tags.push('crafting');
   if (item.id.startsWith('log_')) tags.push('wood');
@@ -361,6 +363,118 @@ export const ARMOR_SETS: Record<ArmorSetId, ArmorSetDef> = {
     fourPieceLabel: '+44% Magic Damage, +16% Lifesteal, +16% Crit Chance & +500 Max HP',
     fourPieceMods: { magicDamagePct: 44, lifestealPct: 16, critChancePct: 16, maxHpFlat: 500 },
   },
+  // Early/Mid Ranged & Magic Sets
+  ironhide_scout: {
+    id: 'ironhide_scout',
+    name: 'Ironhide Scout',
+    description: 'Riveted iron-studded hide crafted for fledgling skirmishers.',
+    pieces: ['r_iron_helm', 'r_iron_body', 'r_iron_legs', 'r_iron_ring'],
+    twoPieceLabel: '+6% Ranged Damage & +35 Max HP',
+    twoPieceMods: { rangedDamagePct: 6, maxHpFlat: 35 },
+    fourPieceLabel: '+11% Ranged Damage, +5% Attack Speed & +3% Crit Chance',
+    fourPieceMods: { rangedDamagePct: 11, attackSpeedPct: 5, critChancePct: 3 },
+  },
+  redwood_stalker: {
+    id: 'redwood_stalker',
+    name: 'Redwood Stalker',
+    description: 'Supple crimson-dyed leather reinforced with cobalt clasps.',
+    pieces: ['r_red_helm', 'r_red_body', 'r_red_legs', 'r_red_amulet'],
+    twoPieceLabel: '+8% Ranged Damage & +4% Crit Chance',
+    twoPieceMods: { rangedDamagePct: 8, critChancePct: 4 },
+    fourPieceLabel: '+13% Ranged Damage, +8% Attack Speed & +70 Max HP',
+    fourPieceMods: { rangedDamagePct: 13, attackSpeedPct: 8, maxHpFlat: 70 },
+  },
+  runethread_adept: {
+    id: 'runethread_adept',
+    name: 'Runethread Adept',
+    description: 'Iron-stitched arcane cloth channeling steady elemental bolts.',
+    pieces: ['m_runeth_helm', 'm_runeth_body', 'm_runeth_legs', 'm_runeth_amulet'],
+    twoPieceLabel: '+7% Magic Damage & -8% Blessing Drain',
+    twoPieceMods: { magicDamagePct: 7, prayerCostReductionPct: 8 },
+    fourPieceLabel: '+12% Magic Damage, +3% Crit Chance & +6% Global XP',
+    fourPieceMods: { magicDamagePct: 12, critChancePct: 3, globalXpPct: 6 },
+  },
+  cobalt_mystic: {
+    id: 'cobalt_mystic',
+    name: 'Cobalt Mystic',
+    description: 'Sapphire-threaded vestments humming with mid-tier leyline energy.',
+    pieces: ['m_cob_helm', 'm_cob_body', 'm_cob_legs', 'm_cob_ring'],
+    twoPieceLabel: '+9% Magic Damage & -9% Blessing Drain',
+    twoPieceMods: { magicDamagePct: 9, prayerCostReductionPct: 9 },
+    fourPieceLabel: '+14% Magic Damage, +5% Lifesteal & +70 Max HP',
+    fourPieceMods: { magicDamagePct: 14, lifestealPct: 5, maxHpFlat: 70 },
+  },
+  // 7 Non-Combat Skilling Outfits (zero combat damage stats!)
+  sk_cutpurse: {
+    id: 'sk_cutpurse',
+    name: 'Nightveil Cutpurse',
+    description: 'Shadow-stitched heist garb built for nimble fingers and deep purses.',
+    pieces: ['sk_thief_helm', 'sk_thief_body', 'sk_thief_legs', 'sk_thief_offhand'],
+    twoPieceLabel: '+6% Heist Success & +12% Gold',
+    twoPieceMods: { thievingSuccessPct: 6, goldPct: 12 },
+    fourPieceLabel: '+10% Heist Success, +15% Double Heist & -8% Interval',
+    fourPieceMods: { thievingSuccessPct: 10, skillDoublingPct: { thieving: 15 }, skillIntervalReductionPct: { thieving: 8 } },
+  },
+  sk_hearthchef: {
+    id: 'sk_hearthchef',
+    name: 'Hearthchef',
+    description: 'Flame-proof kitchen attire crafted for bountiful feasts.',
+    pieces: ['sk_cook_helm', 'sk_cook_body', 'sk_cook_legs', 'sk_cook_offhand'],
+    twoPieceLabel: '+8% Cooking Preservation & +8% Double Cook',
+    twoPieceMods: { skillPreservationPct: { cooking: 8 }, skillDoublingPct: { cooking: 8 } },
+    fourPieceLabel: '+12% Preservation, +10% Food Healing & +10% Cooking XP',
+    fourPieceMods: { skillPreservationPct: { cooking: 12 }, foodHealingPct: 10, skillXpPct: { cooking: 10 } },
+  },
+  sk_verdant: {
+    id: 'sk_verdant',
+    name: 'Verdant Keeper',
+    description: 'Sun-blessed botanical vestments accelerating every plot.',
+    pieces: ['sk_farm_helm', 'sk_farm_body', 'sk_farm_legs', 'sk_farm_offhand'],
+    twoPieceLabel: '+12% Harvest Yield & +8% Growth Speed',
+    twoPieceMods: { farmYieldPct: 12, farmSpeedPct: 8 },
+    fourPieceLabel: '+18% Harvest Yield, +12% Growth Speed & +10% Farming XP',
+    fourPieceMods: { farmYieldPct: 18, farmSpeedPct: 12, skillXpPct: { cultivating: 10 } },
+  },
+  sk_forgewarden: {
+    id: 'sk_forgewarden',
+    name: 'Forgewarden',
+    description: 'Soot-blackened leatherwork shielding miners and master smiths.',
+    pieces: ['sk_mine_helm', 'sk_mine_body', 'sk_mine_legs', 'sk_mine_offhand'],
+    twoPieceLabel: '+8% Double Ore & +6% Smithing Preservation',
+    twoPieceMods: { skillDoublingPct: { mining: 8 }, skillPreservationPct: { smithing: 6 } },
+    fourPieceLabel: '+12% Bar Preservation, +10% Double Ore & -6% Interval',
+    fourPieceMods: { skillPreservationPct: { smithing: 12 }, skillDoublingPct: { mining: 10 }, skillIntervalReductionPct: { mining: 6, smithing: 6 } },
+  },
+  sk_wildwood: {
+    id: 'sk_wildwood',
+    name: 'Wildwood Angler',
+    description: 'Weatherproof woodland garb prized by loggers and river captains.',
+    pieces: ['sk_wood_helm', 'sk_wood_body', 'sk_wood_legs', 'sk_wood_offhand'],
+    twoPieceLabel: '+8% Double Logs & Fish',
+    twoPieceMods: { skillDoublingPct: { woodcutting: 8, fishing: 8 } },
+    fourPieceLabel: '+12% Double Gather & +8% Pet Chance',
+    fourPieceMods: { skillDoublingPct: { woodcutting: 12, fishing: 12 }, petChancePct: 8 },
+  },
+  sk_artisan: {
+    id: 'sk_artisan',
+    name: 'Arcane Artisan',
+    description: 'Glass-buttoned studio coat tailored for alchemists and jewelers.',
+    pieces: ['sk_alch_helm', 'sk_alch_body', 'sk_alch_legs', 'sk_alch_offhand'],
+    twoPieceLabel: '+8% Alchemy/Crafting Preservation',
+    twoPieceMods: { skillPreservationPct: { alchemy: 8, crafting: 8, fletching: 8 } },
+    fourPieceLabel: '+12% Preservation & +10% Double Brew/Craft',
+    fourPieceMods: { skillPreservationPct: { alchemy: 12, crafting: 12, fletching: 12 }, skillDoublingPct: { alchemy: 10, crafting: 10 } },
+  },
+  sk_strider: {
+    id: 'sk_strider',
+    name: 'Trailstrider',
+    description: 'Featherweight cloak-harness built for hunters and acrobats.',
+    pieces: ['sk_hunt_helm', 'sk_hunt_body', 'sk_hunt_legs', 'sk_hunt_offhand'],
+    twoPieceLabel: '+10% Trap Dodge & +12% Hunting Trophies',
+    twoPieceMods: { agilityDodgePct: 10, huntingTrophyPct: 12 },
+    fourPieceLabel: '+12% Dodge, +15% Trophies & -6% Interval',
+    fourPieceMods: { agilityDodgePct: 12, huntingTrophyPct: 15, skillIntervalReductionPct: { hunting: 6, agility: 6 } },
+  },
 };
 
 const T_FILTERS = {
@@ -490,7 +604,9 @@ const ITEM_LIST: ItemDef[] = [
 
   // ============ POTIONS (Charged!) ============
   { id: 'pot_xp_1', name: 'Scholar Draught', kind: 'potion', rarity: 'uncommon', value: 140, slot: 'potion', potionCharges: 25, description: '+10% Global XP (25 charges).', spriteKey: 'item_potion', spriteFilter: T_FILTERS.gold, modifiers: { globalXpPct: 10 } },
+  { id: 'pot_swift_1', name: 'Swift-Hands Draught', kind: 'potion', rarity: 'common', value: 110, slot: 'potion', potionCharges: 20, description: '-6% Global Interval & +5% Global XP (20 charges).', spriteKey: 'item_potion', spriteFilter: T_FILTERS.iron, modifiers: { intervalReductionPct: 6, globalXpPct: 5 } },
   { id: 'pot_gather_1', name: 'Harvester Tonic', kind: 'potion', rarity: 'uncommon', value: 160, slot: 'potion', potionCharges: 25, description: '+12% Double Loot & -8% Interval (25 charges).', spriteKey: 'item_potion', spriteFilter: T_FILTERS.emerald, modifiers: { doublingPct: 12, intervalReductionPct: 8 } },
+  { id: 'pot_prospect_1', name: "Prospector's Brew", kind: 'potion', rarity: 'uncommon', value: 200, slot: 'potion', potionCharges: 25, description: '+10% Double Loot & +8% Gold (25 charges).', spriteKey: 'item_potion', spriteFilter: T_FILTERS.copper, modifiers: { doublingPct: 10, goldPct: 8 } },
   { id: 'pot_preserve_1', name: 'Artisan Elixir', kind: 'potion', rarity: 'rare', value: 240, slot: 'potion', potionCharges: 25, description: '+15% Resource Preservation (25 charges).', spriteKey: 'item_potion', spriteFilter: T_FILTERS.mithril, modifiers: { preservationPct: 15 } },
   { id: 'pot_combat_1', name: 'Fury Vial', kind: 'potion', rarity: 'rare', value: 280, slot: 'potion', potionCharges: 30, description: '+12% All Damage & +6% Crit Chance (30 charges).', spriteKey: 'item_potion', spriteFilter: T_FILTERS.dragon, modifiers: { damagePct: 12, critChancePct: 6 } },
   { id: 'pot_dr_1', name: 'Bastion Philter', kind: 'potion', rarity: 'epic', value: 420, slot: 'potion', potionCharges: 30, description: '+8% Damage Reduction & +10% Food Healing (30 charges).', spriteKey: 'item_potion', spriteFilter: T_FILTERS.steel, modifiers: { damageReductionPct: 8, foodHealingPct: 10 } },
@@ -521,6 +637,13 @@ const ITEM_LIST: ItemDef[] = [
       { itemId: 'pot_gather_1', min: 1, max: 1, weight: 7 },
       { itemId: 'mat_refine_stone', min: 1, max: 1, weight: 7 },
       { itemId: 'iron_sword', min: 1, max: 1, weight: 6 },
+      { itemId: 'steel_sword', min: 1, max: 1, weight: 3 },
+      { itemId: 'briar_bow', min: 1, max: 1, weight: 5 },
+      { itemId: 'redwood_bow', min: 1, max: 1, weight: 3 },
+      { itemId: 'briar_staff', min: 1, max: 1, weight: 5 },
+      { itemId: 'emberweave_staff', min: 1, max: 1, weight: 3 },
+      { itemId: 'sk_thief_helm', min: 1, max: 1, weight: 2 },
+      { itemId: 'sk_cook_helm', min: 1, max: 1, weight: 2 },
       { itemId: 'steel_helm', min: 1, max: 1, weight: 4 },
       { itemId: 'tool_pick_iron', min: 1, max: 1, weight: 4 },
       { itemId: 'ruby_ring', min: 1, max: 1, weight: 3 },
@@ -552,6 +675,13 @@ const ITEM_LIST: ItemDef[] = [
       { itemId: 'pot_combat_1', min: 1, max: 1, weight: 7 },
       { itemId: 'mat_refine_stone', min: 1, max: 3, weight: 14 },
       { itemId: 'adamant_sword', min: 1, max: 1, weight: 5 },
+      { itemId: 'mithril_axe', min: 1, max: 1, weight: 4 },
+      { itemId: 'yew_bow', min: 1, max: 1, weight: 4 },
+      { itemId: 'ironwood_bow', min: 1, max: 1, weight: 3 },
+      { itemId: 'tidal_staff', min: 1, max: 1, weight: 4 },
+      { itemId: 'emerald_staff', min: 1, max: 1, weight: 3 },
+      { itemId: 'sk_farm_helm', min: 1, max: 1, weight: 2 },
+      { itemId: 'sk_mine_helm', min: 1, max: 1, weight: 2 },
       { itemId: 'emerald_helm', min: 1, max: 1, weight: 4 },
       { itemId: 'emerald_ring', min: 1, max: 1, weight: 4 },
       { itemId: 'tool_pick_steel', min: 1, max: 1, weight: 3 },
@@ -587,6 +717,14 @@ const ITEM_LIST: ItemDef[] = [
       { itemId: 'dragonite_sword', min: 1, max: 1, weight: 4 },
       { itemId: 'obsidian_helm', min: 1, max: 1, weight: 3 },
       { itemId: 'obsidian_sword', min: 1, max: 1, weight: 2 },
+      { itemId: 'emerald_bow', min: 1, max: 1, weight: 4 },
+      { itemId: 'heartwood_bow', min: 1, max: 1, weight: 3 },
+      { itemId: 'shadow_bow', min: 1, max: 1, weight: 2.5 },
+      { itemId: 'aetherite_staff', min: 1, max: 1, weight: 3.5 },
+      { itemId: 'astral_staff', min: 1, max: 1, weight: 2.5 },
+      { itemId: 'obsidian_staff', min: 1, max: 1, weight: 2 },
+      { itemId: 'sk_alch_helm', min: 1, max: 1, weight: 2 },
+      { itemId: 'sk_hunt_helm', min: 1, max: 1, weight: 2 },
       { itemId: 'tool_pick_runite', min: 1, max: 1, weight: 3 },
       { itemId: 'chest_void', min: 1, max: 1, weight: 3 },
     ],
@@ -617,7 +755,9 @@ const ITEM_LIST: ItemDef[] = [
       { itemId: 'void_amulet', min: 1, max: 1, weight: 3 },
       { itemId: 'void_greatsword', min: 1, max: 1, weight: 2 },
       { itemId: 'void_bow', min: 1, max: 1, weight: 2 },
+      { itemId: 'emberwood_bow', min: 1, max: 1, weight: 2.5 },
       { itemId: 'sovereign_staff', min: 1, max: 1, weight: 2 },
+      { itemId: 'celestial_staff', min: 1, max: 1, weight: 1.5 },
       { itemId: 'celestial_helm', min: 1, max: 1, weight: 1.5 },
       { itemId: 'celestial_blade', min: 1, max: 1, weight: 1 },
       { itemId: 'tool_pick_celestial', min: 1, max: 1, weight: 1.5 },
@@ -677,17 +817,27 @@ const ITEM_LIST: ItemDef[] = [
 
   // ============ WEAPONS — RANGED ============
   { id: 'oak_bow', name: 'Alder Shortbow', kind: 'weapon', rarity: 'common', value: 60, slot: 'weapon', levelReq: 1, skillReq: 'ranged', description: 'Simple hunting bow.', spriteKey: 'item_bow', stats: { combatStyle: 'ranged', rangedAttack: 14, rangedStrength: 14, attackIntervalMs: 2400 } },
+  { id: 'briar_bow', name: 'Briarwood Bow', kind: 'weapon', rarity: 'common', value: 145, slot: 'weapon', levelReq: 10, skillReq: 'ranged', description: 'Pliant river-wood bow with a quick draw.', spriteKey: 'item_bow', spriteFilter: 'hue-rotate(42deg) saturate(1.15)', stats: { combatStyle: 'ranged', rangedAttack: 24, rangedStrength: 26, attackIntervalMs: 2350 } },
+  { id: 'redwood_bow', name: 'Redwood Longbow', kind: 'weapon', rarity: 'common', value: 260, slot: 'weapon', levelReq: 18, skillReq: 'ranged', description: 'Dense crimson-grained bow with crisp flight.', spriteKey: 'item_bow', spriteFilter: 'hue-rotate(-18deg) saturate(1.3)', stats: { combatStyle: 'ranged', rangedAttack: 33, rangedStrength: 36, attackIntervalMs: 2300 } },
   { id: 'yew_bow', name: 'Duskwood Warbow', kind: 'weapon', rarity: 'uncommon', value: 410, slot: 'weapon', levelReq: 25, skillReq: 'ranged', description: 'Long-draw recurve bow.', spriteKey: 'item_bow', spriteFilter: 'hue-rotate(60deg) brightness(0.95)', stats: { combatStyle: 'ranged', rangedAttack: 42, rangedStrength: 46, attackIntervalMs: 2250 } },
+  { id: 'ironwood_bow', name: 'Ironwood Recurve', kind: 'weapon', rarity: 'uncommon', value: 780, slot: 'weapon', levelReq: 38, skillReq: 'ranged', description: 'Stiff ironwood limbs built to punch through plate.', spriteKey: 'item_bow', spriteFilter: T_FILTERS.ironwood, stats: { combatStyle: 'ranged', rangedAttack: 58, rangedStrength: 63, attackIntervalMs: 2180 } },
   { id: 'emerald_bow', name: 'Emerald Longbow', kind: 'weapon', rarity: 'rare', value: 1350, slot: 'weapon', levelReq: 45, skillReq: 'ranged', description: 'Fires emerald-tipped shafts at blinding speed.', spriteKey: 'item_bow', spriteFilter: T_FILTERS.emerald, stats: { combatStyle: 'ranged', rangedAttack: 74, rangedStrength: 80, attackIntervalMs: 2100 } },
+  { id: 'heartwood_bow', name: 'Heartwood Warbow', kind: 'weapon', rarity: 'rare', value: 3200, slot: 'weapon', levelReq: 60, skillReq: 'ranged', description: 'Living heartwood bow humming with primal tension.', spriteKey: 'item_bow', spriteFilter: T_FILTERS.elder, stats: { combatStyle: 'ranged', rangedAttack: 102, rangedStrength: 112, attackIntervalMs: 2020 }, modifiers: { critChancePct: 5 } },
   { id: 'shadow_bow', name: 'Shadowstalker Bow', kind: 'weapon', rarity: 'epic', value: 6200, slot: 'weapon', levelReq: 70, skillReq: 'ranged', description: 'Silent bow whispered from duskwood.', spriteKey: 'item_bow', spriteFilter: T_FILTERS.obsidian, stats: { combatStyle: 'ranged', rangedAttack: 128, rangedStrength: 140, attackIntervalMs: 1950 }, modifiers: { critChancePct: 8 } },
+  { id: 'emberwood_bow', name: 'Emberwood Greatbow', kind: 'weapon', rarity: 'legendary', value: 14500, slot: 'weapon', levelReq: 82, skillReq: 'ranged', description: 'Charcoal-forged greatbow firing blazing shafts.', spriteKey: 'item_bow', spriteFilter: T_FILTERS.dragonite, stats: { combatStyle: 'ranged', rangedAttack: 158, rangedStrength: 174, attackIntervalMs: 1900 }, modifiers: { critChancePct: 11, attackSpeedPct: 4 } },
   { id: 'void_bow', name: 'Eclipse Starbow', kind: 'weapon', rarity: 'mythic', value: 27000, slot: 'weapon', levelReq: 85, skillReq: 'ranged', description: 'Launches piercing beams of starlight.', spriteKey: 'item_bow', spriteFilter: T_FILTERS.void, stats: { combatStyle: 'ranged', rangedAttack: 185, rangedStrength: 205, attackIntervalMs: 1850 }, modifiers: { critChancePct: 14, attackSpeedPct: 6 } },
 
   // ============ WEAPONS — MAGIC ============
   { id: 'apprentice_staff', name: 'Apprentice Staff', kind: 'weapon', rarity: 'common', value: 70, slot: 'weapon', levelReq: 1, skillReq: 'magic', description: 'Focuses modest arcane bolts.', spriteKey: 'item_staff', stats: { combatStyle: 'magic', magicAttack: 16, magicDamagePct: 6, attackIntervalMs: 2500 } },
+  { id: 'briar_staff', name: 'Briarwood Staff', kind: 'weapon', rarity: 'common', value: 155, slot: 'weapon', levelReq: 10, skillReq: 'magic', description: 'Carved grove focus bound with moonleaf twine.', spriteKey: 'item_staff', spriteFilter: 'hue-rotate(42deg) saturate(1.15)', stats: { combatStyle: 'magic', magicAttack: 26, magicDamagePct: 9, attackIntervalMs: 2450 } },
+  { id: 'emberweave_staff', name: 'Emberweave Staff', kind: 'weapon', rarity: 'common', value: 280, slot: 'weapon', levelReq: 20, skillReq: 'magic', description: 'Charred redwood staff crackling with cinder sparks.', spriteKey: 'item_staff', spriteFilter: T_FILTERS.dragon, stats: { combatStyle: 'magic', magicAttack: 37, magicDamagePct: 12, attackIntervalMs: 2400 } },
   { id: 'tidal_staff', name: 'Tidal Spire Staff', kind: 'weapon', rarity: 'uncommon', value: 460, slot: 'weapon', levelReq: 25, skillReq: 'magic', description: 'Channels crushing abyssal currents.', spriteKey: 'item_staff', spriteFilter: T_FILTERS.mithril, stats: { combatStyle: 'magic', magicAttack: 48, magicDamagePct: 14, attackIntervalMs: 2350 } },
   { id: 'emerald_staff', name: 'Verdant Sage Staff', kind: 'weapon', rarity: 'rare', value: 1400, slot: 'weapon', levelReq: 45, skillReq: 'magic', description: 'Resonates with primal forest leylines.', spriteKey: 'item_staff', spriteFilter: T_FILTERS.emerald, stats: { combatStyle: 'magic', magicAttack: 78, magicDamagePct: 24, attackIntervalMs: 2250 } },
+  { id: 'aetherite_staff', name: 'Aetherite Conduit', kind: 'weapon', rarity: 'rare', value: 3400, slot: 'weapon', levelReq: 56, skillReq: 'magic', description: 'Rune-tipped cyan focus amplifying spell resonance.', spriteKey: 'item_staff', spriteFilter: T_FILTERS.runite, stats: { combatStyle: 'magic', magicAttack: 106, magicDamagePct: 31, attackIntervalMs: 2200 }, modifiers: { critChancePct: 4 } },
   { id: 'astral_staff', name: 'Astral Archon Staff', kind: 'weapon', rarity: 'epic', value: 6800, slot: 'weapon', levelReq: 70, skillReq: 'magic', description: 'Calls down violet meteor fire.', spriteKey: 'item_staff', spriteFilter: T_FILTERS.void, stats: { combatStyle: 'magic', magicAttack: 132, magicDamagePct: 38, attackIntervalMs: 2150 }, modifiers: { lifestealPct: 4 } },
+  { id: 'obsidian_staff', name: 'Obsidian Scepter', kind: 'weapon', rarity: 'legendary', value: 15200, slot: 'weapon', levelReq: 82, skillReq: 'magic', description: 'Volcanic spire radiating seared voidfire.', spriteKey: 'item_staff', spriteFilter: T_FILTERS.obsidian, stats: { combatStyle: 'magic', magicAttack: 164, magicDamagePct: 48, attackIntervalMs: 2100 }, modifiers: { critChancePct: 8, lifestealPct: 6 } },
   { id: 'sovereign_staff', name: 'Scepter of Azhurak', kind: 'weapon', rarity: 'mythic', value: 30000, slot: 'weapon', levelReq: 85, skillReq: 'magic', description: 'Command the void itself.', spriteKey: 'item_staff', spriteFilter: 'hue-rotate(285deg) saturate(1.9) brightness(1.2)', stats: { combatStyle: 'magic', magicAttack: 196, magicDamagePct: 58, attackIntervalMs: 2050 }, modifiers: { critChancePct: 10, lifestealPct: 8 } },
+  { id: 'celestial_staff', name: 'Celestial Archstaff', kind: 'weapon', rarity: 'mythic', value: 44000, slot: 'weapon', levelReq: 92, skillReq: 'magic', description: 'Star-forged archstaff channeling pure dawnlight.', spriteKey: 'item_staff', spriteFilter: T_FILTERS.celestial, stats: { combatStyle: 'magic', magicAttack: 226, magicDamagePct: 66, attackIntervalMs: 1980 }, modifiers: { critChancePct: 13, lifestealPct: 9, damagePct: 8 } },
 
   // ============ ARMOR TIERS & SETS ============
   // 0. Copper Gear (Copper Squire set — Melee)
@@ -804,11 +954,23 @@ const ITEM_LIST: ItemDef[] = [
   { id: 'r_briar_legs', name: 'Briar Leather Chaps', kind: 'armor', rarity: 'common', value: 75, slot: 'legs', setId: 'briar_leather', levelReq: 1, skillReq: 'ranged', description: 'Flexible ranger chaps built for quick draws.', spriteKey: 'item_legs', spriteFilter: 'sepia(0.55) saturate(1.1)', stats: { rangedAttack: 8, defenceBonus: 8, damageReduction: 1 } },
   { id: 'r_briar_ring', name: 'Briar Archer Band', kind: 'accessory', rarity: 'common', value: 70, slot: 'ring', setId: 'briar_leather', levelReq: 1, description: 'Carved bow-ring completing the Briar Leather set.', spriteKey: 'item_ring', spriteFilter: 'sepia(0.55) saturate(1.1)', stats: { rangedAttack: 5 }, modifiers: { critChancePct: 2 } },
 
+  // Ironhide Scout (Lv 10)
+  { id: 'r_iron_helm', name: 'Ironhide Coif', kind: 'armor', rarity: 'common', value: 120, slot: 'helm', setId: 'ironhide_scout', levelReq: 10, skillReq: 'ranged', description: 'Iron-studded hood for early skirmishes.', spriteKey: 'item_helm', spriteFilter: T_FILTERS.copper, stats: { rangedAttack: 9, defenceBonus: 12, damageReduction: 2, maxHpBonus: 6 } },
+  { id: 'r_iron_body', name: 'Ironhide Tunic', kind: 'armor', rarity: 'common', value: 210, slot: 'body', setId: 'ironhide_scout', levelReq: 10, skillReq: 'ranged', description: 'Reinforced leather tunic studded with iron.', spriteKey: 'item_tunic', spriteFilter: T_FILTERS.copper, stats: { rangedAttack: 16, rangedStrength: 9, defenceBonus: 21, damageReduction: 4, maxHpBonus: 12 } },
+  { id: 'r_iron_legs', name: 'Ironhide Chaps', kind: 'armor', rarity: 'common', value: 165, slot: 'legs', setId: 'ironhide_scout', levelReq: 10, skillReq: 'ranged', description: 'Rugged studded chaps.', spriteKey: 'item_legs', spriteFilter: T_FILTERS.copper, stats: { rangedAttack: 11, defenceBonus: 16, damageReduction: 3, maxHpBonus: 9 } },
+  { id: 'r_iron_ring', name: 'Ironhide Scout Band', kind: 'accessory', rarity: 'common', value: 150, slot: 'ring', setId: 'ironhide_scout', levelReq: 10, description: 'Scout ring completing Ironhide Scout.', spriteKey: 'item_ring', spriteFilter: T_FILTERS.iron, stats: { rangedAttack: 8 }, modifiers: { critChancePct: 2 } },
+
   // Duskhide Ranger (Lv 20)
   { id: 'r_dusk_helm', name: 'Duskhide Coif', kind: 'armor', rarity: 'common', value: 220, slot: 'helm', setId: 'duskhide_ranger', levelReq: 20, skillReq: 'ranged', description: 'Riveted twilight hood reinforced with silverite.', spriteKey: 'item_helm', spriteFilter: T_FILTERS.iron, stats: { rangedAttack: 12, defenceBonus: 18, damageReduction: 3, maxHpBonus: 10 } },
   { id: 'r_dusk_body', name: 'Duskhide Jerkin', kind: 'armor', rarity: 'common', value: 380, slot: 'body', setId: 'duskhide_ranger', levelReq: 20, skillReq: 'ranged', description: 'Hardy frontier leather jerkin.', spriteKey: 'item_tunic', spriteFilter: T_FILTERS.iron, stats: { rangedAttack: 22, rangedStrength: 12, defenceBonus: 32, damageReduction: 5, maxHpBonus: 20 } },
   { id: 'r_dusk_legs', name: 'Duskhide Leggings', kind: 'armor', rarity: 'common', value: 290, slot: 'legs', setId: 'duskhide_ranger', levelReq: 20, skillReq: 'ranged', description: 'Reinforced ranger leggings.', spriteKey: 'item_legs', spriteFilter: T_FILTERS.iron, stats: { rangedAttack: 15, defenceBonus: 24, damageReduction: 4, maxHpBonus: 15 } },
   { id: 'r_dusk_amulet', name: "Ranger's Fang Charm", kind: 'accessory', rarity: 'uncommon', value: 260, slot: 'amulet', setId: 'duskhide_ranger', levelReq: 20, description: 'Talon amulet completing the Duskhide Ranger set.', spriteKey: 'item_amulet', spriteFilter: T_FILTERS.steel, stats: { rangedAttack: 10, maxHpBonus: 20 }, modifiers: { critChancePct: 3 } },
+
+  // Redwood Stalker (Lv 30)
+  { id: 'r_red_helm', name: 'Redwood Stalker Hood', kind: 'armor', rarity: 'uncommon', value: 460, slot: 'helm', setId: 'redwood_stalker', levelReq: 30, skillReq: 'ranged', description: 'Dyed canopy hood fitted with cobalt studs.', spriteKey: 'item_helm', spriteFilter: T_FILTERS.dragon, stats: { rangedAttack: 16, defenceBonus: 24, damageReduction: 4, maxHpBonus: 18 } },
+  { id: 'r_red_body', name: 'Redwood Stalker Jerkin', kind: 'armor', rarity: 'uncommon', value: 780, slot: 'body', setId: 'redwood_stalker', levelReq: 30, skillReq: 'ranged', description: 'Supple crimson ranger jerkin.', spriteKey: 'item_tunic', spriteFilter: T_FILTERS.dragon, stats: { rangedAttack: 28, rangedStrength: 15, defenceBonus: 43, damageReduction: 6, maxHpBonus: 32 } },
+  { id: 'r_red_legs', name: 'Redwood Stalker Chaps', kind: 'armor', rarity: 'uncommon', value: 590, slot: 'legs', setId: 'redwood_stalker', levelReq: 30, skillReq: 'ranged', description: 'Sturdy woodland ranger leggings.', spriteKey: 'item_legs', spriteFilter: T_FILTERS.dragon, stats: { rangedAttack: 20, defenceBonus: 32, damageReduction: 5, maxHpBonus: 25 } },
+  { id: 'r_red_amulet', name: 'Cobalt Bowstring Charm', kind: 'accessory', rarity: 'uncommon', value: 520, slot: 'amulet', setId: 'redwood_stalker', levelReq: 30, description: 'Lucky charm completing Redwood Stalker.', spriteKey: 'item_amulet', spriteFilter: T_FILTERS.mithril, stats: { rangedAttack: 13 }, modifiers: { critChancePct: 4 } },
 
   // Emerald Stalker (Lv 40)
   { id: 'r_em_helm', name: 'Emerald Stalker Hood', kind: 'armor', rarity: 'rare', value: 920, slot: 'helm', setId: 'emerald_stalker', levelReq: 40, skillReq: 'ranged', description: 'Jade-clasped cowl worn by canopy hunters.', spriteKey: 'item_helm', spriteFilter: T_FILTERS.emerald, stats: { rangedAttack: 19, defenceBonus: 30, damageReduction: 4, maxHpBonus: 25 } },
@@ -835,11 +997,23 @@ const ITEM_LIST: ItemDef[] = [
   { id: 'm_app_legs', name: 'Apprentice Skirt', kind: 'armor', rarity: 'common', value: 75, slot: 'legs', setId: 'apprentice_weave', levelReq: 1, skillReq: 'magic', description: 'Runic cloth skirt.', spriteKey: 'item_legs', spriteFilter: T_FILTERS.mithril, stats: { magicAttack: 9, magicDamagePct: 5, defenceBonus: 6, damageReduction: 1 } },
   { id: 'm_app_amulet', name: 'Air-Glyph Talisman', kind: 'accessory', rarity: 'common', value: 70, slot: 'amulet', setId: 'apprentice_weave', levelReq: 1, description: 'Focused talisman completing Apprentice Weave.', spriteKey: 'item_amulet', spriteFilter: T_FILTERS.steel, stats: { magicAttack: 6, prayerBonus: 10 }, modifiers: { globalXpPct: 3 } },
 
+  // Runethread Adept (Lv 10)
+  { id: 'm_runeth_helm', name: 'Runethread Hood', kind: 'armor', rarity: 'common', value: 125, slot: 'helm', setId: 'runethread_adept', levelReq: 10, skillReq: 'magic', description: 'Stitched linen hood threaded with iron runes.', spriteKey: 'item_helm', spriteFilter: T_FILTERS.steel, stats: { magicAttack: 11, magicDamagePct: 5, defenceBonus: 9, damageReduction: 2, maxHpBonus: 6 } },
+  { id: 'm_runeth_body', name: 'Runethread Robes', kind: 'armor', rarity: 'common', value: 215, slot: 'body', setId: 'runethread_adept', levelReq: 10, skillReq: 'magic', description: 'Steady spellcaster robes for apprentices.', spriteKey: 'item_robe', spriteFilter: T_FILTERS.steel, stats: { magicAttack: 19, magicDamagePct: 9, defenceBonus: 17, damageReduction: 4, maxHpBonus: 12 } },
+  { id: 'm_runeth_legs', name: 'Runethread Skirt', kind: 'armor', rarity: 'common', value: 170, slot: 'legs', setId: 'runethread_adept', levelReq: 10, skillReq: 'magic', description: 'Warded cloth legwear.', spriteKey: 'item_legs', spriteFilter: T_FILTERS.steel, stats: { magicAttack: 13, magicDamagePct: 6, defenceBonus: 13, damageReduction: 3, maxHpBonus: 9 } },
+  { id: 'm_runeth_amulet', name: 'Runethread Talisman', kind: 'accessory', rarity: 'common', value: 155, slot: 'amulet', setId: 'runethread_adept', levelReq: 10, description: 'Carved ward completing Runethread Adept.', spriteKey: 'item_amulet', spriteFilter: T_FILTERS.iron, stats: { magicAttack: 9, prayerBonus: 12 }, modifiers: { globalXpPct: 3 } },
+
   // Emberweave Mage (Lv 20)
   { id: 'm_emb_helm', name: 'Emberweave Hood', kind: 'armor', rarity: 'common', value: 225, slot: 'helm', setId: 'emberweave_mage', levelReq: 20, skillReq: 'magic', description: 'Warm flame-runed hood.', spriteKey: 'item_helm', spriteFilter: T_FILTERS.dragon, stats: { magicAttack: 14, magicDamagePct: 6, defenceBonus: 14, damageReduction: 3, maxHpBonus: 10 } },
   { id: 'm_emb_body', name: 'Emberweave Mantle', kind: 'armor', rarity: 'common', value: 385, slot: 'body', setId: 'emberweave_mage', levelReq: 20, skillReq: 'magic', description: 'Battle robes woven with glowing embers.', spriteKey: 'item_robe', spriteFilter: T_FILTERS.dragon, stats: { magicAttack: 25, magicDamagePct: 11, defenceBonus: 26, damageReduction: 5, maxHpBonus: 20 } },
   { id: 'm_emb_legs', name: 'Emberweave Trousers', kind: 'armor', rarity: 'common', value: 295, slot: 'legs', setId: 'emberweave_mage', levelReq: 20, skillReq: 'magic', description: 'Singed spellcloth trousers.', spriteKey: 'item_legs', spriteFilter: T_FILTERS.dragon, stats: { magicAttack: 18, magicDamagePct: 8, defenceBonus: 19, damageReduction: 4, maxHpBonus: 15 } },
   { id: 'm_emb_ring', name: 'Emberfocus Band', kind: 'accessory', rarity: 'uncommon', value: 265, slot: 'ring', setId: 'emberweave_mage', levelReq: 20, description: 'Cinder ring completing Emberweave Mage.', spriteKey: 'item_ring', spriteFilter: T_FILTERS.dragon, stats: { magicAttack: 12, magicDamagePct: 5 }, modifiers: { critChancePct: 3 } },
+
+  // Cobalt Mystic (Lv 30)
+  { id: 'm_cob_helm', name: 'Cobalt Mystic Hat', kind: 'armor', rarity: 'uncommon', value: 470, slot: 'helm', setId: 'cobalt_mystic', levelReq: 30, skillReq: 'magic', description: 'Sapphire-hemmed hat sharpening spell bolts.', spriteKey: 'item_helm', spriteFilter: T_FILTERS.mithril, stats: { magicAttack: 18, magicDamagePct: 7, defenceBonus: 20, damageReduction: 4, maxHpBonus: 18 } },
+  { id: 'm_cob_body', name: 'Cobalt Mystic Robes', kind: 'armor', rarity: 'uncommon', value: 800, slot: 'body', setId: 'cobalt_mystic', levelReq: 30, skillReq: 'magic', description: 'Resonant azure robes lined with cobalt.', spriteKey: 'item_robe', spriteFilter: T_FILTERS.mithril, stats: { magicAttack: 32, magicDamagePct: 12, defenceBonus: 36, damageReduction: 6, maxHpBonus: 32 } },
+  { id: 'm_cob_legs', name: 'Cobalt Mystic Skirt', kind: 'armor', rarity: 'uncommon', value: 600, slot: 'legs', setId: 'cobalt_mystic', levelReq: 30, skillReq: 'magic', description: 'Cool sapphire-threaded skirt.', spriteKey: 'item_legs', spriteFilter: T_FILTERS.mithril, stats: { magicAttack: 22, magicDamagePct: 9, defenceBonus: 26, damageReduction: 5, maxHpBonus: 25 } },
+  { id: 'm_cob_ring', name: 'Cobalt Leyline Band', kind: 'accessory', rarity: 'uncommon', value: 530, slot: 'ring', setId: 'cobalt_mystic', levelReq: 30, description: 'Arcane ring completing Cobalt Mystic.', spriteKey: 'item_ring', spriteFilter: T_FILTERS.mithril, stats: { magicAttack: 15, magicDamagePct: 6 }, modifiers: { critChancePct: 3 } },
 
   // Tidebound Mystic (Lv 40)
   { id: 'm_tide_helm', name: 'Tidebound Circlet', kind: 'armor', rarity: 'rare', value: 940, slot: 'helm', setId: 'tidebound_mystic', levelReq: 40, skillReq: 'magic', description: 'Cool sapphire circlet calming spell surge.', spriteKey: 'item_helm', spriteFilter: T_FILTERS.runite, stats: { magicAttack: 22, magicDamagePct: 9, defenceBonus: 26, damageReduction: 5, maxHpBonus: 25 } },
@@ -930,6 +1104,49 @@ const ITEM_LIST: ItemDef[] = [
   { id: 'tool_rod_iron', name: 'Reinforced Rod', kind: 'tool', rarity: 'common', value: 160, slot: 'tool', levelReq: 10, skillReq: 'fishing', description: '+12% Fishing speed & +5% double catch.', spriteKey: 'item_rod', stats: { toolSkill: 'fishing', toolSpeedPct: 12, toolYieldPct: 5 } },
   { id: 'tool_rod_emerald', name: 'Emerald Rod', kind: 'tool', rarity: 'rare', value: 1600, slot: 'tool', levelReq: 45, skillReq: 'fishing', description: '+25% Fishing speed & +15% double catch.', spriteKey: 'item_rod', spriteFilter: T_FILTERS.emerald, stats: { toolSkill: 'fishing', toolSpeedPct: 25, toolYieldPct: 15 } },
   { id: 'tool_rod_void', name: 'Void Angler Rod', kind: 'tool', rarity: 'legendary', value: 14000, slot: 'tool', levelReq: 85, skillReq: 'fishing', description: '+40% Fishing speed & +28% double catch.', spriteKey: 'item_rod', spriteFilter: T_FILTERS.void, stats: { toolSkill: 'fishing', toolSpeedPct: 40, toolYieldPct: 28 } },
+
+  // ============ 7 BALANCED SKILLING OUTFITS (No Combat Damage Stats) ============
+  // 1. Nightveil Cutpurse (Heisting)
+  { id: 'sk_thief_helm', name: 'Cutpurse Hood', kind: 'armor', rarity: 'uncommon', value: 420, slot: 'helm', setId: 'sk_cutpurse', isSkillingGear: true, levelReq: 15, skillReq: 'thieving', description: 'Skilling gear: +4% Heist Success, +10% Gold & -4% Interval.', spriteKey: 'item_helm', spriteFilter: T_FILTERS.obsidian, modifiers: { thievingSuccessPct: 4, goldPct: 10, skillIntervalReductionPct: { thieving: 4 } } },
+  { id: 'sk_thief_body', name: 'Cutpurse Cloak', kind: 'armor', rarity: 'uncommon', value: 640, slot: 'body', setId: 'sk_cutpurse', isSkillingGear: true, levelReq: 20, skillReq: 'thieving', description: 'Skilling gear: +6% Heist Success, +12% Gold & -4% Interval.', spriteKey: 'item_tunic', spriteFilter: T_FILTERS.obsidian, modifiers: { thievingSuccessPct: 6, goldPct: 12, skillIntervalReductionPct: { thieving: 4 } } },
+  { id: 'sk_thief_legs', name: 'Cutpurse Boots & Leggings', kind: 'armor', rarity: 'uncommon', value: 520, slot: 'legs', setId: 'sk_cutpurse', isSkillingGear: true, levelReq: 18, skillReq: 'thieving', description: 'Skilling gear: +5% Heist Success, +10% Gold & -3% Interval.', spriteKey: 'item_legs', spriteFilter: T_FILTERS.obsidian, modifiers: { thievingSuccessPct: 5, goldPct: 10, skillIntervalReductionPct: { thieving: 3 } } },
+  { id: 'sk_thief_offhand', name: 'Skeleton Lockpicks', kind: 'armor', rarity: 'rare', value: 780, slot: 'offhand', setId: 'sk_cutpurse', isSkillingGear: true, levelReq: 25, skillReq: 'thieving', description: 'Skilling offhand: +6% Heist Success & +12% Double Heist.', spriteKey: 'item_rune', spriteFilter: T_FILTERS.steel, modifiers: { thievingSuccessPct: 6, skillDoublingPct: { thieving: 12 } } },
+
+  // 2. Hearthchef (Cooking)
+  { id: 'sk_cook_helm', name: "Hearthchef's Toque", kind: 'armor', rarity: 'uncommon', value: 380, slot: 'helm', setId: 'sk_hearthchef', isSkillingGear: true, levelReq: 15, skillReq: 'cooking', description: 'Skilling gear: +5% Cooking Preservation, +5% Double & +5% XP.', spriteKey: 'item_helm', spriteFilter: T_FILTERS.gold, modifiers: { skillPreservationPct: { cooking: 5 }, skillDoublingPct: { cooking: 5 }, skillXpPct: { cooking: 5 } } },
+  { id: 'sk_cook_body', name: "Hearthchef's Apron", kind: 'armor', rarity: 'uncommon', value: 580, slot: 'body', setId: 'sk_hearthchef', isSkillingGear: true, levelReq: 20, skillReq: 'cooking', description: 'Skilling gear: +6% Cooking Preservation, +6% Double & +5% XP.', spriteKey: 'item_tunic', spriteFilter: T_FILTERS.gold, modifiers: { skillPreservationPct: { cooking: 6 }, skillDoublingPct: { cooking: 6 }, skillXpPct: { cooking: 5 } } },
+  { id: 'sk_cook_legs', name: "Hearthchef's Slacks", kind: 'armor', rarity: 'uncommon', value: 460, slot: 'legs', setId: 'sk_hearthchef', isSkillingGear: true, levelReq: 18, skillReq: 'cooking', description: 'Skilling gear: +5% Cooking Preservation, +5% Double & +4% XP.', spriteKey: 'item_legs', spriteFilter: T_FILTERS.gold, modifiers: { skillPreservationPct: { cooking: 5 }, skillDoublingPct: { cooking: 5 }, skillXpPct: { cooking: 4 } } },
+  { id: 'sk_cook_offhand', name: 'Cast-Iron Skillet', kind: 'armor', rarity: 'rare', value: 720, slot: 'offhand', setId: 'sk_hearthchef', isSkillingGear: true, levelReq: 25, skillReq: 'cooking', description: 'Skilling offhand: +8% Double Cook & -6% Cooking Interval.', spriteKey: 'item_shield', spriteFilter: T_FILTERS.iron, modifiers: { skillDoublingPct: { cooking: 8 }, skillIntervalReductionPct: { cooking: 6 } } },
+
+  // 3. Verdant Keeper (Farming)
+  { id: 'sk_farm_helm', name: 'Verdant Sunhat', kind: 'armor', rarity: 'uncommon', value: 420, slot: 'helm', setId: 'sk_verdant', isSkillingGear: true, levelReq: 15, skillReq: 'cultivating', description: 'Skilling gear: +8% Harvest Yield & +6% Growth Speed.', spriteKey: 'item_helm', spriteFilter: T_FILTERS.emerald, modifiers: { farmYieldPct: 8, farmSpeedPct: 6 } },
+  { id: 'sk_farm_body', name: 'Verdant Overcoat', kind: 'armor', rarity: 'uncommon', value: 640, slot: 'body', setId: 'sk_verdant', isSkillingGear: true, levelReq: 20, skillReq: 'cultivating', description: 'Skilling gear: +10% Harvest Yield & +6% Growth Speed.', spriteKey: 'item_robe', spriteFilter: T_FILTERS.emerald, modifiers: { farmYieldPct: 10, farmSpeedPct: 6 } },
+  { id: 'sk_farm_legs', name: 'Verdant Waders', kind: 'armor', rarity: 'uncommon', value: 520, slot: 'legs', setId: 'sk_verdant', isSkillingGear: true, levelReq: 18, skillReq: 'cultivating', description: 'Skilling gear: +8% Harvest Yield & +5% Growth Speed.', spriteKey: 'item_legs', spriteFilter: T_FILTERS.emerald, modifiers: { farmYieldPct: 8, farmSpeedPct: 5 } },
+  { id: 'sk_farm_offhand', name: 'Gilded Watering Can', kind: 'armor', rarity: 'rare', value: 780, slot: 'offhand', setId: 'sk_verdant', isSkillingGear: true, levelReq: 25, skillReq: 'cultivating', description: 'Skilling offhand: +12% Harvest Yield & +10% Growth Speed.', spriteKey: 'item_potion', spriteFilter: T_FILTERS.emerald, modifiers: { farmYieldPct: 12, farmSpeedPct: 10 } },
+
+  // 4. Forgewarden (Mining & Smithing)
+  { id: 'sk_mine_helm', name: 'Forgewarden Visor', kind: 'armor', rarity: 'uncommon', value: 480, slot: 'helm', setId: 'sk_forgewarden', isSkillingGear: true, levelReq: 20, skillReq: 'smithing', description: 'Skilling gear: +5% Double Ore, +5% Smith Preserve & -4% Interval.', spriteKey: 'item_helm', spriteFilter: T_FILTERS.copper, modifiers: { skillDoublingPct: { mining: 5 }, skillPreservationPct: { smithing: 5 }, skillIntervalReductionPct: { mining: 4, smithing: 4 } } },
+  { id: 'sk_mine_body', name: "Forgewarden's Apron", kind: 'armor', rarity: 'uncommon', value: 720, slot: 'body', setId: 'sk_forgewarden', isSkillingGear: true, levelReq: 25, skillReq: 'smithing', description: 'Skilling gear: +6% Double Ore, +6% Smith Preserve & +5% XP.', spriteKey: 'item_plate', spriteFilter: T_FILTERS.copper, modifiers: { skillDoublingPct: { mining: 6 }, skillPreservationPct: { smithing: 6 }, skillXpPct: { mining: 5, smithing: 5 } } },
+  { id: 'sk_mine_legs', name: 'Forgewarden Greaves', kind: 'armor', rarity: 'uncommon', value: 580, slot: 'legs', setId: 'sk_forgewarden', isSkillingGear: true, levelReq: 22, skillReq: 'mining', description: 'Skilling gear: +5% Double Ore, +4% Smith Preserve & -4% Interval.', spriteKey: 'item_legs', spriteFilter: T_FILTERS.copper, modifiers: { skillDoublingPct: { mining: 5 }, skillPreservationPct: { smithing: 4 }, skillIntervalReductionPct: { mining: 4, smithing: 4 } } },
+  { id: 'sk_mine_offhand', name: "Smelter's Tongs", kind: 'armor', rarity: 'rare', value: 840, slot: 'offhand', setId: 'sk_forgewarden', isSkillingGear: true, levelReq: 30, skillReq: 'smithing', description: 'Skilling offhand: +8% Smith Preserve & -6% Smithing Interval.', spriteKey: 'item_bar', spriteFilter: T_FILTERS.steel, modifiers: { skillPreservationPct: { smithing: 8 }, skillIntervalReductionPct: { smithing: 6 } } },
+
+  // 5. Wildwood Angler (Logging & Fishing)
+  { id: 'sk_wood_helm', name: 'Wildwood Cap', kind: 'armor', rarity: 'uncommon', value: 420, slot: 'helm', setId: 'sk_wildwood', isSkillingGear: true, levelReq: 15, skillReq: 'woodcutting', description: 'Skilling gear: +6% Double Logs/Fish & -4% Interval.', spriteKey: 'item_helm', spriteFilter: T_FILTERS.adamant, modifiers: { skillDoublingPct: { woodcutting: 6, fishing: 6 }, skillIntervalReductionPct: { woodcutting: 4, fishing: 4 } } },
+  { id: 'sk_wood_body', name: 'Wildwood Oilskin', kind: 'armor', rarity: 'uncommon', value: 640, slot: 'body', setId: 'sk_wildwood', isSkillingGear: true, levelReq: 20, skillReq: 'fishing', description: 'Skilling gear: +6% Double Logs/Fish & +5% XP.', spriteKey: 'item_tunic', spriteFilter: T_FILTERS.adamant, modifiers: { skillDoublingPct: { woodcutting: 6, fishing: 6 }, skillXpPct: { woodcutting: 5, fishing: 5 } } },
+  { id: 'sk_wood_legs', name: 'Wildwood Boots', kind: 'armor', rarity: 'uncommon', value: 520, slot: 'legs', setId: 'sk_wildwood', isSkillingGear: true, levelReq: 18, skillReq: 'woodcutting', description: 'Skilling gear: +5% Double Logs/Fish & -4% Interval.', spriteKey: 'item_legs', spriteFilter: T_FILTERS.adamant, modifiers: { skillDoublingPct: { woodcutting: 5, fishing: 5 }, skillIntervalReductionPct: { woodcutting: 4, fishing: 4 } } },
+  { id: 'sk_wood_offhand', name: 'Woven Creel', kind: 'armor', rarity: 'rare', value: 780, slot: 'offhand', setId: 'sk_wildwood', isSkillingGear: true, levelReq: 25, skillReq: 'fishing', description: 'Skilling offhand: +8% Double Logs/Fish & +6% Pet Chance.', spriteKey: 'item_hide', spriteFilter: T_FILTERS.copper, modifiers: { skillDoublingPct: { woodcutting: 8, fishing: 8 }, petChancePct: 6 } },
+
+  // 6. Arcane Artisan (Alchemy, Crafting & Bowcraft)
+  { id: 'sk_alch_helm', name: 'Artisan Spectacles', kind: 'armor', rarity: 'rare', value: 620, slot: 'helm', setId: 'sk_artisan', isSkillingGear: true, levelReq: 25, skillReq: 'crafting', description: 'Skilling gear: +6% Preservation & +5% Double Brew/Craft.', spriteKey: 'item_helm', spriteFilter: T_FILTERS.runite, modifiers: { skillPreservationPct: { alchemy: 6, crafting: 6, fletching: 6 }, skillDoublingPct: { alchemy: 5, crafting: 5 } } },
+  { id: 'sk_alch_body', name: 'Artisan Lab Coat', kind: 'armor', rarity: 'rare', value: 920, slot: 'body', setId: 'sk_artisan', isSkillingGear: true, levelReq: 30, skillReq: 'alchemy', description: 'Skilling gear: +6% Preservation & +5% Artisan XP.', spriteKey: 'item_robe', spriteFilter: T_FILTERS.runite, modifiers: { skillPreservationPct: { alchemy: 6, crafting: 6, fletching: 6 }, skillXpPct: { alchemy: 5, crafting: 5, fletching: 5 } } },
+  { id: 'sk_alch_legs', name: 'Artisan Apron-Leggings', kind: 'armor', rarity: 'rare', value: 760, slot: 'legs', setId: 'sk_artisan', isSkillingGear: true, levelReq: 28, skillReq: 'crafting', description: 'Skilling gear: +5% Preservation & +5% Double Brew/Craft.', spriteKey: 'item_legs', spriteFilter: T_FILTERS.runite, modifiers: { skillPreservationPct: { alchemy: 5, crafting: 5, fletching: 5 }, skillDoublingPct: { alchemy: 5, crafting: 5 } } },
+  { id: 'sk_alch_offhand', name: 'Alembic Flask', kind: 'armor', rarity: 'epic', value: 1100, slot: 'offhand', setId: 'sk_artisan', isSkillingGear: true, levelReq: 35, skillReq: 'alchemy', description: 'Skilling offhand: +8% Preservation & -6% Artisan Interval.', spriteKey: 'item_potion', spriteFilter: T_FILTERS.mithril, modifiers: { skillPreservationPct: { alchemy: 8, crafting: 8, fletching: 8 }, skillIntervalReductionPct: { alchemy: 6, crafting: 6, fletching: 6 } } },
+
+  // 7. Trailstrider (Hunting & Acrobatics)
+  { id: 'sk_hunt_helm', name: 'Trailstrider Bandana', kind: 'armor', rarity: 'uncommon', value: 480, slot: 'helm', setId: 'sk_strider', isSkillingGear: true, levelReq: 20, skillReq: 'hunting', description: 'Skilling gear: +8% Trap Dodge, +8% Trophies & -5% Interval.', spriteKey: 'item_helm', spriteFilter: T_FILTERS.emerald, modifiers: { agilityDodgePct: 8, huntingTrophyPct: 8, skillIntervalReductionPct: { hunting: 5, agility: 5 } } },
+  { id: 'sk_hunt_body', name: 'Trailstrider Harness', kind: 'armor', rarity: 'uncommon', value: 720, slot: 'body', setId: 'sk_strider', isSkillingGear: true, levelReq: 25, skillReq: 'agility', description: 'Skilling gear: +8% Trap Dodge, +10% Trophies & +5% XP.', spriteKey: 'item_tunic', spriteFilter: T_FILTERS.emerald, modifiers: { agilityDodgePct: 8, huntingTrophyPct: 10, skillXpPct: { hunting: 5, agility: 5 } } },
+  { id: 'sk_hunt_legs', name: 'Trailstrider Striders', kind: 'armor', rarity: 'uncommon', value: 580, slot: 'legs', setId: 'sk_strider', isSkillingGear: true, levelReq: 22, skillReq: 'agility', description: 'Skilling gear: +6% Trap Dodge, +8% Trophies & -5% Interval.', spriteKey: 'item_legs', spriteFilter: T_FILTERS.emerald, modifiers: { agilityDodgePct: 6, huntingTrophyPct: 8, skillIntervalReductionPct: { hunting: 5, agility: 5 } } },
+  { id: 'sk_hunt_offhand', name: "Tracker's Lantern", kind: 'armor', rarity: 'rare', value: 840, slot: 'offhand', setId: 'sk_strider', isSkillingGear: true, levelReq: 30, skillReq: 'hunting', description: 'Skilling offhand: +12% Hunting Trophies & +6% Pet Chance.', spriteKey: 'item_gem', spriteFilter: T_FILTERS.emerald, modifiers: { huntingTrophyPct: 12, petChancePct: 6 } },
 
   // ============ MASTER MANTLES (Lv 100!) & SOVEREIGN MANTLE ============
   { id: 'cape_firemaking', name: 'Bonfires Mantle', kind: 'cape', rarity: 'legendary', value: 25000, slot: 'cape', description: 'Awarded at Lv 100 Bonfires. +8% Global XP.', spriteKey: 'item_cape', spriteFilter: 'hue-rotate(-25deg) saturate(1.5)', stats: { isSkillcape: true, damageReduction: 3 }, modifiers: { globalXpPct: 8 } },

@@ -15,6 +15,7 @@ import {
   SHOP_UPGRADES_BY_ID,
   WORLD_EVENT_DURATION_MS,
 } from '../data/realmSystems';
+import { getPetBondInfo } from '../data/progressionSystems';
 import {
   CHALLENGES_BY_ID,
   EMBER_ECHOES_BY_ID,
@@ -67,6 +68,9 @@ interface Acc {
   farmYieldPct: number;
   farmSpeedPct: number;
   chestLuckPct: number;
+  thievingSuccessPct: number;
+  huntingTrophyPct: number;
+  agilityDodgePct: number;
 }
 
 function emptyAcc(): Acc {
@@ -103,6 +107,9 @@ function emptyAcc(): Acc {
     farmYieldPct: 0,
     farmSpeedPct: 0,
     chestLuckPct: 0,
+    thievingSuccessPct: 0,
+    huntingTrophyPct: 0,
+    agilityDodgePct: 0,
   };
 }
 
@@ -136,6 +143,9 @@ function merge(acc: Acc, mods?: ModifierBundle, mult = 1): void {
   if (mods.farmYieldPct) acc.farmYieldPct += mods.farmYieldPct * mult;
   if (mods.farmSpeedPct) acc.farmSpeedPct += mods.farmSpeedPct * mult;
   if (mods.chestLuckPct) acc.chestLuckPct += mods.chestLuckPct * mult;
+  if (mods.thievingSuccessPct) acc.thievingSuccessPct += mods.thievingSuccessPct * mult;
+  if (mods.huntingTrophyPct) acc.huntingTrophyPct += mods.huntingTrophyPct * mult;
+  if (mods.agilityDodgePct) acc.agilityDodgePct += mods.agilityDodgePct * mult;
   if (mods.skillXpPct) {
     for (const [k, v] of Object.entries(mods.skillXpPct)) {
       if (v) acc.skillXpPct[k as SkillId] = (acc.skillXpPct[k as SkillId] ?? 0) + v * mult;
@@ -444,10 +454,12 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     }
   }
 
-  // 8. Owned Pets
+  // 8. Owned Pets (scaled by Pet Bond Rank Lv 1–10: +5% power per rank above 1!)
   for (const petId of state.ownedPets) {
     const pet = PETS_BY_ID[petId];
-    if (pet) merge(acc, pet.passiveModifiers, 1);
+    if (!pet) continue;
+    const bondMult = getPetBondInfo(state.petBondXp?.[petId] ?? 0).bonusMult;
+    merge(acc, pet.passiveModifiers, bondMult);
   }
 
   // 9. Active Prayers
@@ -631,6 +643,9 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     farmYieldMult: Math.max(0.5, 1 + acc.farmYieldPct / 100),
     farmSpeedMult: Math.max(0.5, 1.25 * (1 + acc.farmSpeedPct / 100)),
     chestLuckPct: acc.chestLuckPct,
+    thievingSuccessBonus: acc.thievingSuccessPct / 100,
+    huntingTrophyMult: Math.max(0.5, 1 + acc.huntingTrophyPct / 100),
+    agilityDodgeBonus: acc.agilityDodgePct / 100,
     frenzyDurationMs: Math.min(
       105_000,
       42_000 +

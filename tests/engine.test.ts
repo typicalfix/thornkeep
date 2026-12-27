@@ -3,6 +3,8 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { findSourceSkillForItem, getActionsForSkill } from '../src/data/actions';
 import { EARLY_GAME_STEPS } from '../src/data/guideSteps';
+import { getBestiaryBonuses, getDungeonFloorAffix, getPetBondInfo } from '../src/data/progressionSystems';
+import { APP_VERSION } from '../src/data/version';
 import { ALL_MONSTERS, buildScaledDungeonEnemy, COMBAT_ZONES, DUNGEONS, DUNGEONS_BY_ID, MONSTERS, WORLD_BOSSES } from '../src/data/combat';
 import { COLLECTION_MILESTONES, getCollectionLogScore, getUnlockedCollectionMilestones } from '../src/data/collectionMilestones';
 import { ALL_ITEMS, ARMOR_SETS, getEquipmentStyleTag, getItemTags, getItemTierKey, getPrimaryItemTag, isEternalItemId, ITEM_TAG_META, ITEMS, MAX_INVENTORY_SLOTS, toEternalId, toShinyId, UNIQUE_DROP_ITEMS } from '../src/data/items';
@@ -189,7 +191,12 @@ describe('Skilling, Agility & Parallel Cultivating', () => {
 
     const rolledShiny = rollShinyItemId(state, 'bronze_sword', 0.5, mods, fixedRng(0.1));
     expect(rolledShiny).toBe('shiny_bronze_sword');
-    const rolledEternal = rollShinyItemId(state, 'bronze_sword', 0.5, mods, fixedRng(0.005));
+    // Eternal gear is gated behind Rebirth 1+ (free automatic unlock)
+    const rolledAtR0 = rollShinyItemId(state, 'bronze_sword', 0.5, mods, fixedRng(0.005));
+    expect(rolledAtR0).toBe('shiny_bronze_sword');
+    const r1State = createInitialState(1);
+    r1State.rebirthCount = 1;
+    const rolledEternal = rollShinyItemId(r1State, 'bronze_sword', 0.5, computeModifiers(r1State), fixedRng(0.005));
     expect(rolledEternal).toBe('eternal_bronze_sword');
   });
 
@@ -656,8 +663,8 @@ describe('Rebirth Retention, Offline Simulation & Save Serialization', () => {
     expect(cats.has('Ranged Sets')).toBe(true);
     expect(cats.has('Magic Sets')).toBe(true);
     expect(craftActs.filter((a) => a.category === 'Jewelry').length).toBeGreaterThanOrEqual(14);
-    expect(craftActs.filter((a) => a.category === 'Ranged Sets')).toHaveLength(24);
-    expect(craftActs.filter((a) => a.category === 'Magic Sets')).toHaveLength(24);
+    expect(craftActs.filter((a) => a.category === 'Ranged Sets')).toHaveLength(32);
+    expect(craftActs.filter((a) => a.category === 'Magic Sets')).toHaveLength(32);
 
     // Every crafting recipe references valid input/output items
     for (const act of craftActs) {
@@ -1304,10 +1311,10 @@ describe('Rebirth Retention, Offline Simulation & Save Serialization', () => {
     expect(Object.keys(lbState.inventory).length).toBe(0);
     expect(ev.logEntries.some((l) => l.title.includes('Collection Log'))).toBe(true);
 
-    // 6. Nerfed chest (-30%) and unique (-25%) drop rates on monsters
+    // 6. Nerfed chest (-30%) and unique (-1% from previous effective rate, 0.4% floor, 2.5% base cap)
     const wolfDrops = MONSTERS.dire_wolf.drops;
     expect(wolfDrops.find((d) => d.itemId === 'chest_wood')!.chance).toBeCloseTo(0.07, 3);
-    expect(wolfDrops.find((d) => d.itemId === 'uniq_wolf_fang_blade')!.chance).toBeCloseTo(0.0263, 3);
+    expect(wolfDrops.find((d) => d.itemId === 'uniq_wolf_fang_blade')!.chance).toBeCloseTo(0.0163, 4);
   });
 
   it('supports Eternal gear (+40% stats & Rebirth carry-over), Bank loadout edit isolation, and 1-to-1 unique monster sprites', () => {
@@ -1733,8 +1740,8 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     expect(computeModifiers(st).toolSpeedPct('mining')).toBe(48);
   });
 
-  it('locks Sets #1–#3 to Melee/Ranged/Magic, unlocks unrestricted #4 Flex, and keeps Auto-Switch off Flex', () => {
-    expect(EQUIPMENT_SET_META).toHaveLength(4);
+  it('locks Sets #1–#3 to Melee/Ranged/Magic, unlocks #4 Flex and #5 Skilling, and keeps Auto-Switch off Flex', () => {
+    expect(EQUIPMENT_SET_META).toHaveLength(5);
     expect(isItemAllowedInSet(ITEMS.iron_sword, 0)).toBe(true);
     expect(isItemAllowedInSet(ITEMS.oak_bow, 0)).toBe(false);
     expect(isItemAllowedInSet(ITEMS.oak_bow, 1)).toBe(true);
@@ -1748,7 +1755,7 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     expect(isItemAllowedInSet(ITEMS.tool_pick_iron, 1)).toBe(true);
 
     const st = createInitialState(1);
-    expect(st.equipmentSets).toHaveLength(4);
+    expect(st.equipmentSets).toHaveLength(5);
     st.qolUpgrades.qol_equip_sets = 3; // all 4 sets unlocked
     st.qolUpgrades.qol_auto_switch_loadout = 1; // Gold shop upgrade!
     expect(hasAutoSwitchLoadout(st)).toBe(true);
@@ -1865,7 +1872,7 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     expect(st.activeRebirthTrials).toEqual([]);
     expect(st.equippedEmberEchoes).toEqual(['echo_soul_harvest', 'echo_prismatic_anvil']);
     expect(st.claimedChallenges).toContain('ch_salvage_25');
-    expect(st.equipmentSets).toHaveLength(4);
+    expect(st.equipmentSets).toHaveLength(5);
   });
 
   it('persists Bank slot picker filters through save export/import', () => {
@@ -2090,4 +2097,196 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     const restored = importSaveString(b64, 1);
     expect(restored.maxBankSlots).toBe(240);
   });
+
+  it('supports Ember Herald Seal auto-claim random events (R1+, 45 Shards, toggleable, persists)', () => {
+    const store = useGameStore.getState();
+    const s0 = createInitialState(1);
+    s0.rebirthShards = 100;
+    useGameStore.setState({ state: s0 });
+
+    // Blocked at R0
+    store.buyAutoClaimRandomEvents();
+    expect(useGameStore.getState().state.autoClaimRandomEventsUnlocked).toBeFalsy();
+    expect(useGameStore.getState().state.rebirthShards).toBe(100);
+
+    // Blocked with insufficient shards at R1
+    const s1 = createInitialState(1);
+    s1.rebirthCount = 1;
+    s1.rebirthShards = 44;
+    useGameStore.setState({ state: s1 });
+    store.buyAutoClaimRandomEvents();
+    expect(useGameStore.getState().state.autoClaimRandomEventsUnlocked).toBeFalsy();
+
+    // Succeeds at R1+ with >= 45 shards and deducts 45
+    const s2 = createInitialState(1);
+    s2.rebirthCount = 1;
+    s2.rebirthShards = 50;
+    useGameStore.setState({ state: s2 });
+    store.buyAutoClaimRandomEvents();
+    const cur = useGameStore.getState().state;
+    expect(cur.autoClaimRandomEventsUnlocked).toBe(true);
+    expect(cur.autoClaimRandomEventsEnabled).toBe(true);
+    expect(cur.rebirthShards).toBe(5);
+
+    // Toggle works
+    store.toggleAutoClaimRandomEvents();
+    expect(useGameStore.getState().state.autoClaimRandomEventsEnabled).toBe(false);
+    store.toggleAutoClaimRandomEvents();
+    expect(useGameStore.getState().state.autoClaimRandomEventsEnabled).toBe(true);
+
+    // Persists through export/import & Rebirth
+    const restored = importSaveString(exportSaveString(useGameStore.getState().state), 1);
+    expect(restored.autoClaimRandomEventsUnlocked).toBe(true);
+    expect(restored.autoClaimRandomEventsEnabled).toBe(true);
+    executeRebirth(restored);
+    expect(restored.autoClaimRandomEventsUnlocked).toBe(true);
+    expect(restored.autoClaimRandomEventsEnabled).toBe(true);
+  });
+
+  it('supports skilling outfits, Set #5 Skilling rules, auto-swap on skill start, and safe combat fallback', () => {
+    // Set #5 allows skilling gear & tools, rejects pure combat gear
+    expect(isItemAllowedInSet(ITEMS.sk_thief_helm, 4)).toBe(true);
+    expect(isItemAllowedInSet(ITEMS.tool_pick_iron, 4)).toBe(true);
+    expect(isItemAllowedInSet(ITEMS.iron_sword, 4)).toBe(false);
+    expect(isItemAllowedInSet(ITEMS.iron_body, 4)).toBe(false);
+    // Combat-locked Sets #1–#3 reject skilling gear
+    expect(isItemAllowedInSet(ITEMS.sk_thief_helm, 0)).toBe(false);
+    expect(isItemAllowedInSet(ITEMS.sk_thief_helm, 1)).toBe(false);
+    expect(isItemAllowedInSet(ITEMS.sk_thief_helm, 2)).toBe(false);
+
+    // Cutpurse 4pc grants thievingSuccessBonus; Trailstrider 4pc grants huntingTrophyMult & agilityDodgeBonus
+    const st = createInitialState(1);
+    st.skills.thieving.level = 50;
+    st.skills.hunting.level = 50;
+    st.skills.agility.level = 50;
+    st.activeEquipmentSet = 4;
+    st.equipmentSets[4].helm = 'sk_thief_helm';
+    st.equipmentSets[4].body = 'sk_thief_body';
+    st.equipmentSets[4].legs = 'sk_thief_legs';
+    st.equipmentSets[4].offhand = 'sk_thief_offhand';
+    const thiefMods = computeModifiers(st);
+    expect(thiefMods.thievingSuccessBonus).toBeGreaterThan(0);
+
+    st.equipmentSets[4].helm = 'sk_hunt_helm';
+    st.equipmentSets[4].body = 'sk_hunt_body';
+    st.equipmentSets[4].legs = 'sk_hunt_legs';
+    st.equipmentSets[4].offhand = 'sk_hunt_offhand';
+    const huntMods = computeModifiers(st);
+    expect(huntMods.huntingTrophyMult).toBeGreaterThan(1);
+    expect(huntMods.agilityDodgeBonus).toBeGreaterThan(0);
+
+    // Auto-swap to Set #5 on startSkillAction when Tactical Loadout Codex is active
+    const sw = createInitialState(1);
+    sw.qolUpgrades.qol_equip_sets = 4;
+    sw.qolUpgrades.qol_auto_switch_loadout = 1;
+    sw.autoSwitchLoadoutEnabled = true;
+    sw.equipmentSets[4].helm = 'sk_thief_helm';
+    sw.activeEquipmentSet = 0;
+    useGameStore.setState({ state: sw });
+    useGameStore.getState().startSkillAction('thieving', getActionsForSkill('thieving')[0].id);
+    expect(useGameStore.getState().state.activeEquipmentSet).toBe(4);
+
+    // Safe fallback out of Set #5 when entering combat (even with auto-switch off)
+    const fb = createInitialState(1);
+    fb.activeEquipmentSet = 4;
+    fb.autoSwitchLoadoutEnabled = false;
+    autoSwitchEquipmentSetForEnemy(fb, 'ranged');
+    expect(fb.activeEquipmentSet).toBe(0);
+  });
+
+  it('smooths skill tiers (bows, staves, hunting, heisting, alchemy, bonfire) and adds weapons to all 4 chests', () => {
+    const fletchBows = getActionsForSkill('fletching').filter((a) =>
+      a.outputs.some((o) => ITEMS[o.itemId]?.slot === 'weapon' && ITEMS[o.itemId]?.stats?.combatStyle === 'ranged'),
+    );
+    expect(fletchBows).toHaveLength(10);
+    expect(getActionsForSkill('crafting').filter((a) => a.category === 'Staves')).toHaveLength(9);
+    expect(getActionsForSkill('hunting')).toHaveLength(9);
+    expect(getActionsForSkill('thieving')).toHaveLength(13);
+    expect(getActionsForSkill('alchemy')).toHaveLength(8);
+    expect(getActionsForSkill('firemaking').some((a) => a.id === 'fm_emberwood' && a.levelReq === 82)).toBe(true);
+
+    for (const cid of ['chest_wood', 'chest_crypt', 'chest_ashen', 'chest_void']) {
+      const table = ITEMS[cid].chestTable!;
+      const weapons = table.map((e) => ITEMS[e.itemId]).filter((it) => it?.slot === 'weapon');
+      expect(weapons.some((w) => w.stats?.combatStyle === 'melee')).toBe(true);
+      expect(weapons.some((w) => w.stats?.combatStyle === 'ranged')).toBe(true);
+      expect(weapons.some((w) => w.stats?.combatStyle === 'magic')).toBe(true);
+    }
+  });
+
+  it('enforces exact unique drop bounds (0.4%–2.5%), nerfed pet drops, and R1+ Eternal scaling', () => {
+    let uniqueCount = 0;
+    for (const mon of ALL_MONSTERS) {
+      for (const drop of mon.drops) {
+        if (drop.itemId.startsWith('uniq_')) {
+          uniqueCount++;
+          expect(drop.chance).toBeGreaterThanOrEqual(0.004);
+          expect(drop.chance).toBeLessThanOrEqual(0.025);
+        }
+      }
+    }
+    expect(uniqueCount).toBeGreaterThanOrEqual(40);
+
+    for (const pet of PETS) {
+      if (pet.sourceType === 'boss') expect(pet.dropChance).toBeLessThanOrEqual(0.05);
+      else expect(pet.dropChance).toBeLessThanOrEqual(0.003);
+    }
+
+    // Eternal odds remain 0% at R0 and turn active at R1+
+    const r0 = createInitialState(1);
+    expect(rollShinyItemId(r0, 'bronze_sword', 1.0, computeModifiers(r0), fixedRng(0.0001))).toBe('shiny_bronze_sword');
+    const r1 = createInitialState(1);
+    r1.rebirthCount = 1;
+    expect(rollShinyItemId(r1, 'bronze_sword', 1.0, computeModifiers(r1), fixedRng(0.0001))).toBe('eternal_bronze_sword');
+  });
+
+  it('computes Bestiary milestones, Pet Bond scaling (Lv 1–10), and Endless Spire F20+ affixes', () => {
+    const st = createInitialState(1);
+    expect(getBestiaryBonuses(st, 'dire_wolf').tier).toBe(0);
+    st.monsterKills.dire_wolf = 100;
+    expect(getBestiaryBonuses(st, 'dire_wolf').tier).toBe(1);
+    expect(getBestiaryBonuses(st, 'dire_wolf').dmgMult).toBeCloseTo(1.05, 5);
+    st.monsterKills.dire_wolf = 500;
+    expect(getBestiaryBonuses(st, 'dire_wolf').tier).toBe(2);
+    expect(getBestiaryBonuses(st, 'dire_wolf').goldMult).toBeCloseTo(1.08, 5);
+    st.monsterKills.dire_wolf = 2000;
+    expect(getBestiaryBonuses(st, 'dire_wolf').tier).toBe(3);
+    expect(getBestiaryBonuses(st, 'dire_wolf').dropMult).toBeCloseTo(1.1, 5);
+
+    st.bossKills.boss_treant = 10;
+    expect(getBestiaryBonuses(st, 'boss_treant', true, 'boss_treant').tier).toBe(1);
+    st.bossKills.boss_treant = 50;
+    expect(getBestiaryBonuses(st, 'boss_treant', true, 'boss_treant').tier).toBe(2);
+    st.bossKills.boss_treant = 150;
+    expect(getBestiaryBonuses(st, 'boss_treant', true, 'boss_treant').tier).toBe(3);
+
+    // Pet Bond Rank 1 -> 10 scales owned pet passive modifiers in computeModifiers
+    expect(getPetBondInfo(0).rank).toBe(1);
+    expect(getPetBondInfo(0).bonusMult).toBe(1);
+    expect(getPetBondInfo(13000).rank).toBe(10);
+    expect(getPetBondInfo(13000).bonusMult).toBeCloseTo(1.45, 5);
+
+    const petDef = PETS.find((p) => p.passiveModifiers.goldPct)!;
+    const p1 = createInitialState(1);
+    p1.ownedPets = [petDef.id];
+    p1.petBondXp = { [petDef.id]: 0 };
+    const goldLow = computeModifiers(p1).goldMult;
+    p1.petBondXp = { [petDef.id]: 13000 };
+    const goldHigh = computeModifiers(p1).goldMult;
+    expect(goldHigh).toBeGreaterThan(goldLow);
+
+    // Endless Spire affixes inactive below F20, active at F20+
+    expect(getDungeonFloorAffix('dg_woods', 1)).toBeNull();
+    expect(getDungeonFloorAffix('dg_woods', 19)).toBeNull();
+    const affix20 = getDungeonFloorAffix('dg_woods', 20);
+    expect(affix20).not.toBeNull();
+    expect(affix20!.name.length).toBeGreaterThan(0);
+  });
+
+  it('keeps APP_VERSION in sync with package.json (1.5.0-beta)', () => {
+    const pkg = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8')) as { version: string };
+    expect(APP_VERSION).toBe('1.5.0-beta');
+    expect(pkg.version).toBe(APP_VERSION);
+  });
 });
+

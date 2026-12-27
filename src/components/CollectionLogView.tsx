@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { BookOpen, CheckCircle2, Search, Sparkles, Swords, Trophy } from 'lucide-react';
 import { ALL_MONSTERS, COMBAT_ZONES, WORLD_BOSSES } from '../data/combat';
+import { getBestiaryBonuses } from '../data/progressionSystems';
 import {
   COLLECTION_MILESTONES,
   getCollectionLogScore,
@@ -324,10 +325,18 @@ export const CollectionLogView: React.FC = () => {
                     </div>
                   </Tooltip>
                 )}
+                {(() => {
+                  const best = getBestiaryBonuses(state, m.id, false);
+                  return (
+                    <div style={{ fontSize: 12, color: best.tier > 0 ? 'var(--gold-bright)' : 'var(--text-muted)', marginTop: 6 }}>
+                      Bestiary {best.tier}/3 · {best.summaryLabel}
+                    </div>
+                  );
+                })()}
                 <button
                   type="button"
                   className="btn btn-sm btn-gold"
-                  style={{ width: '100%', marginTop: 8 }}
+                  style={{ width: '100%', marginTop: 6 }}
                   onClick={() => startZoneCombat(m.zoneId, m.id)}
                 >
                   <Swords size={12} /> Hunt
@@ -436,7 +445,7 @@ export const CollectionLogView: React.FC = () => {
           <div className="panel" style={{ marginBottom: 14, display: 'flex', alignItems: 'center', gap: 12 }}>
             <Sparkles size={20} color="#f6d37f" />
             <div style={{ fontSize: 12.5, color: 'var(--text-dim)' }}>
-              Emberforged gear rolls with <strong style={{ color: 'var(--gold-bright)' }}>+20% stats</strong>, 2.5× gold value, and full set bonus compatibility! Found when crafting (3%), from monsters (2.6%), World Bosses (4.5%), and chests (4%).
+              Emberforged gear rolls with <strong style={{ color: 'var(--gold-bright)' }}>+20% stats</strong>, 2.5× gold value, and full set bonus compatibility! Found when crafting (2%), from monsters (1.9%), World Bosses (3.2%), and chests (2.6%).
               Total shiny items obtained: <strong className="tabular" style={{ color: '#f6d37f' }}>{formatNumber(state.shinyFound ?? 0)}</strong>.
             </div>
           </div>
@@ -469,13 +478,15 @@ export const CollectionLogView: React.FC = () => {
           <div className="panel" style={{ marginBottom: 14, display: 'flex', alignItems: 'center', gap: 12, borderColor: 'rgba(124,246,255,0.5)' }}>
             <Sparkles size={20} color="#7cf6ff" />
             <div style={{ fontSize: 12.5, color: 'var(--text-dim)' }}>
-              <strong style={{ color: '#7cf6ff' }}>∞ Eternal Artifacts</strong> are ultra-rare prismatic upgrades rolled from any gear drop, craft, or chest (~6% of an Emberforged roll, boosted by Emberborn Monsters, Golden Frenzy, and Emberglass Loupe!). They boast <strong style={{ color: '#b8fbff' }}>+40% stats, faster weapons, 6× value</strong>, full set-bonus compatibility, and <strong style={{ color: 'var(--gold-bright)' }}>permanently carry over Rebirth along with their Forge refinement!</strong>
+              <strong style={{ color: '#7cf6ff' }}>∞ Eternal Artifacts</strong> unlock automatically at <strong style={{ color: 'var(--gold-bright)' }}>Rebirth 1+</strong> (no purchase needed) and roll from any gear drop, craft, or chest (~5% of an Emberforged roll, +10% per extra Rebirth up to R6). They boast <strong style={{ color: '#b8fbff' }}>+40% stats, faster weapons, 6× value</strong>, full set-bonus compatibility, and <strong style={{ color: 'var(--gold-bright)' }}>permanently carry over Rebirth along with their Forge refinement!</strong>
               {' '}Total Eternal items found: <strong className="tabular" style={{ color: '#7cf6ff' }}>{formatNumber(state.eternalFound ?? 0)}</strong>.
             </div>
           </div>
           {discoveredEternals.length === 0 ? (
             <div className="panel" style={{ textAlign: 'center', color: 'var(--text-dim)', padding: 36 }}>
-              No ∞ Eternal artifacts discovered yet. Hunt Emberborn monsters, open chests, and forge during Golden Frenzy for your best odds!
+              {state.rebirthCount < 1
+                ? '∞ Eternal artifacts unlock automatically once you complete Rebirth 1!'
+                : 'No ∞ Eternal artifacts discovered yet. Hunt Emberborn monsters, open chests, and forge during Golden Frenzy for your best odds!'}
             </div>
           ) : (
             <div className="grid-bank">

@@ -3,6 +3,7 @@ import { ACTIONS_BY_ID } from '../data/actions';
 import { AGILITY_TRIALS_BY_ID } from '../data/agilityTrials';
 import { advanceContracts, createInitialContracts, rollContract } from '../data/contracts';
 import { buildScaledDungeonEnemy, DUNGEONS_BY_ID, MONSTERS, WORLD_BOSSES_BY_ID } from '../data/combat';
+import { getDungeonFloorAffix } from '../data/progressionSystems';
 import { rollRandomEvent } from '../data/randomEvents';
 import {
   ACHIEVEMENTS,
@@ -391,6 +392,8 @@ export interface GameStore {
   claimAllReadyChallenges: () => void;
   toggleEmberEcho: (echoId: EmberEchoId) => void;
   toggleRebirthTrial: (trialId: RebirthTrialId) => void;
+  buyAutoClaimRandomEvents: () => void;
+  toggleAutoClaimRandomEvents: () => void;
   claimContract: (contractId: string) => void;
   performRebirth: () => void;
   buyRebirthTalent: (talentId: string) => void;
@@ -608,14 +611,56 @@ export const useGameStore = create<GameStore>((set, get) => ({
           lastRandomEventCheckMs = now;
           if (Math.random() < 0.22) {
             const evObj = rollRandomEvent(state, now);
-            state.activeRandomEvent = evObj;
-            ev.sounds.push('pet');
-            ev.notifications.push({
-              title: `🎲 Event: ${evObj.title}!`,
-              body: `Click the glowing banner at the bottom to claim ${evObj.rewardLabel}!`,
-              tone: evObj.tone,
-              spriteKey: evObj.spriteKey,
-            });
+            const autoClaim =
+              state.rebirthCount >= 1 &&
+              Boolean(state.autoClaimRandomEventsUnlocked) &&
+              state.autoClaimRandomEventsEnabled !== false;
+            if (autoClaim) {
+              state.randomEventsClaimed = (state.randomEventsClaimed ?? 0) + 1;
+              lastRandomEventEndedMs = now;
+              const bonusMult = 1.15;
+              if (evObj.gold) {
+                const g = Math.floor(evObj.gold * bonusMult);
+                state.gold += g;
+                state.totalGoldEarned += g;
+                ev.goldGained += g;
+              }
+              if (evObj.slayerCoins) state.slayerCoins += evObj.slayerCoins;
+              if (evObj.trophies) state.huntingTrophies += evObj.trophies;
+              if (evObj.itemId) {
+                addItemOrAutoOpenChest(state, evObj.itemId, evObj.itemQty ?? 1, mods, Math.random, ev, 'bank');
+              }
+              if (evObj.frenzyCharge && state.frenzyRemainingMs <= 0) {
+                const fc = Math.round(evObj.frenzyCharge * bonusMult);
+                state.surgeCharge = Math.min(100, (state.surgeCharge ?? 0) + fc);
+                if (state.surgeCharge >= 100) {
+                  state.surgeCharge = 0;
+                  state.frenzyRemainingMs = mods.frenzyDurationMs;
+                  ev.notifications.push({
+                    title: '⚡ GOLDEN FRENZY!',
+                    body: `${Math.round(mods.frenzyDurationMs / 1000)}s: +125% Speed, +75% Double, +45% XP, +35% DMG & 1.45× Emberforged!`,
+                    tone: 'gold',
+                    spriteKey: 'skill_firemaking',
+                  });
+                }
+              }
+              ev.logEntries.push({
+                category: 'event',
+                title: `✦ Auto-Claimed: ${evObj.title}`,
+                body: `${evObj.rewardLabel} (+15% Herald bonus)`,
+                tone: evObj.tone,
+                spriteKey: evObj.spriteKey,
+              });
+            } else {
+              state.activeRandomEvent = evObj;
+              ev.sounds.push('pet');
+              ev.notifications.push({
+                title: `🎲 Event: ${evObj.title}!`,
+                body: `Click the glowing banner at the bottom to claim ${evObj.rewardLabel}!`,
+                tone: evObj.tone,
+                spriteKey: evObj.spriteKey,
+              });
+            }
           }
         }
 
@@ -808,10 +853,23 @@ export const useGameStore = create<GameStore>((set, get) => ({
       xpGainedSession: 0,
       itemsGainedSession: 0,
     };
+    let switchedToSkilling = false;
+    const unlockedSets = 1 + (state.qolUpgrades.qol_equip_sets ?? 0);
+    if (
+      hasAutoSwitchLoadout(state) &&
+      state.autoSwitchLoadoutEnabled !== false &&
+      unlockedSets >= 5 &&
+      state.activeEquipmentSet !== 4 &&
+      Object.values(state.equipmentSets[4]).some(Boolean)
+    ) {
+      state.activeEquipmentSet = 4;
+      switchedToSkilling = true;
+    }
     const petName = autoEquipMatchingPet(state, { skillId });
     const switchedFaction = autoSwitchMatchingFaction(state, { skillId });
     syncMusicMood(state);
     set({ state });
+    if (switchedToSkilling) get().pushToast('Switched to Set #5 (Skilling)', `Ready for ${SKILLS[skillId].name}.`, 'emerald');
     if (petName) get().pushToast(`Auto-Equipped: ${petName}`, `Matched ${SKILLS[skillId].name}.`, 'violet');
     if (switchedFaction) get().pushToast(`Oath Switched: ${FACTIONS[switchedFaction].name}`, `Matched ${SKILLS[skillId].name}.`, 'gold', 'sys_factions');
   },
@@ -945,6 +1003,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       enemyTelegraph: null,
       playerAttackProgressMs: 0,
       petCooldownProgressMs: 0,
+      startedAt: Date.now(),
       respawnTimerMs: 0,
       killsThisSession: 0,
       goldThisSession: 0,
@@ -977,9 +1036,13 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const enemy = buildScaledDungeonEnemy(dg, floor);
     const mods = computeModifiers(state);
     autoSwitchEquipmentSetForEnemy(state, enemy.style);
-    const variant = rollMonsterVariant(mods, Math.random, Boolean(enemy.isGuardian));
+    const floorAffix = getDungeonFloorAffix(dungeonId, floor);
+    const dgMods = floorAffix && floorAffix.shinyMonsterMult > 1
+      ? { ...mods, shinyMonsterChance: Math.min(0.45, mods.shinyMonsterChance * floorAffix.shinyMonsterMult) }
+      : mods;
+    const variant = rollMonsterVariant(dgMods, Math.random, Boolean(enemy.isGuardian));
     const vStats = getMonsterVariantStats(variant);
-    const scaledHp = Math.round(enemy.maxHp * vStats.hpMult * (mods.trialEnemyHpMult ?? 1));
+    const scaledHp = Math.round(enemy.maxHp * vStats.hpMult * (mods.trialEnemyHpMult ?? 1) * (floorAffix?.enemyHpMult ?? 1));
     state.activeTask = null;
     state.activeCombat = {
       mode: 'dungeon',
@@ -995,6 +1058,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       enemyTelegraph: null,
       playerAttackProgressMs: 0,
       petCooldownProgressMs: 0,
+      startedAt: Date.now(),
       respawnTimerMs: 0,
       killsThisSession: 0,
       goldThisSession: 0,
@@ -1046,6 +1110,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       enemyTelegraph: null,
       playerAttackProgressMs: 0,
       petCooldownProgressMs: 0,
+      startedAt: Date.now(),
       respawnTimerMs: 0,
       killsThisSession: 0,
       goldThisSession: 0,
@@ -1259,7 +1324,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
       const meta = EQUIPMENT_SET_META[targetSetIdx];
       get().pushToast(
         `Set #${targetSetIdx + 1} is ${meta.label} Only`,
-        `${item.name} doesn't match ${meta.label} or Hybrid gear. Use Set #4 (Flex) for mixed styles!`,
+        targetSetIdx === 4
+          ? `${item.name} is combat gear. Set #5 (Skilling) holds skilling outfits, tools, potions, capes, and utility accessories!`
+          : `${item.name} doesn't match ${meta.label} or Hybrid gear. Use Set #4 (Flex) for mixed styles!`,
         'crimson',
       );
       return;
@@ -1709,7 +1776,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       if (state.surgeCharge >= 100) {
         state.surgeCharge = 0;
         state.frenzyRemainingMs = mods.frenzyDurationMs;
-        get().pushToast('⚡ GOLDEN FRENZY!', `${Math.round(mods.frenzyDurationMs / 1000)}s: +125% Speed, +75% Double, +45% XP, +35% DMG & 1.65× Emberforged!`, 'gold', 'skill_firemaking');
+        get().pushToast('⚡ GOLDEN FRENZY!', `${Math.round(mods.frenzyDurationMs / 1000)}s: +125% Speed, +75% Double, +45% XP, +35% DMG & 1.45× Emberforged!`, 'gold', 'skill_firemaking');
       }
     }
     soundEngine.play('chest');
@@ -2351,12 +2418,44 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (q.rewardSlayerCoins) state.slayerCoins += q.rewardSlayerCoins;
     if (q.rewardRebirthShards) state.rebirthShards += q.rewardRebirthShards;
     for (const r of q.rewardItems) addItemToBank(state, r.itemId, r.qty);
-    soundEngine.play('chest');
+    soundEngine.play('levelup');
     get().pushToast(
       `Quest Complete: ${q.title}`,
       `+${q.rewardGold.toLocaleString()} Gold${q.rewardFrenzySec ? ` & +${q.rewardFrenzySec}s Frenzy Duration!` : ''}`,
       'gold',
     );
+    set({ state });
+  },
+
+  buyAutoClaimRandomEvents: () => {
+    const state = structuredClone(get().state);
+    if (state.rebirthCount < 1) {
+      get().pushToast('Requires Rebirth 1', 'Ascend once at the Altar of Rebirth to unlock Ember Herald’s Seal.', 'crimson');
+      return;
+    }
+    if (state.autoClaimRandomEventsUnlocked) return;
+    const cost = 45;
+    if (state.rebirthShards < cost) {
+      get().pushToast('Need 45 Rebirth Shards', `You have ${state.rebirthShards} Shards.`, 'crimson');
+      return;
+    }
+    state.rebirthShards -= cost;
+    state.autoClaimRandomEventsUnlocked = true;
+    state.autoClaimRandomEventsEnabled = true;
+    soundEngine.play('rebirth');
+    get().pushToast(
+      "Ember Herald's Seal Unlocked!",
+      'Random Events now auto-claim immediately with +15% bonus Gold & Frenzy charge!',
+      'gold',
+      'sys_rebirth',
+    );
+    set({ state });
+  },
+
+  toggleAutoClaimRandomEvents: () => {
+    const state = structuredClone(get().state);
+    if (!state.autoClaimRandomEventsUnlocked) return;
+    state.autoClaimRandomEventsEnabled = state.autoClaimRandomEventsEnabled === false;
     set({ state });
   },
 
@@ -2378,7 +2477,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       if (state.surgeCharge >= 100) {
         state.surgeCharge = 0;
         state.frenzyRemainingMs = mods.frenzyDurationMs;
-        get().pushToast('⚡ GOLDEN FRENZY!', `${Math.round(mods.frenzyDurationMs / 1000)}s: +125% Speed, +75% Double, +45% XP, +35% DMG & 1.65× Emberforged!`, 'gold', 'skill_firemaking');
+        get().pushToast('⚡ GOLDEN FRENZY!', `${Math.round(mods.frenzyDurationMs / 1000)}s: +125% Speed, +75% Double, +45% XP, +35% DMG & 1.45× Emberforged!`, 'gold', 'skill_firemaking');
       }
     }
 

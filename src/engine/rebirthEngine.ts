@@ -204,6 +204,10 @@ export function executeRebirth(state: GameState): {
       weapon: null, offhand: null, helm: null, body: null, legs: null,
       ring: null, amulet: null, cape: null, tool: null, potion: null,
     },
+    {
+      weapon: null, offhand: null, helm: null, body: null, legs: null,
+      ring: null, amulet: null, cape: null, tool: null, potion: null,
+    },
   ];
   state.activeEquipmentSet = 0;
   state.combatStyle = 'melee';

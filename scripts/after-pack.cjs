@@ -29,7 +29,8 @@ exports.default = async function afterPack(context) {
     return;
   }
 
-  const verParts = String(context.packager.appInfo.version || '1.0.0').split('.').map((n) => parseInt(n, 10) || 0);
+  const versionStr = String(context.packager.appInfo.version || '1.0.0');
+  const verParts = versionStr.split('.').map((n) => parseInt(n, 10) || 0);
   const ResEdit = await import('resedit');
   const exeBuf = fs.readFileSync(exePath);
   const exe = ResEdit.NtExecutable.from(exeBuf);
@@ -56,6 +57,7 @@ exports.default = async function afterPack(context) {
         CompanyName: 'Thornkeep Studio',
         InternalName: productName,
         OriginalFilename: `${productName}.exe`,
+        ProductVersion: versionStr,
       },
     );
     vi.outputToResourceEntries(res.entries);

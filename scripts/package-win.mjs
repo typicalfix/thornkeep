@@ -82,6 +82,7 @@ function stampExecutableIconAndMeta(exePath, icoPath, versionStr = '1.2.0') {
         CompanyName: 'Thornkeep Studio',
         InternalName: APP_NAME,
         OriginalFilename: `${APP_NAME}.exe`,
+        ProductVersion: String(versionStr),
       },
     );
     vi.outputToResourceEntries(res.entries);

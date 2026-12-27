@@ -3,6 +3,7 @@ import { AGILITY_TRIALS_BY_ID, SHRINE_BLESSINGS, STANCE_CONFIG } from '../data/a
 import { getUnlockedCollectionMilestones } from '../data/collectionMilestones';
 import { advanceContracts } from '../data/contracts';
 import { canBeShiny, ITEMS, MAX_INVENTORY_SLOTS, toEternalId, toShinyId } from '../data/items';
+import { getPetBondInfo } from '../data/progressionSystems';
 import { PETS } from '../data/realmSystems';
 import { SKILLS } from '../data/skills';
 import { computeCombatLevel, levelForXp, MAX_SKILL_LEVEL } from '../data/xp';
@@ -143,15 +144,18 @@ export function rollShinyItemId(
 ): string {
   const baseDef = ITEMS[itemId];
   if (!canBeShiny(baseDef)) return itemId;
-  const frenzyBonus = state.frenzyRemainingMs > 0 ? 1.65 : 1;
-  const lensBonus = (state.qolUpgrades.qol_shiny_lens ?? 0) * 0.01;
+  const frenzyBonus = state.frenzyRemainingMs > 0 ? 1.45 : 1;
+  const lensBonus = (state.qolUpgrades.qol_shiny_lens ?? 0) * 0.006;
   const gearMult = mods.shinyGearChanceMult ?? 1;
   const shinyChance = Math.min(
-    0.4,
+    0.25,
     (baseChance + lensBonus) * frenzyBonus * Math.max(1, mods.dropRateMult * 0.55 + 0.45) * gearMult,
   );
-  // Ultra-rare ∞ Eternal roll (~6% of shiny chance — stronger than Shiny & carries over Rebirth!)
-  const eternalChance = Math.min(0.05, shinyChance * 0.06);
+  // Ultra-rare ∞ Eternal roll — unlocks automatically at Rebirth 1+ (free, no purchase required!)
+  const eternalChance =
+    state.rebirthCount >= 1
+      ? Math.min(0.035, shinyChance * 0.05 * (1 + Math.min(5, state.rebirthCount - 1) * 0.1))
+      : 0;
   const roll = rng();
   if (roll < eternalChance) {
     const eternalId = toEternalId(itemId);
@@ -350,7 +354,7 @@ export function rollChestLoot(
             }
           } else if (baseIt?.slot && baseIt.kind !== 'potion') {
             for (let k = 0; k < q; k++) {
-              const finalId = rollShinyItemId(state, entry.itemId, 0.04, mods, rng, ev, `From ${chest.name}`);
+              const finalId = rollShinyItemId(state, entry.itemId, 0.026, mods, rng, ev, `From ${chest.name}`);
               const handled = tryAutoHandleLootDrop(state, finalId, 1, rng, ev, dest, false);
               if (handled.handled) {
                 if (handled.action === 'sell') {
@@ -479,11 +483,30 @@ export function maybeRollShrineBlessing(
   });
 }
 
-export function getThievingSuccessChance(state: GameState, levelReq: number): number {
+export function grantPetBondXp(state: GameState, amount: number, ev?: TickEvents): void {
+  const petId = state.activePetId;
+  if (!petId || !state.ownedPets.includes(petId) || amount <= 0) return;
+  if (!state.petBondXp) state.petBondXp = {};
+  const prevRank = getPetBondInfo(state.petBondXp[petId] ?? 0).rank;
+  state.petBondXp[petId] = (state.petBondXp[petId] ?? 0) + Math.floor(amount);
+  const nextInfo = getPetBondInfo(state.petBondXp[petId]);
+  if (nextInfo.rank > prevRank && ev) {
+    const petName = PETS.find((p) => p.id === petId)?.name ?? 'Companion';
+    ev.logEntries.push({
+      category: 'event',
+      title: `🐾 ${petName} Bond Lv ${nextInfo.rank}!`,
+      body: `Pet passives & companion skill now ${nextInfo.bonusPctLabel}!`,
+      tone: 'violet',
+      spriteKey: PETS.find((p) => p.id === petId)?.spriteKey,
+    });
+  }
+}
+
+export function getThievingSuccessChance(state: GameState, levelReq: number, bonus = 0): number {
   const thvLv = state.skills.thieving?.level ?? 1;
   const agilLv = state.skills.agility?.level ?? 1;
   const overReq = Math.max(0, thvLv - levelReq);
-  return Math.max(0.62, Math.min(0.98, 0.68 + overReq * 0.0045 + agilLv * 0.0035));
+  return Math.max(0.62, Math.min(0.99, 0.68 + overReq * 0.0045 + agilLv * 0.0035 + bonus));
 }
 
 export function getOwnedQty(state: GameState, itemId: string): number {
@@ -878,7 +901,7 @@ function runSingleStandardAction(
     if (state.currentHp <= mods.maxHp * mods.autoEatThresholdPct) {
       tryAutoEat(state, mods, ev);
     }
-    const chance = getThievingSuccessChance(state, action.levelReq);
+    const chance = getThievingSuccessChance(state, action.levelReq, mods.thievingSuccessBonus);
     if (rng() >= chance) {
       const dmg = getThievingFailDamage(action.levelReq, mods);
       state.currentHp = Math.max(0, state.currentHp - dmg);
@@ -948,7 +971,7 @@ function runSingleStandardAction(
     if (canBeShiny(outItem)) {
       const total = out.qty * qtyMult;
       for (let i = 0; i < total; i++) {
-        const finalId = rollShinyItemId(state, out.itemId, 0.03, mods, rng, ev, 'Emberforged Craft');
+        const finalId = rollShinyItemId(state, out.itemId, 0.02, mods, rng, ev, 'Emberforged Craft');
         if (!tryAutoHandleLootDrop(state, finalId, 1, rng, ev, skillDest, true).handled) {
           if (skillDest === 'bank') addItemToBank(state, finalId, 1, ev);
           else addItemToInventory(state, finalId, 1, ev);
@@ -992,7 +1015,11 @@ function runSingleStandardAction(
     const trophyChance = 0.25 + action.levelReq * 0.004;
     if (rng() < trophyChance) {
       const baseTrophies = action.levelReq >= 70 ? 2 : 1;
-      const tQty = baseTrophies * (state.skills.hunting.level >= 100 ? 1.15 : 1) * (rng() < doubleChance ? 2 : 1);
+      const tQty =
+        baseTrophies *
+        (state.skills.hunting.level >= 100 ? 1.15 : 1) *
+        (mods.huntingTrophyMult ?? 1) *
+        (rng() < doubleChance ? 2 : 1);
       state.huntingTrophies += Math.max(1, Math.floor(tQty));
     }
   }
@@ -1022,6 +1049,7 @@ function runSingleStandardAction(
   const xpGain = Math.floor(action.xp * mods.skillXpMult(skillId));
   addSkillXp(state, skillId, xpGain, ev);
   if (state.activeTask) state.activeTask.xpGainedSession += xpGain;
+  grantPetBondXp(state, 2, ev);
 
   state.totalActionsCompleted += 1;
   if (mods.activeTrials?.has('trial_ascetic_rush')) {
@@ -1056,7 +1084,7 @@ function runSingleStandardAction(
       ev.sounds.push('levelup');
       ev.notifications.push({
         title: '⚡ GOLDEN FRENZY!',
-        body: `${Math.round(mods.frenzyDurationMs / 1000)}s: +125% Speed, +75% Double, +45% XP, +35% DMG & 1.65× Emberforged!`,
+        body: `${Math.round(mods.frenzyDurationMs / 1000)}s: +125% Speed, +75% Double, +45% XP, +35% DMG & 1.45× Emberforged!`,
         tone: 'gold',
         spriteKey: 'skill_firemaking',
       });
@@ -1208,7 +1236,7 @@ export function resolveAgilityTrialRun(
   const trial = AGILITY_TRIALS_BY_ID[trialId];
   if (!trial) return false;
   const stCfg = STANCE_CONFIG[state.agilityStance ?? 'balanced'];
-  const success = rng() < stCfg.successChance;
+  const success = rng() < Math.min(0.99, stCfg.successChance + (mods.agilityDodgeBonus ?? 0));
 
   state.totalActionsCompleted += 1;
   if (mods.activeTrials?.has('trial_ascetic_rush')) {
@@ -1255,7 +1283,7 @@ export function resolveAgilityTrialRun(
         ev.sounds.push('levelup');
         ev.notifications.push({
           title: '⚡ GOLDEN FRENZY!',
-          body: `${Math.round(mods.frenzyDurationMs / 1000)}s: +125% Speed, +75% Double, +45% XP, +35% DMG & 1.65× Emberforged!`,
+          body: `${Math.round(mods.frenzyDurationMs / 1000)}s: +125% Speed, +75% Double, +45% XP, +35% DMG & 1.45× Emberforged!`,
           tone: 'gold',
           spriteKey: 'skill_firemaking',
         });

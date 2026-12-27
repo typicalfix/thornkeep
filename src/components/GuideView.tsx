@@ -159,7 +159,7 @@ export const GuideView: React.FC = () => {
             </h3>
             <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.65 }}>
               <li><strong>Parallel Farming:</strong> Plant allotment, herb, and spirit seeds — they grow in the background while you do ANY other activity!</li>
-              <li><strong>Golden Frenzy Surge:</strong> Every skilling action charges the gold Surge meter at the top of the screen. At 100%, <strong>Golden Frenzy</strong> erupts (+125% speed, +75% double loot, +45% XP, +35% damage, and <strong>1.65× Emberforged &amp; Eternal odds!</strong>).</li>
+              <li><strong>Golden Frenzy Surge:</strong> Every skilling action charges the gold Surge meter at the top of the screen. At 100%, <strong>Golden Frenzy</strong> erupts (+125% speed, +75% double loot, +45% XP, +35% damage, and <strong>1.45× Emberforged &amp; Eternal odds!</strong>).</li>
               <li><strong>Skill Level Passives:</strong> Every skill shows its live passive bonuses and Lv 100 Master Perk + Master Mantle right at the top of its page!</li>
               <li><strong>Offline Progress:</strong> Closing the app safely simulates up to 24h (expandable in the Upgrade Shop) of skilling, cultivating, and combat when you return.</li>
             </ul>

@@ -11,7 +11,7 @@ import {
   xpForLevel,
 } from '../data/xp';
 import { useGameStore } from '../engine/gameStore';
-import { computeModifiers } from '../engine/modifiers';
+import { getCachedUiModifiers } from '../engine/modifiers';
 import {
   calculateSkillingSafety,
   getOwnedQty,
@@ -36,7 +36,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
   const [craftableOnly, setCraftableOnly] = useState(false);
   const [hideLocked, setHideLocked] = useState(false);
 
-  const mods = computeModifiers(state);
+  const mods = getCachedUiModifiers(state);
   const def = SKILLS[skillId];
   const s = state.skills[skillId];
   const actions = getActionsForSkill(skillId);
@@ -158,6 +158,29 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
               <strong>{pInfo.masterUnlocked ? '★ Lv 100 Master Perk Active:' : 'Lv 100 Master Perk:'}</strong> {pInfo.masterPerk}
               {pInfo.skillcapeName ? ` (+ ${pInfo.skillcapeName})` : ''}
             </div>
+          </div>
+        );
+      })()}
+
+      {/* Live Skilling Session Tracker */}
+      {state.activeTask?.skillId === skillId && (() => {
+        const t = state.activeTask;
+        const elapsedHours = Math.max(1 / 3600, (Date.now() - t.startedAt) / 3_600_000);
+        const xpHr = Math.round(t.xpGainedSession / elapsedHours);
+        const actHr = Math.round(t.itemsGainedSession / elapsedHours);
+        const xpLeft = s.level < 100 ? Math.max(0, nextXp - s.xp) : 0;
+        const ttlMs = xpHr > 10 && xpLeft > 0 ? (xpLeft / xpHr) * 3_600_000 : 0;
+        return (
+          <div className="panel" style={{ marginBottom: 12, padding: '8px 14px', display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center', fontSize: 13 }}>
+            <strong style={{ color: 'var(--gold-bright)' }}>Session:</strong>
+            <span className="tabular">XP/hr: <strong style={{ color: '#7cc2f5' }}>{formatNumber(xpHr)}</strong></span>
+            <span className="tabular">Yield/hr: <strong style={{ color: '#5ce09d' }}>{formatNumber(actHr)}</strong></span>
+            <span className="tabular">Earned: <strong>{formatNumber(Math.floor(t.xpGainedSession))} XP</strong></span>
+            {ttlMs > 0 && (
+              <span className="tabular" style={{ color: '#5ce09d' }}>
+                Next Lv TTL: <strong>{formatDuration(ttlMs)}</strong>
+              </span>
+            )}
           </div>
         );
       })()}

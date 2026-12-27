@@ -146,7 +146,7 @@ export const HeaderStatusBar: React.FC = React.memo(() => {
               '+125% Action & Attack Speed (-56% interval)',
               '+75% Double Loot Chance',
               '+45% Global XP & +35% All Combat Damage',
-              '1.65× Emberforged Gear Drop Chance!',
+              '1.45× Emberforged Gear Drop Chance!',
             ]}
             footer="Base 42s burst (30% shorter, much stronger) — extendable up to 1m45s."
           >

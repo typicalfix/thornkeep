@@ -8,6 +8,7 @@ const TAG_SORT_ORDER: Record<ItemTag, number> = {
   hybrid: 4,
   accessories: 5,
   tools: 6,
+  skilling: 6.5,
   metals: 7,
   crafting: 8,
   wood: 9,

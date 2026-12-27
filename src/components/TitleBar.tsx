@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Minus, Music, Palette, Plus, Save, Settings, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import { getActiveWorldEvent } from '../data/realmSystems';
 import { THEMES, THEMES_BY_ID } from '../data/themes';
+import { APP_VERSION } from '../data/version';
 import { formatDuration } from '../data/xp';
 import { useGameStore } from '../engine/gameStore';
 import { canRebirth } from '../engine/rebirthEngine';
@@ -71,6 +72,22 @@ export const TitleBar: React.FC = React.memo(() => {
         <div className="titlebar-brand">
           <Sprite spriteKey="app_icon" size={26} alt="Thornkeep" />
           <span>THORNKEEP: Age of Embers</span>
+          <span
+            style={{
+              fontSize: 10.5,
+              fontWeight: 700,
+              letterSpacing: 0.4,
+              padding: '2px 7px',
+              borderRadius: 999,
+              border: '1px solid rgba(242, 204, 118, 0.55)',
+              background: 'rgba(212, 168, 79, 0.14)',
+              color: '#f2cc76',
+              lineHeight: 1.2,
+              whiteSpace: 'nowrap',
+            }}
+          >
+            v{APP_VERSION}
+          </span>
         </div>
         <Tooltip
           title={`World Event: ${event.name}`}

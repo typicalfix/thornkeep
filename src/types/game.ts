@@ -122,18 +122,29 @@ export type ArmorSetId =
   | 'voidforged_sovereign'
   | 'celestial_paragon'
   | 'briar_leather'
+  | 'ironhide_scout'
   | 'duskhide_ranger'
+  | 'redwood_stalker'
   | 'emerald_stalker'
   | 'wyvernscale_deadeye'
   | 'void_ranger'
   | 'apprentice_weave'
+  | 'runethread_adept'
   | 'emberweave_mage'
+  | 'cobalt_mystic'
   | 'tidebound_mystic'
   | 'runesage_archon'
   | 'celestial_arcanist'
   | 'doomblade_sovereign'
   | 'stormrend_phantom'
-  | 'astral_eternity';
+  | 'astral_eternity'
+  | 'sk_cutpurse'
+  | 'sk_hearthchef'
+  | 'sk_verdant'
+  | 'sk_forgewarden'
+  | 'sk_wildwood'
+  | 'sk_artisan'
+  | 'sk_strider';
 
 export type AgilityStance = 'safe' | 'balanced' | 'reckless';
 export type LootRouteMode = 'loot_box' | 'inventory' | 'bank';
@@ -204,6 +215,9 @@ export interface ModifierBundle {
   farmSpeedPct?: number;
   boneXpPct?: number;
   chestLuckPct?: number;
+  thievingSuccessPct?: number;
+  huntingTrophyPct?: number;
+  agilityDodgePct?: number;
 }
 
 export interface SkillDef {
@@ -272,6 +286,7 @@ export interface ItemDef {
   uniqueEffect?: { id: string; name: string; description: string };
   isShiny?: boolean;
   isEternal?: boolean;
+  isSkillingGear?: boolean;
   baseItemId?: string;
   stats?: ItemStats;
   modifiers?: ModifierBundle;
@@ -543,7 +558,7 @@ export interface WorldEventDef {
   modifiers: ModifierBundle;
 }
 
-export type EquipmentSetIndex = 0 | 1 | 2 | 3;
+export type EquipmentSetIndex = 0 | 1 | 2 | 3 | 4;
 
 export type EmberEchoId =
   | 'echo_twin_strike'
@@ -709,6 +724,7 @@ export interface ActiveCombatState {
   enemyTelegraph: string | null;
   playerAttackProgressMs: number;
   petCooldownProgressMs: number;
+  startedAt?: number;
   respawnTimerMs: number;
   killsThisSession: number;
   goldThisSession: number;
@@ -831,6 +847,7 @@ export type BankTabRule =
   | 'hybrid'
   | 'accessories'
   | 'tools'
+  | 'skilling'
   | 'metals'
   | 'crafting'
   | 'wood'
@@ -902,7 +919,7 @@ export interface GameState {
   bankPlaceholdersEnabled?: boolean;
   lockedItems: Record<string, boolean>;
   maxBankSlots: number;
-  equipmentSets: [EquipmentLoadout, EquipmentLoadout, EquipmentLoadout, EquipmentLoadout];
+  equipmentSets: [EquipmentLoadout, EquipmentLoadout, EquipmentLoadout, EquipmentLoadout, EquipmentLoadout];
   activeEquipmentSet: EquipmentSetIndex;
   itemRefinement: Record<string, number>;
   activePotionCharges: Record<string, number>;
@@ -949,6 +966,8 @@ export interface GameState {
   autoLootRules: AutoLootRules;
   pinnedViews: ViewId[];
   activeRandomEvent: ActiveRandomEvent | null;
+  autoClaimRandomEventsUnlocked?: boolean;
+  autoClaimRandomEventsEnabled?: boolean;
   adventureLog: AdventureLogEntry[];
   randomEventsClaimed: number;
   loginStreak: number;
@@ -970,6 +989,7 @@ export interface GameState {
   factionKillBountyBase?: Record<string, number>;
   ownedPets: string[];
   activePetId: string | null;
+  petBondXp?: Record<string, number>;
   petTrinketId: string | null;
   qolUpgrades: Record<string, number>;
   huntingUpgrades: Record<string, number>;
@@ -1051,6 +1071,9 @@ export interface ComputedModifiers {
   farmYieldMult: number;
   farmSpeedMult: number;
   chestLuckPct: number;
+  thievingSuccessBonus: number;
+  huntingTrophyMult: number;
+  agilityDodgeBonus: number;
   frenzyDurationMs: number;
   combatSurgeGainMult: number;
   overdriveDurationMs: number;

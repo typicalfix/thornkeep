@@ -14,7 +14,7 @@ const BRANCHES = [
 ] as const;
 
 export const RebirthView: React.FC = () => {
-  const { state, setView, performRebirth, buyRebirthTalent, toggleEmberEcho, toggleRebirthTrial } = useGameStore();
+  const { state, setView, performRebirth, buyRebirthTalent, toggleEmberEcho, toggleRebirthTrial, buyAutoClaimRandomEvents, toggleAutoClaimRandomEvents } = useGameStore();
   const check = canRebirth(state);
   const shardsPending = calculateRebirthShards(state);
   const ownedEternals = countOwnedEternalItems(state);
@@ -117,6 +117,50 @@ export const RebirthView: React.FC = () => {
             All 21 skill levels (back to Lv 1), regular Gold &amp; Bank items, and active Bounty/Combat tasks. You restart with{' '}
             <strong>{(5000 * (state.rebirthCount + 1)).toLocaleString()}g</strong>, Salmon food, Ashen Chests &amp; Refinement Stones.
           </div>
+        </div>
+      </div>
+
+      {/* Post-Rebirth Eternal Unlock Banner & Ember Herald's Seal (Auto-Claim Random Events) */}
+      <div className="grid-2" style={{ marginBottom: 14 }}>
+        <div className="panel" style={{ padding: '12px 14px', borderColor: 'rgba(124,246,255,0.45)' }}>
+          <div style={{ fontWeight: 700, fontSize: 13.5, color: '#7cf6ff', marginBottom: 4 }}>
+            ∞ Eternal Artifacts {state.rebirthCount >= 1 ? '(Unlocked ✓)' : '(Unlocks at R1)'}
+          </div>
+          <div style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.5 }}>
+            {state.rebirthCount >= 1
+              ? `Active! Every gear drop, craft, and chest can roll ∞ Eternal (+40% stats, faster weapons, Rebirth-safe). Current Rebirth bonus: +${Math.min(50, (state.rebirthCount - 1) * 10)}% relative Eternal odds.`
+              : 'Complete Rebirth 1 to automatically unlock ultra-rare ∞ Eternal gear (free, no purchase needed) — +40% stats, faster weapons, and permanent Rebirth carry-over!'}
+          </div>
+        </div>
+        <div className="panel" style={{ padding: '12px 14px', borderColor: state.autoClaimRandomEventsUnlocked ? 'var(--emerald)' : 'var(--border-gold)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+          <div>
+            <div style={{ fontWeight: 700, fontSize: 13.5, color: 'var(--gold-bright)', marginBottom: 4 }}>
+              Ember Herald&apos;s Seal (Auto-Claim Events)
+            </div>
+            <div style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.45 }}>
+              Automatically claims Random Events the instant they spawn with <strong>+15% bonus Gold &amp; Frenzy charge</strong> (logged quietly to Adventure Feed).
+            </div>
+          </div>
+          {state.autoClaimRandomEventsUnlocked ? (
+            <button
+              type="button"
+              className={`btn btn-sm ${state.autoClaimRandomEventsEnabled !== false ? 'btn-emerald' : ''}`}
+              style={{ flexShrink: 0 }}
+              onClick={toggleAutoClaimRandomEvents}
+            >
+              {state.autoClaimRandomEventsEnabled !== false ? 'Auto: ON' : 'Auto: OFF'}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-sm btn-violet"
+              style={{ flexShrink: 0 }}
+              disabled={state.rebirthCount < 1 || state.rebirthShards < 45}
+              onClick={buyAutoClaimRandomEvents}
+            >
+              {state.rebirthCount < 1 ? 'Requires R1' : '45 Shards'}
+            </button>
+          )}
         </div>
       </div>
 

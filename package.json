@@ -1,7 +1,7 @@
 {
   "name": "thornkeep-age-of-embers",
   "productName": "Thornkeep - Age of Embers",
-  "version": "1.4.0",
+  "version": "1.5.0-beta",
   "description": "Dark-fantasy native Windows idle RPG featuring custom hero creation, gear-reactive avatars, animated combat, 21 interlocking skills, dungeons, world bosses, pets, and rebirth progression.",
   "main": "dist-electron/main.js",
   "scripts": {

@@ -1,5 +1,7 @@
 # Thornkeep: Age of Embers
 
+> **Beta Status (`v1.5.0-beta`):** *Thornkeep: Age of Embers* is currently in active **Beta**. Gameplay systems, tier balance, and drop rates are actively being tuned based on feedback, and existing saves remain compatible across updates.
+
 **Thornkeep: Age of Embers** is a dark-fantasy native Windows idle RPG **inspired by Melvor Idle**, built with **Electron 35**, **React 18**, **Vite 6**, **Zustand 5**, and **TypeScript**.
 
 It blends classic interlocking idle-skill progression with original dark-fantasy worldbuilding, bespoke painted art for every monster and boss, isolated equipment loadouts, active risk-reward mechanics, and streamlined quality-of-life automation — with **no runes, no mastery-pool bloat, and no pay-to-win mechanics**.
@@ -25,13 +27,13 @@ When you download and run **`Thornkeep-Age-of-Embers-Portable.exe`**, Windows De
 ### Why this download is safe
 - **100% open source:** Every single line of game code, Electron shell logic, and packaging configuration is publicly auditable right here in this repository.
 - **Fully offline:** The game has **zero telemetry, zero ads, zero analytics, and zero external network requests**. All save data stays locally on your machine in `%APPDATA%\thornkeep-age-of-embers\saves\`.
-- **Verify the file hash (v1.4.0):** Run this in PowerShell to confirm your download matches the official release asset:
+- **Verify the file hash (v1.5.0-beta):** Run this in PowerShell to confirm your download matches the official release asset:
   ```powershell
   Get-FileHash .\Thornkeep-Age-of-Embers-Portable.exe -Algorithm SHA256
   ```
   Expected SHA-256:
   ```text
-  6619257d6e101900ca252120391fcf261ce722c83b0e5d046e786c19e35fdf3c
+  d39e3e6242e2343f509e65d98df9580faa17b806c790bcd6fdff37be49f679fa
   ```
 - **Or build it yourself:** You can inspect the code and run directly from source using `npm install && npm start`, or build your own executable with `npm run package:portable`.
 - **Patch Notes:** See [CHANGELOG.md](CHANGELOG.md) or browse every version on the [GitHub Releases](https://github.com/typicalfix/thornkeep/releases) page.
@@ -75,7 +77,8 @@ Every skill shows its **live scaling passives** at the top of its screen, culmin
 
 - **Strict Combat Triangle:** Melee > Ranged > Magic > Melee, awarding accuracy, damage, and damage-reduction advantages/disadvantages.
 - **Shared Combat XP Training:** Click any combination of combat skills directly in the Combat bar (`TRAIN XP:`) to split XP evenly — **Attack / Strength / Defense** for Melee, **Ranged / Defense** for Ranged, and **Magic / Defense** for Magic. Every combat style remembers its own split independently.
-- **4 Equipment Loadouts (3 Fixed + 1 Flex):** Sets `#1 Melee`, `#2 Ranged`, and `#3 Magic` only accept matching style or Hybrid gear, while Set `#4 Flex` accepts any style and is never overridden by Auto-Switch. Editing inactive sets in **Bank & Gear** never interrupts active combat, and slot picker filters (*Hide Normal if ✨/∞ Owned*, *Hide ✨ if ∞ Owned*, *Usable Only*, and Sort) are remembered across sessions. Unlock *Tactical Loadout Codex* (Upgrade Shop) or *Tactical Loadout Signet* (Bounty Shop) to auto-switch Sets `#1–#3` vs enemy weaknesses — and *Beastcaller's Collar* automatically equips your strongest owned pet for the active combat style!
+- **5 Equipment Loadouts (3 Fixed + 1 Flex + `#5 Skilling`):** Sets `#1 Melee`, `#2 Ranged`, and `#3 Magic` only accept matching style or Hybrid gear, Set `#4 Flex` accepts any style and is never overridden by Auto-Switch, and **Set `#5 Skilling`** holds **7 balanced 4-piece skilling outfits** (28 pieces with 2pc/4pc bonuses), tools, and utility gear (auto-equipping on skill start via *Tactical Loadout Codex* and safely falling back when entering combat). Editing inactive sets in **Bank & Gear** never interrupts active combat, and slot picker filters (*Hide Normal if ✨/∞ Owned*, *Hide ✨ if ∞ Owned*, *Usable Only*, and Sort) are remembered across sessions. Unlock *Tactical Loadout Codex* (Upgrade Shop) or *Tactical Loadout Signet* (Bounty Shop) to auto-switch Sets `#1–#3` vs enemy weaknesses — and *Beastcaller's Collar* automatically equips your strongest owned pet for the active combat style!
+- **Live Session Tracker & Bestiary Milestones:** Real-time `XP/hr`, `Gold/hr` (or `Yield/hr`), `Kills/hr`, and **`TTL`** (Time to Next Level) on Combat and Skill views, plus Bestiary kill-count milestones (`100/500/2000` zone kills, `10/50/150` boss kills) awarding `+5% DMG`, `+8% Gold`, and `+10% Drop Rate`.
 - **Battle Surge → Battle Overdrive & Style Specials:** Combat charges Battle Surge into a high-tempo **Battle Overdrive** frenzy (boosted attack speed, damage, crit, and lifesteal). Each combat style fires a distinct Special Attack automatically when Auto-Special is enabled.
 - **Auto-Heal Everywhere:** A single unified **Auto-Heal** system and live `SAFE / RISKY / LETHAL` calculator protect you across **Combat**, **Heisting**, and **Acrobatics**, pulling food from both Inventory and Bank — with peaceful out-of-combat HP regen and safe knockout retreats (no gear loss).
 - **Blessings & Auto-Bury:** Tripled Blessing pool cap, 1.3× bone restore, Blessings XP from active vows in combat, and the *Bonekeeper's Urn* upgrade to auto-bury looted bones right in battle.
@@ -84,9 +87,9 @@ Every skill shows its **live scaling passives** at the top of its screen, culmin
 
 - **6 Combat Zones & 43 Bespoke Monsters:** Whispering Woods, Sunken Bone Crypts, Ashen Citadel, Dreadspire Ridge, Shattered Void, and Astral Sanctum — every monster has its own painted sprite and dedicated drop table.
 - **✦ Emberborn Monsters:** Rare glowing variants with higher HP/damage that drop `3×` Gold, `2.25×` XP, `2.5×` Drop Rate, `3×` Emberforged/Eternal gear odds, and `+2` bonus loot rolls.
-- **6 Zone-Cycling Endless Dungeons:** Climb infinite scaled floors with floor-10 guardians, persistent checkpoints, auto-exit targets, and milestone caches.
+- **6 Zone-Cycling Endless Dungeons (F20+ Spire Affixes):** Climb infinite scaled floors with floor-10 guardians, persistent checkpoints, auto-exit targets, milestone caches, and **5 rotating Spire Floor Affixes** from Floor 20+ awarding bonus Refinement Stones & Void Crystals every 5 floors.
 - **9 Two-Phase World Bosses:** Including 3 apex sovereigns (*Kaelor*, *Veyla*, *Thalor*) dropping ultra-rare 5-piece Melee, Ranged, and Magic sets.
-- **Altar of Rebirth, Ember Echoes & Ascended Trials:** Ascend once all 21 skills hit Lv 100 and eligible quests are claimed. Unlock **6 slottable Ember Echoes** (up to 3 active slots at R4+), **4 stackable Ascended Trials** (*Ironclad Vow*, *Glass Cannon*, *Apex Hunt*, *Ascetic Rush*), **56 Quests**, **18 permanent Challenges**, a **16-node Talent Tree**, and Ascension Milestones — while preserving Pets, Appearance, Factions (up to Rank 20), Hunting Store, QoL Upgrades, Achievements, Bank Tabs, Ember Echoes, Challenges, and **∞ Eternal Gear**.
+- **Altar of Rebirth, Ember Echoes & Ascended Trials:** Ascend once all 21 skills hit Lv 100 and eligible quests are claimed. Unlock **Ember Herald's Seal** (R1+, auto-claim Random Events with `+15%` Gold & Frenzy charge), **6 slottable Ember Echoes** (up to 3 active slots at R4+), **4 stackable Ascended Trials** (*Ironclad Vow*, *Glass Cannon*, *Apex Hunt*, *Ascetic Rush*), **56 Quests**, **18 permanent Challenges**, a **16-node Talent Tree**, and Ascension Milestones — while preserving Pets (**Bond Ranks Lv 1–10** scaling passives up to `+45%`), Appearance, Factions (up to Rank 20), Hunting Store, QoL Upgrades, Achievements, Bank Tabs, Ember Echoes, Challenges, and **∞ Eternal Gear**.
 
 ### Inventory, Bank, Gear Salvaging, Upgrade Forge & Rare Gear Chase
 
@@ -98,7 +101,7 @@ Every skill shows its **live scaling passives** at the top of its screen, culmin
 - **Three Rare Gear Tiers:**
   - **★ Unique Drops:** Monster-exclusive relics with special combat effects that act as **Wildcard Set Pieces** (never break set bonuses).
   - **✨ Emberforged Gear:** `+20%` stats, full set-bonus compatibility.
-  - **∞ Eternal Artifacts:** Ultra-rare prismatic tier with **`+40%` stats, faster weapons, `6×` value**, set-bonus compatibility, and **permanent Rebirth carry-over (including Forge refinement)**.
+  - **∞ Eternal Artifacts (Rebirth 1+):** Ultra-rare prismatic tier unlocked automatically and free at Rebirth 1+, with **`+40%` stats, faster weapons, `6×` value**, set-bonus compatibility, and **permanent Rebirth carry-over (including Forge refinement)**.
 
 ### Customization & Quality of Life
 

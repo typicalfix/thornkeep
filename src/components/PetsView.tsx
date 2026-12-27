@@ -1,5 +1,6 @@
 import React from 'react';
 import { HelpCircle } from 'lucide-react';
+import { getPetBondInfo } from '../data/progressionSystems';
 import { PETS } from '../data/realmSystems';
 import { useGameStore } from '../engine/gameStore';
 import { Sprite } from './Sprite';
@@ -44,6 +45,7 @@ export const PetsView: React.FC = () => {
         {PETS.map((pet) => {
           const owned = state.ownedPets.includes(pet.id);
           const active = state.activePetId === pet.id;
+          const bond = getPetBondInfo(state.petBondXp?.[pet.id] ?? 0);
           return (
             <div key={pet.id} className={`card ${active ? 'active-card' : ''} ${owned ? 'rarity-epic' : ''}`} style={{ opacity: owned ? 1 : 0.72 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -62,6 +64,17 @@ export const PetsView: React.FC = () => {
                   <div style={{ fontSize: 13, color: owned ? '#5ce09d' : 'var(--text-muted)', marginTop: 3 }}>
                     {owned ? pet.passiveLabel : 'Bonus: ???'}
                   </div>
+                  {owned && (
+                    <div style={{ marginTop: 5 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--gold-bright)' }}>
+                        <span>Bond Lv {bond.rank}/{bond.maxRank}</span>
+                        <span className="tabular" style={{ color: '#5ce09d' }}>{bond.bonusPctLabel}</span>
+                      </div>
+                      <div className="bar-track" style={{ height: 5, marginTop: 2 }}>
+                        <div className="bar-fill" style={{ width: `${bond.pct}%`, background: 'linear-gradient(90deg, var(--violet), var(--gold-bright))' }} />
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
               <div style={{ fontSize: 13, color: owned ? 'var(--gold)' : 'var(--text-muted)', marginTop: 8 }}>
