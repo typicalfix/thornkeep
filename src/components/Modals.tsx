@@ -547,14 +547,28 @@ const SaveSettingsDialogContent: React.FC = () => {
                   onChange={(e) => updateSettings({ combatArenaMode: e.target.checked ? '3d' : '2d' })}
                 />
               </label>
-              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span>Style-Matched Full-Body Hero in Combat</span>
-                <input
-                  type="checkbox"
-                  checked={(state.settings.combatHeroDisplay ?? 'fighter') === 'fighter'}
-                  onChange={(e) => updateSettings({ combatHeroDisplay: e.target.checked ? 'fighter' : 'portrait' })}
-                />
-              </label>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                <span style={{ fontSize: 12.5 }}>Hero Visual in Combat:</span>
+                <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                  {([
+                    ['fighter', 'Full-Body Hero'],
+                    ['portrait', 'Portrait Frame'],
+                  ] as const).map(([modeKey, modeLabel]) => {
+                    const active = (state.settings.combatHeroDisplay ?? 'fighter') === modeKey;
+                    return (
+                      <button
+                        key={modeKey}
+                        type="button"
+                        className={`btn btn-sm ${active ? 'btn-gold' : ''}`}
+                        style={{ fontSize: 11.5, padding: '3px 8px' }}
+                        onClick={() => updateSettings({ combatHeroDisplay: modeKey })}
+                      >
+                        {modeLabel}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
                 <span style={{ fontSize: 12.5 }}>Adventure Feed Categories:</span>
                 <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>

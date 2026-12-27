@@ -4,6 +4,34 @@ All notable changes to **Thornkeep: Age of Embers** are documented here. Release
 
 ---
 
+## [2.3.0-beta] — 2026-12-28
+
+> **Visual Overhaul & Workflow Update:** Introduces the hand-painted **Hero Portrait & Fighter Studio** (`12` relaxed standing bodies × `16` modular heads/helms, `18` presets, Auto-Outfit by gear style & custom offline upload), replaces all combat stages with **6 high-resolution (`1344×756`) seamless panoramic zone backdrops** with a translucent radial ground glaze, fixes **head-to-collar alignment, 19 right-facing enemy sprites, and bow orientation**, and adds streamlined local **dev, visual QA, sprite audit, and release workflows**.
+
+### Added — Hero Portrait & Fighter Studio
+- **Monster-Style Modular Painted Hero Composer:** Combine **12 relaxed standing painted bodies** (arms at sides, no boxing poses) with **16 modular heads & helms**, armor tints, and themed backdrops — matching the exact hand-painted style of Thornkeep's monsters.
+- **18 Curated Presets & Dual Live Previews:** Choose from 10 warrior and 8 artisan/folk presets with side-by-side **Portrait Bust** and **Combat Fighter** live previews.
+- **Auto-Outfit by Gear Style (`Off / Fighter Only / Both`):** Automatically swaps your hero's armor silhouette to match equipped Melee, Ranged, or Magic gear.
+- **Offline Custom Portrait Upload & Cropper:** Import and crop any local image completely offline; safely falls back to painted defaults if empty or invalid.
+
+### Added — 6 High-Resolution Seamless Panoramic Zone Backdrops
+- **4× Resolution Upgrade & 2 New Dedicated Stages:** Replaced all 4 legacy `672×378` backdrops (`zone_woods`, `zone_crypts`, `zone_citadel`, `zone_void`) and added dedicated panoramic art for **Dreadspire Ridge** (`zone_drake_ridge`) and **Astral Sanctum** (`zone_sanctum`) at crisp `1344×756` WebP.
+
+### Changed — Seamless Arena Ground & Rendering Quality
+- **Translucent Radial Ground Glaze:** Replaced the opaque dark floor slab in `BattleArena3D` with a soft translucent radial glaze centered on the camera ray (`y = 0.72`, cover overscan) with mipmaps and anisotropic filtering so fighters stand naturally on the painted terrain at both `16:9` and ultrawide resolutions.
+
+### Fixed — Combat Visuals & Alignment
+- **Calibrated Head-to-Collar Alignment:** Tuned collar anchors across all 12 bodies and offsets across all 16 heads/helms with a subtle bottom-edge neck fade and tightened collar drop shadow in `heroCompositor.ts`.
+- **Mirrored Right-Facing Enemies & Bosses (19 Sprites):** Added lossless runtime horizontal mirroring via `RIGHT_FACING_ENEMY_SPRITES` across both 3D WebGL and Classic 2D combat so every monster and boss stands on the right facing **left** toward the hero.
+- **Weapon Transparency & Bow Orientation:** Cleaned `item_bow.webp` and `item_staff.webp` transparency and rotated bows to curve right toward enemies with draw/release recoil across 3D and 2D arenas.
+- **Legacy 3D Save Migration:** Reverted experimental 3D primitive/chibi models in favor of crisp HD-2.5D solid painted heroes; legacy `'model3d'` saves migrate cleanly to `'fighter'`.
+
+### Added — Developer Tooling & QA Workflows
+- **Project Rules & Release Runbook:** Added `AGENTS.md` and `.agents/skills/release-thornkeep/SKILL.md`.
+- **One-Command Tooling:** Added `npm run dev` (hot-reload Electron), `npm run verify:visual` (offscreen WebGL QA with real `preload.js` + `webSecurity: true`), `npm run audit:sprites` (labeled contact sheets), and `npm run release:prep` (version bump, validation, packaging & SHA-256 summary).
+
+---
+
 ## [2.2.0-beta] — 2026-12-27
 
 > **Polish, Balance & Architecture Update:** Rolls up **all 6 balance upgrades** (Pet 30% Collection Aura, per-weapon relative Attack Speed floor, multiplicative Golden Frenzy speed + Triple Loot overflow, World Tier IV–V tuning + Sovereign Bulwark Boss HP, Overforge Gold scaling + **Royal Treasury Gold Sink**, and 12 dungeon monsters + 3 Pinnacle Boss Pets) alongside the **Character Stats & Caps Breakdown**, **Active Boss Guard/Counterplay**, **Estimated Kill Time (`TTK`) & Player DPS**, **1-Click Collect All Ready**, **Richer Offline Report**, **Rolling 3-Backup Save Rotation**, **Opt-In Update Checker**, **Mute When Minimized**, **`❖ Pinnacle` Drop Fanfare**, **GitHub Actions CI**, **`autoEquipBestTools` log fix**, and **targeted `useShallow` selectors + lazy `CombatView` code-splitting**.

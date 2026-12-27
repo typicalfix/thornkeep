@@ -4,13 +4,23 @@ import { describe, expect, it } from 'vitest';
 import { findSourceSkillForItem, getActionsForSkill } from '../src/data/actions';
 import { EARLY_GAME_STEPS } from '../src/data/guideSteps';
 import { getBestiaryBonuses, getDungeonFloorAffix, getPetBondInfo } from '../src/data/progressionSystems';
-import { HERO_PORTRAITS, resolveCombatHeroSprite } from '../src/components/CharacterCreator';
+import { HERO_PORTRAITS, resolveCombatHeroSprite, resolveHeroPortraitSrc } from '../src/components/CharacterCreator';
+import {
+  applyPaintedPreset,
+  getGearOutfitStyle,
+  outfitForCombatStyle,
+  PAINTED_BODIES,
+  PAINTED_HEADS,
+  PAINTED_HERO_PRESETS,
+  randomizePaintedHero,
+  resolvePaintedHero,
+} from '../src/data/paintedHero';
 import { getChestLuckyTriggerChance, getMonsterLuckyTriggerChance, LUCKY_DROP_TABLE, LUCKY_RELIC_IDS, rollLuckyDropTable, SKILLING_PIECE_IDS } from '../src/data/luckyDropTable';
 import { APP_VERSION } from '../src/data/version';
 import { ALL_MONSTERS, buildScaledDungeonEnemy, COMBAT_ZONES, DUNGEONS, DUNGEONS_BY_ID, getWorldTierDef, MONSTERS, WORLD_BOSSES, WORLD_TIERS } from '../src/data/combat';
 import { COLLECTION_MILESTONES, getCollectionLogScore, getUnlockedCollectionMilestones } from '../src/data/collectionMilestones';
 import { ALL_ITEMS, ARMOR_SETS, getEquipmentStyleTag, getItemTags, getItemTierKey, getPrimaryItemTag, isEternalItemId, isPinnacleItemId, isRebirthKeptItemId, ITEM_TAG_META, ITEMS, MAX_INVENTORY_SLOTS, MAX_LOOT_BOX_SLOTS, PINNACLE_ITEMS, toEternalId, toShinyId, UNIQUE_DROP_ITEMS } from '../src/data/items';
-import { SPRITE_PATHS } from '../src/data/spriteMap';
+import { RIGHT_FACING_ENEMY_SPRITES, shouldFlipEnemySprite, SPRITE_PATHS } from '../src/data/spriteMap';
 import { getBankTabIcon, getOrderedBankTabItemIds, itemMatchesBankRule, RECOMMENDED_BANK_SETUP, resolveItemBankTabId } from '../src/data/bankTabRules';
 import { sortRecordByMode } from '../src/data/itemSort';
 import { buildItemModifierBadges, buildItemTooltipLines } from '../src/data/itemTooltip';
@@ -2293,9 +2303,9 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     expect(affix20!.name.length).toBeGreaterThan(0);
   });
 
-  it('keeps APP_VERSION in sync with package.json (2.2.0-beta)', () => {
+  it('keeps APP_VERSION in sync with package.json (2.3.0-beta)', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8')) as { version: string };
-    expect(APP_VERSION).toBe('2.2.0-beta');
+    expect(APP_VERSION).toBe('2.3.0-beta');
     expect(pkg.version).toBe(APP_VERSION);
   });
 
@@ -2769,6 +2779,13 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
 
     st.settings.combatHeroDisplay = 'portrait';
     expect(importSaveString(exportSaveString(st), 1).settings.combatHeroDisplay).toBe('portrait');
+
+    const legacyJson = JSON.stringify({
+      ...st,
+      settings: { ...st.settings, combatHeroDisplay: 'model3d' },
+    });
+    const legacyB64 = Buffer.from(legacyJson, 'utf-8').toString('base64');
+    expect(importSaveString(legacyB64, 1).settings.combatHeroDisplay).toBe('fighter');
   });
 
   it('ships 15 bespoke v2.1.0-beta monster/boss WebP sprites and registers them in SPRITE_PATHS', () => {
@@ -3095,5 +3112,147 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     expect(restored.settings.muteWhenMinimized).toBe(true);
     expect(() => soundEngine.play('pinnacle')).not.toThrow();
     expect(() => soundEngine.setWindowHidden(true)).not.toThrow();
+  });
+});
+
+describe('Monster-Style Painted Hero System & Custom Upload', () => {
+  it('ships all 16 painted heads and 12 painted bodies under public/assets/sprites/hero_parts/', () => {
+    expect(PAINTED_HEADS).toHaveLength(16);
+    expect(PAINTED_BODIES).toHaveLength(12);
+    for (const h of PAINTED_HEADS) {
+      const diskPath = path.join(process.cwd(), 'public', h.src.replace(/^\.\//, ''));
+      expect(fs.existsSync(diskPath), `Missing head asset: ${diskPath}`).toBe(true);
+    }
+    for (const b of PAINTED_BODIES) {
+      const diskPath = path.join(process.cwd(), 'public', b.src.replace(/^\.\//, ''));
+      expect(fs.existsSync(diskPath), `Missing body asset: ${diskPath}`).toBe(true);
+    }
+  });
+
+  it('defines 18 distinct curated presets mapped cleanly across warriors and artisans', () => {
+    expect(PAINTED_HERO_PRESETS).toHaveLength(18);
+    expect(HERO_PORTRAITS).toHaveLength(18);
+    const combos = new Set<string>();
+    const base = createInitialState(1).characterAppearance;
+    for (const preset of PAINTED_HERO_PRESETS) {
+      const app = applyPaintedPreset(base, preset);
+      const res = resolvePaintedHero(app);
+      expect(res.head.id).toBe(preset.config.headId);
+      expect(res.body.outfitId).toBe(preset.config.outfitId);
+      expect(res.bodyType).toBe(preset.bodyType);
+      expect(combos.has(res.cacheKey)).toBe(false);
+      combos.add(res.cacheKey);
+    }
+  });
+
+  it('upgrades legacy saves missing paintedHero to their matching heroPortraitId preset', () => {
+    const legacy = createInitialState(1);
+    legacy.characterAppearance = {
+      bodyType: 'masculine',
+      skinTone: '#e2bd9b',
+      hairStyle: 'short',
+      hairColor: '#1d212b',
+      eyeColor: '#f2b84b',
+      origin: 'ironclad',
+      heroPortraitId: 'blacksmith',
+    };
+    const migrated = importSaveString(exportSaveString(legacy), 1);
+    expect(migrated.characterAppearance.paintedHero).toBeUndefined();
+    const resolved = resolvePaintedHero(migrated.characterAppearance);
+    expect(resolved.head.id).toBe('m_smith');
+    expect(resolved.body.outfitId).toBe('apron');
+  });
+
+  it('supports custom uploaded portrait data URLs and safely falls back when empty or invalid', () => {
+    const st = createInitialState(1);
+    const fakeCustom = 'data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=';
+    st.characterAppearance.portraitMode = 'custom';
+    st.characterAppearance.customPortraitDataUrl = fakeCustom;
+    expect(resolveHeroPortraitSrc(st.characterAppearance)).toBe(fakeCustom);
+
+    const restored = importSaveString(exportSaveString(st), 1);
+    expect(restored.characterAppearance.portraitMode).toBe('custom');
+    expect(restored.characterAppearance.customPortraitDataUrl).toBe(fakeCustom);
+
+    st.characterAppearance.customPortraitDataUrl = 'javascript:alert(1)';
+    expect(resolveHeroPortraitSrc(st.characterAppearance)).toContain('hero_parts/');
+    st.characterAppearance.customPortraitDataUrl = null;
+    expect(resolveHeroPortraitSrc(st.characterAppearance)).toContain('hero_parts/');
+  });
+
+  it('randomizes painted heroes into valid head, outfit, tint, and backdrop configs', () => {
+    const base = createInitialState(1).characterAppearance;
+    for (let i = 0; i < 12; i++) {
+      const rand = randomizePaintedHero(base);
+      expect(rand.portraitMode).toBe('modular');
+      expect(rand.paintedHero).toBeDefined();
+      const res = resolvePaintedHero(rand);
+      expect(PAINTED_HEADS.some((h) => h.id === res.head.id)).toBe(true);
+      expect(PAINTED_BODIES.some((b) => b.key === res.body.key)).toBe(true);
+      const fighter = resolveCombatHeroSprite(rand, 'melee');
+      expect(fighter.src.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('auto-switches outfits based on equipped gear style according to AutoOutfitMode (off / fighter_only / both)', () => {
+    expect(outfitForCombatStyle('melee')).toBe('plate');
+    expect(outfitForCombatStyle('ranged')).toBe('leather');
+    expect(outfitForCombatStyle('magic')).toBe('robes');
+
+    expect(getGearOutfitStyle({ weapon: 'oak_bow' }, 'melee', ITEMS)).toBe('ranged');
+    expect(getGearOutfitStyle({ weapon: 'astral_staff' }, 'melee', ITEMS)).toBe('magic');
+    expect(getGearOutfitStyle({ body: 'iron_body', weapon: 'oak_bow' }, 'ranged', ITEMS)).toBe('melee');
+
+    const base = createInitialState(1);
+    base.characterAppearance.paintedHero = {
+      headId: 'm_smith',
+      outfitId: 'apron',
+      armorTint: 'original',
+      autoOutfitMode: 'off',
+      bgStyle: 'ember',
+      bgColor: '#362118',
+    };
+    expect(resolvePaintedHero(base.characterAppearance, { gearStyle: 'ranged', target: 'fighter' }).config.outfitId).toBe('apron');
+    expect(resolvePaintedHero(base.characterAppearance, { gearStyle: 'ranged', target: 'portrait' }).config.outfitId).toBe('apron');
+
+    base.characterAppearance.paintedHero.autoOutfitMode = 'fighter_only';
+    expect(resolvePaintedHero(base.characterAppearance, { gearStyle: 'ranged', target: 'fighter' }).config.outfitId).toBe('leather');
+    expect(resolvePaintedHero(base.characterAppearance, { gearStyle: 'ranged', target: 'portrait' }).config.outfitId).toBe('apron');
+
+    base.characterAppearance.paintedHero.autoOutfitMode = 'both';
+    expect(resolvePaintedHero(base.characterAppearance, { gearStyle: 'magic', target: 'fighter' }).config.outfitId).toBe('robes');
+    expect(resolvePaintedHero(base.characterAppearance, { gearStyle: 'magic', target: 'portrait' }).config.outfitId).toBe('robes');
+
+    const restored = importSaveString(exportSaveString(base), 1);
+    expect(restored.characterAppearance.paintedHero?.autoOutfitMode).toBe('both');
+  });
+
+  it('flags right-facing enemy sprites for horizontal mirroring in combat', () => {
+    expect(RIGHT_FACING_ENEMY_SPRITES.size).toBe(19);
+    for (const key of RIGHT_FACING_ENEMY_SPRITES) {
+      expect(SPRITE_PATHS[key], `Missing SPRITE_PATHS entry for ${key}`).toBeTruthy();
+    }
+    expect(shouldFlipEnemySprite('mon_bone_archer')).toBe(true);
+    expect(shouldFlipEnemySprite('mon_obsidian_drake')).toBe(true);
+    expect(shouldFlipEnemySprite('boss_veyla')).toBe(true);
+    expect(shouldFlipEnemySprite('mon_cinder_archer')).toBe(false);
+  });
+
+  it('ships 6 high-resolution panoramic zone backdrops (>=1024px wide WebP) registered in SPRITE_PATHS', () => {
+    const backdropKeys = ['zone_woods', 'zone_crypts', 'zone_citadel', 'zone_drake_ridge', 'zone_void', 'zone_sanctum'] as const;
+    for (const k of backdropKeys) {
+      expect(SPRITE_PATHS[k], `Missing backdrop key ${k}`).toBeTruthy();
+      const diskPath = path.join(process.cwd(), 'public', SPRITE_PATHS[k].replace(/^\.\//, ''));
+      expect(fs.existsSync(diskPath), `Missing backdrop file ${diskPath}`).toBe(true);
+      const buf = fs.readFileSync(diskPath);
+      expect(buf.subarray(0, 4).toString('ascii')).toBe('RIFF');
+      expect(buf.subarray(8, 12).toString('ascii')).toBe('WEBP');
+      const chunk = buf.subarray(12, 16).toString('ascii');
+      let width = 0;
+      if (chunk === 'VP8X') width = 1 + (buf[24] | (buf[25] << 8) | (buf[26] << 16));
+      else if (chunk === 'VP8 ') width = buf.readUInt16LE(26) & 0x3fff;
+      else if (chunk === 'VP8L') width = (buf.readUInt32LE(21) & 0x3fff) + 1;
+      expect(width, `${k} width (${width}) should be >= 1024px`).toBeGreaterThanOrEqual(1024);
+    }
   });
 });

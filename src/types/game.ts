@@ -46,7 +46,77 @@ export interface CombatXpTargets {
 }
 
 export type CharacterOriginId = 'ironclad' | 'grovestalker' | 'riftscholar' | 'nomad';
-export type HairStyleId = 'short' | 'long' | 'braided' | 'ponytail' | 'hooded' | 'bald';
+export type HairStyleId =
+  | 'short'
+  | 'long'
+  | 'braided'
+  | 'ponytail'
+  | 'hooded'
+  | 'bald'
+  | 'swept'
+  | 'wild'
+  | 'bob';
+
+export type PortraitMode = 'modular' | 'custom';
+
+export type PaintedHeadId =
+  | 'greathelm'
+  | 'horned'
+  | 'ranger_hood'
+  | 'necro_cowl'
+  | 'wizard_hat'
+  | 'coif'
+  | 'tricorne'
+  | 'bandana'
+  | 'm_veteran'
+  | 'm_paladin'
+  | 'm_smith'
+  | 'm_elder'
+  | 'f_maiden'
+  | 'f_huntress'
+  | 'f_mystic'
+  | 'f_envoy';
+
+export type PaintedOutfitId = 'plate' | 'leather' | 'robes' | 'apron' | 'noble' | 'shroud';
+
+export type ArmorTintId =
+  | 'original'
+  | 'obsidian'
+  | 'crimson'
+  | 'emerald'
+  | 'sapphire'
+  | 'gilded'
+  | 'amethyst'
+  | 'ash';
+
+export type AutoOutfitMode = 'off' | 'fighter_only' | 'both';
+
+export interface PaintedHeroConfig {
+  headId: PaintedHeadId;
+  outfitId: PaintedOutfitId;
+  armorTint: ArmorTintId;
+  autoOutfitMode?: AutoOutfitMode;
+  bgStyle: 'keep' | 'moon' | 'ember' | 'forest' | 'sunburst' | 'void';
+  bgColor: string;
+}
+
+export interface ModularPortraitConfig {
+  faceShape: 'sharp' | 'noble' | 'broad' | 'weathered';
+  ears: 'human' | 'pointed';
+  eyeStyle: 'determined' | 'sharp' | 'weary' | 'glowing';
+  browStyle: 'stern' | 'calm' | 'fierce' | 'arched';
+  mouthStyle: 'stoic' | 'smirk' | 'grim' | 'serene';
+  beard: 'none' | 'stubble' | 'goatee' | 'full' | 'braided' | 'mustache';
+  mark: 'none' | 'eye_scar' | 'nose_scar' | 'warpaint' | 'runes' | 'soot' | 'eyepatch' | 'freckles';
+  outfit: 'plate' | 'leather' | 'robes' | 'cloak' | 'apron' | 'noble' | 'shroud' | 'tunic';
+  outfitColor: string;
+  trimColor: string;
+  headwear: 'none' | 'hood' | 'greathelm' | 'horned_helm' | 'coif' | 'wizard_hat' | 'circlet' | 'bandana' | 'tricorne' | 'laurel';
+  bgStyle: 'keep' | 'moon' | 'ember' | 'forest' | 'sunburst' | 'void';
+  bgColor: string;
+  accentColor: string;
+}
+
 export type HeroPortraitId =
   | 'male_melee'
   | 'female_melee'
@@ -75,6 +145,10 @@ export interface CharacterAppearance {
   eyeColor: string;
   origin: CharacterOriginId;
   heroPortraitId?: HeroPortraitId;
+  portraitMode?: PortraitMode;
+  portraitConfig?: ModularPortraitConfig;
+  paintedHero?: PaintedHeroConfig;
+  customPortraitDataUrl?: string | null;
 }
 
 export interface AdventureLogEntry {

@@ -44,7 +44,9 @@ import { REBIRTH_TRIALS_BY_ID, EMBER_ECHOES_BY_ID } from '../data/rebirthMechani
 import { isSalvageableItem } from '../engine/salvageEngine';
 import { Tooltip } from './Tooltip';
 import type { CombatXpSkill, ItemDef, LootRouteCategory, LootRouteMode, MonsterDef } from '../types/game';
-import { resolveCombatHeroSprite, resolveHeroPortraitSrc } from './CharacterCreator';
+import { getGearOutfitStyle } from '../data/paintedHero';
+import { useComposedHero } from '../engine/heroCompositor';
+import { shouldFlipEnemySprite } from '../data/spriteMap';
 import { Sprite } from './Sprite';
 
 const BattleArena3D = React.lazy(() => import('./BattleArena3D'));
@@ -176,7 +178,12 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
   const enemy = getActiveMonsterDef(state);
   const c = state.activeCombat;
 
-  const heroPortraitSrc = resolveHeroPortraitSrc(state.characterAppearance, state.combatStyle);
+  const gearStyle = getGearOutfitStyle(state.equipmentSets[state.activeEquipmentSet], state.combatStyle, ITEMS);
+  const { portraitSrc: heroPortraitSrc, fighterSrc: heroFighterSrc } = useComposedHero(
+    state.characterAppearance,
+    state.combatStyle,
+    gearStyle,
+  );
 
   const backdrop = (() => {
     if (c?.mode === 'dungeon' && c.dungeonId) return DUNGEONS_BY_ID[c.dungeonId]?.backdrop;
@@ -193,8 +200,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
       : null;
   const activeWeaponId = state.equipmentSets[state.activeEquipmentSet]?.weapon;
   const activeWeaponItem = activeWeaponId ? ITEMS[activeWeaponId] : null;
-  const combatHero = resolveCombatHeroSprite(state.characterAppearance, state.combatStyle);
-  const heroDisplayMode = state.settings.combatHeroDisplay ?? 'fighter';
+  const heroDisplayMode = state.settings.combatHeroDisplay === 'portrait' ? 'portrait' : 'fighter';
   const arenaZoneId = c?.zoneId ?? enemy?.zoneId ?? selectedZoneId;
   const arenaMode = state.settings.combatArenaMode ?? '3d';
   const use3D = arenaMode === '3d' && !webglFailed;
@@ -248,7 +254,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
               zoneId={arenaZoneId}
               backdropSrc={backdrop ?? './assets/sprites/backdrops/zone_woods.webp'}
               heroPortraitSrc={heroPortraitSrc}
-              heroFighterSrc={combatHero.src}
+              heroFighterSrc={heroFighterSrc}
               heroDisplayMode={heroDisplayMode}
               heroWeaponSpriteKey={activeWeaponItem?.spriteKey ?? null}
               heroWeaponFilter={activeWeaponItem?.spriteFilter}
@@ -486,8 +492,25 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
         <div className="battle-combatant">
           <div style={{ display: 'flex', alignItems: 'flex-end', gap: 10 }}>
             {heroDisplayMode === 'fighter' ? (
-              <div className="battle-enemy-frame">
-                <Sprite spriteKey={combatHero.spriteKey} size={156} />
+              <div className="battle-enemy-frame" style={{ position: 'relative' }}>
+                <img
+                  src={heroFighterSrc}
+                  alt={state.characterName}
+                  style={{ width: 162, height: 162, objectFit: 'contain', filter: 'drop-shadow(0 8px 16px rgba(0,0,0,0.68))' }}
+                />
+                {activeWeaponItem && (
+                  <div
+                    style={{
+                      position: 'absolute',
+                      right: 12,
+                      top: 44,
+                      transform: activeWeaponItem.spriteKey === 'item_bow' ? 'rotate(135deg)' : 'rotate(22deg)',
+                      pointerEvents: 'none',
+                    }}
+                  >
+                    <Sprite spriteKey={activeWeaponItem.spriteKey} filter={activeWeaponItem.spriteFilter} size={52} />
+                  </div>
+                )}
                 {c && c.lastPlayerHitSeq > 0 && c.lastDamageTaken > 0 && (
                   <div key={`p-${c.lastPlayerHitSeq}`} className="float-dmg" style={{ left: '42%', color: '#ff6e7f' }}>
                     -{c.lastDamageTaken}
@@ -604,6 +627,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                   spriteKey={enemy.spriteKey}
                   filter={enemyVariantFilter}
                   size={enemy.isBoss ? 168 : 148}
+                  style={shouldFlipEnemySprite(enemy.spriteKey) ? { transform: 'scaleX(-1)' } : undefined}
                 />
                 {isEnemyShiny && (
                   <span className="variant-badge variant-badge-shiny">

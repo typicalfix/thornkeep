@@ -22,7 +22,8 @@ import { formatNumber } from '../data/xp';
 import { useGameStore } from '../engine/gameStore';
 import { canRebirth } from '../engine/rebirthEngine';
 import type { NonCombatSkillId, ViewId } from '../types/game';
-import { resolveHeroPortraitSrc } from './CharacterCreator';
+import { getGearOutfitStyle } from '../data/paintedHero';
+import { useComposedHero } from '../engine/heroCompositor';
 import { EARLY_GAME_STEPS } from '../data/guideSteps';
 import { Sprite } from './Sprite';
 
@@ -38,10 +39,11 @@ const QUICK_SKILLS: NonCombatSkillId[] = [
 ];
 
 export const HomeView: React.FC = () => {
-  const { state, setView, stopActivity, harvestAllPlots, startZoneCombat, startWorldBoss, claimContract, collectAllReady } = useGameStore(
+  const { state, setView, setShowCharacterEditor, stopActivity, harvestAllPlots, startZoneCombat, startWorldBoss, claimContract, collectAllReady } = useGameStore(
     useShallow((s) => ({
       state: s.state,
       setView: s.setView,
+      setShowCharacterEditor: s.setShowCharacterEditor,
       stopActivity: s.stopActivity,
       harvestAllPlots: s.harvestAllPlots,
       startZoneCombat: s.startZoneCombat,
@@ -52,7 +54,8 @@ export const HomeView: React.FC = () => {
   );
   const [hideQuickGuide, setHideQuickGuide] = useState(false);
 
-  const heroPortrait = resolveHeroPortraitSrc(state.characterAppearance);
+  const gearStyle = getGearOutfitStyle(state.equipmentSets[state.activeEquipmentSet], state.combatStyle, ITEMS);
+  const { portraitSrc: heroPortrait } = useComposedHero(state.characterAppearance, state.combatStyle, gearStyle);
   const guideDoneCount = EARLY_GAME_STEPS.filter((st) => st.done(state)).length;
   const nextGuideStep = EARLY_GAME_STEPS.find((st) => !st.done(state)) ?? null;
 
@@ -109,9 +112,25 @@ export const HomeView: React.FC = () => {
       {/* Hero & Active Task Banner */}
       <div className="page-header" style={{ alignItems: 'stretch', flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 14, flex: '1 1 280px' }}>
-          <div style={{ width: 72, height: 72, borderRadius: 12, overflow: 'hidden', border: '2px solid var(--border-gold)', flexShrink: 0 }}>
-            <img src={heroPortrait} alt={state.characterName} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-          </div>
+          <button
+            type="button"
+            onClick={() => setShowCharacterEditor(true)}
+            title="Click to customize hero portrait & name"
+            aria-label="Customize hero portrait & name"
+            style={{
+              width: 72,
+              height: 72,
+              padding: 0,
+              borderRadius: 12,
+              overflow: 'hidden',
+              border: '2px solid var(--border-gold)',
+              flexShrink: 0,
+              cursor: 'pointer',
+              background: 'var(--bg-deep)',
+            }}
+          >
+            <img src={heroPortrait} alt={state.characterName} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+          </button>
           <div>
             <div style={{ fontSize: 13, color: 'var(--gold)', textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: 700 }}>
               Thornkeep Overview

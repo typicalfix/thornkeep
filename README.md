@@ -1,10 +1,10 @@
 # Thornkeep: Age of Embers
 
-> **Beta Status (`v2.2.0-beta`):** *Thornkeep: Age of Embers* is currently in active **Beta**. Gameplay systems, tier balance, and drop rates are actively being tuned based on feedback, and existing saves remain compatible across updates.
+> **Beta Status (`v2.3.0-beta`):** *Thornkeep: Age of Embers* is currently in active **Beta**. Gameplay systems, tier balance, and drop rates are actively being tuned based on feedback, and existing saves remain compatible across updates.
 
 **Thornkeep: Age of Embers** is a dark-fantasy native Windows idle RPG **inspired by Melvor Idle**, built with **Electron 35**, **Three.js (WebGL2)**, **React 18**, **Vite 6**, **Zustand 5**, and **TypeScript**.
 
-It blends classic interlocking idle-skill progression with original dark-fantasy worldbuilding, an **HD-2.5D Three.js animated combat arena**, **full-body style-matched painted heroes**, bespoke painted art for every monster and boss, isolated equipment loadouts, active risk-reward mechanics, and streamlined quality-of-life automation — with **no runes, no mastery-pool bloat, and no pay-to-win mechanics**.
+It blends classic interlocking idle-skill progression with original dark-fantasy worldbuilding, an **HD-2.5D Three.js animated combat arena**, **modular hand-painted Hero Portrait & Fighter Studio**, bespoke painted art for every monster and boss, isolated equipment loadouts, active risk-reward mechanics, and streamlined quality-of-life automation — with **no runes, no mastery-pool bloat, and no pay-to-win mechanics**.
 
 ---
 
@@ -27,13 +27,13 @@ When you download and run **`Thornkeep-Age-of-Embers-Portable.exe`**, Windows De
 ### Why this download is safe
 - **100% open source:** Every single line of game code, Electron shell logic, and packaging configuration is publicly auditable right here in this repository.
 - **Fully offline:** The game has **zero telemetry, zero ads, zero analytics, and zero external network requests**. All save data stays locally on your machine in `%APPDATA%\thornkeep-age-of-embers\saves\`.
-- **Verify the file hash (v2.2.0-beta):** Run this in PowerShell to confirm your download matches the official release asset:
+- **Verify the file hash (v2.3.0-beta):** Run this in PowerShell to confirm your download matches the official release asset:
   ```powershell
   Get-FileHash .\Thornkeep-Age-of-Embers-Portable.exe -Algorithm SHA256
   ```
   Expected SHA-256:
   ```text
-  184fa8abaebefdc6c356b1c299a335a51992c6fce8bf3d1cd41e271a4f8be1cd
+  b866142e95cd57cdaf86de6a3bb6edf547019b9bc2e66e08440c062041807caa
   ```
 - **Or build it yourself:** You can inspect the code and run directly from source using `npm install && npm start`, or build your own executable with `npm run package:portable`.
 - **Patch Notes:** See [CHANGELOG.md](CHANGELOG.md) or browse every version on the [GitHub Releases](https://github.com/typicalfix/thornkeep/releases) page.
@@ -48,7 +48,7 @@ When you download and run **`Thornkeep-Age-of-Embers-Portable.exe`**, Windows De
 | 3D Animated Combat Arena & Full-Body Heroes | Bank Vault, 5 Loadouts & 3 Tool Slots |
 | :---: | :---: |
 | ![3D Animated Combat Arena](docs/screenshots/combat.png) | ![Bank and Equipment Sets](docs/screenshots/bank.png) |
-| *HD-2.5D Three.js WebGL arena with full-bleed zone lighting, style-matched full-body hero, dual companion pets, Battle Overdrive, 64-slot Loot Box, filtered Adventure Feed & Inventory.* | *5 Loadouts, 3 dedicated Gathering Tool slots with Sync Tools, `∞ Eternal` & `✨ Emberforged` gear, Bounty gear, and custom auto-collect Bank tabs.* |
+| *HD-2.5D Three.js WebGL arena with 6 crisp `1344×756` seamless panoramic zone backdrops & translucent ground glaze, modular painted hero with Auto-Outfit, mirrored enemy facing, corrected weapon visuals, 64-slot Loot Box, filtered Adventure Feed & Inventory.* | *5 Loadouts, 3 dedicated Gathering Tool slots with Sync Tools, `∞ Eternal` & `✨ Emberforged` gear, Bounty gear, and custom auto-collect Bank tabs.* |
 
 | Buffed World Bosses, Shared XP & Ember Echoes | Mining, Skilling Blessings & Tool Pill |
 | :---: | :---: |
@@ -60,10 +60,10 @@ When you download and run **`Thornkeep-Age-of-Embers-Portable.exe`**, Windows De
 | ![Altar of Rebirth](docs/screenshots/rebirth.png) | ![Overview Dashboard](docs/screenshots/overview.png) |
 | *R1–R20 Ascension Milestones, Auto-Equip Best Tool, Overforge `+25/+30`, Dual Companion Pets, Emberforged Infusion, and Auto-Claim Events.* | *Track active battles, unopened chests, ready quests, Boss Bounties, and Instant Contracts at a glance.* |
 
-| Character Stats & Caps Breakdown | Classless 18-Portrait Character Creator |
+| Character Stats & Caps Breakdown | Hero Portrait & Fighter Studio |
 | :---: | :---: |
-| ![Character Stats and Caps Breakdown](docs/screenshots/stats.png) | ![Character Creator](docs/screenshots/character-creator.png) |
-| *Live combat DPS, weapon tempo & relative speed floor, Diminishing-Returns & Caps matrix, Active vs 30% Aura pets, and full Per-Source Modifier table.* | *10 warrior + 8 artisan/folk portraits with filter tabs — zero class stat bias, and your chosen silhouette matches your full-body combat hero.* |
+| ![Character Stats and Caps Breakdown](docs/screenshots/stats.png) | ![Hero Portrait and Fighter Studio](docs/screenshots/character-creator.png) |
+| *Live combat DPS, weapon tempo & relative speed floor, Diminishing-Returns & Caps matrix, Active vs 30% Aura pets, and full Per-Source Modifier table.* | *18 presets built from 12 relaxed standing bodies + 16 modular heads/helms with Auto-Outfit by gear style, armor tints, backdrops, and offline custom portrait upload.* |
 
 ---
 
@@ -80,7 +80,7 @@ Every skill shows its **live scaling passives** at the top of its screen, culmin
 
 ### Tactical Combat & Unified Auto-Heal
 
-- **HD-2.5D Three.js Animated Combat Arena & Full-Body Heroes:** WebGL2 perspective arena with full-bleed zone lighting, dynamic floor & rune circle, drifting ambient particles, dashes, weapon slash arcs, arrow volleys, arcane orbs, pet darts, hit recoil, Boss Phase 2 enrage shockwaves, and camera shake — plus **6 bespoke full-body painted combat heroes** (Masculine & Feminine × Melee / Ranged / Magic) that automatically match your active combat style and Character Creator silhouette. Includes instant **`3D` / `2D`** and **`Full-Body Hero` / `Portrait`** toggles in Settings, auto-pauses when minimized, and falls back gracefully to Classic 2D if WebGL is unavailable.
+- **HD-2.5D Three.js Animated Combat Arena & Painted Hero Studio:** WebGL2 perspective arena with **6 high-resolution (`1344×756`) seamless panoramic zone backdrops** (including dedicated Dreadspire Ridge & Astral Sanctum stages), a soft translucent radial ground glaze with mipmaps & anisotropic filtering (no hard floor cut-off on `16:9` or ultrawide displays), glowing rune circle, drifting ambient particles, dashes, weapon slash arcs, arrow volleys, arcane orbs, pet darts, hit recoil, Boss Phase 2 enrage shockwaves, and camera shake — plus a **modular hand-painted Hero Portrait & Fighter** (`12` relaxed standing bodies × `16` heads/helms) with **Auto-Outfit by gear style**, lossless runtime horizontal mirroring for right-facing enemies, and corrected bow orientation with draw/release recoil. Includes instant **`3D` / `2D`** and **`Full-Body Hero` / `Portrait`** toggles in Settings, auto-pauses when minimized, and falls back gracefully to Classic 2D if WebGL is unavailable.
 - **Balanced Max-Hit, DR/Lifesteal Caps, Active Boss Counterplay & `Stats & Caps` (`T`):** Smooth sqrt soft-caps on **Damage (`>60%`)**, **Global XP (`>150%`)**, **Gold (`>150%`)**, **Drop Rate (`>100%`)**, and **ASPD (`>80%`)** with per-weapon relative speed floors, **`70%` DR hard cap** (`74%` vs bosses), **`12%` Lifesteal cap** (`4%` HP/hit, `2%` vs bosses), optional **`🛡 Guard / Counter!`** during boss telegraphs, live **`TTK` / `DPS` / Sustain Readouts**, and a dedicated **Stats & Caps Breakdown** screen (`T`).
 - **Strict Combat Triangle:** Melee > Ranged > Magic > Melee, awarding accuracy, damage, and damage-reduction advantages/disadvantages.
 - **Shared Combat XP Training:** Click any combination of combat skills directly in the Combat bar (`TRAIN XP:`) to split XP evenly — **Attack / Strength / Defense** for Melee, **Ranged / Defense** for Ranged, and **Magic / Defense** for Magic. Every combat style remembers its own split independently.
@@ -116,7 +116,7 @@ Every skill shows its **live scaling passives** at the top of its screen, culmin
 
 ### Customization & Quality of Life
 
-- **18-Portrait Classless Character Creator:** 10 warrior archetypes + 8 artisan/neutral portraits (*Blacksmith*, *Apothecary*, *Merchant*, *Chef*, *Chronicler*, *Angler*, *Emissary*, *Wayfarer*) with filter tabs — switch anytime from the Bank.
+- **Hero Portrait & Fighter Studio (Classless):** 18 curated presets (10 warrior + 8 artisan/folk archetypes) assembled from **12 relaxed standing painted bodies** and **16 modular heads/helms**, with armor tints, backdrops, dual live **Portrait Bust + Combat Fighter** previews, **Auto-Outfit** by combat gear style (`Off / Fighter Only / Both`), and **offline custom portrait upload/cropper** — switch anytime from Overview or Bank.
 - **Collection Log (`L`) & Top-Bar Guide (`G`):** Quick-access buttons beside **Rebirth** tracking 10 permanent stacking milestone buffs, Bestiary kills, **Lucky Drop Table odds**, and **7 Skilling Outfits** (undiscovered pets stay hidden as `???`).
 - **11 UI Themes, OLED Black Mode & Live UI Scaling:** Switch across 11 curated dark & light themes, toggle true **`#000` OLED Black**, and scale `85%–140%` live from the top title bar.
 - **Top-Center Click-Through Toasts:** Notifications stack cleanly at the top center with duplicate coalescing (`×N`) and full click-through so they never block buttons.
@@ -195,10 +195,14 @@ npm test               # Run Vitest unit tests
 ## Scripts
 
 ```bash
+npm run dev              # Launch hot-reload Electron desktop preview
 npm run dev:renderer     # Start Vite renderer dev server
 npm run typecheck        # Type-check renderer and Electron main/preload
 npm test                 # Run Vitest unit tests
 npm run build            # Install sprites (if SPRITE_SOURCE_DIR is set), build renderer & Electron
+npm run verify:visual    # Capture offscreen WebGL QA scenes via Electron (-- --scenes ...)
+npm run audit:sprites    # Generate labeled sprite contact sheets (-- --group ...)
+npm run release:prep     # Bump version, run checks & build Windows portable exe (-- --version <semver>)
 npm run package:portable # Build single-file portable Windows exe under release/
 npm run package:win      # Build unpacked Windows executable under release/
 ```

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
-import { SPRITE_PATHS } from '../data/spriteMap';
+import { shouldFlipEnemySprite, SPRITE_PATHS } from '../data/spriteMap';
 import type { CombatStyle } from '../types/game';
 
 export interface BattleArena3DProps {
@@ -127,43 +127,20 @@ const ZONE_PALETTES: Record<string, ZonePalette> = {
   },
 };
 
-function createStoneFloorTexture(): THREE.CanvasTexture {
-  const size = 512;
+function createGroundGlazeTexture(): THREE.CanvasTexture {
+  const size = 256;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    const grad = ctx.createRadialGradient(size / 2, size / 2, 24, size / 2, size / 2, size / 2);
-    grad.addColorStop(0, '#a8a8b2');
-    grad.addColorStop(0.42, '#6d6f7a');
-    grad.addColorStop(0.75, '#353844');
-    grad.addColorStop(1, '#151720');
+    ctx.clearRect(0, 0, size, size);
+    const grad = ctx.createRadialGradient(size / 2, size / 2, 10, size / 2, size / 2, size / 2);
+    grad.addColorStop(0.0, 'rgba(0, 0, 0, 0.34)');
+    grad.addColorStop(0.55, 'rgba(0, 0, 0, 0.12)');
+    grad.addColorStop(1.0, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, size, size);
-
-    // Subtle stone flagstones & radial cracks
-    ctx.strokeStyle = 'rgba(12, 14, 22, 0.35)';
-    ctx.lineWidth = 2;
-    for (let r = 64; r <= 230; r += 48) {
-      ctx.beginPath();
-      ctx.arc(size / 2, size / 2, r, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2;
-      ctx.beginPath();
-      ctx.moveTo(size / 2 + Math.cos(a) * 44, size / 2 + Math.sin(a) * 44);
-      ctx.lineTo(size / 2 + Math.cos(a) * 248, size / 2 + Math.sin(a) * 248);
-      ctx.stroke();
-    }
-    for (let i = 0; i < 1400; i++) {
-      const x = Math.random() * size;
-      const y = Math.random() * size;
-      const alpha = Math.random() * 0.08;
-      ctx.fillStyle = Math.random() > 0.5 ? `rgba(255,255,255,${alpha})` : `rgba(0,0,0,${alpha})`;
-      ctx.fillRect(x, y, 2, 2);
-    }
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -442,12 +419,13 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
     }
 
     // Core procedural textures
-    const floorTex = createStoneFloorTexture();
+    const glazeTex = createGroundGlazeTexture();
     const shadowTex = createShadowTexture();
     const runeTex = createRuneRingTexture();
     const dotTex = createSoftDotTexture();
     const slashTex = createSlashArcTexture();
-    ownedTextures.push(floorTex, shadowTex, runeTex, dotTex, slashTex);
+    ownedTextures.push(glazeTex, shadowTex, runeTex, dotTex, slashTex);
+    const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 
     // Lighting
     const ambient = new THREE.AmbientLight(initPalette.ambientColor, initPalette.ambientIntensity);
@@ -474,24 +452,24 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
     let particleSpreadX = 14;
     const backdropGeo = new THREE.PlaneGeometry(1, 1);
     const backdropMat = new THREE.MeshBasicMaterial({
-      color: 0xc2c6d4,
+      color: 0xdbe0ec,
       fog: false,
     });
     const backdropMesh = new THREE.Mesh(backdropGeo, backdropMat);
-    backdropMesh.position.set(0, 2.6, -4.9);
+    backdropMesh.position.set(0, 0.72, -4.9);
     scene.add(backdropMesh);
 
-    // Arena floor (unit plane dynamically scaled to cover full width beyond frustum edges)
-    const floorGeo = new THREE.PlaneGeometry(1, 1);
-    const floorMat = new THREE.MeshStandardMaterial({
-      map: floorTex,
-      color: initPalette.floorTint,
-      roughness: 0.88,
-      metalness: 0.14,
+    // Seamless translucent radial ground glaze so fighters sit grounded directly on the painted terrain
+    const floorGeo = new THREE.PlaneGeometry(14, 7.5);
+    const floorMat = new THREE.MeshBasicMaterial({
+      map: glazeTex,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
     });
     const floorMesh = new THREE.Mesh(floorGeo, floorMat);
     floorMesh.rotation.x = -Math.PI / 2;
-    floorMesh.position.set(0, 0, -0.4);
+    floorMesh.position.set(0, 0.002, 0.1);
     scene.add(floorMesh);
 
     // Center Arena Rune Circle
@@ -595,10 +573,12 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
       alphaTest: 0.04,
       side: THREE.DoubleSide,
     });
-    const heroFighterMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.38, 2.38), heroFighterMat);
-    heroFighterMesh.position.set(0, 0.06, 0.02);
+    const heroFighterMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.42, 2.42), heroFighterMat);
+    heroFighterMesh.position.set(0, 0.04, 0.02);
     heroFighterMesh.visible = false;
     heroGroup.add(heroFighterMesh);
+    let heroFighterBaseScaleX = 1;
+    let heroFighterBaseScaleY = 1;
 
     const heroFloorRuneMat = new THREE.MeshBasicMaterial({
       map: runeTex,
@@ -878,7 +858,6 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
       ambient.intensity = p.ambientIntensity;
       keyLight.color.setHex(p.keyColor);
       rimLight.color.setHex(p.rimColor);
-      floorMat.color.setHex(p.floorTint);
       centerRuneMat.color.setHex(p.runeColor);
       ambMat.color.setHex(p.particleColor);
     }
@@ -891,6 +870,11 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
       if (p.backdropSrc && p.backdropSrc !== curBackdrop) {
         curBackdrop = p.backdropSrc;
         getTexture(p.backdropSrc, undefined, (tex, aspect) => {
+          tex.generateMipmaps = true;
+          tex.minFilter = THREE.LinearMipmapLinearFilter;
+          tex.magFilter = THREE.LinearFilter;
+          tex.anisotropy = maxAniso;
+          tex.needsUpdate = true;
           backdropMat.map = tex;
           backdropMat.needsUpdate = true;
           if (aspect > 0.2) {
@@ -904,21 +888,22 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
       heroFrame.visible = !showFighter;
       heroPortrait.visible = !showFighter;
       if (showFighter) {
-        weaponPivot.visible = false;
+        weaponPivot.position.set(0.68, 0.02, 0.18);
+        weaponPivot.scale.setScalar(0.86);
         if (p.heroFighterSrc && p.heroFighterSrc !== curHeroFighterSrc) {
           curHeroFighterSrc = p.heroFighterSrc;
           getTexture(p.heroFighterSrc, undefined, (tex, aspect) => {
             heroFighterMat.map = tex;
             heroFighterMat.needsUpdate = true;
             const safeAspect = Math.max(0.55, Math.min(1.65, aspect));
-            heroFighterMesh.scale.set(
-              safeAspect >= 1 ? 1 : safeAspect,
-              safeAspect >= 1 ? 1 / safeAspect : 1,
-              1,
-            );
+            heroFighterBaseScaleX = safeAspect >= 1 ? 1 : safeAspect;
+            heroFighterBaseScaleY = safeAspect >= 1 ? 1 / safeAspect : 1;
+            heroFighterMesh.scale.set(heroFighterBaseScaleX, heroFighterBaseScaleY, 1);
           });
         }
       } else {
+        weaponPivot.position.set(0.84, -0.08, 0.18);
+        weaponPivot.scale.setScalar(1);
         if (p.heroPortraitSrc && p.heroPortraitSrc !== curHeroSrc) {
           curHeroSrc = p.heroPortraitSrc;
           getTexture(p.heroPortraitSrc, undefined, (tex) => {
@@ -926,22 +911,31 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
             heroMat.needsUpdate = true;
           });
         }
-        const wKey = `${p.heroWeaponSpriteKey ?? ''}|${p.heroWeaponFilter ?? ''}`;
-        if (wKey !== curWeaponKey) {
-          curWeaponKey = wKey;
-          const src = p.heroWeaponSpriteKey ? SPRITE_PATHS[p.heroWeaponSpriteKey] : '';
-          if (src) {
-            getTexture(src, p.heroWeaponFilter, (tex) => {
-              weaponMat.map = tex;
-              weaponMat.opacity = 1;
-              weaponMat.needsUpdate = true;
-            });
-          } else {
-            weaponMat.opacity = 0;
-          }
-        }
-        weaponPivot.visible = Boolean(p.heroWeaponSpriteKey);
       }
+      // Equip & animate player weapon in fighter & portrait modes
+      const isBow = (p.heroWeaponSpriteKey ?? '').toLowerCase().includes('bow');
+      if (isBow) {
+        weaponMesh.rotation.z = -Math.PI * 0.72;
+        weaponMesh.position.set(0.1, 0.14, 0);
+      } else {
+        weaponMesh.rotation.z = 0;
+        weaponMesh.position.set(0.18, 0.28, 0);
+      }
+      const wKey = `${p.heroWeaponSpriteKey ?? ''}|${p.heroWeaponFilter ?? ''}`;
+      if (wKey !== curWeaponKey) {
+        curWeaponKey = wKey;
+        const src = p.heroWeaponSpriteKey ? SPRITE_PATHS[p.heroWeaponSpriteKey] : '';
+        if (src) {
+          getTexture(src, p.heroWeaponFilter, (tex) => {
+            weaponMat.map = tex;
+            weaponMat.opacity = 1;
+            weaponMat.needsUpdate = true;
+          });
+        } else {
+          weaponMat.opacity = 0;
+        }
+      }
+      weaponPivot.visible = Boolean(p.heroWeaponSpriteKey);
       const p1Key = `${p.activePet?.spriteKey ?? ''}|${p.activePet?.spriteFilter ?? ''}`;
       if (p1Key !== curPet1Key) {
         curPet1Key = p1Key;
@@ -991,13 +985,15 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
           curEnemyKey = eKey;
           const src = SPRITE_PATHS[p.enemy.spriteKey];
           const sizeBase = p.enemy.isBoss ? 2.95 : 2.32;
+          const enemySpriteKey = p.enemy.spriteKey;
+          const flipSign = shouldFlipEnemySprite(enemySpriteKey) ? -1 : 1;
           if (src) {
             getTexture(src, p.enemy.spriteFilter, (tex, aspect) => {
               enemyMat.map = tex;
               enemyMat.needsUpdate = true;
               const safeAspect = Math.max(0.55, Math.min(1.65, aspect));
               enemySprite.scale.set(
-                safeAspect >= 1 ? sizeBase / 2.35 : (sizeBase * safeAspect) / 2.35,
+                (safeAspect >= 1 ? sizeBase / 2.35 : (sizeBase * safeAspect) / 2.35) * flipSign,
                 safeAspect >= 1 ? sizeBase / (2.35 * safeAspect) : sizeBase / 2.35,
                 1,
               );
@@ -1169,20 +1165,17 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
       const fovRad = THREE.MathUtils.degToRad(34);
       const tanHalf = Math.tan(fovRad / 2);
 
-      // Cover-scale backdrop at z = -4.9 with 1.24x overscan so parallax/shake never expose edges
+      // Center backdrop on camera ray at z = -4.9 with 1.16x overscan so painted terrain fills top-to-bottom on any aspect ratio
       const bdDist = baseCamPos.z - backdropMesh.position.z;
       const visH = 2 * tanHalf * bdDist;
       const visW = visH * camera.aspect;
-      const minW = visW * 1.24;
-      const minH = visH * 1.24;
+      const minW = visW * 1.16;
+      const minH = visH * 1.16;
       const bdW = Math.max(minW, minH * backdropAspect);
       const bdH = bdW / backdropAspect;
       backdropMesh.scale.set(bdW, bdH, 1);
-      backdropMesh.position.y = Math.max(2.15, bdH * 0.24);
+      backdropMesh.position.y = 0.72;
 
-      // Keep floor running well past both viewport edges
-      const floorW = Math.max(40, visW * 1.85);
-      floorMesh.scale.set(floorW, 22, 1);
       particleSpreadX = Math.max(14, visW * 0.88);
 
       // Adapt fighter spacing gently for wider monitors without over-stretching melee dashes
@@ -1277,7 +1270,17 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
 
       // ---- Hero Transform & Aura ----
       let hx = HERO_HOME.x;
-      let hy = HERO_HOME.y + Math.sin(t * 2.2) * 0.055;
+      // Keep full-body painted fighter grounded with subtle breathing sway; portrait floats gently
+      let hy = heroFighterMesh.visible ? HERO_HOME.y : HERO_HOME.y + Math.sin(t * 2.2) * 0.055;
+      if (heroFighterMesh.visible) {
+        const breathe = Math.sin(t * 2.4);
+        heroFighterMesh.scale.set(
+          heroFighterBaseScaleX * (1 - breathe * 0.008),
+          heroFighterBaseScaleY * (1 + breathe * 0.014),
+          1,
+        );
+        heroFighterMesh.position.y = 0.04 + breathe * 0.016;
+      }
       let hz = HERO_HOME.z;
       let hRotZ = 0;
 
@@ -1342,16 +1345,29 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
       }
       heroFloorRune.position.set(hx, 0.03, hz);
 
-      // Weapon bob & swing
+      // Weapon bob, draw recoil & swing
+      const baseWeaponX = heroFighterMesh.visible ? 0.68 : 0.84;
+      const isBowEquipped = (p.heroWeaponSpriteKey ?? '').toLowerCase().includes('bow');
       weaponPivot.position.y = -0.06 + Math.sin(t * 3.1) * 0.08;
       if (anim.weaponSwingTimer > 0) {
         anim.weaponSwingTimer = Math.max(0, anim.weaponSwingTimer - dt);
         const wp = 1 - anim.weaponSwingTimer / 0.34;
-        weaponPivot.rotation.z = p.combatStyle === 'melee'
-          ? 0.95 - Math.sin(wp * Math.PI) * 2.4
-          : -Math.sin(wp * Math.PI) * 0.55;
+        if (isBowEquipped) {
+          weaponPivot.position.x = baseWeaponX - Math.sin(wp * Math.PI) * 0.16;
+          weaponPivot.rotation.z = Math.sin(wp * Math.PI) * 0.12;
+        } else {
+          weaponPivot.position.x = baseWeaponX;
+          weaponPivot.rotation.z = p.combatStyle === 'melee'
+            ? 0.95 - Math.sin(wp * Math.PI) * 2.4
+            : -Math.sin(wp * Math.PI) * 0.55;
+        }
       } else {
-        weaponPivot.rotation.z = THREE.MathUtils.lerp(weaponPivot.rotation.z, p.combatStyle === 'melee' ? 0.22 : 0.05, dt * 8);
+        weaponPivot.position.x = THREE.MathUtils.lerp(weaponPivot.position.x, baseWeaponX, dt * 10);
+        weaponPivot.rotation.z = THREE.MathUtils.lerp(
+          weaponPivot.rotation.z,
+          isBowEquipped ? 0.02 : p.combatStyle === 'melee' ? 0.22 : 0.05,
+          dt * 8,
+        );
       }
 
       // ---- Pets ----

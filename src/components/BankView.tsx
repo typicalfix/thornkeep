@@ -44,7 +44,8 @@ import { useGameStore } from '../engine/gameStore';
 import { computeModifiers, getCachedUiModifiers } from '../engine/modifiers';
 import { formatSalvagePreviewLines, isSalvageableItem, ownsEternalVariant, ownsShinyOrEternalVariant } from '../engine/salvageEngine';
 import type { AutoFilterMode, BankTabRule, EquipmentSetIndex, EquipmentSlot, EquipmentTag, ItemDef, SortMode } from '../types/game';
-import { resolveHeroPortraitSrc } from './CharacterCreator';
+import { getGearOutfitStyle } from '../data/paintedHero';
+import { useComposedHero } from '../engine/heroCompositor';
 import { Sprite } from './Sprite';
 import { Tooltip } from './Tooltip';
 
@@ -220,7 +221,8 @@ export const BankView: React.FC = () => {
     [state, isEditingActiveSet, safeEditingIdx],
   );
   const loadout = state.equipmentSets[safeEditingIdx];
-  const heroPortrait = resolveHeroPortraitSrc(state.characterAppearance);
+  const gearStyle = getGearOutfitStyle(state.equipmentSets[state.activeEquipmentSet], state.combatStyle, ITEMS);
+  const { portraitSrc: heroPortrait } = useComposedHero(state.characterAppearance, state.combatStyle, gearStyle);
   const bankTabs = state.bankTabs ?? [];
   const autoOpenOwned = (state.qolUpgrades.qol_auto_open_chests ?? 0) >= 1;
   const autoSellOwned = (state.qolUpgrades.qol_auto_sell ?? 0) >= 1;

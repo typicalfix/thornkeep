@@ -1,5 +1,7 @@
 import { ITEMS } from '../data/items';
 import { createInitialContracts } from '../data/contracts';
+import { DEFAULT_MODULAR_PORTRAIT_CONFIG } from '../data/modularPortrait';
+import { DEFAULT_PAINTED_HERO_CONFIG } from '../data/paintedHero';
 import { ALL_SKILL_IDS } from '../data/skills';
 import { createDefaultCombatXpTargets, sanitizeCombatXpTargets } from './combatEngine';
 import { createDefaultAutoLootRules } from './salvageEngine';
@@ -52,11 +54,15 @@ export const SAVE_VERSION = 2;
 export function defaultAppearance(): CharacterAppearance {
   return {
     bodyType: 'masculine',
-    skinTone: '#e2bd9b',
+    skinTone: '#d4a682',
     hairStyle: 'short',
-    hairColor: '#1d212b',
-    eyeColor: '#f2b84b',
+    hairColor: '#2c221d',
+    eyeColor: '#d9a441',
     origin: 'ironclad',
+    portraitMode: 'modular',
+    portraitConfig: { ...DEFAULT_MODULAR_PORTRAIT_CONFIG },
+    paintedHero: { ...DEFAULT_PAINTED_HERO_CONFIG },
+    customPortraitDataUrl: null,
   };
 }
 
@@ -307,7 +313,26 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
     version: SAVE_VERSION,
     saveSlot: slot,
     characterCreated: parsed.characterCreated ?? false,
-    characterAppearance: { ...base.characterAppearance, ...(parsed.characterAppearance ?? {}) },
+    characterAppearance: (() => {
+      const rawApp = parsed.characterAppearance;
+      if (!rawApp) return base.characterAppearance;
+      const hasConfig = Boolean(rawApp.portraitConfig);
+      return {
+        ...base.characterAppearance,
+        ...rawApp,
+        portraitMode: rawApp.portraitMode ?? 'modular',
+        portraitConfig: hasConfig
+          ? { ...DEFAULT_MODULAR_PORTRAIT_CONFIG, ...rawApp.portraitConfig }
+          : undefined,
+        paintedHero: rawApp.paintedHero
+          ? { ...DEFAULT_PAINTED_HERO_CONFIG, ...rawApp.paintedHero }
+          : undefined,
+        customPortraitDataUrl:
+          typeof rawApp.customPortraitDataUrl === 'string' && rawApp.customPortraitDataUrl.startsWith('data:image/')
+            ? rawApp.customPortraitDataUrl
+            : null,
+      };
+    })(),
     skills: validSkills,
     inventory: { ...(parsed.inventory ?? {}) },
     lootBox: { ...(parsed.lootBox ?? {}) },

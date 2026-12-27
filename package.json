@@ -1,10 +1,11 @@
 {
   "name": "thornkeep-age-of-embers",
   "productName": "Thornkeep - Age of Embers",
-  "version": "2.2.0-beta",
+  "version": "2.3.0-beta",
   "description": "Dark-fantasy native Windows idle RPG inspired by Melvor Idle featuring an HD-2.5D Three.js animated combat arena, full-body style-matched combat heroes, 21 interlocking skills, 52 bespoke monsters & bosses, R1–R20 Rebirth progression, and 11 themes + OLED Black.",
   "main": "dist-electron/main.js",
   "scripts": {
+    "dev": "node scripts/dev-electron.mjs",
     "dev:renderer": "vite",
     "sprites:install": "node scripts/install-new-sprites.mjs",
     "build:renderer": "node scripts/install-new-sprites.mjs && vite build",
@@ -13,6 +14,9 @@
     "start": "npm run build && electron .",
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.electron.json --noEmit",
+    "verify:visual": "electron scripts/verify-visual.cjs",
+    "audit:sprites": "electron scripts/audit-sprites.cjs",
+    "release:prep": "node scripts/prepare-release.mjs",
     "package:win": "npm run build && node scripts/package-win.mjs",
     "package:portable": "npm run build && electron-builder --win portable --x64 --publish never"
   },

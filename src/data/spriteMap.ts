@@ -36,7 +36,9 @@ export const SPRITE_PATHS: Record<string, string> = {
   zone_woods: './assets/sprites/backdrops/zone_woods.webp',
   zone_crypts: './assets/sprites/backdrops/zone_crypts.webp',
   zone_citadel: './assets/sprites/backdrops/zone_citadel.webp',
+  zone_drake_ridge: './assets/sprites/backdrops/zone_drake_ridge.webp',
   zone_void: './assets/sprites/backdrops/zone_void.webp',
+  zone_sanctum: './assets/sprites/backdrops/zone_sanctum.webp',
 
   // World Bosses (9 bespoke bosses)
   boss_kaelith: './assets/sprites/bosses/boss_kaelith.webp',
@@ -197,4 +199,30 @@ export const SPRITE_PATHS: Record<string, string> = {
 
 export function spriteUrl(key: string): string {
   return SPRITE_PATHS[key] ?? SPRITE_PATHS.app_icon;
+}
+
+export const RIGHT_FACING_ENEMY_SPRITES: ReadonlySet<string> = new Set([
+  'mon_dire_wolf',
+  'mon_crypt_wraith',
+  'mon_shadow_assassin',
+  'mon_cinder_hound',
+  'mon_starbound_sentinel',
+  'mon_thorn_sprite',
+  'mon_briar_boar',
+  'mon_bandit_cutthroat',
+  'mon_barrow_knight',
+  'mon_bone_archer',
+  'mon_mummy_priest',
+  'mon_ash_imp',
+  'mon_obsidian_drake',
+  'mon_spire_harpy',
+  'mon_wyrm_cultist',
+  'mon_rift_horror',
+  'mon_dawn_valkyrie',
+  'boss_serath',
+  'boss_veyla',
+]);
+
+export function shouldFlipEnemySprite(spriteKey: string): boolean {
+  return RIGHT_FACING_ENEMY_SPRITES.has(spriteKey);
 }
