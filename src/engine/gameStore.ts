@@ -21,6 +21,7 @@ import {
   CHALLENGES,
   EMBER_ECHOES_BY_ID,
   getChallengeProgress,
+  getMaxRefinementForRebirth,
   getUnlockedEchoSlots,
   REBIRTH_TRIALS_BY_ID,
 } from '../data/rebirthMechanics';
@@ -30,7 +31,7 @@ import {
   MAX_BANK_TABS,
   type BankTabPreset,
 } from '../data/bankTabRules';
-import { ITEMS, MAX_INVENTORY_SLOTS } from '../data/items';
+import { ITEMS, MAX_INVENTORY_SLOTS, toShinyId } from '../data/items';
 import { sortItemEntries, sortRecordByMode } from '../data/itemSort';
 import { SKILLS } from '../data/skills';
 import { AGILITY_OBSTACLES, PRAYERS_BY_ID, SLAYER_SHOP } from '../data/supportSystems';
@@ -95,6 +96,7 @@ import {
   addItemToBank,
   addItemToInventory,
   addSkillXp,
+  autoEquipBestTools,
   autoEquipMatchingPet,
   consumeItemFromBank,
   consumeOwnedItem,
@@ -113,6 +115,7 @@ import { soundEngine } from './soundEngine';
 export { autoEquipMatchingPet } from './skillEngine';
 
 let toastSeq = 1;
+const toastTimers = new Map<number, ReturnType<typeof setTimeout>>();
 let logSeq = 1;
 
 function inferLogCategory(title: string): AdventureLogEntry['category'] {
@@ -322,7 +325,7 @@ export interface GameStore {
   setDungeonAutoExit: (dungeonId: string, floor: number) => void;
   toggleDungeonHardcore: (dungeonId: string) => void;
   takeSlayerTask: (tier: SlayerTierDef['id']) => void;
-  buySlayerItem: (shopId: string) => void;
+  buySlayerItem: (shopId: string, qty?: number) => void;
   toggleAutoSlayer: () => void;
   toggleAutoSwitchLoadout: () => void;
 
@@ -386,6 +389,8 @@ export interface GameStore {
   swearFaction: (factionId: FactionId) => void;
   completeFactionBounty: (factionId: FactionId, bountyId: string) => void;
   setActivePet: (petId: string | null) => void;
+  setSecondaryPet: (petId: string | null) => void;
+  setAttunedWorldEvent: (eventId: string | null) => void;
   toggleAutoEquipPet: () => void;
   claimQuest: (questId: string) => void;
   claimChallenge: (challengeId: string) => void;
@@ -394,6 +399,9 @@ export interface GameStore {
   toggleRebirthTrial: (trialId: RebirthTrialId) => void;
   buyAutoClaimRandomEvents: () => void;
   toggleAutoClaimRandomEvents: () => void;
+  buyAutoEquipBestTool: () => void;
+  toggleAutoEquipBestTool: () => void;
+  infuseItemToEmberforged: (itemId: string) => void;
   claimSkillingPieceWithThreads: (itemId: string) => void;
   claimContract: (contractId: string) => void;
   performRebirth: () => void;
@@ -447,12 +455,34 @@ export const useGameStore = create<GameStore>((set, get) => ({
       }));
     }
     if (curState.settings.enableToasts === false) return;
+    // Coalesce identical active toasts into a single pill with ×N counter
+    const existing = get().toasts.find((t) => t.title === title && (t.body ?? '') === (body ?? ''));
+    if (existing) {
+      const nextCount = (existing.count ?? 1) + 1;
+      set((s) => ({
+        toasts: s.toasts.map((t) => (t.id === existing.id ? { ...t, count: nextCount, createdAt: now } : t)),
+      }));
+      const prevTimer = toastTimers.get(existing.id);
+      if (prevTimer) clearTimeout(prevTimer);
+      toastTimers.set(
+        existing.id,
+        setTimeout(() => {
+          toastTimers.delete(existing.id);
+          set((s) => ({ toasts: s.toasts.filter((t) => t.id !== existing.id) }));
+        }, 3800),
+      );
+      return;
+    }
     const id = toastSeq++;
-    const toast: ToastItem = { id, title, body, tone, spriteKey, createdAt: now };
-    set((s) => ({ toasts: [toast, ...s.toasts].slice(0, 5) }));
-    setTimeout(() => {
-      set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
-    }, 4500);
+    const toast: ToastItem = { id, title, body, tone, spriteKey, count: 1, createdAt: now };
+    set((s) => ({ toasts: [toast, ...s.toasts].slice(0, 4) }));
+    toastTimers.set(
+      id,
+      setTimeout(() => {
+        toastTimers.delete(id);
+        set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
+      }, 3800),
+    );
   },
 
   clearAdventureLog: () => {
@@ -679,6 +709,23 @@ export const useGameStore = create<GameStore>((set, get) => ({
               body: le.body,
               tone: le.tone,
               spriteKey: le.spriteKey,
+            });
+          }
+        }
+
+        if (
+          state.autoEquipBestToolUnlocked &&
+          state.autoEquipBestToolEnabled !== false &&
+          (ev.levelsGained.length > 0 ||
+            Object.keys(ev.itemsGained).some((id) => id.includes('tool_pick_') || id.includes('tool_axe_') || id.includes('tool_rod_')))
+        ) {
+          const swapped = autoEquipBestTools(state);
+          if (swapped.length > 0) {
+            ev.logEntries.push({
+              category: 'event',
+              title: '🔧 Auto-Equipped Best Tool',
+              body: swapped.join(', '),
+              tone: 'emerald',
             });
           }
         }
@@ -1261,21 +1308,29 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set({ state });
   },
 
-  buySlayerItem: (shopId) => {
+  buySlayerItem: (shopId, qty = 1) => {
     const state = structuredClone(get().state);
     const def = SLAYER_SHOP.find((s) => s.id === shopId);
     if (!def) return;
     const bought = state.slayerUpgrades[shopId] ?? 0;
-    if (bought >= def.maxPurchases || state.slayerCoins < def.cost) return;
-    state.slayerCoins -= def.cost;
-    state.slayerUpgrades[shopId] = bought + 1;
+    const remaining = def.maxPurchases - bought;
+    const count = Math.max(1, Math.min(remaining, Math.floor(qty)));
+    if (remaining <= 0) return;
+    if (def.id === 'sl_bounty_helm_imbued' && getOwnedQty(state, 'bounty_helm') <= 0) {
+      get().pushToast('Requires Bounty Hunter’s Mask', 'Purchase Bounty Hunter’s Mask first before imbuing it.', 'crimson');
+      return;
+    }
+    const totalCost = def.cost * count;
+    if (state.slayerCoins < totalCost) return;
+    state.slayerCoins -= totalCost;
+    state.slayerUpgrades[shopId] = bought + count;
     if (def.upgradeKey) {
-      state.slayerUpgrades[def.upgradeKey] = (state.slayerUpgrades[def.upgradeKey] ?? 0) + 1;
+      state.slayerUpgrades[def.upgradeKey] = (state.slayerUpgrades[def.upgradeKey] ?? 0) + count;
       if (def.upgradeKey === 'autoSlayer') state.autoSlayerEnabled = true;
       if (def.upgradeKey === 'autoSwitchLoadout') state.autoSwitchLoadoutEnabled = true;
     }
     if (def.itemRewardId) {
-      const qty =
+      const perPack =
         def.id === 'sl_refine'
           ? 3
           : def.id === 'sl_void_crystal_pack' || def.id === 'sl_slayer_pack_pot'
@@ -1283,10 +1338,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
             : def.id === 'sl_slayer_pack_food'
               ? 15
               : 1;
-      addItemToBank(state, def.itemRewardId, qty);
+      addItemToBank(state, def.itemRewardId, perPack * count);
     }
     soundEngine.play('chest');
-    get().pushToast(`Purchased: ${def.name}`, undefined, 'gold');
+    get().pushToast(`Purchased: ${def.name}${count > 1 ? ` (×${count})` : ''}`, undefined, 'gold');
     set({ state });
   },
 
@@ -1840,12 +1895,14 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   refineItem: (itemId, steps = 1) => {
     const state = structuredClone(get().state);
+    const maxRank = getMaxRefinementForRebirth(state.rebirthCount);
     let cur = state.itemRefinement[itemId] ?? 0;
-    if (cur >= 20) return;
+    if (cur >= maxRank) return;
     let applied = 0;
-    for (let i = 0; i < Math.max(1, steps) && cur < 20; i++) {
-      const stonesNeeded = 1 + Math.floor(cur / 4);
-      const goldNeeded = (cur + 1) * 450;
+    for (let i = 0; i < Math.max(1, steps) && cur < maxRank; i++) {
+      const overforgeExtra = cur >= 20 ? 1 + (cur - 19) : 0;
+      const stonesNeeded = 1 + Math.floor(cur / 4) + overforgeExtra;
+      const goldNeeded = (cur + 1) * (cur >= 20 ? 900 : 450);
       if (getOwnedQty(state, 'mat_refine_stone') < stonesNeeded || state.gold < goldNeeded) {
         if (applied === 0) {
           get().pushToast('Missing Forge Materials', `Need ${stonesNeeded} Refinement Stone(s) & ${goldNeeded.toLocaleString()}g.`, 'crimson');
@@ -1863,6 +1920,42 @@ export const useGameStore = create<GameStore>((set, get) => ({
       get().pushToast(`Refined to +${cur}!`, `${ITEMS[itemId]?.name} grows stronger (+${cur * 5}% stats).`, 'gold', ITEMS[itemId]?.spriteKey);
       set({ state });
     }
+  },
+
+  infuseItemToEmberforged: (itemId) => {
+    const state = structuredClone(get().state);
+    if (state.rebirthCount < 5) {
+      get().pushToast('Requires Rebirth 5', 'Unlock Emberforged Infusion at Rebirth Tier 5 (Astral Transcendence).', 'crimson');
+      return;
+    }
+    const base = ITEMS[itemId];
+    const shinyId = toShinyId(itemId);
+    if (!base || base.isShiny || base.isEternal || !ITEMS[shinyId]) return;
+    if (getOwnedQty(state, itemId) <= 0) return;
+    const stoneCost = 18;
+    const crystalCost = 4;
+    if (getOwnedQty(state, 'mat_refine_stone') < stoneCost || getOwnedQty(state, 'mat_void_crystal') < crystalCost) {
+      get().pushToast('Missing Infusion Materials', `Need ${stoneCost} Refinement Stones & ${crystalCost} Void Crystals.`, 'crimson');
+      return;
+    }
+    consumeOwnedItem(state, itemId, 1);
+    consumeOwnedItem(state, 'mat_refine_stone', stoneCost);
+    consumeOwnedItem(state, 'mat_void_crystal', crystalCost);
+    addItemToBank(state, shinyId, 1);
+    const prevRef = state.itemRefinement[itemId] ?? 0;
+    if (prevRef > (state.itemRefinement[shinyId] ?? 0)) {
+      state.itemRefinement[shinyId] = prevRef;
+    }
+    if (getOwnedQty(state, itemId) <= 0) {
+      for (const eq of state.equipmentSets) {
+        for (const sl of Object.keys(eq) as EquipmentSlot[]) {
+          if (eq[sl] === itemId) eq[sl] = shinyId;
+        }
+      }
+    }
+    soundEngine.play('rebirth');
+    get().pushToast(`✨ Infused ${ITEMS[shinyId].name}!`, '+20% stats & set-bonus compatible.', 'violet', base.spriteKey);
+    set({ state });
   },
 
   // ============ INVENTORY (32 Stackable Slots) & LOOT BOX ============
@@ -2297,7 +2390,33 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const state = structuredClone(get().state);
     if (petId && !state.ownedPets.includes(petId)) return;
     state.activePetId = petId;
+    if (petId && state.secondaryPetId === petId) state.secondaryPetId = null;
     soundEngine.play('pet');
+    set({ state });
+  },
+
+  setSecondaryPet: (petId) => {
+    const state = structuredClone(get().state);
+    if (state.rebirthCount < 3) {
+      get().pushToast('Requires Rebirth 3', 'Unlock the 2nd Companion Slot at Rebirth Tier 3 (Twin Soul).', 'crimson');
+      return;
+    }
+    if (petId && !state.ownedPets.includes(petId)) return;
+    if (petId && state.activePetId === petId) state.activePetId = null;
+    state.secondaryPetId = petId;
+    soundEngine.play('pet');
+    set({ state });
+  },
+
+  setAttunedWorldEvent: (eventId) => {
+    const state = structuredClone(get().state);
+    if (state.rebirthCount < 4) {
+      get().pushToast('Requires Rebirth 4', 'Unlock World Event Attunement at Rebirth Tier 4 (Leyline Sovereign).', 'crimson');
+      return;
+    }
+    state.attunedWorldEventId = eventId;
+    soundEngine.play('tick');
+    get().pushToast(eventId ? 'Leyline Attuned!' : 'Returned to Rotating Events', eventId ? 'Selected World Event pinned with +25% bonus power!' : 'World Events now rotate every 15 minutes.', 'violet');
     set({ state });
   },
 
@@ -2466,6 +2585,42 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const state = structuredClone(get().state);
     if (!state.autoClaimRandomEventsUnlocked) return;
     state.autoClaimRandomEventsEnabled = state.autoClaimRandomEventsEnabled === false;
+    set({ state });
+  },
+
+  buyAutoEquipBestTool: () => {
+    const state = structuredClone(get().state);
+    if (state.rebirthCount < 1) {
+      get().pushToast('Requires Rebirth 1', "Ascend once at the Altar of Rebirth to unlock Artisan's Toolbelt Sigil.", 'crimson');
+      return;
+    }
+    if (state.autoEquipBestToolUnlocked) return;
+    const cost = 35;
+    if (state.rebirthShards < cost) {
+      get().pushToast('Need 35 Rebirth Shards', `You have ${state.rebirthShards} Shards.`, 'crimson');
+      return;
+    }
+    state.rebirthShards -= cost;
+    state.autoEquipBestToolUnlocked = true;
+    state.autoEquipBestToolEnabled = true;
+    const swapped = autoEquipBestTools(state);
+    soundEngine.play('rebirth');
+    get().pushToast(
+      "Artisan's Toolbelt Sigil Unlocked!",
+      swapped.length > 0 ? `Auto-equipped: ${swapped.join(', ')}` : 'Will automatically equip your strongest usable Pickaxe, Hatchet & Rod!',
+      'emerald',
+      'sys_rebirth',
+    );
+    set({ state });
+  },
+
+  toggleAutoEquipBestTool: () => {
+    const state = structuredClone(get().state);
+    if (!state.autoEquipBestToolUnlocked) return;
+    state.autoEquipBestToolEnabled = state.autoEquipBestToolEnabled === false;
+    if (state.autoEquipBestToolEnabled) {
+      autoEquipBestTools(state);
+    }
     set({ state });
   },
 

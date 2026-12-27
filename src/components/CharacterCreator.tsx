@@ -42,6 +42,19 @@ export function resolveHeroPortraitSrc(appearance: CharacterAppearance, fallback
   return female ? './assets/sprites/heroes/hero_melee_f.webp' : './assets/sprites/heroes/hero_melee.webp';
 }
 
+export function resolveCombatHeroSprite(
+  appearance: CharacterAppearance,
+  combatStyle: 'melee' | 'ranged' | 'magic',
+): { spriteKey: string; src: string } {
+  const byId = HERO_PORTRAITS.find((p) => p.id === appearance.heroPortraitId);
+  const feminine = byId ? byId.bodyType === 'feminine' : appearance.bodyType === 'feminine';
+  const spriteKey = `hero_combat_${combatStyle}_${feminine ? 'f' : 'm'}`;
+  return {
+    spriteKey,
+    src: `./assets/sprites/heroes/${spriteKey}.webp`,
+  };
+}
+
 interface CharacterCreatorProps {
   mode: 'create' | 'edit';
   initialName: string;

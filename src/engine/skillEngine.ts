@@ -2,7 +2,8 @@ import { ACTIONS_BY_ID } from '../data/actions';
 import { AGILITY_TRIALS_BY_ID, SHRINE_BLESSINGS, STANCE_CONFIG } from '../data/agilityTrials';
 import { getUnlockedCollectionMilestones } from '../data/collectionMilestones';
 import { advanceContracts } from '../data/contracts';
-import { canBeShiny, ITEMS, MAX_INVENTORY_SLOTS, toEternalId, toShinyId } from '../data/items';
+import { canBeShiny, ITEMS, MAX_INVENTORY_SLOTS, MAX_LOOT_BOX_SLOTS, toEternalId, toShinyId } from '../data/items';
+import { PRAYERS_BY_ID } from '../data/supportSystems';
 import { getChestLuckyTriggerChance, rollLuckyDropTable } from '../data/luckyDropTable';
 import { getPetBondInfo } from '../data/progressionSystems';
 import { PETS } from '../data/realmSystems';
@@ -124,7 +125,7 @@ export function addItemToLootBox(state: GameState, itemId: string, qty: number, 
   if (rounded <= 0) return;
   if (!state.lootBox) state.lootBox = {};
   const hasSlot = Boolean(state.lootBox[itemId] && state.lootBox[itemId] > 0);
-  if (hasSlot || Object.keys(state.lootBox).length < MAX_INVENTORY_SLOTS) {
+  if (hasSlot || Object.keys(state.lootBox).length < MAX_LOOT_BOX_SLOTS) {
     state.lootBox[itemId] = (state.lootBox[itemId] ?? 0) + rounded;
     recordDiscoveredItem(state, itemId, ev);
     if (ev) ev.itemsGained[itemId] = (ev.itemsGained[itemId] ?? 0) + rounded;
@@ -152,10 +153,11 @@ export function rollShinyItemId(
     0.25,
     (baseChance + lensBonus) * frenzyBonus * Math.max(1, mods.dropRateMult * 0.55 + 0.45) * gearMult,
   );
-  // Ultra-rare ∞ Eternal roll — unlocks automatically at Rebirth 1+ (free, no purchase required!)
+  // Ultra-rare ∞ Eternal roll — unlocks automatically at Rebirth 1+ (cap scales to 4.5% at R12+!)
+  const eternalCap = state.rebirthCount >= 12 ? 0.045 : 0.035;
   const eternalChance =
     state.rebirthCount >= 1
-      ? Math.min(0.035, shinyChance * 0.05 * (1 + Math.min(5, state.rebirthCount - 1) * 0.1))
+      ? Math.min(eternalCap, shinyChance * 0.05 * (1 + Math.min(5, state.rebirthCount - 1) * 0.1))
       : 0;
   const roll = rng();
   if (roll < eternalChance) {
@@ -521,22 +523,73 @@ export function maybeRollShrineBlessing(
 }
 
 export function grantPetBondXp(state: GameState, amount: number, ev?: TickEvents): void {
-  const petId = state.activePetId;
-  if (!petId || !state.ownedPets.includes(petId) || amount <= 0) return;
-  if (!state.petBondXp) state.petBondXp = {};
-  const prevRank = getPetBondInfo(state.petBondXp[petId] ?? 0).rank;
-  state.petBondXp[petId] = (state.petBondXp[petId] ?? 0) + Math.floor(amount);
-  const nextInfo = getPetBondInfo(state.petBondXp[petId]);
-  if (nextInfo.rank > prevRank && ev) {
-    const petName = PETS.find((p) => p.id === petId)?.name ?? 'Companion';
-    ev.logEntries.push({
-      category: 'event',
-      title: `🐾 ${petName} Bond Lv ${nextInfo.rank}!`,
-      body: `Pet passives & companion skill now ${nextInfo.bonusPctLabel}!`,
-      tone: 'violet',
-      spriteKey: PETS.find((p) => p.id === petId)?.spriteKey,
-    });
+  const targets = [state.activePetId];
+  if (state.rebirthCount >= 3 && state.secondaryPetId && state.secondaryPetId !== state.activePetId) {
+    targets.push(state.secondaryPetId);
   }
+  if (amount <= 0) return;
+  if (!state.petBondXp) state.petBondXp = {};
+  for (const petId of targets) {
+    if (!petId || !state.ownedPets.includes(petId)) continue;
+    const prevRank = getPetBondInfo(state.petBondXp[petId] ?? 0).rank;
+    state.petBondXp[petId] = (state.petBondXp[petId] ?? 0) + Math.floor(amount);
+    const nextInfo = getPetBondInfo(state.petBondXp[petId]);
+    if (nextInfo.rank > prevRank && ev) {
+      const petName = PETS.find((p) => p.id === petId)?.name ?? 'Companion';
+      ev.logEntries.push({
+        category: 'event',
+        title: `🐾 ${petName} Bond Lv ${nextInfo.rank}!`,
+        body: `Pet passives & companion skill now ${nextInfo.bonusPctLabel}!`,
+        tone: 'violet',
+        spriteKey: PETS.find((p) => p.id === petId)?.spriteKey,
+      });
+    }
+  }
+}
+
+export function autoEquipBestTools(state: GameState): string[] {
+  if (!state.autoEquipBestToolUnlocked || state.autoEquipBestToolEnabled === false) return [];
+  const slots: Array<{ slot: 'toolPickaxe' | 'toolHatchet' | 'toolRod'; skill: SkillId }> = [
+    { slot: 'toolPickaxe', skill: 'mining' },
+    { slot: 'toolHatchet', skill: 'woodcutting' },
+    { slot: 'toolRod', skill: 'fishing' },
+  ];
+  const scoreTool = (id: string | null | undefined): number => {
+    if (!id) return -1;
+    const it = ITEMS[id];
+    if (!it?.stats?.toolSkill) return -1;
+    if (it.levelReq && (state.skills[it.stats.toolSkill]?.level ?? 1) < it.levelReq) return -1;
+    const tierBonus = it.isEternal ? 1000 : it.isShiny ? 500 : 0;
+    return tierBonus + (it.stats.toolSpeedPct ?? 0) * 10 + (it.stats.toolYieldPct ?? 0);
+  };
+  const equippedIds: string[] = [];
+  const candidateIds = new Set<string>([
+    ...Object.keys(state.bank).filter((id) => (state.bank[id] ?? 0) > 0),
+    ...Object.keys(state.inventory ?? {}).filter((id) => (state.inventory[id] ?? 0) > 0),
+  ]);
+  for (const { slot, skill } of slots) {
+    const curId = state.equipmentSets[state.activeEquipmentSet][slot];
+    let bestId = curId;
+    let bestScore = scoreTool(curId);
+    for (const cid of candidateIds) {
+      const it = ITEMS[cid];
+      if (it?.slot !== slot || it.stats?.toolSkill !== skill) continue;
+      const sc = scoreTool(cid);
+      if (sc > bestScore) {
+        bestScore = sc;
+        bestId = cid;
+      }
+    }
+    if (bestId && bestId !== curId) {
+      if (state.settings.syncToolsAcrossLoadouts !== false) {
+        for (const eq of state.equipmentSets) eq[slot] = bestId;
+      } else {
+        state.equipmentSets[state.activeEquipmentSet][slot] = bestId;
+      }
+      equippedIds.push(ITEMS[bestId]?.name ?? bestId);
+    }
+  }
+  return equippedIds;
 }
 
 export function getThievingSuccessChance(state: GameState, levelReq: number, bonus = 0): number {
@@ -1087,6 +1140,22 @@ function runSingleStandardAction(
   addSkillXp(state, skillId, xpGain, ev);
   if (state.activeTask) state.activeTask.xpGainedSession += xpGain;
   grantPetBondXp(state, 2, ev);
+
+  // Drain active Skilling Blessings & grant Blessings XP!
+  if (state.prayerPoints > 0 && state.activePrayers.length > 0) {
+    let skDrain = 0;
+    for (const pid of state.activePrayers) {
+      const pr = PRAYERS_BY_ID[pid];
+      if (pr?.category === 'skilling' && pr.costPerSkillAction) {
+        skDrain += pr.costPerSkillAction;
+      }
+    }
+    if (skDrain > 0) {
+      const actual = Math.min(state.prayerPoints, Math.max(0.2, skDrain * mods.prayerCostMult));
+      state.prayerPoints = Math.max(0, state.prayerPoints - actual);
+      addSkillXp(state, 'prayer', Math.max(1, Math.floor(actual * 4.5 * mods.skillXpMult('prayer'))), ev);
+    }
+  }
 
   state.totalActionsCompleted += 1;
   if (mods.activeTrials?.has('trial_ascetic_rush')) {

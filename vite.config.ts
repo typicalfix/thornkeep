@@ -13,6 +13,7 @@ export default defineConfig({
         manualChunks: {
           'react-vendor': ['react', 'react-dom', 'zustand'],
           'lucide-icons': ['lucide-react'],
+          'three-vendor': ['three'],
         },
       },
     },

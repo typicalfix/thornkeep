@@ -1,7 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Award,
+  Box,
   Flame,
   Gift,
   Heart,
@@ -40,9 +41,12 @@ import { useGameStore } from '../engine/gameStore';
 import { getCachedUiModifiers } from '../engine/modifiers';
 import { REBIRTH_TRIALS_BY_ID, EMBER_ECHOES_BY_ID } from '../data/rebirthMechanics';
 import { isSalvageableItem } from '../engine/salvageEngine';
+import { Tooltip } from './Tooltip';
 import type { CombatXpSkill, ItemDef, MonsterDef } from '../types/game';
-import { resolveHeroPortraitSrc } from './CharacterCreator';
+import { resolveCombatHeroSprite, resolveHeroPortraitSrc } from './CharacterCreator';
 import { Sprite } from './Sprite';
+
+const BattleArena3D = React.lazy(() => import('./BattleArena3D'));
 
 function summarizeItemStats(item: ItemDef): string {
   const parts: string[] = [];
@@ -103,12 +107,14 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
     setShowAutoLootModal,
     clearLootBox,
     setLootRouteMode,
+    updateSettings,
   } = useGameStore();
 
   const [tab, setTab] = useState<'zones' | 'dungeons' | 'bosses' | 'slayer' | 'prayer'>(initialTab);
   const [selectedZoneId, setSelectedZoneId] = useState(COMBAT_ZONES[0].id);
   const [dropModalMonster, setDropModalMonster] = useState<MonsterDef | null>(null);
   const [showCombatPassives, setShowCombatPassives] = useState(false);
+  const [webglFailed, setWebglFailed] = useState(false);
   const dropDialogRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -136,26 +142,304 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
 
   const safety = enemy ? calculateCombatSafety(state, enemy, mods) : null;
   const activePet = state.activePetId ? PETS_BY_ID[state.activePetId] : null;
+  const secondaryPet =
+    state.rebirthCount >= 3 && state.secondaryPetId && state.secondaryPetId !== state.activePetId
+      ? PETS_BY_ID[state.secondaryPetId]
+      : null;
+  const activeWeaponId = state.equipmentSets[state.activeEquipmentSet]?.weapon;
+  const activeWeaponItem = activeWeaponId ? ITEMS[activeWeaponId] : null;
+  const combatHero = resolveCombatHeroSprite(state.characterAppearance, state.combatStyle);
+  const heroDisplayMode = state.settings.combatHeroDisplay ?? 'fighter';
+  const arenaZoneId = c?.zoneId ?? enemy?.zoneId ?? selectedZoneId;
+  const arenaMode = state.settings.combatArenaMode ?? '3d';
+  const use3D = arenaMode === '3d' && !webglFailed;
   const allOwnedIds = Array.from(new Set([...Object.keys(state.bank), ...Object.keys(state.inventory ?? {})]));
   const ownedQtyOf = (id: string) => (state.bank[id] ?? 0) + (state.inventory?.[id] ?? 0);
   const ownedFoods = allOwnedIds.filter((id) => ITEMS[id]?.kind === 'food' && ownedQtyOf(id) > 0);
   const ownedBones = allOwnedIds.filter((id) => ITEMS[id]?.kind === 'bone' && ownedQtyOf(id) > 0);
 
+  const arenaToggleBtn = (
+    <button
+      type="button"
+      className="btn btn-sm battle-3d-mode-toggle"
+      onClick={() => {
+        if (webglFailed) {
+          setWebglFailed(false);
+          updateSettings({ combatArenaMode: '3d' });
+        } else {
+          updateSettings({ combatArenaMode: use3D ? '2d' : '3d' });
+        }
+      }}
+      title={
+        webglFailed
+          ? 'WebGL failed to initialize — click to retry 3D Arena'
+          : use3D
+            ? 'Switch to Classic 2D Combat Stage'
+            : 'Switch to 3D Animated Combat Arena (WebGL)'
+      }
+    >
+      <Box size={11} /> {use3D ? '3D' : '2D'}
+    </button>
+  );
+
+  const enemyVariant = c?.enemyVariant ?? 'normal';
+  const isEnemyShiny = enemyVariant === 'shiny';
+  const enemyVariantStats = getMonsterVariantStats(enemyVariant);
+  const enemyBaseFilter = enemy?.spriteFilter && enemy.spriteFilter !== 'none' ? `${enemy.spriteFilter} ` : '';
+  const enemyPhaseGlow = c?.enemyPhase === 2 ? ' drop-shadow(0 0 22px rgba(232,75,122,0.88))' : '';
+  const enemyVariantFilter = enemy
+    ? isEnemyShiny
+      ? `${enemyBaseFilter}brightness(1.18) saturate(1.42) drop-shadow(0 0 12px rgba(255,215,96,0.92))${enemyPhaseGlow}`
+      : `${enemyBaseFilter}${enemyPhaseGlow}`.trim() || undefined
+    : undefined;
+
   return (
     <div>
-      {/* Battle Stage */}
-      <div className="battle-stage" style={{ backgroundImage: `url(${backdrop})`, marginBottom: 16 }}>
-        {/* Left: Hero & Active Companion */}
-        <div className="battle-combatant">
-          <div style={{ display: 'flex', alignItems: 'flex-end', gap: 10 }}>
-            <div className="battle-hero-frame">
-              <img src={heroPortraitSrc} alt="Hero" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-              {c && c.lastPlayerHitSeq > 0 && c.lastDamageTaken > 0 && (
-                <div key={`p-${c.lastPlayerHitSeq}`} className="float-dmg" style={{ left: '42%', color: '#ff6e7f' }}>
+      {/* Battle Stage (3D Animated WebGL Arena or Classic 2D Stage) */}
+      {use3D ? (
+        <div className="battle-stage battle-stage-3d" style={{ backgroundImage: `url(${backdrop})`, marginBottom: 16 }}>
+          <Suspense fallback={null}>
+            <BattleArena3D
+              zoneId={arenaZoneId}
+              backdropSrc={backdrop ?? './assets/sprites/backdrops/zone_woods.webp'}
+              heroPortraitSrc={heroPortraitSrc}
+              heroFighterSrc={combatHero.src}
+              heroDisplayMode={heroDisplayMode}
+              heroWeaponSpriteKey={activeWeaponItem?.spriteKey ?? null}
+              heroWeaponFilter={activeWeaponItem?.spriteFilter}
+              combatStyle={state.combatStyle}
+              activePet={activePet ? { spriteKey: activePet.spriteKey, spriteFilter: activePet.spriteFilter, kind: activePet.companionSkillKind } : null}
+              secondaryPet={secondaryPet ? { spriteKey: secondaryPet.spriteKey, spriteFilter: secondaryPet.spriteFilter, kind: secondaryPet.companionSkillKind } : null}
+              enemy={
+                enemy && c
+                  ? {
+                      id: enemy.id,
+                      spriteKey: enemy.spriteKey,
+                      spriteFilter: enemy.spriteFilter,
+                      style: enemy.style,
+                      isBoss: Boolean(enemy.isBoss),
+                      isShiny: isEnemyShiny,
+                      phase: c.enemyPhase,
+                      hpPct: c.enemyHp / Math.max(1, c.enemyMaxHp),
+                    }
+                  : null
+              }
+              respawning={Boolean(c && c.respawnTimerMs > 0)}
+              overdriveActive={Boolean(c && (c.combatOverdriveMs ?? 0) > 0)}
+              frenzyActive={state.frenzyRemainingMs > 0}
+              lastHitSeq={c?.lastHitSeq ?? 0}
+              lastSpecialSeq={c?.lastSpecialSeq ?? 0}
+              lastHitCrit={Boolean(c?.lastHitCrit)}
+              lastDamageDealt={c?.lastDamageDealt ?? 0}
+              lastPlayerHitSeq={c?.lastPlayerHitSeq ?? 0}
+              lastDamageTaken={c?.lastDamageTaken ?? 0}
+              lastHealSeq={c?.lastHealSeq ?? 0}
+              lastPetEventSeq={c?.lastPetEventSeq ?? 0}
+              killsThisSession={c?.killsThisSession ?? 0}
+              onWebGLError={() => setWebglFailed(true)}
+            />
+          </Suspense>
+
+          {arenaToggleBtn}
+
+          {/* Floating damage & heal popups positioned directly over 3D combatants */}
+          <div className="battle-3d-float-layer">
+            {c && c.lastPlayerHitSeq > 0 && c.lastDamageTaken > 0 && (
+              <div className="battle-3d-float-anchor" style={{ left: 'var(--hero-x, 30%)', top: '28%' }}>
+                <div key={`p3d-${c.lastPlayerHitSeq}`} className="float-dmg" style={{ color: '#ff6e7f' }}>
                   -{c.lastDamageTaken}
+                </div>
+              </div>
+            )}
+            {c && c.lastHealSeq > 0 && c.lastHealAmount > 0 && (
+              <div className="battle-3d-float-anchor" style={{ left: 'var(--hero-x, 30%)', top: '20%' }}>
+                <div key={`h3d-${c.lastHealSeq}`} className="float-dmg" style={{ color: '#5ef0a2', fontSize: 18 }}>
+                  +{c.lastHealAmount}
+                </div>
+              </div>
+            )}
+            {c && c.lastHitSeq > 0 && (
+              <div className="battle-3d-float-anchor" style={{ left: 'var(--enemy-x, 70%)', top: '24%' }}>
+                <div
+                  key={`e3d-${c.lastHitSeq}`}
+                  className="float-dmg"
+                  style={{ color: c.lastHitCrit ? '#f2cc76' : c.lastDamageDealt === 0 ? '#9ba5b8' : '#fff' }}
+                >
+                  {c.lastDamageDealt === 0 ? 'MISS' : c.lastHitCrit ? `★${c.lastDamageDealt}` : c.lastDamageDealt}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Top Center VS / Safety Strip */}
+          <div className="battle-3d-hud-top">
+            <Swords size={16} color="var(--gold-bright)" />
+            {safety ? (
+              <>
+                <span
+                  className={`badge ${
+                    safety.status === 'SAFE' ? 'badge-safe' : safety.status === 'RISKY' ? 'badge-risky' : 'badge-lethal'
+                  }`}
+                >
+                  {safety.status === 'SAFE' ? '✓ SAFE' : safety.status === 'RISKY' ? '⚠ RISKY' : '✕ LETHAL'}
+                </span>
+                <span className="tabular" style={{ fontSize: 12, color: 'var(--text-main)' }}>
+                  Enemy Max: {safety.enemyMaxHitAfterDr}
+                </span>
+                <span style={{ fontSize: 12, color: safety.triangleLabel === 'Advantage' ? 'var(--emerald)' : safety.triangleLabel === 'Disadvantage' ? 'var(--crimson)' : 'var(--text-dim)', fontWeight: 700 }}>
+                  {safety.triangleLabel}
+                </span>
+                {(state.killStreak ?? 0) > 0 && (
+                  <span
+                    className="badge badge-gold tabular"
+                    style={{ fontSize: 11 }}
+                    title={`+${Math.min(30, state.killStreak)}% Gold & +${Math.min(15, state.killStreak * 0.5).toFixed(1)}% Drop Rate`}
+                  >
+                    🔥 {state.killStreak} Streak
+                  </span>
+                )}
+              </>
+            ) : (
+              <span style={{ fontSize: 12.5, color: 'var(--text-dim)' }}>Choose a target below</span>
+            )}
+            {c && (
+              <div style={{ display: 'flex', gap: 5 }}>
+                {enemy && (
+                  <button type="button" className="btn btn-sm" onClick={() => setDropModalMonster(enemy)}>
+                    <Gift size={11} /> Drops
+                  </button>
+                )}
+                <button type="button" className="btn btn-sm btn-crimson" onClick={stopActivity}>
+                  Retreat
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Bottom Corner HUD Cards */}
+          <div className="battle-3d-hud-bottom">
+            <div className="battle-3d-hud-card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 700, gap: 6 }}>
+                <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{state.characterName}</span>
+                <span className="tabular" style={{ color: '#f28b97', flexShrink: 0 }}>{state.currentHp}/{mods.maxHp} HP</span>
+              </div>
+              <div className="bar-track" style={{ height: 9, marginTop: 4 }}>
+                <div className="bar-fill" style={{ width: `${(state.currentHp / Math.max(1, mods.maxHp)) * 100}%`, background: 'linear-gradient(90deg, #b83244, #e65c6c)' }} />
+              </div>
+              <div className="bar-track" style={{ height: 4, marginTop: 4 }}>
+                <div className="bar-fill" style={{ width: `${c ? Math.min(100, (c.playerAttackProgressMs / mods.attackIntervalMs) * 100) : 0}%`, background: 'var(--gold-bright)' }} />
+              </div>
+              <div className="tabular" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, color: 'var(--text-dim)', marginTop: 4 }}>
+                <span>Max: {computePlayerMaxHit(state, mods)}</span>
+                <span>Acc: {computePlayerAccuracy(state, mods)}</span>
+                <span>DR: {mods.damageReduction.toFixed(0)}%</span>
+              </div>
+              {heroDisplayMode === 'fighter' && activeWeaponItem && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: 'var(--gold-bright)', marginTop: 3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  <Sprite spriteKey={activeWeaponItem.spriteKey} filter={activeWeaponItem.spriteFilter} size={15} />
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{activeWeaponItem.name}</span>
+                </div>
+              )}
+              {activePet && (
+                <div style={{ fontSize: 11, color: '#c4a4fa', fontWeight: 700, marginTop: 3 }}>
+                  🐾 {activePet.name}{secondaryPet ? ` · ${secondaryPet.name}` : ''}
                 </div>
               )}
             </div>
+
+            <div className="battle-3d-hud-card">
+              {enemy && c ? (
+                <>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 700, gap: 6 }}>
+                    <span
+                      style={{
+                        color: isEnemyShiny ? '#ffe484' : c.enemyPhase === 2 ? '#ff7c9c' : 'var(--text-main)',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                      }}
+                    >
+                      {enemyVariantStats.label ? `${enemyVariantStats.label} ` : ''}
+                      {c.enemyPhase === 2 && enemy.phaseTwoName ? enemy.phaseTwoName : enemy.name}
+                    </span>
+                    <span className="tabular" style={{ color: 'var(--gold)', flexShrink: 0 }}>Lv {enemy.combatLevel}</span>
+                  </div>
+                  {(isEnemyShiny || c.mode === 'dungeon' || getBestiaryBonuses(state, enemy.id, Boolean(enemy.isBoss), c.bossId).tier > 0) && (
+                    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 3 }}>
+                      {isEnemyShiny && (
+                        <span className="variant-badge-inline">✦ EMBERBORN · {enemyVariantStats.goldMult}×g</span>
+                      )}
+                      {(() => {
+                        const affix = c.mode === 'dungeon' ? getDungeonFloorAffix(c.dungeonId, c.dungeonFloor) : null;
+                        const best = getBestiaryBonuses(state, enemy.id, Boolean(enemy.isBoss), c.bossId);
+                        return (
+                          <>
+                            {affix && (
+                              <span className="badge" style={{ fontSize: 10.5, borderColor: affix.color, color: affix.color }} title={affix.description}>
+                                ✦ {affix.badgeLabel}
+                              </span>
+                            )}
+                            {best.tier > 0 && (
+                              <span className="badge badge-gold" style={{ fontSize: 10.5 }} title={`Bestiary Rank ${best.tier}/3: ${best.summaryLabel}`}>
+                                ★ Bestiary {best.tier === 3 ? 'III' : best.tier === 2 ? 'II' : 'I'}
+                              </span>
+                            )}
+                          </>
+                        );
+                      })()}
+                    </div>
+                  )}
+                  <div className="bar-track" style={{ height: 9, marginTop: 4 }}>
+                    <div className="bar-fill" style={{ width: `${(c.enemyHp / Math.max(1, c.enemyMaxHp)) * 100}%`, background: enemy.isBoss ? 'linear-gradient(90deg, #9b2c68, #e84b7a)' : isEnemyShiny ? 'linear-gradient(90deg, #d4a84f, #fff099)' : 'linear-gradient(90deg, #8e5ce6, #b584ff)' }} />
+                  </div>
+                  <div className="bar-track" style={{ height: 4, marginTop: 4 }}>
+                    <div className="bar-fill" style={{ width: `${Math.min(100, (c.enemyAttackProgressMs / enemy.attackIntervalMs) * 100)}%`, background: '#cf4455' }} />
+                  </div>
+                  <div className="tabular" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, color: 'var(--text-dim)', marginTop: 4 }}>
+                    <span>{formatNumber(c.enemyHp)} / {formatNumber(c.enemyMaxHp)}</span>
+                    <span style={{ textTransform: 'uppercase' }}>{enemy.style}</span>
+                  </div>
+                  {c.enemyTelegraph && (
+                    <div style={{ marginTop: 4, padding: '2px 7px', borderRadius: 5, background: 'rgba(207,68,85,0.34)', border: '1px solid rgba(207,68,85,0.72)', fontSize: 11.5, color: '#ffb3bd', textAlign: 'center', fontWeight: 700 }}>
+                      <AlertTriangle size={11} style={{ verticalAlign: 'middle', marginRight: 4 }} />
+                      {c.enemyTelegraph}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div style={{ textAlign: 'center', color: 'var(--text-dim)', fontSize: 12.5, padding: '12px 0' }}>
+                  <Skull size={20} opacity={0.4} style={{ verticalAlign: 'middle', marginRight: 6 }} />
+                  No active opponent
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      ) : (
+      <div className="battle-stage" style={{ backgroundImage: `url(${backdrop})`, marginBottom: 16 }}>
+        {arenaToggleBtn}
+        {/* Left: Hero & Active Companion */}
+        <div className="battle-combatant">
+          <div style={{ display: 'flex', alignItems: 'flex-end', gap: 10 }}>
+            {heroDisplayMode === 'fighter' ? (
+              <div className="battle-enemy-frame">
+                <Sprite spriteKey={combatHero.spriteKey} size={156} />
+                {c && c.lastPlayerHitSeq > 0 && c.lastDamageTaken > 0 && (
+                  <div key={`p-${c.lastPlayerHitSeq}`} className="float-dmg" style={{ left: '42%', color: '#ff6e7f' }}>
+                    -{c.lastDamageTaken}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="battle-hero-frame">
+                <img src={heroPortraitSrc} alt="Hero" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                {c && c.lastPlayerHitSeq > 0 && c.lastDamageTaken > 0 && (
+                  <div key={`p-${c.lastPlayerHitSeq}`} className="float-dmg" style={{ left: '42%', color: '#ff6e7f' }}>
+                    -{c.lastDamageTaken}
+                  </div>
+                )}
+              </div>
+            )}
             {activePet && (
               <div style={{ textAlign: 'center' }} title={`Companion: ${activePet.name} (${activePet.companionSkillName})`}>
                 <Sprite spriteKey={activePet.spriteKey} filter={activePet.spriteFilter} size={54} style={{ filter: activePet.spriteFilter ? `${activePet.spriteFilter} drop-shadow(0 4px 12px rgba(149,100,237,0.75))` : 'drop-shadow(0 4px 12px rgba(149,100,237,0.75))' }} />
@@ -230,24 +514,15 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
 
         {/* Right: Enemy / Boss */}
         <div className="battle-combatant">
-          {enemy && c ? (() => {
-            const variant = c.enemyVariant ?? 'normal';
-            const isShiny = variant === 'shiny';
-            const vStats = getMonsterVariantStats(variant);
-            const baseFilter = enemy.spriteFilter && enemy.spriteFilter !== 'none' ? `${enemy.spriteFilter} ` : '';
-            const phaseGlow = c.enemyPhase === 2 ? ' drop-shadow(0 0 22px rgba(232,75,122,0.88))' : '';
-            const variantFilter = isShiny
-              ? `${baseFilter}brightness(1.18) saturate(1.42) drop-shadow(0 0 12px rgba(255,215,96,0.92))${phaseGlow}`
-              : `${baseFilter}${phaseGlow}`.trim() || undefined;
-            return (
+          {enemy && c ? (
             <>
-              <div className={`battle-enemy-frame ${isShiny ? 'enemy-aura-shiny' : ''}`}>
+              <div className={`battle-enemy-frame ${isEnemyShiny ? 'enemy-aura-shiny' : ''}`}>
                 <Sprite
                   spriteKey={enemy.spriteKey}
-                  filter={variantFilter}
+                  filter={enemyVariantFilter}
                   size={enemy.isBoss ? 168 : 148}
                 />
-                {isShiny && (
+                {isEnemyShiny && (
                   <span className="variant-badge variant-badge-shiny">
                     ✦ EMBERBORN
                   </span>
@@ -267,7 +542,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 700, gap: 6 }}>
                   <span
                     style={{
-                      color: isShiny
+                      color: isEnemyShiny
                         ? '#ffe484'
                         : c.enemyPhase === 2
                           ? '#ff7c9c'
@@ -277,14 +552,14 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                       textOverflow: 'ellipsis',
                     }}
                   >
-                    {vStats.label ? `${vStats.label} ` : ''}
+                    {enemyVariantStats.label ? `${enemyVariantStats.label} ` : ''}
                     {c.enemyPhase === 2 && enemy.phaseTwoName ? enemy.phaseTwoName : enemy.name}
                   </span>
                   <span className="tabular" style={{ color: 'var(--gold)' }}>Lv {enemy.combatLevel}</span>
                 </div>
-                {isShiny && (
+                {isEnemyShiny && (
                   <div style={{ fontSize: 11, color: '#ffe484', fontWeight: 700, marginTop: 1 }}>
-                    {vStats.goldMult}× Gold · {vStats.dropMult}× Drops · +{vStats.extraRolls} Bonus Loot
+                    {enemyVariantStats.goldMult}× Gold · {enemyVariantStats.dropMult}× Drops · +{enemyVariantStats.extraRolls} Bonus Loot
                   </div>
                 )}
                 {(() => {
@@ -306,7 +581,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                   );
                 })()}
                 <div className="bar-track" style={{ height: 10, marginTop: 3 }}>
-                  <div className="bar-fill" style={{ width: `${(c.enemyHp / Math.max(1, c.enemyMaxHp)) * 100}%`, background: enemy.isBoss ? 'linear-gradient(90deg, #9b2c68, #e84b7a)' : isShiny ? 'linear-gradient(90deg, #d4a84f, #fff099)' : 'linear-gradient(90deg, #8e5ce6, #b584ff)' }} />
+                  <div className="bar-fill" style={{ width: `${(c.enemyHp / Math.max(1, c.enemyMaxHp)) * 100}%`, background: enemy.isBoss ? 'linear-gradient(90deg, #9b2c68, #e84b7a)' : isEnemyShiny ? 'linear-gradient(90deg, #d4a84f, #fff099)' : 'linear-gradient(90deg, #8e5ce6, #b584ff)' }} />
                 </div>
                 <div className="bar-track" style={{ height: 5, marginTop: 4 }}>
                   <div className="bar-fill" style={{ width: `${Math.min(100, (c.enemyAttackProgressMs / enemy.attackIntervalMs) * 100)}%`, background: '#cf4455' }} />
@@ -323,8 +598,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                 )}
               </div>
             </>
-            );
-          })() : (
+          ) : (
             <div style={{ textAlign: 'center', color: 'var(--text-dim)', padding: 30 }}>
               <Skull size={48} opacity={0.35} />
               <div style={{ marginTop: 8, fontSize: 13 }}>No active opponent</div>
@@ -332,6 +606,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
           )}
         </div>
       </div>
+      )}
 
       {/* Battle Overdrive & Style Special Attack Bar */}
       {c && (() => {
@@ -429,7 +704,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                   Monster Loot Box
                 </span>
                 <span className={`badge tabular ${lootEntries.length > 0 ? 'badge-safe' : 'badge-gold'}`} style={{ fontSize: 12 }}>
-                  {lootEntries.length}/32 {lootEntries.length > 0 ? 'WAITING' : ''}
+                  {lootEntries.length}/64 {lootEntries.length > 0 ? 'WAITING' : ''}
                 </span>
               </div>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -889,9 +1164,17 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                     onChange={(e) => setDungeonAutoExit(dg.id, Number(e.target.value))}
                     style={{ width: 64, background: 'var(--bg-deep)', border: '1px solid var(--border-subtle)', borderRadius: 5, padding: '3px 6px' }}
                   />
-                  <button type="button" className={`btn btn-sm ${hc ? 'btn-crimson' : ''}`} onClick={() => toggleDungeonHardcore(dg.id)}>
-                    HC Repeat: {hc ? 'ON' : 'OFF'}
-                  </button>
+                  <Tooltip
+                    title="Auto-Retry on KO"
+                    lines={[
+                      'OFF: Stops dungeon & retreats safely if you get knocked out.',
+                      'ON: Automatically restarts from your last saved Checkpoint floor (F1, F11, F21...) and keeps farming.',
+                    ]}
+                  >
+                    <button type="button" className={`btn btn-sm ${hc ? 'btn-crimson' : ''}`} onClick={() => toggleDungeonHardcore(dg.id)}>
+                      Auto-Retry on KO: {hc ? 'ON' : 'OFF'}
+                    </button>
+                  </Tooltip>
                 </div>
                 <div style={{ display: 'flex', gap: 8 }}>
                   <button type="button" className="btn btn-sm" style={{ flex: 1 }} onClick={() => startDungeon(dg.id, 1)}>Start F1</button>
@@ -999,11 +1282,12 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                 <button
                   key={t.id}
                   type="button"
-                  className="btn btn-sm"
+                  className={`btn btn-sm ${t.id === 'boss' ? 'btn-crimson' : ''}`}
                   disabled={state.metaCombatLevel < t.combatLevelReq}
                   onClick={() => takeSlayerTask(t.id)}
+                  title={t.id === 'boss' ? 'Special Boss Contract: slay 2–4 World Bosses for big Marks + bonus Chest!' : undefined}
                 >
-                  {t.name} (Cb {t.combatLevelReq}+)
+                  {t.id === 'boss' ? '👑 ' : ''}{t.name} (Cb {t.combatLevelReq}+)
                 </button>
               ))}
             </div>
@@ -1024,6 +1308,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                 const bought = state.slayerUpgrades[it.id] ?? 0;
                 const maxed = bought >= it.maxPurchases;
                 const isMulti = it.maxPurchases > 1 && it.maxPurchases < 50;
+                const isRepeatable = it.maxPurchases >= 50;
                 return (
                   <div key={it.id} className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
                     <div style={{ minWidth: 0 }}>
@@ -1037,15 +1322,40 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                       </div>
                       <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 2 }}>{it.description}</div>
                     </div>
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-gold"
-                      style={{ flexShrink: 0 }}
-                      disabled={maxed || state.slayerCoins < it.cost}
-                      onClick={() => buySlayerItem(it.id)}
-                    >
-                      {maxed ? 'Maxed' : `${formatNumber(it.cost)} BM`}
-                    </button>
+                    <div style={{ display: 'flex', gap: 4, flexShrink: 0, alignItems: 'center' }}>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-gold"
+                        disabled={maxed || state.slayerCoins < it.cost}
+                        onClick={() => buySlayerItem(it.id, 1)}
+                      >
+                        {maxed ? 'Maxed' : `${formatNumber(it.cost)} BM`}
+                      </button>
+                      {isRepeatable && !maxed && (
+                        <>
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            style={{ padding: '4px 6px', fontSize: 11.5 }}
+                            disabled={state.slayerCoins < it.cost * 5}
+                            onClick={() => buySlayerItem(it.id, 5)}
+                            title={`Buy ×5 (${formatNumber(it.cost * 5)} BM)`}
+                          >
+                            ×5
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            style={{ padding: '4px 6px', fontSize: 11.5 }}
+                            disabled={state.slayerCoins < it.cost * 10}
+                            onClick={() => buySlayerItem(it.id, 10)}
+                            title={`Buy ×10 (${formatNumber(it.cost * 10)} BM)`}
+                          >
+                            ×10
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </div>
                 );
               })}
@@ -1057,12 +1367,12 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
       {tab === 'prayer' && (
         <div className="grid-2">
           <div className="panel">
-            <h3 style={{ margin: '0 0 6px', color: 'var(--gold-bright)' }}>Combat Blessings</h3>
+            <h3 style={{ margin: '0 0 6px', color: 'var(--gold-bright)' }}>Combat Blessings (15)</h3>
             <div style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 10 }}>
               Toggle Blessings ON during battle for strong buffs — fighting with active Blessings also earns steady Blessings XP!
             </div>
             <div className="grid-actions">
-              {PRAYERS.map((pr) => {
+              {PRAYERS.filter((p) => p.category !== 'skilling').map((pr) => {
                 const active = state.activePrayers.includes(pr.id);
                 const locked = state.skills.prayer.level < pr.levelReq;
                 return (
@@ -1079,6 +1389,33 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                       <span className="tabular" style={{ fontSize: 13, color: 'var(--gold)' }}>Lv {pr.levelReq}</span>
                     </div>
                     <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 4 }}>{pr.description}</div>
+                  </button>
+                );
+              })}
+            </div>
+            <h3 style={{ margin: '14px 0 6px', color: '#5ce09d' }}>Skilling Blessings (6)</h3>
+            <div style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 10 }}>
+              Drain Blessing Points gently per skilling action while granting speed, double loot, preservation, XP, and Blessings XP!
+            </div>
+            <div className="grid-actions">
+              {PRAYERS.filter((p) => p.category === 'skilling').map((pr) => {
+                const active = state.activePrayers.includes(pr.id);
+                const locked = state.skills.prayer.level < pr.levelReq;
+                return (
+                  <button
+                    key={pr.id}
+                    type="button"
+                    className={`card ${active ? 'active-card' : ''}`}
+                    style={{ textAlign: 'left', cursor: locked ? 'not-allowed' : 'pointer', opacity: locked ? 0.5 : 1 }}
+                    disabled={locked}
+                    onClick={() => togglePrayer(pr.id)}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700 }}>
+                      <span>{pr.name}</span>
+                      <span className="tabular" style={{ fontSize: 13, color: '#5ce09d' }}>Lv {pr.levelReq}</span>
+                    </div>
+                    <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 4 }}>{pr.description}</div>
+                    <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>Drain: {pr.costPerSkillAction} pts/action</div>
                   </button>
                 );
               })}

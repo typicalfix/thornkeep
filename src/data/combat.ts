@@ -318,8 +318,8 @@ const MONSTER_LIST: MonsterDef[] = [
   // Shattered Void
   {
     id: 'void_stalker', name: 'Void Stalker', zoneId: 'zone_void', style: 'ranged', combatLevel: 95,
-    maxHp: 3200, attack: 112, strength: 116, defence: 104, accuracy: 260, maxHit: 265, attackIntervalMs: 2150, damageReduction: 30,
-    goldMin: 1500, goldMax: 2800, xpReward: 1680, slayerReq: 70, hazardType: 'void', hazardDamagePct: 8, spriteKey: 'mon_void_stalker',
+    maxHp: 3680, attack: 112, strength: 116, defence: 104, accuracy: 260, maxHit: 265, attackIntervalMs: 2150, damageReduction: 30,
+    goldMin: 1650, goldMax: 3080, xpReward: 1850, slayerReq: 70, hazardType: 'void', hazardDamagePct: 8, spriteKey: 'mon_void_stalker',
     drops: [
       { itemId: 'mat_void_bones', min: 1, max: 3, chance: 0.72 },
       { itemId: 'mat_void_crystal', min: 1, max: 1, chance: 0.2 },
@@ -332,8 +332,8 @@ const MONSTER_LIST: MonsterDef[] = [
   },
   {
     id: 'astral_golem', name: 'Astral Golem', zoneId: 'zone_void', style: 'magic', combatLevel: 99,
-    maxHp: 3900, attack: 118, strength: 122, defence: 118, accuracy: 280, maxHit: 295, attackIntervalMs: 2550, damageReduction: 34,
-    goldMin: 1850, goldMax: 3400, xpReward: 2050, slayerReq: 70, hazardType: 'void', hazardDamagePct: 8, spriteKey: 'mon_astral_golem',
+    maxHp: 4490, attack: 118, strength: 122, defence: 118, accuracy: 280, maxHit: 295, attackIntervalMs: 2550, damageReduction: 34,
+    goldMin: 2040, goldMax: 3740, xpReward: 2260, slayerReq: 70, hazardType: 'void', hazardDamagePct: 8, spriteKey: 'mon_astral_golem',
     drops: [
       { itemId: 'ore_void', min: 1, max: 3, chance: 0.48 },
       { itemId: 'bar_void', min: 1, max: 2, chance: 0.2 },
@@ -347,8 +347,8 @@ const MONSTER_LIST: MonsterDef[] = [
   },
   {
     id: 'void_behemoth', name: 'Void Behemoth', zoneId: 'zone_void', style: 'melee', combatLevel: 102,
-    maxHp: 4600, attack: 124, strength: 130, defence: 126, accuracy: 295, maxHit: 320, attackIntervalMs: 2650, damageReduction: 36,
-    goldMin: 2200, goldMax: 3900, xpReward: 2450, slayerReq: 72, hazardType: 'void', hazardDamagePct: 8, spriteKey: 'mon_void_behemoth',
+    maxHp: 5290, attack: 124, strength: 130, defence: 126, accuracy: 295, maxHit: 320, attackIntervalMs: 2650, damageReduction: 36,
+    goldMin: 2420, goldMax: 4290, xpReward: 2700, slayerReq: 72, hazardType: 'void', hazardDamagePct: 8, spriteKey: 'mon_void_behemoth',
     drops: [
       { itemId: 'ore_void', min: 2, max: 4, chance: 0.5 },
       { itemId: 'bar_void', min: 1, max: 2, chance: 0.24 },
@@ -362,8 +362,8 @@ const MONSTER_LIST: MonsterDef[] = [
   // Astral Sanctum (Apex Zone 6)
   {
     id: 'starbound_sentinel', name: 'Starbound Sentinel', zoneId: 'zone_sanctum', style: 'melee', combatLevel: 108,
-    maxHp: 5600, attack: 136, strength: 140, defence: 130, accuracy: 330, maxHit: 355, attackIntervalMs: 2450, damageReduction: 38,
-    goldMin: 2900, goldMax: 5200, xpReward: 3200, slayerReq: 85, hazardType: 'void', hazardDamagePct: 9, spriteKey: 'mon_starbound_sentinel',
+    maxHp: 7000, attack: 136, strength: 140, defence: 130, accuracy: 330, maxHit: 355, attackIntervalMs: 2450, damageReduction: 38,
+    goldMin: 3480, goldMax: 6240, xpReward: 3840, slayerReq: 85, hazardType: 'void', hazardDamagePct: 9, spriteKey: 'mon_starbound_sentinel',
     drops: [
       { itemId: 'ore_celestial', min: 1, max: 3, chance: 0.44 },
       { itemId: 'bar_celestial', min: 1, max: 2, chance: 0.18 },
@@ -376,8 +376,8 @@ const MONSTER_LIST: MonsterDef[] = [
   },
   {
     id: 'eclipse_templar', name: 'Eclipse Templar', zoneId: 'zone_sanctum', style: 'magic', combatLevel: 112,
-    maxHp: 6200, attack: 142, strength: 144, defence: 136, accuracy: 350, maxHit: 390, attackIntervalMs: 2400, damageReduction: 40,
-    goldMin: 3400, goldMax: 6100, xpReward: 3750, slayerReq: 86, hazardType: 'void', hazardDamagePct: 9, spriteKey: 'mon_eclipse_templar',
+    maxHp: 7750, attack: 142, strength: 144, defence: 136, accuracy: 350, maxHit: 390, attackIntervalMs: 2400, damageReduction: 40,
+    goldMin: 4080, goldMax: 7320, xpReward: 4500, slayerReq: 86, hazardType: 'void', hazardDamagePct: 9, spriteKey: 'mon_eclipse_templar',
     drops: [
       { itemId: 'ore_celestial', min: 1, max: 4, chance: 0.48 },
       { itemId: 'bar_celestial', min: 1, max: 2, chance: 0.22 },
@@ -390,8 +390,8 @@ const MONSTER_LIST: MonsterDef[] = [
   },
   {
     id: 'cosmic_serpent', name: 'Cosmic Serpent', zoneId: 'zone_sanctum', style: 'ranged', combatLevel: 116,
-    maxHp: 6800, attack: 148, strength: 150, defence: 140, accuracy: 365, maxHit: 415, attackIntervalMs: 2250, damageReduction: 38,
-    goldMin: 4000, goldMax: 7200, xpReward: 4300, slayerReq: 88, hazardType: 'void', hazardDamagePct: 9, spriteKey: 'mon_cosmic_serpent',
+    maxHp: 8500, attack: 148, strength: 150, defence: 140, accuracy: 365, maxHit: 415, attackIntervalMs: 2250, damageReduction: 38,
+    goldMin: 4800, goldMax: 8640, xpReward: 5160, slayerReq: 88, hazardType: 'void', hazardDamagePct: 9, spriteKey: 'mon_cosmic_serpent',
     drops: [
       { itemId: 'ore_celestial', min: 2, max: 4, chance: 0.5 },
       { itemId: 'bar_celestial', min: 1, max: 3, chance: 0.25 },
@@ -424,20 +424,20 @@ const MONSTER_LIST: MonsterDef[] = [
   { id: 'spire_harpy', name: 'Spire Harpy', zoneId: 'zone_drake_ridge', style: 'ranged', combatLevel: 78, maxHp: 2400, attack: 94, strength: 96, defence: 86, accuracy: 228, maxHit: 212, attackIntervalMs: 2100, damageReduction: 24, goldMin: 920, goldMax: 1680, xpReward: 1180, slayerReq: 50, hazardType: 'frost', hazardDamagePct: 6, spriteKey: 'mon_spire_harpy', drops: [{ itemId: 'mat_hide_dragon', min: 1, max: 3, chance: 0.4 }, { itemId: 'log_elder', min: 2, max: 5, chance: 0.34 }, { itemId: 'mat_refine_stone', min: 1, max: 3, chance: 0.2 }, { itemId: 'food_manta', min: 1, max: 2, chance: 0.28 }, { itemId: 'cape_hunter_trophy', min: 1, max: 1, chance: 0.018 }, { itemId: 'pot_xp_1', min: 1, max: 1, chance: 0.14 }, { itemId: 'chest_ashen', min: 1, max: 2, chance: 0.22 }, { itemId: 'uniq_harpy_bow', min: 1, max: 1, chance: 0.017 }] },
   { id: 'wyrm_cultist', name: 'Wyrm Cultist', zoneId: 'zone_drake_ridge', style: 'magic', combatLevel: 82, maxHp: 2750, attack: 100, strength: 102, defence: 92, accuracy: 242, maxHit: 235, attackIntervalMs: 2300, damageReduction: 28, goldMin: 1100, goldMax: 2050, xpReward: 1380, slayerReq: 50, hazardType: 'frost', hazardDamagePct: 6, spriteKey: 'mon_wyrm_cultist', drops: [{ itemId: 'bar_dragonite', min: 1, max: 3, chance: 0.34 }, { itemId: 'mat_dragon_bones', min: 2, max: 3, chance: 0.72 }, { itemId: 'mat_emerald', min: 1, max: 3, chance: 0.28 }, { itemId: 'mat_ruby', min: 1, max: 3, chance: 0.28 }, { itemId: 'mat_void_crystal', min: 1, max: 1, chance: 0.1 }, { itemId: 'amulet_chrono_locket', min: 1, max: 1, chance: 0.02 }, { itemId: 'chest_void', min: 1, max: 1, chance: 0.14 }, { itemId: 'uniq_wyrm_robe', min: 1, max: 1, chance: 0.017 }] },
   // Shattered Void (+3)
-  { id: 'rift_horror', name: 'Rift Horror', zoneId: 'zone_void', style: 'melee', combatLevel: 94, maxHp: 3600, attack: 114, strength: 118, defence: 110, accuracy: 270, maxHit: 275, attackIntervalMs: 2350, damageReduction: 32, goldMin: 1650, goldMax: 3000, xpReward: 1850, slayerReq: 70, hazardType: 'void', hazardDamagePct: 8, spriteKey: 'mon_rift_horror', drops: [{ itemId: 'ore_void', min: 1, max: 3, chance: 0.45 }, { itemId: 'mat_void_bones', min: 1, max: 2, chance: 0.7 }, { itemId: 'mat_void_crystal', min: 1, max: 2, chance: 0.24 }, { itemId: 'food_manta', min: 1, max: 3, chance: 0.32 }, { itemId: 'ring_bloodthirst', min: 1, max: 1, chance: 0.022 }, { itemId: 'mat_refine_stone', min: 2, max: 4, chance: 0.26 }, { itemId: 'chest_void', min: 1, max: 1, chance: 0.2 }, { itemId: 'uniq_rift_band', min: 1, max: 1, chance: 0.016 }] },
-  { id: 'eclipse_acolyte', name: 'Eclipse Acolyte', zoneId: 'zone_void', style: 'magic', combatLevel: 97, maxHp: 3850, attack: 118, strength: 120, defence: 114, accuracy: 282, maxHit: 290, attackIntervalMs: 2300, damageReduction: 34, goldMin: 1900, goldMax: 3450, xpReward: 2100, slayerReq: 70, hazardType: 'void', hazardDamagePct: 8, spriteKey: 'mon_eclipse_acolyte', drops: [{ itemId: 'mat_emerald', min: 2, max: 4, chance: 0.32 }, { itemId: 'herb_voidshade', min: 2, max: 4, chance: 0.32 }, { itemId: 'mat_void_crystal', min: 1, max: 2, chance: 0.26 }, { itemId: 'pot_void_1', min: 1, max: 1, chance: 0.1 }, { itemId: 'cape_starlight_cloak', min: 1, max: 1, chance: 0.015 }, { itemId: 'mat_refine_stone', min: 2, max: 3, chance: 0.24 }, { itemId: 'chest_void', min: 1, max: 1, chance: 0.22 }, { itemId: 'uniq_eclipse_hood', min: 1, max: 1, chance: 0.016 }] },
-  { id: 'null_weaver', name: 'Null Weaver', zoneId: 'zone_void', style: 'magic', combatLevel: 104, maxHp: 4800, attack: 126, strength: 128, defence: 124, accuracy: 300, maxHit: 325, attackIntervalMs: 2400, damageReduction: 36, goldMin: 2400, goldMax: 4250, xpReward: 2600, slayerReq: 72, hazardType: 'void', hazardDamagePct: 8, spriteKey: 'mon_null_weaver', drops: [{ itemId: 'bar_void', min: 1, max: 2, chance: 0.26 }, { itemId: 'mat_void_crystal', min: 1, max: 3, chance: 0.3 }, { itemId: 'mat_refine_stone', min: 2, max: 4, chance: 0.28 }, { itemId: 'food_leviathan', min: 1, max: 2, chance: 0.3 }, { itemId: 'amulet_chrono_locket', min: 1, max: 1, chance: 0.022 }, { itemId: 'pot_void_1', min: 1, max: 1, chance: 0.12 }, { itemId: 'chest_void', min: 1, max: 2, chance: 0.24 }, { itemId: 'uniq_null_staff', min: 1, max: 1, chance: 0.015 }] },
+  { id: 'rift_horror', name: 'Rift Horror', zoneId: 'zone_void', style: 'melee', combatLevel: 94, maxHp: 4140, attack: 114, strength: 118, defence: 110, accuracy: 270, maxHit: 275, attackIntervalMs: 2350, damageReduction: 32, goldMin: 1820, goldMax: 3300, xpReward: 2040, slayerReq: 70, hazardType: 'void', hazardDamagePct: 8, spriteKey: 'mon_rift_horror', drops: [{ itemId: 'ore_void', min: 1, max: 3, chance: 0.45 }, { itemId: 'mat_void_bones', min: 1, max: 2, chance: 0.7 }, { itemId: 'mat_void_crystal', min: 1, max: 2, chance: 0.24 }, { itemId: 'food_manta', min: 1, max: 3, chance: 0.32 }, { itemId: 'ring_bloodthirst', min: 1, max: 1, chance: 0.022 }, { itemId: 'mat_refine_stone', min: 2, max: 4, chance: 0.26 }, { itemId: 'chest_void', min: 1, max: 1, chance: 0.2 }, { itemId: 'uniq_rift_band', min: 1, max: 1, chance: 0.016 }] },
+  { id: 'eclipse_acolyte', name: 'Eclipse Acolyte', zoneId: 'zone_void', style: 'magic', combatLevel: 97, maxHp: 4430, attack: 118, strength: 120, defence: 114, accuracy: 282, maxHit: 290, attackIntervalMs: 2300, damageReduction: 34, goldMin: 2090, goldMax: 3800, xpReward: 2310, slayerReq: 70, hazardType: 'void', hazardDamagePct: 8, spriteKey: 'mon_eclipse_acolyte', drops: [{ itemId: 'mat_emerald', min: 2, max: 4, chance: 0.32 }, { itemId: 'herb_voidshade', min: 2, max: 4, chance: 0.32 }, { itemId: 'mat_void_crystal', min: 1, max: 2, chance: 0.26 }, { itemId: 'pot_void_1', min: 1, max: 1, chance: 0.1 }, { itemId: 'cape_starlight_cloak', min: 1, max: 1, chance: 0.015 }, { itemId: 'mat_refine_stone', min: 2, max: 3, chance: 0.24 }, { itemId: 'chest_void', min: 1, max: 1, chance: 0.22 }, { itemId: 'uniq_eclipse_hood', min: 1, max: 1, chance: 0.016 }] },
+  { id: 'null_weaver', name: 'Null Weaver', zoneId: 'zone_void', style: 'magic', combatLevel: 104, maxHp: 5520, attack: 126, strength: 128, defence: 124, accuracy: 300, maxHit: 325, attackIntervalMs: 2400, damageReduction: 36, goldMin: 2640, goldMax: 4680, xpReward: 2860, slayerReq: 72, hazardType: 'void', hazardDamagePct: 8, spriteKey: 'mon_null_weaver', drops: [{ itemId: 'bar_void', min: 1, max: 2, chance: 0.26 }, { itemId: 'mat_void_crystal', min: 1, max: 3, chance: 0.3 }, { itemId: 'mat_refine_stone', min: 2, max: 4, chance: 0.28 }, { itemId: 'food_leviathan', min: 1, max: 2, chance: 0.3 }, { itemId: 'amulet_chrono_locket', min: 1, max: 1, chance: 0.022 }, { itemId: 'pot_void_1', min: 1, max: 1, chance: 0.12 }, { itemId: 'chest_void', min: 1, max: 2, chance: 0.24 }, { itemId: 'uniq_null_staff', min: 1, max: 1, chance: 0.015 }] },
   // Astral Sanctum (+3)
-  { id: 'dawn_valkyrie', name: 'Dawn Valkyrie', zoneId: 'zone_sanctum', style: 'ranged', combatLevel: 110, maxHp: 5900, attack: 138, strength: 142, defence: 132, accuracy: 340, maxHit: 372, attackIntervalMs: 2200, damageReduction: 38, goldMin: 3200, goldMax: 5800, xpReward: 3500, slayerReq: 85, hazardType: 'void', hazardDamagePct: 9, spriteKey: 'mon_dawn_valkyrie', drops: [{ itemId: 'ore_celestial', min: 1, max: 4, chance: 0.46 }, { itemId: 'mat_hide_dragon', min: 2, max: 4, chance: 0.44 }, { itemId: 'mat_void_crystal', min: 2, max: 3, chance: 0.34 }, { itemId: 'food_leviathan', min: 1, max: 3, chance: 0.34 }, { itemId: 'amulet_phoenix_ember', min: 1, max: 1, chance: 0.022 }, { itemId: 'mat_refine_stone', min: 3, max: 5, chance: 0.3 }, { itemId: 'chest_void', min: 1, max: 2, chance: 0.3 }, { itemId: 'uniq_valkyrie_cape', min: 1, max: 1, chance: 0.014 }] },
-  { id: 'star_archon', name: 'Star Archon', zoneId: 'zone_sanctum', style: 'magic', combatLevel: 114, maxHp: 6500, attack: 145, strength: 148, defence: 138, accuracy: 358, maxHit: 405, attackIntervalMs: 2250, damageReduction: 40, goldMin: 3700, goldMax: 6600, xpReward: 4050, slayerReq: 86, hazardType: 'void', hazardDamagePct: 9, spriteKey: 'mon_star_archon', drops: [{ itemId: 'bar_celestial', min: 1, max: 2, chance: 0.24 }, { itemId: 'mat_ruby', min: 2, max: 5, chance: 0.36 }, { itemId: 'mat_void_crystal', min: 2, max: 4, chance: 0.38 }, { itemId: 'mat_refine_stone', min: 3, max: 6, chance: 0.34 }, { itemId: 'cape_starlight_cloak', min: 1, max: 1, chance: 0.02 }, { itemId: 'pot_void_1', min: 1, max: 1, chance: 0.14 }, { itemId: 'chest_void', min: 1, max: 2, chance: 0.34 }, { itemId: 'uniq_archon_amulet', min: 1, max: 1, chance: 0.014 }] },
-  { id: 'celestial_colossus', name: 'Celestial Colossus', zoneId: 'zone_sanctum', style: 'melee', combatLevel: 118, maxHp: 7400, attack: 152, strength: 156, defence: 144, accuracy: 375, maxHit: 430, attackIntervalMs: 2500, damageReduction: 42, goldMin: 4400, goldMax: 7800, xpReward: 4700, slayerReq: 88, hazardType: 'void', hazardDamagePct: 9, spriteKey: 'mon_celestial_colossus', drops: [{ itemId: 'bar_celestial', min: 2, max: 3, chance: 0.28 }, { itemId: 'mat_void_bones', min: 2, max: 4, chance: 0.78 }, { itemId: 'mat_void_crystal', min: 3, max: 5, chance: 0.42 }, { itemId: 'mat_refine_stone', min: 4, max: 7, chance: 0.38 }, { itemId: 'cape_hunter_trophy', min: 1, max: 1, chance: 0.022 }, { itemId: 'food_leviathan', min: 2, max: 4, chance: 0.36 }, { itemId: 'chest_void', min: 2, max: 3, chance: 0.36 }, { itemId: 'uniq_colossus_legs', min: 1, max: 1, chance: 0.013 }] },
+  { id: 'dawn_valkyrie', name: 'Dawn Valkyrie', zoneId: 'zone_sanctum', style: 'ranged', combatLevel: 110, maxHp: 7380, attack: 138, strength: 142, defence: 132, accuracy: 340, maxHit: 372, attackIntervalMs: 2200, damageReduction: 38, goldMin: 3840, goldMax: 6960, xpReward: 4200, slayerReq: 85, hazardType: 'void', hazardDamagePct: 9, spriteKey: 'mon_dawn_valkyrie', drops: [{ itemId: 'ore_celestial', min: 1, max: 4, chance: 0.46 }, { itemId: 'mat_hide_dragon', min: 2, max: 4, chance: 0.44 }, { itemId: 'mat_void_crystal', min: 2, max: 3, chance: 0.34 }, { itemId: 'food_leviathan', min: 1, max: 3, chance: 0.34 }, { itemId: 'amulet_phoenix_ember', min: 1, max: 1, chance: 0.022 }, { itemId: 'mat_refine_stone', min: 3, max: 5, chance: 0.3 }, { itemId: 'chest_void', min: 1, max: 2, chance: 0.3 }, { itemId: 'uniq_valkyrie_cape', min: 1, max: 1, chance: 0.014 }] },
+  { id: 'star_archon', name: 'Star Archon', zoneId: 'zone_sanctum', style: 'magic', combatLevel: 114, maxHp: 8130, attack: 145, strength: 148, defence: 138, accuracy: 358, maxHit: 405, attackIntervalMs: 2250, damageReduction: 40, goldMin: 4440, goldMax: 7920, xpReward: 4860, slayerReq: 86, hazardType: 'void', hazardDamagePct: 9, spriteKey: 'mon_star_archon', drops: [{ itemId: 'bar_celestial', min: 1, max: 2, chance: 0.24 }, { itemId: 'mat_ruby', min: 2, max: 5, chance: 0.36 }, { itemId: 'mat_void_crystal', min: 2, max: 4, chance: 0.38 }, { itemId: 'mat_refine_stone', min: 3, max: 6, chance: 0.34 }, { itemId: 'cape_starlight_cloak', min: 1, max: 1, chance: 0.02 }, { itemId: 'pot_void_1', min: 1, max: 1, chance: 0.14 }, { itemId: 'chest_void', min: 1, max: 2, chance: 0.34 }, { itemId: 'uniq_archon_amulet', min: 1, max: 1, chance: 0.014 }] },
+  { id: 'celestial_colossus', name: 'Celestial Colossus', zoneId: 'zone_sanctum', style: 'melee', combatLevel: 118, maxHp: 9250, attack: 152, strength: 156, defence: 144, accuracy: 375, maxHit: 430, attackIntervalMs: 2500, damageReduction: 42, goldMin: 5280, goldMax: 9360, xpReward: 5640, slayerReq: 88, hazardType: 'void', hazardDamagePct: 9, spriteKey: 'mon_celestial_colossus', drops: [{ itemId: 'bar_celestial', min: 2, max: 3, chance: 0.28 }, { itemId: 'mat_void_bones', min: 2, max: 4, chance: 0.78 }, { itemId: 'mat_void_crystal', min: 3, max: 5, chance: 0.42 }, { itemId: 'mat_refine_stone', min: 4, max: 7, chance: 0.38 }, { itemId: 'cape_hunter_trophy', min: 1, max: 1, chance: 0.022 }, { itemId: 'food_leviathan', min: 2, max: 4, chance: 0.36 }, { itemId: 'chest_void', min: 2, max: 3, chance: 0.36 }, { itemId: 'uniq_colossus_legs', min: 1, max: 1, chance: 0.013 }] },
 
   // ============ MYTHIC WORLD BOSSES (2-Phase! 6 Total!) ============
   {
     id: 'boss_kaelith', name: 'Kaelith, Plague Sovereign', phaseTwoName: 'Kaelith, Blight Unbound', phaseTwoEnrageMult: 1.2,
     zoneId: 'zone_woods', style: 'magic', combatLevel: 38, isBoss: true,
-    maxHp: 2400, attack: 42, strength: 40, defence: 36, accuracy: 96, maxHit: 68, attackIntervalMs: 2450, damageReduction: 12,
-    goldMin: 1600, goldMax: 2900, xpReward: 1100, spriteKey: 'boss_kaelith',
+    maxHp: 3600, attack: 42, strength: 40, defence: 36, accuracy: 96, maxHit: 78, attackIntervalMs: 2450, damageReduction: 15,
+    goldMin: 2000, goldMax: 3625, xpReward: 1375, spriteKey: 'boss_kaelith',
     special: { name: 'Spore Tempest', intervalAttacks: 4, damageMultiplier: 1.4, healSelfPct: 4, telegraph: 'Kaelith erupts in toxic emerald spores!' },
     drops: [
       { itemId: 'chest_crypt', min: 1, max: 2, chance: 1.0 },
@@ -452,8 +452,8 @@ const MONSTER_LIST: MonsterDef[] = [
   {
     id: 'boss_vorgath', name: 'Vorgath, Magma Colossus', phaseTwoName: 'Vorgath, Core Meltdown', phaseTwoEnrageMult: 1.25,
     zoneId: 'zone_citadel', style: 'melee', combatLevel: 72, isBoss: true,
-    maxHp: 7800, attack: 86, strength: 92, defence: 78, accuracy: 205, maxHit: 195, attackIntervalMs: 2650, damageReduction: 24,
-    goldMin: 4800, goldMax: 8400, xpReward: 3200, spriteKey: 'boss_vorgath',
+    maxHp: 12500, attack: 86, strength: 92, defence: 78, accuracy: 205, maxHit: 230, attackIntervalMs: 2650, damageReduction: 27,
+    goldMin: 6000, goldMax: 10500, xpReward: 4000, spriteKey: 'boss_vorgath',
     special: { name: 'Caldera Slam', intervalAttacks: 4, damageMultiplier: 1.5, bypassDrPct: 15, telegraph: 'Vorgath superheats his molten fists!' },
     drops: [
       { itemId: 'chest_ashen', min: 1, max: 2, chance: 1.0 },
@@ -468,8 +468,8 @@ const MONSTER_LIST: MonsterDef[] = [
   {
     id: 'boss_morvane', name: 'Morvane, Ashen King', phaseTwoName: 'Morvane, Crown of Cinders', phaseTwoEnrageMult: 1.25,
     zoneId: 'zone_citadel', style: 'melee', combatLevel: 92, isBoss: true,
-    maxHp: 12500, attack: 110, strength: 112, defence: 96, accuracy: 265, maxHit: 280, attackIntervalMs: 2500, damageReduction: 28,
-    goldMin: 8500, goldMax: 14500, xpReward: 5500, spriteKey: 'boss_morvane',
+    maxHp: 21250, attack: 110, strength: 112, defence: 96, accuracy: 265, maxHit: 336, attackIntervalMs: 2500, damageReduction: 32,
+    goldMin: 10625, goldMax: 18125, xpReward: 6875, spriteKey: 'boss_morvane',
     special: { name: 'Cinder Cleave', intervalAttacks: 4, damageMultiplier: 1.55, bypassDrPct: 20, telegraph: 'Morvane raises his blazing greatsword!' },
     drops: [
       { itemId: 'chest_ashen', min: 2, max: 3, chance: 1.0 },
@@ -484,8 +484,8 @@ const MONSTER_LIST: MonsterDef[] = [
   {
     id: 'boss_serath', name: 'Serath, Abyssal Queen', phaseTwoName: 'Serath, Tide of Ruin', phaseTwoEnrageMult: 1.3,
     zoneId: 'zone_crypts', style: 'magic', combatLevel: 105, isBoss: true,
-    maxHp: 22000, attack: 126, strength: 128, defence: 114, accuracy: 315, maxHit: 360, attackIntervalMs: 2350, damageReduction: 32,
-    goldMin: 16000, goldMax: 26000, xpReward: 9500, spriteKey: 'boss_serath',
+    maxHp: 39600, attack: 126, strength: 128, defence: 114, accuracy: 315, maxHit: 440, attackIntervalMs: 2350, damageReduction: 36,
+    goldMin: 20000, goldMax: 32500, xpReward: 11875, spriteKey: 'boss_serath',
     special: { name: 'Abyssal Maelstrom', intervalAttacks: 4, damageMultiplier: 1.65, healSelfPct: 6, bypassDrPct: 20, telegraph: 'Serath summons a drowning vortex!' },
     drops: [
       { itemId: 'chest_void', min: 1, max: 2, chance: 0.92 },
@@ -500,8 +500,8 @@ const MONSTER_LIST: MonsterDef[] = [
   {
     id: 'boss_azhurak', name: 'Azhurak, Void Sovereign', phaseTwoName: 'Azhurak, Eclipse Unbound', phaseTwoEnrageMult: 1.35,
     zoneId: 'zone_void', style: 'magic', combatLevel: 120, isBoss: true,
-    maxHp: 42000, attack: 148, strength: 152, defence: 135, accuracy: 375, maxHit: 480, attackIntervalMs: 2200, damageReduction: 38,
-    goldMin: 35000, goldMax: 58000, xpReward: 18500, spriteKey: 'boss_azhurak',
+    maxHp: 79800, attack: 148, strength: 152, defence: 135, accuracy: 375, maxHit: 600, attackIntervalMs: 2200, damageReduction: 42,
+    goldMin: 43750, goldMax: 72500, xpReward: 23125, spriteKey: 'boss_azhurak',
     special: { name: 'Shatter Reality', intervalAttacks: 3, damageMultiplier: 1.75, bypassDrPct: 25, telegraph: 'Azhurak tears open the eclipsed sky!' },
     drops: [
       { itemId: 'chest_void', min: 2, max: 4, chance: 1.0 },
@@ -517,8 +517,8 @@ const MONSTER_LIST: MonsterDef[] = [
   {
     id: 'boss_solarys', name: 'Solarys, Crowned Seraph', phaseTwoName: 'Solarys, Dawn Supernova', phaseTwoEnrageMult: 1.35,
     zoneId: 'zone_sanctum', style: 'magic', combatLevel: 132, isBoss: true,
-    maxHp: 68000, attack: 165, strength: 170, defence: 152, accuracy: 420, maxHit: 540, attackIntervalMs: 2100, damageReduction: 42,
-    goldMin: 55000, goldMax: 95000, xpReward: 29000, spriteKey: 'boss_solarys',
+    maxHp: 136000, attack: 165, strength: 170, defence: 152, accuracy: 420, maxHit: 685, attackIntervalMs: 2100, damageReduction: 46,
+    goldMin: 68750, goldMax: 118750, xpReward: 36250, spriteKey: 'boss_solarys',
     special: { name: 'Solar Judgment', intervalAttacks: 3, damageMultiplier: 1.7, bypassDrPct: 25, healSelfPct: 4, telegraph: 'Solarys calls down a blinding pillar of dawn!' },
     drops: [
       { itemId: 'chest_void', min: 3, max: 6, chance: 1.0 },
@@ -535,8 +535,8 @@ const MONSTER_LIST: MonsterDef[] = [
   {
     id: 'boss_kaelor', name: 'Kaelor, Doomblade Titan', phaseTwoName: 'Kaelor, Bloodforged Colossus', phaseTwoEnrageMult: 1.35,
     zoneId: 'zone_sanctum', style: 'melee', combatLevel: 140, isBoss: true,
-    maxHp: 88000, attack: 178, strength: 186, defence: 162, accuracy: 455, maxHit: 585, attackIntervalMs: 2150, damageReduction: 44,
-    goldMin: 72000, goldMax: 120000, xpReward: 38000, spriteKey: 'boss_kaelor',
+    maxHp: 193600, attack: 178, strength: 186, defence: 162, accuracy: 455, maxHit: 760, attackIntervalMs: 2150, damageReduction: 50,
+    goldMin: 90000, goldMax: 150000, xpReward: 47500, spriteKey: 'boss_kaelor',
     special: { name: 'Doomblade Execution', intervalAttacks: 3, damageMultiplier: 1.75, bypassDrPct: 25, telegraph: 'Kaelor raises the blazing Doomblade!' },
     drops: [
       { itemId: 'chest_void', min: 4, max: 7, chance: 1.0 },
@@ -552,8 +552,8 @@ const MONSTER_LIST: MonsterDef[] = [
   {
     id: 'boss_veyla', name: 'Veyla, Tempest Empress', phaseTwoName: 'Veyla, Hurricane Phantom', phaseTwoEnrageMult: 1.35,
     zoneId: 'zone_sanctum', style: 'ranged', combatLevel: 140, isBoss: true,
-    maxHp: 82000, attack: 182, strength: 180, defence: 155, accuracy: 470, maxHit: 565, attackIntervalMs: 1950, damageReduction: 40,
-    goldMin: 72000, goldMax: 120000, xpReward: 38000, spriteKey: 'boss_veyla',
+    maxHp: 180400, attack: 182, strength: 180, defence: 155, accuracy: 470, maxHit: 735, attackIntervalMs: 1950, damageReduction: 46,
+    goldMin: 90000, goldMax: 150000, xpReward: 47500, spriteKey: 'boss_veyla',
     special: { name: 'Stormrend Barrage', intervalAttacks: 3, damageMultiplier: 1.7, bypassDrPct: 20, telegraph: 'Veyla draws a sky-shattering tempest arrow!' },
     drops: [
       { itemId: 'chest_void', min: 4, max: 7, chance: 1.0 },
@@ -569,8 +569,8 @@ const MONSTER_LIST: MonsterDef[] = [
   {
     id: 'boss_thalor', name: 'Thalor, Architect of Stars', phaseTwoName: 'Thalor, Supernova Eternal', phaseTwoEnrageMult: 1.38,
     zoneId: 'zone_sanctum', style: 'magic', combatLevel: 142, isBoss: true,
-    maxHp: 94000, attack: 188, strength: 188, defence: 165, accuracy: 485, maxHit: 605, attackIntervalMs: 2050, damageReduction: 44,
-    goldMin: 78000, goldMax: 132000, xpReward: 42000, spriteKey: 'boss_thalor',
+    maxHp: 206800, attack: 188, strength: 188, defence: 165, accuracy: 485, maxHit: 786, attackIntervalMs: 2050, damageReduction: 50,
+    goldMin: 97500, goldMax: 165000, xpReward: 52500, spriteKey: 'boss_thalor',
     special: { name: 'Constellation Collapse', intervalAttacks: 3, damageMultiplier: 1.8, bypassDrPct: 25, healSelfPct: 3, telegraph: 'Thalor collapses the stars overhead!' },
     drops: [
       { itemId: 'chest_void', min: 4, max: 8, chance: 1.0 },

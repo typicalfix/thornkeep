@@ -24,6 +24,14 @@ export const SPRITE_PATHS: Record<string, string> = {
   hero_emissary: './assets/sprites/heroes/hero_emissary.webp',
   hero_wayfarer: './assets/sprites/heroes/hero_wayfarer.webp',
 
+  // Combat Full-Body Heroes (6 — Masculine & Feminine x Melee/Ranged/Magic)
+  hero_combat_melee_m: './assets/sprites/heroes/hero_combat_melee_m.webp',
+  hero_combat_ranged_m: './assets/sprites/heroes/hero_combat_ranged_m.webp',
+  hero_combat_magic_m: './assets/sprites/heroes/hero_combat_magic_m.webp',
+  hero_combat_melee_f: './assets/sprites/heroes/hero_combat_melee_f.webp',
+  hero_combat_ranged_f: './assets/sprites/heroes/hero_combat_ranged_f.webp',
+  hero_combat_magic_f: './assets/sprites/heroes/hero_combat_magic_f.webp',
+
   // Backdrops
   zone_woods: './assets/sprites/backdrops/zone_woods.webp',
   zone_crypts: './assets/sprites/backdrops/zone_crypts.webp',

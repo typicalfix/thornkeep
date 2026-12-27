@@ -19,6 +19,7 @@ import { getPetBondInfo } from '../data/progressionSystems';
 import {
   CHALLENGES_BY_ID,
   EMBER_ECHOES_BY_ID,
+  getMaxRefinementForRebirth,
   getUnlockedEchoSlots,
   REBIRTH_TRIALS_BY_ID,
 } from '../data/rebirthMechanics';
@@ -49,6 +50,7 @@ interface Acc {
   dropRatePct: number;
   petChancePct: number;
   damagePct: number;
+  bossDamagePct: number;
   meleeDamagePct: number;
   rangedDamagePct: number;
   magicDamagePct: number;
@@ -88,6 +90,7 @@ function emptyAcc(): Acc {
     dropRatePct: 0,
     petChancePct: 0,
     damagePct: 0,
+    bossDamagePct: 0,
     meleeDamagePct: 0,
     rangedDamagePct: 0,
     magicDamagePct: 0,
@@ -124,6 +127,7 @@ function merge(acc: Acc, mods?: ModifierBundle, mult = 1): void {
   if (mods.dropRatePct) acc.dropRatePct += mods.dropRatePct * mult;
   if (mods.petChancePct) acc.petChancePct += mods.petChancePct * mult;
   if (mods.damagePct) acc.damagePct += mods.damagePct * mult;
+  if (mods.bossDamagePct) acc.bossDamagePct += mods.bossDamagePct * mult;
   if (mods.meleeDamagePct) acc.meleeDamagePct += mods.meleeDamagePct * mult;
   if (mods.rangedDamagePct) acc.rangedDamagePct += mods.rangedDamagePct * mult;
   if (mods.magicDamagePct) acc.magicDamagePct += mods.magicDamagePct * mult;
@@ -192,12 +196,25 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
   const uniqueEffects = new Set<string>();
   let wildcardUniqueCount = 0;
 
+  const maxRefinementRank = getMaxRefinementForRebirth(state.rebirthCount);
+  let bountyTaskDamagePct = 0;
+  let bountyTaskAccuracyPct = 0;
+  let bountyTaskDropPct = 0;
+
   for (const [slot, itemId] of Object.entries(eq)) {
     if (!itemId) continue;
     const item = ITEMS[itemId];
     if (!item) continue;
 
     if (slot === 'potion' && (state.activePotionCharges[itemId] ?? 0) <= 0) continue;
+    if (itemId === 'bounty_helm' || itemId.endsWith('_bounty_helm')) {
+      bountyTaskDamagePct = Math.max(bountyTaskDamagePct, 15);
+      bountyTaskAccuracyPct = Math.max(bountyTaskAccuracyPct, 15);
+    } else if (itemId === 'bounty_helm_imbued' || itemId.endsWith('_bounty_helm_imbued')) {
+      bountyTaskDamagePct = Math.max(bountyTaskDamagePct, 22);
+      bountyTaskAccuracyPct = Math.max(bountyTaskAccuracyPct, 22);
+      bountyTaskDropPct = Math.max(bountyTaskDropPct, 10);
+    }
 
     if (item.setId) {
       setCounts[item.setId] = (setCounts[item.setId] ?? 0) + 1;
@@ -211,21 +228,22 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     const baseRefine = state.itemRefinement[itemId] ?? 0;
     const rebirthRefineBonus =
       slot === 'weapon' || slot === 'helm' || slot === 'body' || slot === 'legs' || slot === 'offhand'
-        ? state.rebirthCount * 3
+        ? Math.min(10, state.rebirthCount * 2)
         : 0;
     const totalRefine = Math.min(35, baseRefine + rebirthRefineBonus);
-    const refMult = 1 + totalRefine * 0.05;
+    const offRefMult = 1 + totalRefine * 0.025;
+    const defRefMult = 1 + totalRefine * 0.04;
 
     if (item.stats) {
-      if (item.stats.attackBonus) attackBonus += Math.floor(item.stats.attackBonus * refMult);
-      if (item.stats.strengthBonus) strengthBonus += Math.floor(item.stats.strengthBonus * refMult);
-      if (item.stats.defenceBonus) defenceBonus += Math.floor(item.stats.defenceBonus * refMult);
-      if (item.stats.rangedAttack) rangedAttack += Math.floor(item.stats.rangedAttack * refMult);
-      if (item.stats.rangedStrength) rangedStrength += Math.floor(item.stats.rangedStrength * refMult);
-      if (item.stats.magicAttack) magicAttack += Math.floor(item.stats.magicAttack * refMult);
-      if (item.stats.magicDamagePct) magicDamagePct += Math.floor(item.stats.magicDamagePct * refMult);
+      if (item.stats.attackBonus) attackBonus += Math.floor(item.stats.attackBonus * offRefMult);
+      if (item.stats.strengthBonus) strengthBonus += Math.floor(item.stats.strengthBonus * offRefMult);
+      if (item.stats.defenceBonus) defenceBonus += Math.floor(item.stats.defenceBonus * defRefMult);
+      if (item.stats.rangedAttack) rangedAttack += Math.floor(item.stats.rangedAttack * offRefMult);
+      if (item.stats.rangedStrength) rangedStrength += Math.floor(item.stats.rangedStrength * offRefMult);
+      if (item.stats.magicAttack) magicAttack += Math.floor(item.stats.magicAttack * offRefMult);
+      if (item.stats.magicDamagePct) magicDamagePct += Math.floor(item.stats.magicDamagePct * offRefMult);
       if (item.stats.damageReduction) damageReduction += item.stats.damageReduction + totalRefine * 0.2;
-      if (item.stats.maxHpBonus) maxHpItem += Math.floor(item.stats.maxHpBonus * refMult);
+      if (item.stats.maxHpBonus) maxHpItem += Math.floor(item.stats.maxHpBonus * defRefMult);
       if (item.stats.prayerBonus) prayerBonus += item.stats.prayerBonus;
       if (item.stats.hazardResist) hazardResist += item.stats.hazardResist;
       if (slot === 'weapon' && item.stats.attackIntervalMs) {
@@ -462,13 +480,17 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     merge(acc, pet.passiveModifiers, bondMult);
   }
 
-  // 9. Active Prayers
+  // 9. Active Prayers / Blessings (Combat + Skilling vows!)
   if (state.prayerPoints > 0) {
     for (const pid of state.activePrayers) {
       const pr = PRAYERS_BY_ID[pid];
       if (!pr) continue;
-      merge(acc, pr.modifiers, 1);
-      if (pr.protectStyle) protectStyles.add(pr.protectStyle);
+      if (pr.category === 'skilling') {
+        if (!state.activeCombat) merge(acc, pr.modifiers, 1);
+      } else {
+        if (state.activeCombat || !state.activeTask) merge(acc, pr.modifiers, 1);
+        if (pr.protectStyle) protectStyles.add(pr.protectStyle);
+      }
     }
   }
 
@@ -549,7 +571,7 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     acc.globalXpPct += state.rebirthCount * 50;
     acc.goldPct += state.rebirthCount * 35;
     acc.dropRatePct += state.rebirthCount * 25;
-    acc.damagePct += state.rebirthCount * 20;
+    acc.damagePct += state.rebirthCount * 8;
     acc.doublingPct += state.rebirthCount * 10;
     for (const ms of REBIRTH_MILESTONES) {
       if (state.rebirthCount >= ms.count) merge(acc, ms.modifiers, 1);
@@ -560,8 +582,13 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     if (rank > 0) merge(acc, talent.modifiersPerRank, rank);
   }
 
-  // 13. Rotating World Event
-  const { event: worldEvent } = getActiveWorldEvent(nowMs, state.worldEventSeedOffset);
+  // 13. Rotating World Event (R4 Leyline Sovereign can pin any event with +25% bonus!)
+  const { event: worldEvent } = getActiveWorldEvent(
+    nowMs,
+    state.worldEventSeedOffset,
+    state.attunedWorldEventId,
+    state.rebirthCount,
+  );
   merge(acc, worldEvent.modifiers, 1);
 
   const globalXpMult = Math.max(0.25, (1 + acc.globalXpPct / 100) * GLOBAL_XP_PACE);
@@ -591,7 +618,7 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
   const salvageMatBonusPct = activeEchoes.has('echo_prismatic_anvil') ? 20 : 0;
   const salvageUpgradeChanceBonus = activeEchoes.has('echo_prismatic_anvil') ? 0.1 : 0;
   const bossDamageMult =
-    1 + (state.slayerUpgrades.slayerBossDmg ?? 0) * 0.08 + (activeEchoes.has('echo_boss_breaker') ? 0.3 : 0);
+    1 + (state.slayerUpgrades.slayerBossDmg ?? 0) * 0.08 + acc.bossDamagePct / 100 + (activeEchoes.has('echo_boss_breaker') ? 0.3 : 0);
 
   return {
     globalXpMult,
@@ -623,7 +650,8 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
       if (style === 'melee') extra += acc.meleeDamagePct;
       if (style === 'ranged') extra += acc.rangedDamagePct;
       if (style === 'magic') extra += acc.magicDamagePct + magicDamagePct;
-      return Math.max(0.5, 1 + extra / 100);
+      if (extra <= 100) return Math.max(0.5, 1 + extra / 100);
+      return 2.0 + Math.sqrt((extra - 100) / 100) * 0.75;
     },
     accuracyMult: Math.max(0.5, 1 + acc.accuracyPct / 100),
     evasionMult: Math.max(0.5, 1 + acc.evasionPct / 100),
@@ -632,7 +660,7 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     maxPrayer,
     attackIntervalMs: Math.max(900, Math.floor(weaponIntervalMs / (1 + Math.max(-0.5, acc.attackSpeedPct / 100)))),
     critChance: Math.max(0.02, Math.min(0.75, 0.05 + acc.critChancePct / 100)),
-    critDamageMult: 1.5 + acc.critDamagePct / 100,
+    critDamageMult: 1.4 + Math.min(0.85, acc.critDamagePct / 140),
     lifestealPct: Math.max(0, Math.min(40, acc.lifestealPct)),
     prayerCostMult: Math.max(0.25, 1 - acc.prayerCostReductionPct / 100),
     autoEatTier,
@@ -678,6 +706,10 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     toolSpeedPct: (s) => toolSpeed[s] ?? 0,
     toolYieldPct: (s) => toolYield[s] ?? 0,
     maxOfflineHours,
+    maxRefinementRank,
+    bountyTaskDamagePct,
+    bountyTaskAccuracyPct,
+    bountyTaskDropPct,
   };
 }
 

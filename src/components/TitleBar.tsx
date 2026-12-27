@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { BookOpen, Compass, Minus, Music, Palette, Plus, Save, Settings, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import { ALL_ITEMS, ITEMS } from '../data/items';
-import { getActiveWorldEvent } from '../data/realmSystems';
+import { getActiveWorldEvent, WORLD_EVENTS } from '../data/realmSystems';
 import { THEMES, THEMES_BY_ID } from '../data/themes';
 import { APP_VERSION } from '../data/version';
 import { formatDuration } from '../data/xp';
@@ -27,6 +27,9 @@ function formatEventEffects(mods: Record<string, number | undefined>): string[] 
 export const TitleBar: React.FC = React.memo(() => {
   const worldEventSeedOffset = useGameStore((s) => s.state.worldEventSeedOffset);
   const themeId = useGameStore((s) => s.state.settings.theme);
+  const oledBlack = useGameStore((s) => s.state.settings.oledBlack);
+  const attunedWorldEventId = useGameStore((s) => s.state.attunedWorldEventId);
+  const setAttunedWorldEvent = useGameStore((s) => s.setAttunedWorldEvent);
   const uiScale = useGameStore((s) => s.state.settings.uiScale);
   const musicEnabled = useGameStore((s) => s.state.settings.musicEnabled);
   const soundEnabled = useGameStore((s) => s.state.settings.soundEnabled);
@@ -51,7 +54,7 @@ export const TitleBar: React.FC = React.memo(() => {
     return () => clearInterval(id);
   }, []);
 
-  const { event, remainingMs } = getActiveWorldEvent(now, worldEventSeedOffset);
+  const { event, remainingMs, attuned } = getActiveWorldEvent(now, worldEventSeedOffset, attunedWorldEventId, rebirthCount);
   const secsAgo = Math.max(0, Math.floor((now - lastSavedAtUi) / 1000));
   const curTheme = THEMES_BY_ID[themeId ?? 'thornkeep'] ?? THEMES[0];
 
@@ -107,12 +110,33 @@ export const TitleBar: React.FC = React.memo(() => {
             style={{ borderColor: event.color, color: event.color, cursor: 'help' }}
           >
             <Sparkles size={12} />
-            <span>{event.name}</span>
+            <span>{attuned ? `✦ ${event.name}` : event.name}</span>
             <span className="tabular" style={{ color: 'var(--text-dim)' }}>
-              {formatDuration(remainingMs)}
+              {attuned ? 'R4 +25%' : formatDuration(remainingMs)}
             </span>
           </div>
         </Tooltip>
+        {rebirthCount >= 4 && (
+          <select
+            value={attunedWorldEventId ?? ''}
+            onChange={(e) => setAttunedWorldEvent(e.target.value || null)}
+            title="R4 Leyline Sovereign: Pin any World Event for +25% stronger buffs"
+            style={{
+              background: 'var(--bg-deep)',
+              color: 'var(--gold-bright)',
+              border: '1px solid rgba(196,164,250,0.45)',
+              borderRadius: 6,
+              padding: '3px 6px',
+              fontSize: 11.5,
+              maxWidth: 130,
+            }}
+          >
+            <option value="">Rotate Events</option>
+            {WORLD_EVENTS.map((we) => (
+              <option key={we.id} value={we.id}>✦ {we.name}</option>
+            ))}
+          </select>
+        )}
       </div>
 
       <div className="titlebar-right">
@@ -245,10 +269,20 @@ export const TitleBar: React.FC = React.memo(() => {
             </button>
           </div>
         </Tooltip>
+        <button
+          type="button"
+          className={`titlebar-btn ${oledBlack ? 'btn-gold' : ''}`}
+          onClick={() => updateSettings({ oledBlack: !oledBlack })}
+          aria-label="Toggle OLED true black background"
+          title="Toggle OLED True Black (#000000) surfaces while keeping your theme accent"
+          style={{ padding: '5px 8px', fontSize: 11.5, fontWeight: 700 }}
+        >
+          OLED
+        </button>
         <Tooltip
           title={`Theme: ${curTheme.name}`}
           subtitle={curTheme.description}
-          lines={['Click to cycle through 6 realm themes, or pick a swatch in Saves & Settings.']}
+          lines={[`Click to cycle through ${THEMES.length} realm themes, or pick a swatch in Saves & Settings.`]}
         >
           <button
             type="button"

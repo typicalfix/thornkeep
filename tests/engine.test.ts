@@ -4,12 +4,12 @@ import { describe, expect, it } from 'vitest';
 import { findSourceSkillForItem, getActionsForSkill } from '../src/data/actions';
 import { EARLY_GAME_STEPS } from '../src/data/guideSteps';
 import { getBestiaryBonuses, getDungeonFloorAffix, getPetBondInfo } from '../src/data/progressionSystems';
-import { HERO_PORTRAITS } from '../src/components/CharacterCreator';
+import { HERO_PORTRAITS, resolveCombatHeroSprite } from '../src/components/CharacterCreator';
 import { getChestLuckyTriggerChance, getMonsterLuckyTriggerChance, LUCKY_DROP_TABLE, LUCKY_RELIC_IDS, rollLuckyDropTable, SKILLING_PIECE_IDS } from '../src/data/luckyDropTable';
 import { APP_VERSION } from '../src/data/version';
 import { ALL_MONSTERS, buildScaledDungeonEnemy, COMBAT_ZONES, DUNGEONS, DUNGEONS_BY_ID, MONSTERS, WORLD_BOSSES } from '../src/data/combat';
 import { COLLECTION_MILESTONES, getCollectionLogScore, getUnlockedCollectionMilestones } from '../src/data/collectionMilestones';
-import { ALL_ITEMS, ARMOR_SETS, getEquipmentStyleTag, getItemTags, getItemTierKey, getPrimaryItemTag, isEternalItemId, ITEM_TAG_META, ITEMS, MAX_INVENTORY_SLOTS, toEternalId, toShinyId, UNIQUE_DROP_ITEMS } from '../src/data/items';
+import { ALL_ITEMS, ARMOR_SETS, getEquipmentStyleTag, getItemTags, getItemTierKey, getPrimaryItemTag, isEternalItemId, ITEM_TAG_META, ITEMS, MAX_INVENTORY_SLOTS, MAX_LOOT_BOX_SLOTS, toEternalId, toShinyId, UNIQUE_DROP_ITEMS } from '../src/data/items';
 import { SPRITE_PATHS } from '../src/data/spriteMap';
 import { getBankTabIcon, getOrderedBankTabItemIds, itemMatchesBankRule, RECOMMENDED_BANK_SETUP, resolveItemBankTabId } from '../src/data/bankTabRules';
 import { sortRecordByMode } from '../src/data/itemSort';
@@ -17,13 +17,16 @@ import { buildItemModifierBadges, buildItemTooltipLines } from '../src/data/item
 import { rollContract } from '../src/data/contracts';
 import { rollRandomEvent } from '../src/data/randomEvents';
 import { factionRankFromRep, getQuestProgress, MAX_FACTION_RANK, PETS, QUESTS, REBIRTH_MILESTONES, REBIRTH_TALENTS, rebirthTalentCost, SHOP_UPGRADES, upgradeCost } from '../src/data/realmSystems';
-import { SLAYER_SHOP, SLAYER_TIERS } from '../src/data/supportSystems';
+import { PRAYERS, SLAYER_SHOP, SLAYER_TIERS } from '../src/data/supportSystems';
+import { THEMES } from '../src/data/themes';
+import { getActiveWorldEvent, WORLD_EVENTS } from '../src/data/realmSystems';
 import { ALL_SKILL_IDS } from '../src/data/skills';
 import { levelForXp, MAX_SKILL_LEVEL, xpForLevel } from '../src/data/xp';
 import {
   assignSlayerTask,
   autoSwitchEquipmentSetForEnemy,
   calculateCombatSafety,
+  computePlayerMaxHit,
   eatFood,
   EQUIPMENT_SET_META,
   gainCombatSurge,
@@ -37,7 +40,7 @@ import {
   tickCombat,
   triggerCombatSpecial,
 } from '../src/engine/combatEngine';
-import { CHALLENGES, EMBER_ECHOES, getChallengeProgress, getUnlockedEchoSlots, REBIRTH_TRIALS } from '../src/data/rebirthMechanics';
+import { CHALLENGES, EMBER_ECHOES, getChallengeProgress, getMaxRefinementForRebirth, getRebirthHeadstartLevel, getUnlockedEchoSlots, REBIRTH_TRIALS } from '../src/data/rebirthMechanics';
 import { autoEquipMatchingPet, autoSwitchMatchingFaction, useGameStore } from '../src/engine/gameStore';
 import { computeModifiers, getCachedUiModifiers, GLOBAL_XP_PACE } from '../src/engine/modifiers';
 import { simulateOfflineProgress } from '../src/engine/offlineEngine';
@@ -2286,9 +2289,9 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     expect(affix20!.name.length).toBeGreaterThan(0);
   });
 
-  it('keeps APP_VERSION in sync with package.json (1.6.0-beta)', () => {
+  it('keeps APP_VERSION in sync with package.json (2.0.0-beta)', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8')) as { version: string };
-    expect(APP_VERSION).toBe('1.6.0-beta');
+    expect(APP_VERSION).toBe('2.0.0-beta');
     expect(pkg.version).toBe(APP_VERSION);
   });
 
@@ -2362,10 +2365,10 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
 
   it('rebalances Golden Frenzy to +100% speed, trimmed buffs, 60s cap, and -30% recharge', () => {
     const base = createInitialState(1);
-    const baseMods = computeModifiers(base);
+    const baseMods = computeModifiers(base, 0);
     const frenzy = createInitialState(1);
     frenzy.frenzyRemainingMs = 20_000;
-    const fMods = computeModifiers(frenzy);
+    const fMods = computeModifiers(frenzy, 0);
 
     // +100% speed = 50% interval cut = 0.5x intervalMult
     expect(fMods.intervalMult('woodcutting') / baseMods.intervalMult('woodcutting')).toBeCloseTo(0.5, 2);
@@ -2444,5 +2447,323 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     expect(getChallengeProgress(afterEx, ch5)).toBe(6);
     const chSk = CHALLENGES.find((c) => c.id === 'ch_skilling_set_1')!;
     expect(getChallengeProgress(afterEx, chSk)).toBeGreaterThanOrEqual(1);
+  });
+
+  it('expands Loot Box to 64 slots, adds 11 themes + OLED & feed settings persistence, and coalesces duplicate toasts', () => {
+    expect(MAX_LOOT_BOX_SLOTS).toBe(64);
+    expect(THEMES).toHaveLength(11);
+
+    const st = createInitialState(1);
+    st.settings.oledBlack = true;
+    st.settings.feedHiddenCategories = ['combat', 'skilling'];
+    st.settings.adventureFeedHeightPx = 320;
+    const restored = importSaveString(exportSaveString(st), 1);
+    expect(restored.settings.oledBlack).toBe(true);
+    expect(restored.settings.feedHiddenCategories).toEqual(['combat', 'skilling']);
+    expect(restored.settings.adventureFeedHeightPx).toBe(320);
+
+    // Duplicate toasts coalesce into one pill with count > 1
+    useGameStore.setState({ state: restored, toasts: [] });
+    useGameStore.getState().pushToast('Purchased: Void Sovereign Cache', undefined, 'gold');
+    useGameStore.getState().pushToast('Purchased: Void Sovereign Cache', undefined, 'gold');
+    useGameStore.getState().pushToast('Purchased: Void Sovereign Cache', undefined, 'gold');
+    const toasts = useGameStore.getState().toasts;
+    expect(toasts).toHaveLength(1);
+    expect(toasts[0].count).toBe(3);
+  });
+
+  it('adds 15 Combat + 6 Skilling Blessings, Boss Bounties, Bounty Gear, bulk shop & buffed World Bosses', () => {
+    expect(PRAYERS.filter((p) => p.category !== 'skilling')).toHaveLength(15);
+    expect(PRAYERS.filter((p) => p.category === 'skilling')).toHaveLength(6);
+
+    // Skilling blessing speeds up skilling and drains Blessing Points + grants Blessings XP
+    const st = createInitialState(1);
+    st.skills.prayer.level = 50;
+    st.prayerPoints = 100;
+    st.activePrayers = ['pr_sk_haste'];
+    const baseInt = computeModifiers(createInitialState(1)).intervalMult('woodcutting');
+    const buffedInt = computeModifiers(st).intervalMult('woodcutting');
+    expect(buffedInt).toBeLessThan(baseInt);
+
+    st.activeTask = { skillId: 'woodcutting', actionId: 'wc_oak', progressMs: 0, startedAt: Date.now(), xpGainedSession: 0, itemsGainedSession: 0 };
+    const ev = createEmptyTickEvents();
+    tickSkillTask(st, 3500, computeModifiers(st), ev, fixedRng(0.9));
+    expect(st.prayerPoints).toBeLessThan(100);
+    expect(st.skills.prayer.xp).toBeGreaterThan(0);
+
+    // Special Boss Contract tier & Bounty Gear task bonuses
+    const bossTier = SLAYER_TIERS.find((t) => t.id === 'boss');
+    expect(bossTier).toBeDefined();
+    assignSlayerTask(st, 'boss', fixedRng(0));
+    expect(st.slayerTask?.isBossContract).toBe(true);
+    expect(st.slayerTask?.bossId).toBe('wb_kaelith');
+
+    st.equipmentSets[0].helm = 'bounty_helm_imbued';
+    const bMods = computeModifiers(st);
+    expect(bMods.bountyTaskDamagePct).toBe(22);
+    expect(bMods.bountyTaskAccuracyPct).toBe(22);
+    expect(bMods.bountyTaskDropPct).toBe(10);
+
+    // Bulk purchase ×5 repeatable item works cleanly
+    st.slayerCoins = 10000;
+    useGameStore.setState({ state: st });
+    useGameStore.getState().buySlayerItem('sl_refine', 5);
+    expect(useGameStore.getState().state.bank.mat_refine_stone).toBe(15);
+
+    // Progressive World Boss HP buffs verified
+    expect(MONSTERS.boss_kaelith.maxHp).toBe(3600);
+    expect(MONSTERS.boss_thalor.maxHp).toBe(206800);
+  });
+
+  it('implements R1–R20 milestones and all 5 tiered Rebirth mechanics (Auto-Tool, Overforge, 2nd Pet, Attunement, Infusion & Headstart)', () => {
+    expect(REBIRTH_MILESTONES).toHaveLength(20);
+    expect(getUnlockedEchoSlots(1)).toBe(1);
+    expect(getUnlockedEchoSlots(2)).toBe(2);
+    expect(getUnlockedEchoSlots(4)).toBe(3);
+    expect(getUnlockedEchoSlots(5)).toBe(4);
+    expect(getUnlockedEchoSlots(15)).toBe(5);
+    expect(getMaxRefinementForRebirth(1)).toBe(20);
+    expect(getMaxRefinementForRebirth(2)).toBe(25);
+    expect(getMaxRefinementForRebirth(10)).toBe(30);
+    expect(getRebirthHeadstartLevel(1)).toBe(1);
+    expect(getRebirthHeadstartLevel(5)).toBe(10);
+    expect(getRebirthHeadstartLevel(8)).toBe(15);
+    expect(getRebirthHeadstartLevel(12)).toBe(20);
+    expect(getRebirthHeadstartLevel(15)).toBe(25);
+    expect(getRebirthHeadstartLevel(20)).toBe(30);
+
+    // R1 Auto-Equip Best Tool costs 35 Shards & equips best usable tool
+    const st = createInitialState(1);
+    st.rebirthCount = 1;
+    st.rebirthShards = 50;
+    st.skills.mining.level = 50;
+    st.bank.tool_pick_emerald = 1;
+    useGameStore.setState({ state: st });
+    useGameStore.getState().buyAutoEquipBestTool();
+    expect(useGameStore.getState().state.autoEquipBestToolUnlocked).toBe(true);
+    expect(useGameStore.getState().state.rebirthShards).toBe(15);
+    expect(useGameStore.getState().state.equipmentSets[0].toolPickaxe).toBe('tool_pick_emerald');
+
+    // R3 Secondary Companion Pet & R4 World Event Attunement (+25%)
+    const r4 = useGameStore.getState().state;
+    r4.rebirthCount = 4;
+    r4.ownedPets = [PETS[0].id, PETS[1].id];
+    useGameStore.setState({ state: r4 });
+    useGameStore.getState().setActivePet(PETS[0].id);
+    useGameStore.getState().setSecondaryPet(PETS[1].id);
+    expect(useGameStore.getState().state.secondaryPetId).toBe(PETS[1].id);
+
+    const we = WORLD_EVENTS[0];
+    const att = getActiveWorldEvent(0, 0, we.id, 4);
+    expect(att.attuned).toBe(true);
+    expect(att.event.modifiers.goldPct).toBe(Math.round((we.modifiers.goldPct ?? 0) * 1.25));
+
+    // R5 Emberforged Infusion + Headstart on Rebirth
+    const r5 = useGameStore.getState().state;
+    r5.rebirthCount = 5;
+    r5.bank.bronze_sword = 1;
+    r5.bank.mat_refine_stone = 25;
+    r5.bank.mat_void_crystal = 10;
+    useGameStore.setState({ state: r5 });
+    useGameStore.getState().infuseItemToEmberforged('bronze_sword');
+    expect(useGameStore.getState().state.bank.shiny_bronze_sword).toBe(1);
+
+    const rb = createInitialState(1);
+    rb.rebirthCount = 4; // becomes R5 -> headstart Lv 10
+    executeRebirth(rb);
+    expect(rb.rebirthCount).toBe(5);
+    expect(rb.skills.mining.level).toBe(10);
+  });
+
+  it('rebalances damage scaling and zone HP so endgame heroes cannot 1-hit powerful monsters', () => {
+    const makeCombat = (monsterId: string) => ({
+      mode: 'zone' as const,
+      monsterId,
+      enemyHp: MONSTERS[monsterId].maxHp,
+      enemyMaxHp: MONSTERS[monsterId].maxHp,
+      enemyPhase: 1 as const,
+      enemyAttackProgressMs: 0,
+      enemyAttackCount: 0,
+      enemyTelegraph: null,
+      playerAttackProgressMs: 0,
+      petCooldownProgressMs: 0,
+      respawnTimerMs: 0,
+      killsThisSession: 0,
+      goldThisSession: 0,
+      xpThisSession: 0,
+      lastDamageDealt: 0,
+      lastDamageTaken: 0,
+      lastHitSeq: 0,
+      lastHitCrit: false,
+      lastPlayerHitSeq: 0,
+      lastHealSeq: 0,
+      lastHealAmount: 0,
+      lastPetEvent: null,
+      lastPetEventSeq: 0,
+      recentLogs: [],
+      combatOverdriveMs: 20_000,
+      specialCooldownMs: 0,
+      monsterVariant: 'normal' as const,
+    });
+
+    // 1. damageMult is strictly increasing above +100% with square-root diminishing returns
+    const base = createInitialState(1);
+    base.combatStyle = 'melee';
+    base.rebirthCount = 0;
+    const baseM = computeModifiers(base, 0).damageMult('melee');
+    expect(baseM).toBeCloseTo(1.0, 4);
+
+    const low = createInitialState(1);
+    low.combatStyle = 'melee';
+    low.rebirthTalents = { rt_power: 1 };
+    const lowM = computeModifiers(low, 0).damageMult('melee');
+
+    const stacked = createInitialState(1);
+    stacked.combatStyle = 'melee';
+    stacked.rebirthCount = 10;
+    stacked.activePrayers = ['pr_wrath', 'pr_titan'];
+    stacked.skills.prayer.level = 100;
+    stacked.prayerPoints = 500;
+    stacked.activeCombat = makeCombat('celestial_colossus');
+    const stackedM = computeModifiers(stacked, 0).damageMult('melee');
+    expect(stackedM).toBeGreaterThan(lowM);
+    expect(stackedM).toBeLessThan(3.5);
+
+    // 2. Lv 100 R1 endgame hero in full Doomblade +20 with Blessings, Pet, and Overdrive cannot 1-hit Void/Sanctum monsters
+    const r1 = createInitialState(1);
+    r1.combatStyle = 'melee';
+    r1.rebirthCount = 1;
+    r1.skills.attack.level = 100;
+    r1.skills.strength.level = 100;
+    r1.skills.defence.level = 100;
+    r1.skills.hitpoints.level = 100;
+    r1.skills.prayer.level = 100;
+    r1.prayerPoints = 1000;
+    r1.activePrayers = ['pr_wrath'];
+    r1.ownedPets = ['pet_kaelor'];
+    r1.activePetId = 'pet_kaelor';
+    r1.equipmentSets[0] = {
+      ...r1.equipmentSets[0],
+      weapon: 'doomblade_sword',
+      helm: 'doomblade_helm',
+      body: 'doomblade_body',
+      legs: 'doomblade_legs',
+      offhand: 'doomblade_shield',
+    };
+    for (const id of ['doomblade_sword', 'doomblade_helm', 'doomblade_body', 'doomblade_legs', 'doomblade_shield']) {
+      r1.itemRefinement[id] = 20;
+    }
+    r1.activeCombat = makeCombat('celestial_colossus');
+    const r1Mods = computeModifiers(r1, 0);
+    const r1Max = computePlayerMaxHit(r1, r1Mods);
+    expect(r1Max).toBeLessThan(MONSTERS.celestial_colossus.maxHp * 0.35);
+    expect(r1Max).toBeLessThan(MONSTERS.void_behemoth.maxHp * 0.5);
+
+    const r1Ev = {
+      sounds: [],
+      notifications: [],
+      xpGained: {},
+      goldGained: 0,
+      itemsGained: {},
+      killsGained: 0,
+      levelUps: [],
+      petsFound: [],
+    };
+    const r1Spec = triggerCombatSpecial(r1, r1Mods, r1Ev as never, () => 0.99);
+    expect(r1Spec).toBe(true);
+    expect(r1.activeCombat!.enemyHp).toBeGreaterThan(MONSTERS.celestial_colossus.maxHp * 0.5);
+
+    // 3. Even maxed R10 hero in Eternal Doomblade +30 + Golden Frenzy + Overdrive + Max Rebirth Talents cannot 1-hit Celestial Colossus
+    const r10 = createInitialState(1);
+    r10.combatStyle = 'melee';
+    r10.rebirthCount = 10;
+    r10.skills.attack.level = 100;
+    r10.skills.strength.level = 100;
+    r10.skills.defence.level = 100;
+    r10.skills.hitpoints.level = 100;
+    r10.skills.prayer.level = 100;
+    r10.prayerPoints = 2000;
+    r10.activePrayers = ['pr_wrath'];
+    r10.ownedPets = ['pet_kaelor'];
+    r10.activePetId = 'pet_kaelor';
+    r10.frenzyRemainingMs = 30_000;
+    for (const t of REBIRTH_TALENTS) {
+      r10.rebirthTalents[t.id] = t.maxRank;
+    }
+    const eternalSet = [
+      'eternal_doomblade_sword',
+      'eternal_doomblade_helm',
+      'eternal_doomblade_body',
+      'eternal_doomblade_legs',
+      'eternal_doomblade_shield',
+    ];
+    r10.equipmentSets[0] = {
+      ...r10.equipmentSets[0],
+      weapon: eternalSet[0],
+      helm: eternalSet[1],
+      body: eternalSet[2],
+      legs: eternalSet[3],
+      offhand: eternalSet[4],
+    };
+    for (const id of eternalSet) {
+      r10.itemRefinement[id] = 30;
+    }
+    r10.activeCombat = makeCombat('celestial_colossus');
+    const r10Mods = computeModifiers(r10, 0);
+    const r10Max = computePlayerMaxHit(r10, r10Mods);
+    const r10MaxCritAfterDr = Math.floor(
+      r10Max * r10Mods.critDamageMult * (1 - MONSTERS.celestial_colossus.damageReduction / 100),
+    );
+    expect(r10Max).toBeLessThan(MONSTERS.celestial_colossus.maxHp);
+    expect(r10MaxCritAfterDr).toBeLessThan(MONSTERS.celestial_colossus.maxHp);
+
+    const r10Spec = triggerCombatSpecial(r10, r10Mods, r1Ev as never, () => 0.99);
+    expect(r10Spec).toBe(true);
+    expect(r10.activeCombat!.enemyHp).toBeGreaterThan(0);
+    expect(r10.activeCombat!.lastSpecialSeq).toBe(1);
+  });
+
+  it('defaults combatArenaMode to 3d, persists 2d/3d toggle on save round-trip, and tracks lastSpecialSeq', () => {
+    const st = createInitialState(1);
+    expect(st.settings.combatArenaMode).toBe('3d');
+    st.settings.combatArenaMode = '2d';
+    const exported = exportSaveString(st);
+    const imported = importSaveString(exported, 1);
+    expect(imported.settings.combatArenaMode).toBe('2d');
+
+    imported.settings.combatArenaMode = '3d';
+    const round3d = importSaveString(exportSaveString(imported), 1);
+    expect(round3d.settings.combatArenaMode).toBe('3d');
+  });
+
+  it('ships 6 valid full-body combat hero WebPs, resolves by bodyType & style, and persists combatHeroDisplay', () => {
+    const keys = [
+      'hero_combat_melee_m',
+      'hero_combat_ranged_m',
+      'hero_combat_magic_m',
+      'hero_combat_melee_f',
+      'hero_combat_ranged_f',
+      'hero_combat_magic_f',
+    ];
+    for (const key of keys) {
+      expect(SPRITE_PATHS[key]).toBeDefined();
+      const diskPath = path.join(process.cwd(), 'public', SPRITE_PATHS[key].replace(/^\.\//, ''));
+      expect(fs.existsSync(diskPath)).toBe(true);
+      const buf = fs.readFileSync(diskPath);
+      expect(buf.subarray(0, 4).toString('ascii')).toBe('RIFF');
+      expect(buf.subarray(8, 12).toString('ascii')).toBe('WEBP');
+    }
+
+    const st = createInitialState(1);
+    expect(st.settings.combatHeroDisplay).toBe('fighter');
+    expect(resolveCombatHeroSprite({ bodyType: 'masculine', heroPortraitId: 'male_melee' } as never, 'melee').spriteKey).toBe('hero_combat_melee_m');
+    expect(resolveCombatHeroSprite({ bodyType: 'masculine', heroPortraitId: 'male_melee' } as never, 'ranged').spriteKey).toBe('hero_combat_ranged_m');
+    expect(resolveCombatHeroSprite({ bodyType: 'masculine', heroPortraitId: 'male_melee' } as never, 'magic').spriteKey).toBe('hero_combat_magic_m');
+    expect(resolveCombatHeroSprite({ bodyType: 'feminine', heroPortraitId: 'female_magic' } as never, 'melee').spriteKey).toBe('hero_combat_melee_f');
+    expect(resolveCombatHeroSprite({ bodyType: 'feminine', heroPortraitId: 'alchemist' } as never, 'ranged').spriteKey).toBe('hero_combat_ranged_f');
+    expect(resolveCombatHeroSprite({ bodyType: 'feminine', heroPortraitId: 'emissary' } as never, 'magic').spriteKey).toBe('hero_combat_magic_f');
+
+    st.settings.combatHeroDisplay = 'portrait';
+    expect(importSaveString(exportSaveString(st), 1).settings.combatHeroDisplay).toBe('portrait');
   });
 });

@@ -454,6 +454,58 @@ const SaveSettingsDialogContent: React.FC = () => {
                 />
               </label>
               <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>OLED True Black Mode (#000 backgrounds)</span>
+                <input
+                  type="checkbox"
+                  checked={Boolean(state.settings.oledBlack)}
+                  onChange={(e) => updateSettings({ oledBlack: e.target.checked })}
+                />
+              </label>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>3D Animated Combat Arena (WebGL)</span>
+                <input
+                  type="checkbox"
+                  checked={(state.settings.combatArenaMode ?? '3d') === '3d'}
+                  onChange={(e) => updateSettings({ combatArenaMode: e.target.checked ? '3d' : '2d' })}
+                />
+              </label>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>Style-Matched Full-Body Hero in Combat</span>
+                <input
+                  type="checkbox"
+                  checked={(state.settings.combatHeroDisplay ?? 'fighter') === 'fighter'}
+                  onChange={(e) => updateSettings({ combatHeroDisplay: e.target.checked ? 'fighter' : 'portrait' })}
+                />
+              </label>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
+                <span style={{ fontSize: 12.5 }}>Adventure Feed Categories:</span>
+                <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                  {([
+                    ['combat', 'Combat'],
+                    ['drop', 'Drops'],
+                    ['skilling', 'Skilling'],
+                    ['event', 'Events'],
+                  ] as const).map(([cat, label]) => {
+                    const hidden = state.settings.feedHiddenCategories ?? [];
+                    const shown = !hidden.includes(cat);
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        className={`btn btn-sm ${shown ? 'btn-emerald' : ''}`}
+                        style={{ padding: '2px 7px', fontSize: 11.5 }}
+                        onClick={() => {
+                          const next = shown ? [...hidden, cat] : hidden.filter((c) => c !== cat);
+                          updateSettings({ feedHiddenCategories: next });
+                        }}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span>Native Windows Rare-Drop Notifications</span>
                 <input
                   type="checkbox"
@@ -519,16 +571,26 @@ const SaveSettingsDialog: React.FC = React.memo(() => {
 
 const ToastStack: React.FC = React.memo(() => {
   const toasts = useGameStore((s) => s.toasts);
-  const dismissToast = useGameStore((s) => s.dismissToast);
   if (toasts.length === 0) return null;
   return (
-    <div className="toast-stack">
+    <div className="toast-stack" aria-live="polite">
       {toasts.map((t) => (
-        <div key={t.id} className={`toast toast-${t.tone}`} onClick={() => dismissToast(t.id)} style={{ cursor: 'pointer' }}>
-          {t.spriteKey && <Sprite spriteKey={t.spriteKey} size={28} />}
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontWeight: 700, fontSize: 12.5 }}>{t.title}</div>
-            {t.body && <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>{t.body}</div>}
+        <div key={t.id} className={`toast toast-${t.tone}`}>
+          {t.spriteKey && <Sprite spriteKey={t.spriteKey} size={22} />}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
+            <span style={{ fontWeight: 700, fontSize: 12.5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {t.title}
+            </span>
+            {(t.count ?? 1) > 1 && (
+              <span className="badge badge-gold tabular" style={{ fontSize: 10.5, padding: '0 5px', flexShrink: 0 }}>
+                ×{t.count}
+              </span>
+            )}
+            {t.body && (
+              <span style={{ fontSize: 12, color: 'var(--text-dim)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 210 }}>
+                {t.body}
+              </span>
+            )}
           </div>
         </div>
       ))}

@@ -1,10 +1,10 @@
 # Thornkeep: Age of Embers
 
-> **Beta Status (`v1.6.0-beta`):** *Thornkeep: Age of Embers* is currently in active **Beta**. Gameplay systems, tier balance, and drop rates are actively being tuned based on feedback, and existing saves remain compatible across updates.
+> **Beta Status (`v2.0.0-beta`):** *Thornkeep: Age of Embers* is currently in active **Beta**. Gameplay systems, tier balance, and drop rates are actively being tuned based on feedback, and existing saves remain compatible across updates.
 
-**Thornkeep: Age of Embers** is a dark-fantasy native Windows idle RPG **inspired by Melvor Idle**, built with **Electron 35**, **React 18**, **Vite 6**, **Zustand 5**, and **TypeScript**.
+**Thornkeep: Age of Embers** is a dark-fantasy native Windows idle RPG **inspired by Melvor Idle**, built with **Electron 35**, **Three.js (WebGL2)**, **React 18**, **Vite 6**, **Zustand 5**, and **TypeScript**.
 
-It blends classic interlocking idle-skill progression with original dark-fantasy worldbuilding, bespoke painted art for every monster and boss, isolated equipment loadouts, active risk-reward mechanics, and streamlined quality-of-life automation — with **no runes, no mastery-pool bloat, and no pay-to-win mechanics**.
+It blends classic interlocking idle-skill progression with original dark-fantasy worldbuilding, an **HD-2.5D Three.js animated combat arena**, **full-body style-matched painted heroes**, bespoke painted art for every monster and boss, isolated equipment loadouts, active risk-reward mechanics, and streamlined quality-of-life automation — with **no runes, no mastery-pool bloat, and no pay-to-win mechanics**.
 
 ---
 
@@ -27,13 +27,13 @@ When you download and run **`Thornkeep-Age-of-Embers-Portable.exe`**, Windows De
 ### Why this download is safe
 - **100% open source:** Every single line of game code, Electron shell logic, and packaging configuration is publicly auditable right here in this repository.
 - **Fully offline:** The game has **zero telemetry, zero ads, zero analytics, and zero external network requests**. All save data stays locally on your machine in `%APPDATA%\thornkeep-age-of-embers\saves\`.
-- **Verify the file hash (v1.6.0-beta):** Run this in PowerShell to confirm your download matches the official release asset:
+- **Verify the file hash (v2.0.0-beta):** Run this in PowerShell to confirm your download matches the official release asset:
   ```powershell
   Get-FileHash .\Thornkeep-Age-of-Embers-Portable.exe -Algorithm SHA256
   ```
   Expected SHA-256:
   ```text
-  b1ee40bf7f35aa28bcd454c8ee926cbb3fe87161208b0690f1bbf0a801857662
+  58d22e0dc95d7341524f475c3f5b1cc9c67c8f8c7acaa87a600b3e1f5ce9b68f
   ```
 - **Or build it yourself:** You can inspect the code and run directly from source using `npm install && npm start`, or build your own executable with `npm run package:portable`.
 - **Patch Notes:** See [CHANGELOG.md](CHANGELOG.md) or browse every version on the [GitHub Releases](https://github.com/typicalfix/thornkeep/releases) page.
@@ -45,20 +45,25 @@ When you download and run **`Thornkeep-Age-of-Embers-Portable.exe`**, Windows De
 
 ## Screenshots
 
-| Live Combat & Loot Box | Bank Vault, Auto-Tag Tabs & Loadouts |
+| 3D Animated Combat Arena & Full-Body Heroes | Bank Vault, 5 Loadouts & 3 Tool Slots |
 | :---: | :---: |
-| ![Combat Arena](docs/screenshots/combat.png) | ![Bank and Equipment Sets](docs/screenshots/bank.png) |
-| *Live combat against Obsidian Drake with Battle Overdrive, `SAFE` Auto-Heal indicator, companion pet, Monster Loot Box, Inventory & Adventure Feed.* | *Custom auto-collect Bank tabs, `∞ Eternal` & `Emberforged` gear, active 4-piece set bonus, and isolated Equipment Set editing.* |
+| ![3D Animated Combat Arena](docs/screenshots/combat.png) | ![Bank and Equipment Sets](docs/screenshots/bank.png) |
+| *HD-2.5D Three.js WebGL arena with full-bleed zone lighting, style-matched full-body hero, dual companion pets, Battle Overdrive, 64-slot Loot Box, filtered Adventure Feed & Inventory.* | *5 Loadouts, 3 dedicated Gathering Tool slots with Sync Tools, `∞ Eternal` & `✨ Emberforged` gear, Bounty gear, and custom auto-collect Bank tabs.* |
 
-| Mythic Two-Phase World Bosses | Shadow Trials (Acrobatics) & Skilling Auto-Heal |
+| Buffed World Bosses, Shared XP & Ember Echoes | Mining, Skilling Blessings & Tool Pill |
 | :---: | :---: |
-| ![Mythic World Bosses](docs/screenshots/bosses.png) | ![Acrobatics Shadow Trials](docs/screenshots/skilling.png) |
-| *9 two-phase World Bosses with bespoke painted sprites, unique drop banners, and Phase 2 enrage mechanics.* | *Risk/reward stances (`Safe` / `Balanced` / `Reckless`), live level passives, and unified Auto-Heal survival bar.* |
+| ![Mythic World Bosses and Loadouts](docs/screenshots/bosses.png) | ![Mining and Skilling Blessings](docs/screenshots/skilling.png) |
+| *9 progressively buffed two-phase World Bosses, Loadout Auto-Switch, shared `TRAIN XP` splits, active Ember Echoes, and live `XP/hr` Session Tracker.* | *Inline Skilling Blessings strip, equipped tool speed/yield pill, Golden Frenzy charge bar, and live level passives.* |
 
-| Realm Overview & Action Alerts | Classless 10-Portrait Character Creator |
+| Altar of Rebirth (R1–R20 Ascension Ladder) | Realm Overview & Action Alerts |
 | :---: | :---: |
-| ![Overview Dashboard](docs/screenshots/overview.png) | ![Character Creator](docs/screenshots/character-creator.png) |
-| *Track active battles, ready Farming plots, unopened chests, Bounty contracts, and Instant Contracts at a glance.* | *Pick any of 10 painted hero portraits with zero class stat bias — every hero starts on equal footing.* |
+| ![Altar of Rebirth](docs/screenshots/rebirth.png) | ![Overview Dashboard](docs/screenshots/overview.png) |
+| *R1–R20 Ascension Milestones, Auto-Equip Best Tool, Overforge `+25/+30`, Dual Companion Pets, Emberforged Infusion, and Auto-Claim Events.* | *Track active battles, unopened chests, ready quests, Boss Bounties, and Instant Contracts at a glance.* |
+
+| Classless 18-Portrait Character Creator |
+| :---: |
+| ![Character Creator](docs/screenshots/character-creator.png) |
+| *10 warrior + 8 artisan/folk portraits with filter tabs — zero class stat bias, and your chosen silhouette matches your full-body combat hero.* |
 
 ---
 
@@ -75,30 +80,33 @@ Every skill shows its **live scaling passives** at the top of its screen, culmin
 
 ### Tactical Combat & Unified Auto-Heal
 
+- **HD-2.5D Three.js Animated Combat Arena & Full-Body Heroes:** WebGL2 perspective arena with full-bleed zone lighting, dynamic floor & rune circle, drifting ambient particles, dashes, weapon slash arcs, arrow volleys, arcane orbs, pet darts, hit recoil, Boss Phase 2 enrage shockwaves, and camera shake — plus **6 bespoke full-body painted combat heroes** (Masculine & Feminine × Melee / Ranged / Magic) that automatically match your active combat style and Character Creator silhouette. Includes instant **`3D` / `2D`** and **`Full-Body Hero` / `Portrait`** toggles in Settings, auto-pauses when minimized, and falls back gracefully to Classic 2D if WebGL is unavailable.
+- **Balanced Max-Hit & Scaling:** Smooth square-root diminishing returns on stacked `% Damage` above `2.0×`, split Forge refinement (`+2.5%` Offense / `+4%` Defence & HP per rank), balanced Specials and pet DR, and compensated `2.25×` Combat XP/damage so powerful monsters never get 1-hit while progression stays rewarding.
 - **Strict Combat Triangle:** Melee > Ranged > Magic > Melee, awarding accuracy, damage, and damage-reduction advantages/disadvantages.
 - **Shared Combat XP Training:** Click any combination of combat skills directly in the Combat bar (`TRAIN XP:`) to split XP evenly — **Attack / Strength / Defense** for Melee, **Ranged / Defense** for Ranged, and **Magic / Defense** for Magic. Every combat style remembers its own split independently.
-- **5 Equipment Loadouts (3 Fixed + 1 Flex + `#5 Skilling`) & 3 Dedicated Tool Slots:** Sets `#1 Melee`, `#2 Ranged`, and `#3 Magic` only accept matching style or Hybrid gear, Set `#4 Flex` accepts any style and is never overridden by Auto-Switch, and **Set `#5 Skilling`** holds **7 balanced 4-piece skilling outfits** (28 pieces with 2pc/4pc bonuses, earned via Lucky Drops & Chests + Artisan Thread pity) and utility gear. Every loadout has **3 separate tool slots (`Pickaxe`, `Hatchet`, `Fishing Rod`)** with an optional **Sync Tools** toggle in Bank and inline tool pills on Mining, Logging, and Fishing headers!
+- **5 Equipment Loadouts (3 Fixed + 1 Flex + `#5 Skilling`) & 3 Dedicated Tool Slots:** Sets `#1 Melee`, `#2 Ranged`, and `#3 Magic` only accept matching style or Hybrid gear, Set `#4 Flex` accepts any style and is never overridden by Auto-Switch, and **Set `#5 Skilling`** holds **7 balanced 4-piece skilling outfits** (28 pieces with 2pc/4pc bonuses, earned via Lucky Drops & Chests + Artisan Thread pity) and utility gear. Every loadout has **3 separate tool slots (`Pickaxe`, `Hatchet`, `Fishing Rod`)** with an optional **Sync Tools** toggle in Bank, inline tool pills on Mining, Logging, and Fishing headers, and an **R1+ Auto-Equip Best Tool** upgrade!
 - **Shared Lucky Drop Table (`< 2%`):** Monsters (`1.2%–1.95%` cap) and Chests (`1.2%–1.8%`) roll a shared sub-2% Lucky Drop Table containing all **28 skilling outfit pieces** (`2×` smart-bias toward missing pieces), **4 Lucky-Exclusive Relics**, caches, and a **Prismatic Jackpot** (inspect live odds in **Collection Log `L` → Lucky & Skilling**).
 - **Live Session Tracker & Bestiary Milestones:** Real-time `XP/hr`, `Gold/hr` (or `Yield/hr`), `Kills/hr`, and **`TTL`** (Time to Next Level) on Combat and Skill views, plus Bestiary kill-count milestones (`100/500/2000` zone kills, `10/50/150` boss kills) awarding `+5% DMG`, `+8% Gold`, and `+10% Drop Rate`.
 - **Battle Surge → Battle Overdrive & Style Specials:** Combat charges Battle Surge into a high-tempo **Battle Overdrive** frenzy (boosted attack speed, damage, crit, and lifesteal). Each combat style fires a distinct Special Attack automatically when Auto-Special is enabled.
 - **Auto-Heal Everywhere:** A single unified **Auto-Heal** system and live `SAFE / RISKY / LETHAL` calculator protect you across **Combat**, **Heisting**, and **Acrobatics**, pulling food from both Inventory and Bank — with peaceful out-of-combat HP regen and safe knockout retreats (no gear loss).
-- **Blessings & Auto-Bury:** Tripled Blessing pool cap, 1.3× bone restore, Blessings XP from active vows in combat, and the *Bonekeeper's Urn* upgrade to auto-bury looted bones right in battle.
+- **15 Combat + 6 Skilling Blessings & Auto-Bury:** Tripled Blessing pool cap, 1.3× bone restore, Blessings XP from active vows in combat **and** skilling (inline toggle strip on every skill view), and the *Bonekeeper's Urn* upgrade to auto-bury looted bones right in battle.
+- **Special Boss Bounties & 3-Piece Bounty Gear:** Take on **Boss Contracts** (slay 2–4 World Bosses) for high Bounty Mark payouts and bonus chests, and earn the **Bounty Hunter's Helm** (plus Imbued `+22% DMG/Acc, +10% Drop`), **Mantle**, and **Signet** in the rebalanced Bounty Shop (`×1/×5/×10` bulk buys).
 
 ### World Content, Dungeons & Rebirth Endgame
 
 - **6 Combat Zones & 43 Bespoke Monsters:** Whispering Woods, Sunken Bone Crypts, Ashen Citadel, Dreadspire Ridge, Shattered Void, and Astral Sanctum — every monster has its own painted sprite and dedicated drop table.
 - **✦ Emberborn Monsters:** Rare glowing variants with higher HP/damage that drop `3×` Gold, `2.25×` XP, `2.5×` Drop Rate, `3×` Emberforged/Eternal gear odds, and `+2` bonus loot rolls.
-- **6 Zone-Cycling Endless Dungeons (F20+ Spire Affixes):** Climb infinite scaled floors with floor-10 guardians, persistent checkpoints, auto-exit targets, milestone caches, and **5 rotating Spire Floor Affixes** from Floor 20+ awarding bonus Refinement Stones & Void Crystals every 5 floors.
-- **9 Two-Phase World Bosses:** Including 3 apex sovereigns (*Kaelor*, *Veyla*, *Thalor*) dropping ultra-rare 5-piece Melee, Ranged, and Magic sets.
-- **Altar of Rebirth, Ember Echoes & Ascended Trials:** Ascend once all 21 skills hit Lv 100 and eligible quests are claimed. Unlock **Ember Herald's Seal** (R1+, auto-claim Random Events with `+15%` Gold & Frenzy charge), **6 slottable Ember Echoes** (up to 3 active slots at R4+), **4 stackable Ascended Trials** (*Ironclad Vow*, *Glass Cannon*, *Apex Hunt*, *Ascetic Rush*), **56 Quests**, **18 permanent Challenges**, a **16-node Talent Tree**, and Ascension Milestones — while preserving Pets (**Bond Ranks Lv 1–10** scaling passives up to `+45%`), Appearance, Factions (up to Rank 20), Hunting Store, QoL Upgrades, Achievements, Bank Tabs, Ember Echoes, Challenges, and **∞ Eternal Gear**.
+- **6 Zone-Cycling Endless Dungeons (F20+ Spire Affixes):** Climb infinite scaled floors with floor-10 guardians, persistent checkpoints, auto-exit targets, **Auto-Retry on KO**, milestone caches, and **5 rotating Spire Floor Affixes** from Floor 20+ awarding bonus Refinement Stones & Void Crystals every 5 floors.
+- **9 Progressively Buffed Two-Phase World Bosses:** Including 3 apex sovereigns (*Kaelor*, *Veyla*, *Thalor*) dropping ultra-rare 5-piece Melee, Ranged, and Magic sets — scaled from `3,600 HP` (*Kaelith*) to `206,800 HP` (*Thalor*).
+- **Altar of Rebirth (R1–R20 Ascension Ladder), Ember Echoes & Ascended Trials:** Ascend once all 21 skills hit Lv 100 and eligible quests are claimed. Unlock **20 named Rebirth milestones** with tiered mechanics: **R1** *Ember Herald's Seal* (auto-claim Random Events) & *Artisan's Toolbelt Sigil* (Auto-Equip Best Tool), **R2** Overforge `+25`, **R3** **Dual Active Companion Pets**, **R4** **World Event Attunement (`+25%`)**, **R5** *Emberforged Infusion* & Rebirth Headstart (`Lv 10 → 30`), **R10** Overforge `+30`, **R12** `4.5%` Eternal cap, **R15** 5th Echo Slot, and **R20** `2×` Shards — alongside **4 stackable Ascended Trials**, **56 Quests**, **18 permanent Challenges**, a **16-node Talent Tree**, Pets (**Bond Ranks Lv 1–10**), Factions (up to Rank 20), and permanent **∞ Eternal Gear** carry-over.
 
 ### Inventory, Bank, Gear Salvaging, Upgrade Forge & Rare Gear Chase
 
-- **32-Slot Stackable Inventory & Live Adventure Feed:** Tracks kills, drops, level-ups, and Collection Log entries directly above your bag (plus a full searchable Adventure Log page).
-- **Monster Loot Box:** Dedicated drop tray under the enemy with Auto-Loot Magnet routing (`Loot Box` / `→ Inv` / `→ Bank`), 1-click **Salvage Gear**, and loot-box chest auto-opening.
+- **32-Slot Stackable Inventory & Drag-Resizable Adventure Feed:** Tracks kills, drops, level-ups, and Collection Log entries directly above your bag — drag the feed height (`110px–560px`) and filter by category (`Combat`, `Drops`, `Skill`, `Events`), plus a full searchable Adventure Log page.
+- **64-Slot Monster Loot Box:** Dedicated drop tray under the enemy with Auto-Loot Magnet routing (`Loot Box` / `→ Inv` / `→ Bank`), 1-click **Salvage Gear**, and loot-box chest auto-opening.
 - **Traditional Drag-and-Drop Bank (160 → 640 slots):** Starts with **160 slots** (expandable up to **640** via *Vault Expansion*). Custom player tabs with **18 Auto-Collect Item Tags** (`Melee`, `Ranged`, `Magic`, `Hybrid`, `Accessories`, `Tools`, `Metals`, `Crafting Mat`, `Logs`, `Bones`, `Raw Fish`, `Seeds & Herbs`, `Food`, `Potions`, `Chests`, `Unique`, `Emberforged`, `Eternal`), Placeholders, and sorting by Rarity, Tag/Style, Req Lv, Slot, Value, Type, Qty, or Name.
 - **Gear Salvaging & Auto-Sell / Auto-Salvage:** Choose between selling unwanted gear for Gold or salvaging it into crafting materials plus a chance at **Refinement Stones** and **Void Crystals**. Unlock *Merchant's Ledger* (Auto-Sell), *Runesmith's Crucible* (Auto-Salvage), and *Master Crucible* in the **Upgrade Shop**, then configure rarity rules, **`Normal Gear When ✨ Emberforged / ∞ Eternal Is Owned`**, safety guards, and per-item overrides inside **Auto-Rules** (never destroys locked, equipped, Master Mantle, or `∞ Eternal` gear).
-- **Upgrade Forge:** Refine any gear up to **+20** (`+100%` base stats and `+4%` DR).
+- **Upgrade Forge (with Sort & Variant Filters + Overforge):** Refine any gear up to **+20** (**+25** at R2, **+30** at R10) for `+2.5%` Offense, `+4%` Defence/HP, and `+0.2%` DR per rank, with sorting (`Default` / `Rarity` / `Level` / `Power` / `Name`) and filters (`All` / `✨ Emberforged+` / `∞ Eternal` / `Unmaxed`).
 - **Three Rare Gear Tiers:**
   - **★ Unique Drops:** Monster-exclusive relics with special combat effects that act as **Wildcard Set Pieces** (never break set bonuses).
   - **✨ Emberforged Gear:** `+20%` stats, full set-bonus compatibility.
@@ -108,7 +116,8 @@ Every skill shows its **live scaling passives** at the top of its screen, culmin
 
 - **18-Portrait Classless Character Creator:** 10 warrior archetypes + 8 artisan/neutral portraits (*Blacksmith*, *Apothecary*, *Merchant*, *Chef*, *Chronicler*, *Angler*, *Emissary*, *Wayfarer*) with filter tabs — switch anytime from the Bank.
 - **Collection Log (`L`) & Top-Bar Guide (`G`):** Quick-access buttons beside **Rebirth** tracking 10 permanent stacking milestone buffs, Bestiary kills, **Lucky Drop Table odds**, and **7 Skilling Outfits** (undiscovered pets stay hidden as `???`).
-- **6 UI Themes & Live UI Scaling:** Switch between *Thornkeep Gold*, *Emberforge*, *Frostveil*, *Verdant Grove*, *Astral Abyss*, and *Chronicle Light* with `85%–140%` live scaling.
+- **11 UI Themes, OLED Black Mode & Live UI Scaling:** Switch across 11 curated dark & light themes, toggle true **`#000` OLED Black**, and scale `85%–140%` live from the top title bar.
+- **Top-Center Click-Through Toasts:** Notifications stack cleanly at the top center with duplicate coalescing (`×N`) and full click-through so they never block buttons.
 - **Offline Simulation:** Simulates up to 24h (expandable to 72h) of skilling, cultivating, and combat while closed.
 - **Interactive Gameplay Guide (`G`):** Built-in 10-step early-game roadmap and mechanics reference, plus horizontal Pinned Favorites bar and keyboard shortcuts (`H`, `G`, `C`, `B`, `F`, `M`, `S`).
 
@@ -117,6 +126,7 @@ Every skill shows its **live scaling passives** at the top of its screen, culmin
 ## Tech Stack
 
 - **Desktop:** Electron 35 (system tray, atomic JSON saves with `.bak` recovery, custom Windows icon & PE metadata)
+- **3D Graphics:** Three.js (lazy-loaded WebGL2 HD-2.5D combat arena)
 - **UI:** React 18, TypeScript 5.7, Vite 6, Lucide Icons
 - **State:** Zustand 5
 - **Tests:** Vitest 3

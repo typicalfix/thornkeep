@@ -8,10 +8,27 @@ import type {
 } from '../types/game';
 
 export function getUnlockedEchoSlots(rebirthCount: number): number {
+  if (rebirthCount >= 15) return 5;
+  if (rebirthCount >= 5) return 4;
   if (rebirthCount >= 4) return 3;
   if (rebirthCount >= 2) return 2;
   if (rebirthCount >= 1) return 1;
   return 0;
+}
+
+export function getMaxRefinementForRebirth(rebirthCount: number): number {
+  if (rebirthCount >= 10) return 30;
+  if (rebirthCount >= 2) return 25;
+  return 20;
+}
+
+export function getRebirthHeadstartLevel(rebirthCount: number): number {
+  if (rebirthCount >= 20) return 30;
+  if (rebirthCount >= 15) return 25;
+  if (rebirthCount >= 12) return 20;
+  if (rebirthCount >= 8) return 15;
+  if (rebirthCount >= 5) return 10;
+  return 1;
 }
 
 // ============ EMBER ECHOES (Slottable Post-Rebirth Powers — Unlocks R1+) ============

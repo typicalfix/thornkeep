@@ -4,6 +4,54 @@ All notable changes to **Thornkeep: Age of Embers** are documented here. Release
 
 ---
 
+## [2.0.0-beta] — 2026-12-27
+
+> **Beta Milestone:** Major visual and combat-system update introducing the **HD-2.5D Three.js Animated Combat Arena**, **6 bespoke full-body painted combat heroes**, **max-hit combat rebalance**, **R1–R20 Rebirth Ladder**, **Boss Bounties & Bounty Gear**, **15 Combat + 6 Skilling Blessings**, **64-slot Loot Box**, and **11 themes + OLED Black**. Existing saves migrate seamlessly.
+
+### Added — 3D Animated Combat Arena & Full-Body Painted Heroes
+- **HD-2.5D Three.js Animated Combat Arena (Default, with `3D / 2D` Toggle):**
+  - Full WebGL perspective battle stage with carved stone floor, glowing center rune circle, soft height-tracking contact shadows, dynamic per-zone lighting/fog palettes across all 6 combat zones, and drifting ambient embers/fireflies/wisps/snow/starlight.
+  - Dynamically cover-scaled backdrops & wide floor (`1.24×` overscan) fill 100% edge-to-edge on standard, wide, and ultrawide monitors with zero dark bars.
+  - Full physical choreography: Melee dashes with crescent slash arcs & double-slashes on Sunder Cleave; Ranged steps back & fires arrow bolts (3-arrow fan on Eclipse Volley); Magic hovers over a spinning floor rune circle & launches arcane orbs (expanding Astral Nova shockwave); misses trigger sideways dodge hops; companion pets dart out to strike or circle the hero to heal; **✦ Emberborn** foes glow with a spinning golden halo; **Boss Phase 2** erupts in crimson enrage with shockwave & camera shake; kills burst into particles/loot motes.
+  - Isolated into a lazy-loaded `three-vendor` chunk (`136 kB` gzip), pauses when hidden/minimized, disposes GPU resources cleanly, and auto-falls back to Classic 2D if WebGL fails.
+  - Toggle anytime via the **`3D` / `2D`** button on the battle stage or **Saves & Desktop Settings**.
+- **6 Bespoke Full-Body Painted Combat Hero Sprites:**
+  - Masculine & Feminine full-body cutouts for **Melee** (*Knight / Shieldmaiden*), **Ranged** (*Ranger / Huntress*), and **Magic** (*Archmage / Sorceress*) that auto-match your active combat style and Character Creator body type (`hero_combat_*`, `0.25 MB` WebP total).
+  - Active weapon icon & name shown cleanly in the 3D Hero HUD card.
+  - Optional toggle in **Saves & Desktop Settings → Style-Matched Full-Body Hero in Combat** (`fighter` / `portrait`).
+- **Special Boss Bounties, 3-Piece Bounty Gear & Economy Rebalance:**
+  - Added `boss` **Special Boss Contract** tier (slay 2–4 World Bosses for big Marks + bonus Chest).
+  - Added **`bounty_helm`**, **`bounty_helm_imbued`** (`+22% DMG/Acc, +10% Drop` vs active Bounty target), **`bounty_cloak`**, and **`bounty_signet`**.
+  - Rebalanced Mark payouts (`-40%`) and Bounty Shop prices (`~2.2×`), and added `×1 / ×5 / ×10` bulk buys on repeatable shop items.
+- **15 Combat + 6 Skilling Blessings:** Expanded Combat Blessings (`+5`) and added **6 Skilling Blessings** draining pts & granting Blessings XP per skill action with an inline toggle strip on every Skill view.
+- **R1–R20 Rebirth Ascension Ladder & 5 Tiered Mechanics:**
+  - 20 named Ascension milestones spanning R1–R20.
+  - **R1:** *Artisan's Toolbelt Sigil* (Auto-Equip Best Tool, 35 Shards).
+  - **R2:** Overforge `+25` max refinement (**R10:** `+30`).
+  - **R3:** Dual Active Companion Pets (`secondaryPetId`).
+  - **R4:** World Event Attunement (`+25%` bonus on any pinned World Event).
+  - **R5:** *Emberforged Infusion* & Rebirth Headstart (`Lv 10 → 30` scaling through R20).
+  - **R12:** `4.5%` `∞ Eternal` cap · **R15:** 5th Echo Slot · **R20:** `2×` Rebirth Shards.
+- **11 UI Themes + OLED True Black Mode (`#000`):** Added 5 new themes + an `OLED` toggle button in the top title bar and Settings.
+- **Quality of Life & UI Polish:**
+  - **64-Slot Monster Loot Box** (doubled from 32).
+  - **Top-Center Click-Through Coalesced Toasts** (`pointer-events: none`, duplicate `×N` badges) so notifications never block buttons.
+  - **Drag-Resizable & Filtered Adventure Feed** (`110px–560px`, persisted category toggles: `Combat`, `Drops`, `Skill`, `Events`).
+  - **Forge Sort & Variant Filters:** Sort by default/rarity/level/power/name and filter `All` / `✨ Emberforged+` / `∞ Eternal` / `Unmaxed`.
+  - Renamed Dungeon `HC Repeat` → **`Auto-Retry on KO`** with clear hover tooltip.
+
+### Changed — Combat Max-Hit Rebalance & World Boss Buffs
+- **No More 1-Hitting Powerful Monsters:**
+  - `damageMult` scales linearly up to `+100%` (`2.0×`) then tapers smoothly with square-root diminishing returns so every upgrade still matters without runaway 6×–10× hits.
+  - Split Forge refinement into **`+2.5%` Offense** / **`+4%` Defence & HP** per rank (was `+5%` all); free Rebirth refinement capped at **`+2`/R up to `+10`**.
+  - Lowered Rebirth damage bonus `+20% → +8%`/Rebirth (XP, Gold, Drop Rate, Double Loot unchanged) and smoothed `critDamageMult` to `1.40×` base / `2.25×` cap.
+  - Rebalanced `computePlayerMaxHit` base coefficients, Specials (Sunder Cleave `1.55×`, Eclipse Volley `0.56×3`, Astral Nova `1.65×`), and applied enemy DR to offensive pet strikes.
+  - Raised combat XP per damage **`1.65 → 2.25`** to preserve leveling speed.
+  - Gentle endgame zone HP bump: **Shattered Void** `+15%` HP (`+10%` gold/XP) and **Astral Sanctum** `+25%` HP (`+20%` gold/XP).
+- **Progressive World Boss Buffs:** All 9 World Bosses buffed `+50% HP / +15% Hit` early (`Kaelith`: `3,600 HP`) up to `+120% HP / +30% Hit` apex (`Thalor`: `206,800 HP`), `+3..6` DR, and `+25%` Gold/XP.
+
+---
+
 ## [1.6.0-beta] — 2026-12-27
 
 ### Added — Dedicated Tool Slots, Bespoke Helm & Portrait Art, Lucky Drop Table & Pity

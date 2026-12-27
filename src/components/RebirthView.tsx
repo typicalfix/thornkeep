@@ -14,7 +14,10 @@ const BRANCHES = [
 ] as const;
 
 export const RebirthView: React.FC = () => {
-  const { state, setView, performRebirth, buyRebirthTalent, toggleEmberEcho, toggleRebirthTrial, buyAutoClaimRandomEvents, toggleAutoClaimRandomEvents } = useGameStore();
+  const {
+    state, setView, performRebirth, buyRebirthTalent, toggleEmberEcho, toggleRebirthTrial,
+    buyAutoClaimRandomEvents, toggleAutoClaimRandomEvents, buyAutoEquipBestTool, toggleAutoEquipBestTool,
+  } = useGameStore();
   const check = canRebirth(state);
   const shardsPending = calculateRebirthShards(state);
   const ownedEternals = countOwnedEternalItems(state);
@@ -31,7 +34,7 @@ export const RebirthView: React.FC = () => {
             <h1 className="page-title">Altar of Rebirth</h1>
             <p className="page-subtitle">
               Master every skill (Lv 100) and claim every quest to ascend for massive permanent rewards:
-              <strong> +50% XP, +35% Gold, +25% Drop Rate, +20% All Damage, +10% Double Loot &amp; +3 free gear refinement</strong> per Rebirth tier!
+              <strong> +50% XP, +35% Gold, +25% Drop Rate, +8% All Damage, +10% Double Loot &amp; +2 free gear refinement (up to +10)</strong> per Rebirth tier!
             </p>
             <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
               <span className="badge badge-violet tabular">Rebirth Tier: {state.rebirthCount}</span>
@@ -164,6 +167,38 @@ export const RebirthView: React.FC = () => {
         </div>
       </div>
 
+      {/* Artisan's Toolbelt Sigil (Auto-Equip Best Tool — R1+, 35 Shards) */}
+      <div className="panel" style={{ padding: '12px 14px', marginBottom: 14, borderColor: state.autoEquipBestToolUnlocked ? 'var(--emerald)' : 'var(--border-gold)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+        <div>
+          <div style={{ fontWeight: 700, fontSize: 13.5, color: '#5ce09d', marginBottom: 4 }}>
+            Artisan&apos;s Toolbelt Sigil (Auto-Equip Best Tool)
+          </div>
+          <div style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.45 }}>
+            Automatically equips your strongest usable <strong>Pickaxe</strong>, <strong>Hatchet</strong> &amp; <strong>Fishing Rod</strong> (∞ Eternal &gt; ✨ Emberforged &gt; Normal) on level-up or tool drop!
+          </div>
+        </div>
+        {state.autoEquipBestToolUnlocked ? (
+          <button
+            type="button"
+            className={`btn btn-sm ${state.autoEquipBestToolEnabled !== false ? 'btn-emerald' : ''}`}
+            style={{ flexShrink: 0 }}
+            onClick={toggleAutoEquipBestTool}
+          >
+            {state.autoEquipBestToolEnabled !== false ? 'Auto: ON' : 'Auto: OFF'}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="btn btn-sm btn-gold"
+            style={{ flexShrink: 0 }}
+            disabled={state.rebirthCount < 1 || state.rebirthShards < 35}
+            onClick={buyAutoEquipBestTool}
+          >
+            {state.rebirthCount < 1 ? 'Requires R1' : '35 Shards'}
+          </button>
+        )}
+      </div>
+
       {/* Ember Echoes (Slottable Post-Rebirth Powers) */}
       <div className="panel" style={{ marginBottom: 16, borderColor: unlockedEchoSlots > 0 ? 'rgba(168,130,255,0.5)' : undefined }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
@@ -173,7 +208,7 @@ export const RebirthView: React.FC = () => {
           <span className={`badge tabular ${unlockedEchoSlots > 0 ? 'badge-violet' : 'badge-gold'}`}>
             {unlockedEchoSlots > 0
               ? `Slots Equipped: ${equippedEchoes.length} / ${unlockedEchoSlots}`
-              : 'Unlocks at Rebirth R1 (1 slot R1 · 2 slots R2 · 3 slots R4+)'}
+              : 'Unlocks at Rebirth R1 (R1:1 · R2:2 · R4:3 · R5:4 · R15:5 slots)'}
           </span>
         </div>
         <div className="grid-3">
@@ -269,17 +304,22 @@ export const RebirthView: React.FC = () => {
       {/* Rebirth Milestones */}
       <div className="panel" style={{ marginBottom: 16 }}>
         <h3 style={{ margin: '0 0 10px', color: 'var(--gold-bright)', display: 'flex', alignItems: 'center', gap: 6 }}>
-          <Sparkles size={16} /> Ascension Milestones
+          <Sparkles size={16} /> Ascension Milestones (R1–R20)
         </h3>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 8 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(225px, 1fr))', gap: 8, maxHeight: 420, overflowY: 'auto', paddingRight: 4 }}>
           {REBIRTH_MILESTONES.map((ms) => {
             const unlocked = state.rebirthCount >= ms.count;
             return (
-              <div key={ms.count} className={`card ${unlocked ? 'rarity-legendary' : ''}`} style={{ opacity: unlocked ? 1 : 0.62 }}>
+              <div key={ms.count} className={`card ${unlocked ? (ms.count >= 20 ? 'rarity-mythic' : 'rarity-legendary') : ''}`} style={{ opacity: unlocked ? 1 : 0.65 }}>
                 <div style={{ fontWeight: 700, fontSize: 12.5, color: unlocked ? 'var(--gold-bright)' : 'var(--text-dim)' }}>
                   {ms.title} {unlocked ? '✓' : ''}
                 </div>
-                <div style={{ fontSize: 13, color: unlocked ? '#5ce09d' : 'var(--text-muted)', marginTop: 3 }}>
+                {ms.mechanicLabel && (
+                  <div style={{ fontSize: 11.5, fontWeight: 700, color: unlocked ? '#7cf6ff' : '#c4a4fa', marginTop: 2 }}>
+                    ★ {ms.mechanicLabel}
+                  </div>
+                )}
+                <div style={{ fontSize: 12.5, color: unlocked ? '#5ce09d' : 'var(--text-muted)', marginTop: 3 }}>
                   {ms.bonusLabel}
                 </div>
               </div>

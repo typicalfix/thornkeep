@@ -4,6 +4,7 @@ import { findSourceSkillForItem, getActionsForSkill } from '../data/actions';
 import { getPrimaryItemTag, ITEM_TAG_META, ITEMS } from '../data/items';
 import { getSkillPassiveSummary } from '../data/skillPassives';
 import { SKILLS } from '../data/skills';
+import { PRAYERS } from '../data/supportSystems';
 import {
   formatDuration,
   formatNumber,
@@ -31,6 +32,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
     toggleAutoEat,
     equipFood,
     manualEat,
+    togglePrayer,
   } = useGameStore();
   const [category, setCategory] = useState<string>('All');
   const [craftableOnly, setCraftableOnly] = useState(false);
@@ -170,6 +172,30 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
             {s.level >= 100 ? `★ Master Perk Active: ${def.masterPerk}` : `Lv 100 Perk: ${def.masterPerk}`}
           </div>
         </div>
+      </div>
+
+      {/* Inline Skilling Blessings Strip */}
+      <div className="panel" style={{ padding: '8px 12px', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+        <span style={{ fontSize: 12, fontWeight: 700, color: '#5ce09d', marginRight: 4 }}>
+          Skilling Blessings ({Math.floor(state.prayerPoints)}/{mods.maxPrayer} pts):
+        </span>
+        {PRAYERS.filter((p) => p.category === 'skilling').map((pr) => {
+          const active = state.activePrayers.includes(pr.id);
+          const locked = state.skills.prayer.level < pr.levelReq;
+          return (
+            <Tooltip key={pr.id} title={pr.name} subtitle={`Requires Blessings Lv ${pr.levelReq}`} lines={[pr.description, `Drain: ${pr.costPerSkillAction} pts/action`]}>
+              <button
+                type="button"
+                className={`btn btn-sm ${active ? 'btn-emerald' : ''}`}
+                style={{ fontSize: 11.5, padding: '2px 8px', opacity: locked ? 0.5 : 1 }}
+                disabled={locked}
+                onClick={() => togglePrayer(pr.id)}
+              >
+                {active ? '✦ ' : ''}{pr.name.replace('Hymn of ', '')}
+              </button>
+            </Tooltip>
+          );
+        })}
       </div>
 
       {/* Level Passives & Lv 100 Mastery Strip */}

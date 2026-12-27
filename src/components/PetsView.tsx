@@ -6,8 +6,9 @@ import { useGameStore } from '../engine/gameStore';
 import { Sprite } from './Sprite';
 
 export const PetsView: React.FC = () => {
-  const { state, setActivePet, toggleAutoEquipPet } = useGameStore();
+  const { state, setActivePet, setSecondaryPet, toggleAutoEquipPet } = useGameStore();
   const autoUnlocked = (state.qolUpgrades.qol_auto_pet ?? 0) >= 1;
+  const secondSlotUnlocked = state.rebirthCount >= 3;
 
   return (
     <div>
@@ -23,8 +24,15 @@ export const PetsView: React.FC = () => {
               <span className="badge badge-violet tabular">Collected: {state.ownedPets.length} / {PETS.length}</span>
               {state.activePetId && (
                 <span className="badge badge-gold">
-                  Active Companion: {PETS.find((p) => p.id === state.activePetId)?.name}
+                  Primary: {PETS.find((p) => p.id === state.activePetId)?.name}
                 </span>
+              )}
+              {secondSlotUnlocked ? (
+                <span className="badge badge-violet">
+                  2nd Companion (R3): {state.secondaryPetId ? PETS.find((p) => p.id === state.secondaryPetId)?.name : 'Empty'}
+                </span>
+              ) : (
+                <span className="badge" style={{ opacity: 0.72 }}>2nd Companion unlocks at R3</span>
               )}
               {autoUnlocked && (
                 <button
@@ -86,15 +94,27 @@ export const PetsView: React.FC = () => {
                   'Companion Skill: ???'
                 )}
               </div>
-              <button
-                type="button"
-                className={`btn btn-sm ${active ? 'btn-emerald' : owned ? 'btn-violet' : ''}`}
-                style={{ width: '100%', marginTop: 8 }}
-                disabled={!owned}
-                onClick={() => setActivePet(active ? null : pet.id)}
-              >
-                {active ? 'Active Companion ✓' : owned ? 'Equip Companion' : 'Undiscovered'}
-              </button>
+              <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${active ? 'btn-emerald' : owned ? 'btn-violet' : ''}`}
+                  style={{ flex: 1 }}
+                  disabled={!owned}
+                  onClick={() => setActivePet(active ? null : pet.id)}
+                >
+                  {active ? 'Primary ✓' : owned ? 'Primary' : 'Undiscovered'}
+                </button>
+                {owned && secondSlotUnlocked && (
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${state.secondaryPetId === pet.id ? 'btn-gold' : ''}`}
+                    style={{ flex: 1 }}
+                    onClick={() => setSecondaryPet(state.secondaryPetId === pet.id ? null : pet.id)}
+                  >
+                    {state.secondaryPetId === pet.id ? '2nd ✓' : 'Set 2nd'}
+                  </button>
+                )}
+              </div>
             </div>
           );
         })}

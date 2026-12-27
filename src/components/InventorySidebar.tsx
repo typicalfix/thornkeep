@@ -42,13 +42,39 @@ export const InventorySidebar: React.FC = React.memo(() => {
   const moveInventoryToBank = useGameStore((s) => s.moveInventoryToBank);
   const depositInventoryAll = useGameStore((s) => s.depositInventoryAll);
   const sortInventory = useGameStore((s) => s.sortInventory);
+  const updateSettings = useGameStore((s) => s.updateSettings);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [sortMode, setSortMode] = useState<SortMode>('rarity');
   const [feedOpen, setFeedOpen] = useState(true);
+  const [dragHeight, setDragHeight] = useState<number | null>(null);
   const feedRef = useRef<HTMLDivElement>(null);
 
-  const recentFeed = (state.adventureLog ?? []).slice(-40);
+  const hiddenCats = state.settings.feedHiddenCategories ?? [];
+  const feedHeight = dragHeight ?? Math.max(110, Math.min(560, state.settings.adventureFeedHeightPx ?? 190));
+
+  const recentFeed = (state.adventureLog ?? [])
+    .filter((e) => !hiddenCats.includes(e.category))
+    .slice(-50);
+
+  const startFeedResize = (e: React.MouseEvent) => {
+    e.preventDefault();
+    const startY = e.clientY;
+    const startH = feedHeight;
+    let latestH = startH;
+    const onMove = (ev: MouseEvent) => {
+      latestH = Math.max(110, Math.min(560, Math.round(startH + (ev.clientY - startY))));
+      setDragHeight(latestH);
+    };
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      setDragHeight(null);
+      updateSettings({ adventureFeedHeightPx: latestH });
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
   useEffect(() => {
     if (feedOpen && feedRef.current) {
       feedRef.current.scrollTop = feedRef.current.scrollHeight;
@@ -99,27 +125,66 @@ export const InventorySidebar: React.FC = React.memo(() => {
           </button>
         </div>
         {feedOpen && (
-          <div ref={feedRef} className="sidebar-feed-list">
-            {recentFeed.length === 0 ? (
-              <div style={{ fontSize: 12, color: 'var(--text-muted)', padding: '14px 6px', textAlign: 'center' }}>
-                Kills, drops &amp; Collection Log entries appear live here.
-              </div>
-            ) : (
-              recentFeed.map((e) => {
-                const d = new Date(e.atMs);
-                const ts = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
+          <>
+            <div style={{ display: 'flex', gap: 3, padding: '4px 6px', borderBottom: '1px solid var(--border-muted)', flexWrap: 'wrap' }}>
+              {([
+                ['combat', 'Combat'],
+                ['drop', 'Drops'],
+                ['skilling', 'Skill'],
+                ['event', 'Events'],
+              ] as const).map(([cat, label]) => {
+                const shown = !hiddenCats.includes(cat);
                 return (
-                  <div key={e.id} className={`sidebar-feed-item tone-${e.tone}`}>
-                    <span className="sidebar-feed-time tabular">{ts}</span>
-                    <span className="sidebar-feed-text">
-                      <strong>{e.title}</strong>
-                      {e.body ? <span className="sidebar-feed-body"> — {e.body}</span> : null}
-                    </span>
-                  </div>
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => {
+                      const next = shown ? [...hiddenCats, cat] : hiddenCats.filter((c) => c !== cat);
+                      updateSettings({ feedHiddenCategories: next });
+                    }}
+                    style={{
+                      padding: '1px 6px',
+                      fontSize: 10.5,
+                      fontWeight: 600,
+                      borderRadius: 999,
+                      cursor: 'pointer',
+                      border: `1px solid ${shown ? 'rgba(92,224,157,0.45)' : 'var(--border-muted)'}`,
+                      background: shown ? 'rgba(52,194,125,0.14)' : 'transparent',
+                      color: shown ? '#7ef0b5' : 'var(--text-muted)',
+                    }}
+                  >
+                    {label}
+                  </button>
                 );
-              })
-            )}
-          </div>
+              })}
+            </div>
+            <div ref={feedRef} className="sidebar-feed-list" style={{ height: feedHeight, maxHeight: feedHeight }}>
+              {recentFeed.length === 0 ? (
+                <div style={{ fontSize: 12, color: 'var(--text-muted)', padding: '14px 6px', textAlign: 'center' }}>
+                  {hiddenCats.length > 0 ? 'All matching entries hidden by filters.' : 'Kills, drops & Collection Log entries appear live here.'}
+                </div>
+              ) : (
+                recentFeed.map((e) => {
+                  const d = new Date(e.atMs);
+                  const ts = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
+                  return (
+                    <div key={e.id} className={`sidebar-feed-item tone-${e.tone}`}>
+                      <span className="sidebar-feed-time tabular">{ts}</span>
+                      <span className="sidebar-feed-text">
+                        <strong>{e.title}</strong>
+                        {e.body ? <span className="sidebar-feed-body"> — {e.body}</span> : null}
+                      </span>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+            <div
+              className="sidebar-feed-resizer"
+              onMouseDown={startFeedResize}
+              title="Drag to resize Adventure Feed"
+            />
+          </>
         )}
       </div>
 

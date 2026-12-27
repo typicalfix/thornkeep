@@ -1,8 +1,8 @@
 {
   "name": "thornkeep-age-of-embers",
   "productName": "Thornkeep - Age of Embers",
-  "version": "1.6.0-beta",
-  "description": "Dark-fantasy native Windows idle RPG featuring custom hero creation, gear-reactive avatars, animated combat, 21 interlocking skills, dungeons, world bosses, pets, and rebirth progression.",
+  "version": "2.0.0-beta",
+  "description": "Dark-fantasy native Windows idle RPG inspired by Melvor Idle featuring an HD-2.5D Three.js animated combat arena, full-body style-matched combat heroes, 21 interlocking skills, 52 bespoke monsters & bosses, R1–R20 Rebirth progression, and 11 themes + OLED Black.",
   "main": "dist-electron/main.js",
   "scripts": {
     "dev:renderer": "vite",
@@ -58,6 +58,7 @@
     "lucide-react": "^0.475.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
+    "three": "^0.188.0",
     "zustand": "^5.0.0"
   },
   "devDependencies": {
@@ -66,6 +67,7 @@
     "@types/pngjs": "^6.0.5",
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",
+    "@types/three": "^0.188.0",
     "@vitejs/plugin-react": "^4.3.4",
     "electron": "^35.0.0",
     "electron-builder": "^26.18.0",

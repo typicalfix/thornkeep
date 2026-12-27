@@ -316,11 +316,11 @@ export function computePlayerMaxHit(state: GameState, mods: ComputedModifiers): 
   const style = state.combatStyle;
   let base = 10;
   if (style === 'melee') {
-    base = 12 + state.skills.strength.level * 1.35 + mods.strengthBonus * 0.65;
+    base = 10 + state.skills.strength.level * 0.9 + mods.strengthBonus * 0.36;
   } else if (style === 'ranged') {
-    base = 12 + state.skills.ranged.level * 1.45 + mods.rangedStrength * 0.68;
+    base = 10 + state.skills.ranged.level * 0.95 + mods.rangedStrength * 0.38;
   } else {
-    base = 14 + state.skills.magic.level * 1.55 + mods.magicAttack * 0.6;
+    base = 11 + state.skills.magic.level * 1.0 + mods.magicAttack * 0.34;
   }
   return Math.max(5, Math.floor(base * mods.damageMult(style)));
 }
@@ -406,10 +406,27 @@ export function calculateCombatSafety(state: GameState, enemy: MonsterDef, mods:
 
 export function assignSlayerTask(state: GameState, tierId: SlayerTierDef['id'], rng: () => number): void {
   const tier = SLAYER_TIERS.find((t) => t.id === tierId) ?? SLAYER_TIERS[0];
-  const monsterId = tier.monsterPool[Math.floor(rng() * tier.monsterPool.length)];
+  let pool = tier.monsterPool;
+  const isBossContract = tier.id === 'boss';
+  if (isBossContract) {
+    pool = tier.monsterPool.filter((id) => {
+      const boss = WORLD_BOSSES_BY_ID[id];
+      return boss && state.rebirthCount >= (boss.rebirthReq ?? 0);
+    });
+    if (pool.length === 0) pool = ['wb_kaelith'];
+  }
+  const pickedId = pool[Math.floor(rng() * pool.length)];
+  const monsterId = isBossContract ? WORLD_BOSSES_BY_ID[pickedId]?.monsterId ?? pickedId : pickedId;
   const required = tier.minKills + Math.floor(rng() * (tier.maxKills - tier.minKills + 1));
   const rewardCoins = tier.coinRewardMin + Math.floor(rng() * (tier.coinRewardMax - tier.coinRewardMin + 1));
-  state.slayerTask = { tier: tier.id, monsterId, required, progress: 0, rewardCoins };
+  state.slayerTask = {
+    tier: tier.id,
+    monsterId,
+    required,
+    progress: 0,
+    rewardCoins,
+    ...(isBossContract ? { isBossContract: true, bossId: pickedId } : {}),
+  };
 }
 
 function pushLog(state: GameState, line: string): void {
@@ -452,11 +469,15 @@ function grantSlayerProgress(
     ev.slayerCoinsGained += coins;
     addSkillXp(state, 'slayer', Math.floor(coins * 9.5 * mods.skillXpMult('slayer')), ev);
     ev.notifications.push({
-      title: 'Bounty Contract Complete!',
-      body: `Earned ${coins} Bounty Marks.`,
+      title: task.isBossContract ? 'Boss Bounty Complete!' : 'Bounty Contract Complete!',
+      body: `Earned ${coins} Bounty Marks${task.isBossContract ? ' + Bonus Chest!' : '.'}`,
       tone: 'gold',
       spriteKey: 'skill_slayer',
     });
+    if (task.isBossContract) {
+      const chestId = state.rebirthCount >= 1 || state.metaCombatLevel >= 110 ? 'chest_void' : 'chest_ashen';
+      addItemToBank(state, chestId, 1, ev);
+    }
     const prevTier = task.tier;
     state.slayerTask = null;
     if (state.autoSlayerEnabled && (state.slayerUpgrades.autoSlayer ?? 0) >= 1) {
@@ -658,7 +679,9 @@ function handleEnemyDefeat(
   }
 
   const slDoubleDropChance = Math.min(0.4, (state.slayerUpgrades.slayerChestLuck ?? 0) * 0.05);
-  const effectiveDropBoost = bestiary.dropMult * (spireAffix?.dropMult ?? 1);
+  const isBountyTarget = Boolean(state.slayerTask && state.slayerTask.monsterId === enemy.id);
+  const bountyDropMult = isBountyTarget ? 1 + (mods.bountyTaskDropPct ?? 0) / 100 : 1;
+  const effectiveDropBoost = bestiary.dropMult * (spireAffix?.dropMult ?? 1) * bountyDropMult;
   const rollDropTableOnce = (dropBoost: number) => {
     for (const drop of enemy.drops) {
       const baseItem = ITEMS[drop.itemId];
@@ -752,7 +775,7 @@ function handleEnemyDefeat(
   // Random Shrine Blessing on kill (0.8% chance — calmer cadence)
   maybeRollShrineBlessing(state, 0.008, rng, ev);
 
-  if (c.mode === 'zone') {
+  if (c.mode === 'zone' || (c.mode === 'boss' && state.slayerTask?.isBossContract)) {
     grantSlayerProgress(state, enemy, variant === 'shiny', mods, ev, rng);
   }
 
@@ -969,7 +992,9 @@ export function triggerCombatSpecial(
   if (!enemy) return false;
 
   const tri = getCombatTriangle(state.combatStyle, enemy.style);
-  const maxHit = Math.floor(computePlayerMaxHit(state, mods) * tri.damageMult);
+  const isBountySpec = Boolean(state.slayerTask && state.slayerTask.monsterId === enemy.id);
+  const bountySpecDmgMult = isBountySpec ? 1 + (mods.bountyTaskDamagePct ?? 0) / 100 : 1;
+  const maxHit = Math.floor(computePlayerMaxHit(state, mods) * tri.damageMult * bountySpecDmgMult);
   const isBossOrGuard = Boolean(enemy.isBoss || enemy.isGuardian);
   const bossMult = (enemy.isBoss && mods.uniqueEffects.has('apex_hunter') ? 1.1 : 1) * (isBossOrGuard ? mods.bossDamageMult : 1);
   c.specialCooldownMs = mods.specialCooldownMs;
@@ -978,8 +1003,8 @@ export function triggerCombatSpecial(
   let dmg = 0;
   let label = '';
   if (state.combatStyle === 'melee') {
-    const effDr = Math.max(0, enemy.damageReduction - 35);
-    dmg = Math.max(1, Math.floor(maxHit * 2.4 * bossMult * (1 - effDr / 100)));
+    const effDr = Math.max(0, enemy.damageReduction - 25);
+    dmg = Math.max(1, Math.floor(maxHit * 1.55 * bossMult * (1 - effDr / 100)));
     const heal = Math.floor(mods.maxHp * 0.08);
     state.currentHp = Math.min(mods.maxHp, state.currentHp + heal);
     c.lastHealAmount = heal;
@@ -987,13 +1012,13 @@ export function triggerCombatSpecial(
     label = `Sunder Cleave! (${dmg} crit & +${heal} HP)`;
   } else if (state.combatStyle === 'ranged') {
     const effDr = Math.max(0, enemy.damageReduction - 15);
-    const arrow = Math.max(1, Math.floor(maxHit * 0.95 * bossMult * (1 - effDr / 100)));
+    const arrow = Math.max(1, Math.floor(maxHit * 0.56 * bossMult * (1 - effDr / 100)));
     dmg = arrow * 3;
     c.nextEnemyChilled = true;
     label = `Eclipse Volley! (3×${arrow} = ${dmg} & Slow)`;
   } else {
-    const effDr = Math.max(0, enemy.damageReduction - 25);
-    dmg = Math.max(1, Math.floor(maxHit * 2.6 * bossMult * (1 - effDr / 100)));
+    const effDr = Math.max(0, enemy.damageReduction - 20);
+    dmg = Math.max(1, Math.floor(maxHit * 1.65 * bossMult * (1 - effDr / 100)));
     const heal = Math.floor(mods.maxHp * 0.1);
     const pray = Math.ceil(mods.maxPrayer * 0.15);
     state.currentHp = Math.min(mods.maxHp, state.currentHp + heal);
@@ -1007,10 +1032,11 @@ export function triggerCombatSpecial(
   c.lastDamageDealt = dmg;
   c.lastHitCrit = true;
   c.lastHitSeq += 1;
+  c.lastSpecialSeq = (c.lastSpecialSeq ?? 0) + 1;
   ev.sounds.push('crit');
   pushLog(state, `⚡ ${label}`);
 
-  const mainXp = Math.floor(dmg * 1.65 * mods.combatXpMult);
+  const mainXp = Math.floor(dmg * 2.25 * mods.combatXpMult);
   const hpXp = Math.floor(mainXp * 0.33);
   grantCombatStyleXp(state, state.combatStyle, mainXp, ev);
   addSkillXp(state, 'hitpoints', hpXp, ev);
@@ -1073,7 +1099,9 @@ export function tickCombat(
   while (c.playerAttackProgressMs >= mods.attackIntervalMs && playerSwings < 8) {
     playerSwings += 1;
     c.playerAttackProgressMs -= mods.attackIntervalMs;
-    const pAcc = computePlayerAccuracy(state, mods) * tri.accuracyMult;
+    const isBountyHit = Boolean(state.slayerTask && state.slayerTask.monsterId === enemy.id);
+    const bountyAccMult = isBountyHit ? 1 + (mods.bountyTaskAccuracyPct ?? 0) / 100 : 1;
+    const pAcc = computePlayerAccuracy(state, mods) * tri.accuracyMult * bountyAccMult;
     const hitChance = calculateHitChance(pAcc, enemy.defence);
     drainPrayers(state, 'attack', mods);
     consumeEquippedPotionCharge(state);
@@ -1081,7 +1109,8 @@ export function tickCombat(
     if (rng() < hitChance) {
       const fx = mods.uniqueEffects;
       const isOpeningHit = c.enemyHp >= c.enemyMaxHp;
-      const maxHit = Math.floor(computePlayerMaxHit(state, mods) * tri.damageMult);
+      const bountyDmgMult = isBountyHit ? 1 + (mods.bountyTaskDamagePct ?? 0) / 100 : 1;
+      const maxHit = Math.floor(computePlayerMaxHit(state, mods) * tri.damageMult * bountyDmgMult);
       const eclipseProc = fx.has('eclipse_ascendant') && (c.lastHitSeq + 1) % 3 === 0;
       const isCrit =
         (fx.has('first_strike') && isOpeningHit) || eclipseProc || rng() < mods.critChance;
@@ -1163,7 +1192,7 @@ export function tickCombat(
         }
       }
 
-      const xpPerDmg = 1.65 * mods.combatXpMult;
+      const xpPerDmg = 2.25 * mods.combatXpMult;
       const mainXp = Math.floor(dmg * xpPerDmg);
       const hpXp = Math.floor(dmg * xpPerDmg * 0.33);
       grantCombatStyleXp(state, state.combatStyle, mainXp, ev);
@@ -1191,18 +1220,26 @@ export function tickCombat(
   }
 
   // 2. Active Companion Pet Skill
-  if (state.activePetId) {
-    const pet = PETS_BY_ID[state.activePetId];
-    if (pet) {
-      c.petCooldownProgressMs += dtMs;
-      if (c.petCooldownProgressMs >= pet.companionSkillIntervalMs) {
-        c.petCooldownProgressMs -= pet.companionSkillIntervalMs;
-        const scale = 1 + state.metaCombatLevel * 0.03 + state.rebirthCount * 0.25;
-        const bondMult = getPetBondInfo(state.petBondXp?.[state.activePetId] ?? 0).bonusMult;
+  if (state.activePetId || (state.rebirthCount >= 3 && state.secondaryPetId)) {
+    const primaryPet = state.activePetId ? PETS_BY_ID[state.activePetId] : null;
+    const baseInterval = primaryPet?.companionSkillIntervalMs ?? 5000;
+    c.petCooldownProgressMs += dtMs;
+    if (c.petCooldownProgressMs >= baseInterval) {
+      c.petCooldownProgressMs -= baseInterval;
+      const petsToFire = [state.activePetId];
+      if (state.rebirthCount >= 3 && state.secondaryPetId && state.secondaryPetId !== state.activePetId) {
+        petsToFire.push(state.secondaryPetId);
+      }
+      for (const pid of petsToFire) {
+        const pet = pid ? PETS_BY_ID[pid] : null;
+        if (!pet || !state.ownedPets.includes(pet.id)) continue;
+        const scale = 1 + state.metaCombatLevel * 0.02 + Math.min(2.5, state.rebirthCount * 0.15);
+        const bondMult = getPetBondInfo(state.petBondXp?.[pet.id] ?? 0).bonusMult;
         const power = Math.floor(pet.companionSkillPower * scale * bondMult);
         if (pet.companionSkillKind === 'strike' || pet.companionSkillKind === 'hex') {
-          c.enemyHp = Math.max(0, c.enemyHp - power);
-          c.lastPetEvent = `${pet.name} (${pet.companionSkillName}): ${power}`;
+          const petDmg = Math.max(1, Math.floor(power * (1 - enemy.damageReduction / 100)));
+          c.enemyHp = Math.max(0, c.enemyHp - petDmg);
+          c.lastPetEvent = `${pet.name} (${pet.companionSkillName}): ${petDmg}`;
           c.lastPetEventSeq += 1;
           if (c.enemyHp <= 0) {
             handleEnemyDefeat(state, enemy, mods, ev, rng);

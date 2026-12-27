@@ -19,12 +19,16 @@ import { Tooltip } from './Tooltip';
 type ForgeFilter = 'all' | 'equipped' | 'weapon' | 'armor' | 'accessory' | 'tool';
 
 export const ForgeView: React.FC = () => {
-  const { state, refineItem, equipItem, setView } = useGameStore();
+  const { state, refineItem, infuseItemToEmberforged, equipItem, setView } = useGameStore();
   const [filter, setFilter] = useState<ForgeFilter>('all');
+  const [variantFilter, setVariantFilter] = useState<'all' | 'shiny_plus' | 'eternal' | 'unmaxed'>('all');
+  const [sortBy, setSortBy] = useState<'default' | 'rarity' | 'level' | 'power' | 'name'>('default');
   const [styleFilter, setStyleFilter] = useState<'all' | EquipmentTag>('all');
   const [query, setQuery] = useState('');
 
   const stones = getOwnedQty(state, 'mat_refine_stone');
+  const voidCrystals = getOwnedQty(state, 'mat_void_crystal');
+  const maxRef = state.rebirthCount >= 10 ? 30 : state.rebirthCount >= 2 ? 25 : 20;
   const activeLoadout = state.equipmentSets[state.activeEquipmentSet];
   const equippedSet = useMemo(
     () =>
@@ -58,20 +62,43 @@ export const ForgeView: React.FC = () => {
         if (filter === 'armor' && it.kind !== 'armor') return false;
         if (filter === 'accessory' && it.kind !== 'accessory' && it.kind !== 'cape') return false;
         if (filter === 'tool' && it.kind !== 'tool') return false;
+        if (variantFilter === 'shiny_plus' && !it.isShiny && !it.isEternal) return false;
+        if (variantFilter === 'eternal' && !it.isEternal) return false;
+        if (variantFilter === 'unmaxed' && (state.itemRefinement[id] ?? 0) >= maxRef) return false;
         if (styleFilter !== 'all' && getEquipmentStyleTag(it) !== styleFilter) return false;
         if (q && !`${it.name} ${it.description}`.toLowerCase().includes(q)) return false;
         return true;
       })
       .sort((a, b) => {
+        const ia = ITEMS[a];
+        const ib = ITEMS[b];
+        if (sortBy === 'rarity') {
+          const rOrd: Record<string, number> = { mythic: 6, legendary: 5, epic: 4, rare: 3, uncommon: 2, common: 1 };
+          const d = (rOrd[ib?.rarity ?? 'common'] ?? 0) - (rOrd[ia?.rarity ?? 'common'] ?? 0);
+          if (d !== 0) return d;
+        } else if (sortBy === 'level') {
+          const d = (ib?.levelReq ?? 0) - (ia?.levelReq ?? 0);
+          if (d !== 0) return d;
+        } else if (sortBy === 'power') {
+          const pwr = (it: typeof ia, iid: string) => {
+            const s = it?.stats;
+            const ref = 1 + (state.itemRefinement[iid] ?? 0) * 0.05;
+            return ((s?.attackBonus ?? 0) + (s?.strengthBonus ?? 0) + (s?.rangedAttack ?? 0) + (s?.rangedStrength ?? 0) + (s?.magicAttack ?? 0) + (s?.defenceBonus ?? 0) * 0.5 + (s?.damageReduction ?? 0) * 4) * ref;
+          };
+          const d = pwr(ib, b) - pwr(ia, a);
+          if (d !== 0) return d;
+        } else if (sortBy === 'name') {
+          return (ia?.name ?? a).localeCompare(ib?.name ?? b);
+        }
         const eqDiff = Number(activeEquippedSet.has(b)) - Number(activeEquippedSet.has(a));
         if (eqDiff !== 0) return eqDiff;
         const refDiff = (state.itemRefinement[b] ?? 0) - (state.itemRefinement[a] ?? 0);
         if (refDiff !== 0) return refDiff;
-        return (ITEMS[b]?.levelReq ?? 0) - (ITEMS[a]?.levelReq ?? 0);
+        return (ib?.levelReq ?? 0) - (ia?.levelReq ?? 0);
       });
-  }, [state.bank, state.inventory, state.itemRefinement, equippedSet, activeEquippedSet, filter, styleFilter, query]);
+  }, [state.bank, state.inventory, state.itemRefinement, equippedSet, activeEquippedSet, filter, variantFilter, sortBy, maxRef, styleFilter, query]);
 
-  const rebirthBonus = state.rebirthCount * 3;
+  const rebirthBonus = Math.min(10, state.rebirthCount * 2);
 
   return (
     <div>
@@ -95,7 +122,7 @@ export const ForgeView: React.FC = () => {
           <div>
             <h1 className="page-title">Upgrade Forge</h1>
             <p className="page-subtitle">
-              Temper weapons, armor, relics, and tools up to +20 (+5% base stats &amp; +0.2% DR per rank). <strong>∞ Eternal gear keeps its Forge rank across Rebirth!</strong>
+              Temper weapons, armor, relics, and tools up to +{maxRef} (+2.5% Offense, +4% Defence/HP &amp; +0.2% DR per rank). <strong>∞ Eternal gear keeps its Forge rank across Rebirth!</strong>
             </p>
             <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 4 }}>
               Earn Refinement Stones from <strong>Salvaging spare gear</strong>, Chests, Quests, Daily Tribute, Bounty Shop, Reckless Acrobatics, and Lucky Finds.
@@ -171,6 +198,36 @@ export const ForgeView: React.FC = () => {
               </button>
             ))}
           </div>
+          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+            {([
+              ['all', 'All Tiers'],
+              ['shiny_plus', '✨ Emberforged+'],
+              ['eternal', '∞ Eternal'],
+              ['unmaxed', `Unmaxed (<+${maxRef})`],
+            ] as const).map(([vk, vlabel]) => (
+              <button
+                key={vk}
+                type="button"
+                className={`btn btn-sm ${variantFilter === vk ? 'btn-violet' : ''}`}
+                style={{ fontSize: 11.5, padding: '3px 7px' }}
+                onClick={() => setVariantFilter(vk)}
+              >
+                {vlabel}
+              </button>
+            ))}
+          </div>
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+            style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid var(--border-subtle)', background: 'var(--bg-deep)', color: 'var(--text-main)', fontSize: 12.5 }}
+            aria-label="Sort gear in Forge"
+          >
+            <option value="default">Sort: Equipped / Refine</option>
+            <option value="rarity">Sort: Rarity</option>
+            <option value="level">Sort: Level Req</option>
+            <option value="power">Sort: Power</option>
+            <option value="name">Sort: Name</option>
+          </select>
           <div style={{ position: 'relative' }}>
             <Search size={13} style={{ position: 'absolute', left: 8, top: 8, color: 'var(--text-muted)' }} />
             <input
@@ -203,10 +260,12 @@ export const ForgeView: React.FC = () => {
             const item = ITEMS[id];
             if (!item) return null;
             const ref = state.itemRefinement[id] ?? 0;
-            const maxed = ref >= 20;
-            const stonesCost = 1 + Math.floor(ref / 4);
-            const goldCost = (ref + 1) * 450;
+            const maxed = ref >= maxRef;
+            const overforgeExtra = ref >= 20 ? 1 + (ref - 19) : 0;
+            const stonesCost = 1 + Math.floor(ref / 4) + overforgeExtra;
+            const goldCost = (ref + 1) * (ref >= 20 ? 900 : 450);
             const canAfford1 = !maxed && stones >= stonesCost && state.gold >= goldCost;
+            const canInfuse = state.rebirthCount >= 5 && !item.isShiny && !item.isEternal && Boolean(ITEMS[`shiny_${id}`]);
             const tierKey = getItemTierKey(id);
             const isEquipped = activeEquippedSet.has(id);
             const isInAnySet = equippedSet.has(id);
@@ -241,7 +300,7 @@ export const ForgeView: React.FC = () => {
                         {item.isEternal ? '∞ ' : item.isShiny ? '✨ ' : ''}{item.name}
                       </span>
                       <span className={`badge tabular ${maxed ? 'badge-safe' : 'badge-violet'}`} style={{ fontSize: 12 }}>
-                        +{ref} / 20
+                        +{ref} / {maxRef}
                       </span>
                     </div>
                     <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 4 }}>
@@ -266,7 +325,7 @@ export const ForgeView: React.FC = () => {
                   <div
                     className="bar-fill"
                     style={{
-                      width: `${(ref / 20) * 100}%`,
+                      width: `${Math.min(100, (ref / maxRef) * 100)}%`,
                       background: maxed
                         ? 'var(--emerald)'
                         : 'linear-gradient(90deg, #e07a3d, #f2cc76)',
@@ -287,7 +346,7 @@ export const ForgeView: React.FC = () => {
                 <div style={{ marginTop: 'auto', paddingTop: 6, borderTop: '1px solid var(--border-muted)' }}>
                   {maxed ? (
                     <div style={{ fontSize: 13, color: 'var(--emerald)', fontWeight: 700, textAlign: 'center', padding: '4px 0' }}>
-                      ★ Masterfully Forged (+100% Base Stats)
+                      ★ Masterfully Forged (+{maxRef * 5}% Base Stats)
                     </div>
                   ) : (
                     <>
@@ -311,7 +370,7 @@ export const ForgeView: React.FC = () => {
                         >
                           <Hammer size={12} /> Refine +1
                         </button>
-                        {ref <= 18 && (
+                        {ref <= maxRef - 2 && (
                           <button
                             type="button"
                             className="btn btn-sm btn-gold"
@@ -320,6 +379,17 @@ export const ForgeView: React.FC = () => {
                             title="Refine up to 5 ranks at once (stops early if materials run low)"
                           >
                             +5
+                          </button>
+                        )}
+                        {canInfuse && (
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-violet"
+                            disabled={stones < 18 || voidCrystals < 4}
+                            onClick={() => infuseItemToEmberforged(id)}
+                            title="R5 Infusion: Upgrade normal gear to ✨ Emberforged (18 Stones + 4 Void Crystals)"
+                          >
+                            <Sparkles size={11} /> Infuse
                           </button>
                         )}
                         {!isEquipped && item.slot && getOwnedQty(state, id) > 0 && (

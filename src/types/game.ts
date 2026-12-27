@@ -187,7 +187,18 @@ export type ViewId =
   | 'rebirth'
   | SkillId;
 
-export type ThemeId = 'thornkeep' | 'emberforge' | 'frostveil' | 'verdant' | 'astral' | 'parchment';
+export type ThemeId =
+  | 'thornkeep'
+  | 'emberforge'
+  | 'frostveil'
+  | 'verdant'
+  | 'astral'
+  | 'parchment'
+  | 'bloodmoon'
+  | 'obsidian_gold'
+  | 'twilight_moss'
+  | 'void_prism'
+  | 'nordic_slate';
 
 export interface ModifierBundle {
   globalXpPct?: number;
@@ -203,6 +214,7 @@ export interface ModifierBundle {
   dropRatePct?: number;
   petChancePct?: number;
   damagePct?: number;
+  bossDamagePct?: number;
   meleeDamagePct?: number;
   rangedDamagePct?: number;
   magicDamagePct?: number;
@@ -458,16 +470,18 @@ export interface ObstacleDef {
 export interface PrayerDef {
   id: string;
   name: string;
+  category?: 'combat' | 'skilling';
   levelReq: number;
   costPerAttack: number;
   costPerHitTaken: number;
+  costPerSkillAction?: number;
   description: string;
   modifiers: ModifierBundle;
   protectStyle?: CombatStyle;
 }
 
 export interface SlayerTierDef {
-  id: 'easy' | 'normal' | 'hard' | 'elite' | 'mythic';
+  id: 'easy' | 'normal' | 'hard' | 'elite' | 'mythic' | 'boss';
   name: string;
   combatLevelReq: number;
   minKills: number;
@@ -743,6 +757,7 @@ export interface ActiveCombatState {
   lastDamageDealt: number;
   lastDamageTaken: number;
   lastHitSeq: number;
+  lastSpecialSeq?: number;
   lastHitCrit: boolean;
   lastPlayerHitSeq: number;
   lastHealSeq: number;
@@ -764,6 +779,8 @@ export interface SlayerTaskState {
   required: number;
   progress: number;
   rewardCoins: number;
+  isBossContract?: boolean;
+  bossId?: string;
 }
 
 export interface OfflineReport {
@@ -796,6 +813,7 @@ export interface ToastItem {
   body?: string;
   tone: 'gold' | 'emerald' | 'violet' | 'crimson' | 'info';
   spriteKey?: string;
+  count?: number;
   createdAt: number;
 }
 
@@ -820,6 +838,11 @@ export interface GameSettings {
   pickerHideUnusable?: boolean;
   pickerSortMode?: 'level' | 'power' | 'rarity';
   syncToolsAcrossLoadouts?: boolean;
+  oledBlack?: boolean;
+  feedHiddenCategories?: Array<AdventureLogEntry['category']>;
+  adventureFeedHeightPx?: number;
+  combatArenaMode?: '3d' | '2d';
+  combatHeroDisplay?: 'fighter' | 'portrait';
 }
 
 export interface EquipmentLoadout {
@@ -982,6 +1005,10 @@ export interface GameState {
   activeRandomEvent: ActiveRandomEvent | null;
   autoClaimRandomEventsUnlocked?: boolean;
   autoClaimRandomEventsEnabled?: boolean;
+  autoEquipBestToolUnlocked?: boolean;
+  autoEquipBestToolEnabled?: boolean;
+  secondaryPetId?: string | null;
+  attunedWorldEventId?: string | null;
   adventureLog: AdventureLogEntry[];
   randomEventsClaimed: number;
   loginStreak: number;
@@ -1115,4 +1142,8 @@ export interface ComputedModifiers {
   toolSpeedPct: (skillId: SkillId) => number;
   toolYieldPct: (skillId: SkillId) => number;
   maxOfflineHours: number;
+  maxRefinementRank: number;
+  bountyTaskDamagePct: number;
+  bountyTaskAccuracyPct: number;
+  bountyTaskDropPct: number;
 }

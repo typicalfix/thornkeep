@@ -46,6 +46,36 @@ export const THEMES: ThemeDef[] = [
     swatches: ['#f3ecdc', '#e5dac3', '#9c6b1e'],
     isLight: true,
   },
+  {
+    id: 'bloodmoon',
+    name: 'Bloodmoon Crimson',
+    description: 'Velvet eclipse wine accented by gilded scarlet and rose-gold.',
+    swatches: ['#120609', '#260d14', '#e04f6b'],
+  },
+  {
+    id: 'obsidian_gold',
+    name: 'Gilded Obsidian',
+    description: 'Polished volcanic onyx framed in sharp sovereign gold.',
+    swatches: ['#0a0a0c', '#18181c', '#f0be59'],
+  },
+  {
+    id: 'twilight_moss',
+    name: 'Twilight Moss',
+    description: 'Misty dusk teal and ancient lichen illuminated by soft jade.',
+    swatches: ['#071212', '#122626', '#4bd4b0'],
+  },
+  {
+    id: 'void_prism',
+    name: 'Void Prism',
+    description: 'Deep astral sapphire electrified by cyan-magenta prismatic glow.',
+    swatches: ['#070614', '#161333', '#6ce8ff'],
+  },
+  {
+    id: 'nordic_slate',
+    name: 'Nordic Slate',
+    description: 'Minimal brushed steel blue with crisp silver-frost accents.',
+    swatches: ['#0c1017', '#1a2230', '#a9bed6'],
+  },
 ];
 
 export const THEMES_BY_ID: Record<ThemeId, ThemeDef> = Object.fromEntries(

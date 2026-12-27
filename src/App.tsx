@@ -67,6 +67,7 @@ export const App: React.FC = () => {
   const hydrated = useGameStore((s) => s.hydrated);
   const characterCreated = useGameStore((s) => s.state.characterCreated);
   const theme = useGameStore((s) => s.state.settings.theme);
+  const oledBlack = useGameStore((s) => s.state.settings.oledBlack);
   const compactMode = useGameStore((s) => s.state.settings.compactMode);
   const uiScale = useGameStore((s) => s.state.settings.uiScale);
   const hasActiveRandomEvent = useGameStore((s) => Boolean(s.state.activeRandomEvent));
@@ -81,11 +82,12 @@ export const App: React.FC = () => {
   // Apply active UI theme, compact mode & scale on <html> so dialogs & portaled tooltips inherit all
   useEffect(() => {
     document.documentElement.dataset.theme = theme ?? 'thornkeep';
+    document.documentElement.dataset.oled = oledBlack ? 'true' : 'false';
     document.documentElement.dataset.compact = compactMode ? 'true' : 'false';
     const scale = Math.max(0.85, Math.min(1.4, Number(uiScale) || 1));
     document.documentElement.style.setProperty('--ui-scale', String(scale));
     document.documentElement.style.zoom = String(scale);
-  }, [theme, compactMode, uiScale]);
+  }, [theme, oledBlack, compactMode, uiScale]);
 
   // Unlock Web Audio + start gentle ambient soundtrack on first user gesture
   useEffect(() => {

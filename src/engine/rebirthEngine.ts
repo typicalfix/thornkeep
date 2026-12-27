@@ -1,9 +1,9 @@
 import { WORLD_BOSSES_BY_ID } from '../data/combat';
 import { isEternalItemId, ITEMS } from '../data/items';
-import { REBIRTH_TRIALS_BY_ID } from '../data/rebirthMechanics';
+import { getRebirthHeadstartLevel, REBIRTH_TRIALS_BY_ID } from '../data/rebirthMechanics';
 import { QUESTS } from '../data/realmSystems';
 import { ALL_SKILL_IDS } from '../data/skills';
-import { MAX_SKILL_LEVEL } from '../data/xp';
+import { MAX_SKILL_LEVEL, xpForLevel } from '../data/xp';
 import type { GameState } from '../types/game';
 import { refreshMetaLevels } from './skillEngine';
 
@@ -84,7 +84,8 @@ export function calculateRebirthShards(state: GameState): number {
       trialBonusPct += REBIRTH_TRIALS_BY_ID[tid]?.shardBonusPct ?? 0;
     }
   }
-  return Math.max(250, Math.floor(raw * (1 + state.rebirthCount * 0.35) * (1 + trialBonusPct / 100)));
+  const r20Mult = state.rebirthCount >= 20 ? 2 : 1;
+  return Math.max(250, Math.floor(raw * (1 + state.rebirthCount * 0.35) * (1 + trialBonusPct / 100) * r20Mult));
 }
 
 export function countOwnedEternalItems(state: GameState): number {
@@ -142,8 +143,10 @@ export function executeRebirth(state: GameState): {
   state.rebirthCount += 1;
   state.rebirthShards += shardsEarned;
 
+  const headstartLv = getRebirthHeadstartLevel(state.rebirthCount);
+  const headstartXp = headstartLv > 1 ? xpForLevel(headstartLv) : 0;
   for (const sid of ALL_SKILL_IDS) {
-    state.skills[sid] = { xp: 0, level: 1 };
+    state.skills[sid] = { xp: headstartXp, level: headstartLv };
   }
 
   state.gold = 5000 * state.rebirthCount;
