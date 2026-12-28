@@ -20,6 +20,36 @@ let closeFlushDone = false;
 let minimizeToTray = false;
 let lastTrayTooltip = 'Thornkeep: Age of Embers';
 let cachedWindowIcon: Electron.NativeImage | undefined | null = null;
+const isSmokeTest = process.argv.includes('--smoke-test');
+
+function logCrash(context: string, err: unknown): void {
+  const detail = err instanceof Error ? err.stack || err.message : String(err);
+  const line = `[${new Date().toISOString()}] [${context}] ${detail}\n`;
+  try {
+    console.error(line);
+  } catch {
+    // ignore console write errors
+  }
+  try {
+    const dir = app.getPath('userData');
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    fs.appendFileSync(path.join(dir, 'crash.log'), line, 'utf-8');
+  } catch {
+    // never throw from crash logger
+  }
+}
+
+process.on('uncaughtException', (err) => {
+  logCrash('uncaughtException', err);
+});
+
+process.on('unhandledRejection', (reason) => {
+  logCrash('unhandledRejection', reason);
+});
+
+if (process.env.THORNKEEP_DISABLE_GPU === '1' || process.argv.includes('--disable-gpu')) {
+  app.disableHardwareAcceleration();
+}
 
 function getSavesDir(): string {
   const dir = path.join(app.getPath('userData'), 'saves');
@@ -142,10 +172,12 @@ function flushSaveAndExit(quitApp: boolean): void {
 }
 
 function createTray(): void {
+  if (tray) return;
   const icon = createWindowIcon();
   if (!icon) return;
   try {
-    tray = new Tray(icon.resize({ width: 16, height: 16 }));
+    const trayIcon = process.platform === 'linux' ? icon : icon.resize({ width: 16, height: 16 });
+    tray = new Tray(trayIcon);
     tray.setToolTip(lastTrayTooltip);
 
     const contextMenu = Menu.buildFromTemplate([
@@ -210,6 +242,7 @@ function createMainWindow(): void {
     height: 900,
     minWidth: 1024,
     minHeight: 680,
+    show: !isSmokeTest,
     backgroundColor: '#0b0e14',
     title: `Thornkeep: Age of Embers (v${app.getVersion()})`,
     icon,
@@ -233,6 +266,51 @@ function createMainWindow(): void {
   });
 
   mainWindow.setMenuBarVisibility(false);
+
+  mainWindow.webContents.on('render-process-gone', (_event, details) => {
+    logCrash('render-process-gone', JSON.stringify(details));
+    if (isSmokeTest) app.exit(1);
+  });
+
+  if (isSmokeTest) {
+    let smokeErrors = 0;
+    const watchdog = setTimeout(() => {
+      logCrash('smoke-test', 'TIMEOUT waiting for root mount');
+      app.exit(1);
+    }, 25000);
+    mainWindow.webContents.on('console-message', (_e, level, msg) => {
+      if (level >= 3) {
+        smokeErrors++;
+        logCrash('smoke-test-console-error', msg);
+      }
+    });
+    mainWindow.webContents.on('did-fail-load', (_e, code, desc) => {
+      clearTimeout(watchdog);
+      logCrash('smoke-test-did-fail-load', `${code}: ${desc}`);
+      app.exit(1);
+    });
+    mainWindow.webContents.once('did-finish-load', () => {
+      setTimeout(async () => {
+        try {
+          const ok = await mainWindow?.webContents.executeJavaScript(
+            "Boolean(document.getElementById('root') && document.getElementById('root').childElementCount > 0)",
+          );
+          clearTimeout(watchdog);
+          if (!ok || smokeErrors > 0) {
+            logCrash('smoke-test', `FAIL (rootMounted=${Boolean(ok)}, consoleErrors=${smokeErrors})`);
+            app.exit(1);
+          } else {
+            console.log('[smoke-test] PASS (root mounted, 0 console errors)');
+            app.exit(0);
+          }
+        } catch (err) {
+          clearTimeout(watchdog);
+          logCrash('smoke-test', err);
+          app.exit(1);
+        }
+      }, 1500);
+    });
+  }
 
   const devUrl = process.env.VITE_DEV_SERVER_URL;
   if (devUrl) {
@@ -377,6 +455,9 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle('thornkeep:set-minimize-to-tray', async (_event, enabled: boolean) => {
     minimizeToTray = Boolean(enabled);
+    if (minimizeToTray && !tray) {
+      createTray();
+    }
     return { ok: true };
   });
 
@@ -474,6 +555,12 @@ if (!SINGLE_INSTANCE_LOCK) {
     }
   });
 
+  app.on('child-process-gone', (_event, details) => {
+    if (details.reason !== 'clean-exit') {
+      logCrash('child-process-gone', JSON.stringify(details));
+    }
+  });
+
   app.on('before-quit', () => {
     isQuitting = true;
   });
@@ -484,7 +571,10 @@ if (!SINGLE_INSTANCE_LOCK) {
       app.setAppUserModelId('com.thornkeep.ageofembers');
     }
     createMainWindow();
-    setTimeout(createTray, 150);
+    // Create tray eagerly on Windows; on Linux defer until minimize-to-tray is enabled to avoid GTK/indicator crashes
+    if (process.platform === 'win32' && !isSmokeTest) {
+      setTimeout(createTray, 150);
+    }
   });
 
   app.on('window-all-closed', () => {

@@ -34,6 +34,9 @@
     "electronLanguages": [
       "en-US"
     ],
+    "toolsets": {
+      "appimage": "1.0.3"
+    },
     "afterPack": "scripts/after-pack.cjs",
     "directories": {
       "output": "release"

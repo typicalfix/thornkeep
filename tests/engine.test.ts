@@ -3260,11 +3260,13 @@ describe('Monster-Style Painted Hero System & Custom Upload', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8')) as {
       scripts: Record<string, string>;
       build: {
+        toolsets?: { appimage?: string };
         linux?: { target?: Array<{ target: string; arch?: string[] }>; icon?: string };
         appImage?: { artifactName?: string };
       };
     };
     expect(pkg.scripts['package:linux']).toContain('electron-builder --linux AppImage');
+    expect(pkg.build.toolsets?.appimage).toBe('1.0.3');
     expect(pkg.build.linux?.target?.[0]?.target).toBe('AppImage');
     expect(pkg.build.linux?.icon).toBe('public/assets/sprites/branding/app_icon.png');
     expect(pkg.build.appImage?.artifactName).toBe('Thornkeep-Age-of-Embers-Linux-x86_64.AppImage');

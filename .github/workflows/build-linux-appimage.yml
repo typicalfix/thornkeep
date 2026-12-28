@@ -48,6 +48,12 @@ jobs:
             echo "- **SHA-256:** \`$SHA\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Smoke-test Linux AppImage launch
+        run: |
+          APPIMAGE="$PWD/release/Thornkeep-Age-of-Embers-Linux-x86_64.AppImage"
+          echo "Testing AppImage launch under Xvfb (extract-and-run for CI container without FUSE)..."
+          xvfb-run -a --server-args="-screen 0 1280x800x24" "$APPIMAGE" --appimage-extract-and-run --disable-gpu --smoke-test
+
       - uses: actions/upload-artifact@v4
         with:
           name: Thornkeep-Age-of-Embers-Linux-x86_64-AppImage

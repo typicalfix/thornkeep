@@ -21,6 +21,44 @@ exports.default = async function afterPack(context) {
     fs.rmSync(strayNm, { recursive: true, force: true });
   }
 
+  // On Linux, wrap the Electron binary so AppImage launches reliably without SUID sandbox SIGTRAP crashes
+  // (e.g. Ubuntu 24.04+/26.04 AppArmor blocks Electron's unprivileged userns even when `unshare -Ur` succeeds).
+  if (platform === 'linux') {
+    const execName = context.packager.executableName;
+    const binPath = path.join(appOutDir, execName);
+    const realBinPath = `${binPath}.bin`;
+    if (fs.existsSync(binPath) && !fs.existsSync(realBinPath)) {
+      fs.renameSync(binPath, realBinPath);
+      const wrapper = [
+        '#!/usr/bin/env bash',
+        'set -euo pipefail',
+        'SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"',
+        'EXTRA_ARGS=()',
+        'HAVE_NO_SANDBOX=0',
+        'for arg in "$@"; do',
+        '  if [ "$arg" = "--no-sandbox" ]; then',
+        '    HAVE_NO_SANDBOX=1',
+        '    break',
+        '  fi',
+        'done',
+        'if [ "$HAVE_NO_SANDBOX" -eq 0 ]; then',
+        '  if [ -n "${APPIMAGE:-}" ] || [ -n "${APPDIR:-}" ] || [ ! -u "$SCRIPT_DIR/chrome-sandbox" ] || [ "$(stat -c \'%u\' "$SCRIPT_DIR/chrome-sandbox" 2>/dev/null || echo 1)" != "0" ]; then',
+        '    EXTRA_ARGS+=(--no-sandbox)',
+        '  fi',
+        'fi',
+        'if [ "${THORNKEEP_DISABLE_GPU:-0}" = "1" ]; then',
+        '  EXTRA_ARGS+=(--disable-gpu)',
+        'fi',
+        `exec "$SCRIPT_DIR/${execName}.bin" "\${EXTRA_ARGS[@]}" "$@"`,
+        '',
+      ].join('\n');
+      fs.writeFileSync(binPath, wrapper, { encoding: 'utf8', mode: 0o755 });
+      fs.chmodSync(binPath, 0o755);
+      console.log(`[afterPack] Wrapped Linux binary with AppImage sandbox guard: ${binPath}`);
+    }
+    return;
+  }
+
   // PE icon & version stamping applies only to Windows executables
   if (platform !== 'win32') return;
 

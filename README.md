@@ -25,8 +25,10 @@ It blends classic interlocking idle-skill progression with original dark-fantasy
    chmod +x Thornkeep-Age-of-Embers-Linux-x86_64.AppImage
    ./Thornkeep-Age-of-Embers-Linux-x86_64.AppImage
    ```
-   - *No FUSE2 (`libfuse2`)?* Run `./Thornkeep-Age-of-Embers-Linux-x86_64.AppImage --appimage-extract-and-run`.
-   - *Ubuntu 24.04 AppArmor sandbox warning?* Add `--no-sandbox`.
+   - Uses the modern static **FUSE3** AppImage runtime and automatically applies `--no-sandbox` on Ubuntu 24.04+ / AppArmor systems.
+   - *GPU driver crash?* Launch with `THORNKEEP_DISABLE_GPU=1 ./Thornkeep-Age-of-Embers-Linux-x86_64.AppImage` (or `--disable-gpu`).
+   - *Troubleshooting:* Startup/GPU errors log to `~/.config/thornkeep-age-of-embers/crash.log`.
+   - *No FUSE?* Run with `--appimage-extract-and-run`.
 3. Progress saves automatically (with 3 rolling `.bak` backups) to `~/.config/thornkeep-age-of-embers/saves/`.
 
 ---
