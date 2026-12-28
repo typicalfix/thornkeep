@@ -20,8 +20,10 @@ import { buildItemModifierBadges, buildItemStatBadges, buildItemTooltipLines } f
 import { SKILLS } from '../data/skills';
 import { formatNumber } from '../data/xp';
 import { useGameStore } from '../engine/gameStore';
+import { buildChestPreviewLines, buildItemComparisonLines } from '../engine/itemHelpers';
 import { formatSalvagePreviewLines, isSalvageableItem } from '../engine/salvageEngine';
 import type { SortMode } from '../types/game';
+import { getMaterialChipMeta, ItemContextMenu, type ItemContextMenuState } from './ItemContextMenu';
 import { Sprite } from './Sprite';
 import { Tooltip } from './Tooltip';
 
@@ -38,6 +40,8 @@ export const InventorySidebar: React.FC = React.memo(() => {
   const toggleAutoBankSkilling = useGameStore((s) => s.toggleAutoBankSkilling);
   const sellInventoryItem = useGameStore((s) => s.sellInventoryItem);
   const salvageItem = useGameStore((s) => s.salvageItem);
+  const toggleLockItem = useGameStore((s) => s.toggleLockItem);
+  const undoLastSale = useGameStore((s) => s.undoLastSale);
   const setShowAutoLootModal = useGameStore((s) => s.setShowAutoLootModal);
   const moveInventoryToBank = useGameStore((s) => s.moveInventoryToBank);
   const depositInventoryAll = useGameStore((s) => s.depositInventoryAll);
@@ -48,6 +52,8 @@ export const InventorySidebar: React.FC = React.memo(() => {
   const [sortMode, setSortMode] = useState<SortMode>('rarity');
   const [feedOpen, setFeedOpen] = useState(true);
   const [dragHeight, setDragHeight] = useState<number | null>(null);
+  const [isFeedScrolledUp, setIsFeedScrolledUp] = useState(false);
+  const [ctxMenu, setCtxMenu] = useState<ItemContextMenuState | null>(null);
   const feedRef = useRef<HTMLDivElement>(null);
 
   const hiddenCats = state.settings.feedHiddenCategories ?? [];
@@ -56,6 +62,7 @@ export const InventorySidebar: React.FC = React.memo(() => {
   const recentFeed = (state.adventureLog ?? [])
     .filter((e) => !hiddenCats.includes(e.category))
     .slice(-50);
+  const latestFeedId = recentFeed[recentFeed.length - 1]?.id ?? 0;
 
   const startFeedResize = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -76,10 +83,10 @@ export const InventorySidebar: React.FC = React.memo(() => {
     window.addEventListener('mouseup', onUp);
   };
   useEffect(() => {
-    if (feedOpen && feedRef.current) {
+    if (feedOpen && feedRef.current && !isFeedScrolledUp) {
       feedRef.current.scrollTop = feedRef.current.scrollHeight;
     }
-  }, [recentFeed.length, feedOpen]);
+  }, [latestFeedId, recentFeed.length, feedOpen, isFeedScrolledUp]);
 
   const invEntries = Object.entries(state.inventory ?? {}).filter(([, qty]) => qty > 0);
   const used = invEntries.length;
@@ -158,7 +165,16 @@ export const InventorySidebar: React.FC = React.memo(() => {
                 );
               })}
             </div>
-            <div ref={feedRef} className="sidebar-feed-list" style={{ height: feedHeight, maxHeight: feedHeight }}>
+            <div
+              ref={feedRef}
+              className="sidebar-feed-list"
+              style={{ height: feedHeight, maxHeight: feedHeight, position: 'relative' }}
+              onScroll={(e) => {
+                const el = e.currentTarget;
+                const up = el.scrollHeight - el.scrollTop - el.clientHeight > 40;
+                setIsFeedScrolledUp(up);
+              }}
+            >
               {recentFeed.length === 0 ? (
                 <div style={{ fontSize: 12, color: 'var(--text-muted)', padding: '14px 6px', textAlign: 'center' }}>
                   {hiddenCats.length > 0 ? 'All matching entries hidden by filters.' : 'Kills, drops & Collection Log entries appear live here.'}
@@ -177,6 +193,18 @@ export const InventorySidebar: React.FC = React.memo(() => {
                     </div>
                   );
                 })
+              )}
+              {isFeedScrolledUp && (
+                <button
+                  type="button"
+                  className="feed-jump-pill"
+                  onClick={() => {
+                    setIsFeedScrolledUp(false);
+                    if (feedRef.current) feedRef.current.scrollTop = feedRef.current.scrollHeight;
+                  }}
+                >
+                  ↓ Latest
+                </button>
               )}
             </div>
             <div
@@ -254,44 +282,65 @@ export const InventorySidebar: React.FC = React.memo(() => {
           const canWear = reqMet(id);
           const tierKey = getItemTierKey(id);
           const primaryTag = getPrimaryItemTag(item);
+          const matChip = getMaterialChipMeta(item);
+          const isProtected = Boolean(state.lockedItems?.[id]);
+          const baseLines = buildItemTooltipLines(item, qty, state.itemRefinement[id] ?? 0);
+          const extraLines = [
+            ...(item.slot && !canWear && item.skillReq && item.levelReq
+              ? [{ text: `🔴 Cannot equip yet: Requires ${SKILLS[item.skillReq].name} Lv ${item.levelReq}`, color: '#ff7c8a' }]
+              : []),
+            ...(isProtected
+              ? [{ text: '🔒 Protected from Sell/Salvage (Alt+Click or Right-Click to unlock)', color: '#f2cc76' }]
+              : []),
+            ...(item.slot && item.kind !== 'potion' ? buildItemComparisonLines(id, state) : []),
+            ...(item.kind === 'chest' ? buildChestPreviewLines(id, state) : []),
+          ];
           return (
             <Tooltip
               key={id}
               title={`${item.isEternal ? '∞ ' : item.isShiny ? '✨ ' : item.uniqueDropFrom ? '★ ' : ''}${item.name} ×${formatNumber(qty)}`}
               subtitle={`${item.rarity.toUpperCase()}${primaryTag ? ` · ${ITEM_TAG_META[primaryTag].label.toUpperCase()}` : ''}`}
               accent={item.isEternal ? '#7cf6ff' : `var(--rarity-${item.rarity})`}
-              lines={buildItemTooltipLines(item, qty)}
-              footer={item.kind === 'chest' ? 'Double-click: Open 1 · Right-click: Open All' : 'Double-click: Quick-use / Equip'}
+              lines={[...baseLines, ...extraLines]}
+              footer="Right-click: Actions · Alt+Click: Lock/Unlock · Double-click: Quick-use"
             >
               <button
                 type="button"
                 className={`inv-slot rarity-${item.rarity} ${tierKey ? `tier-${tierKey}` : ''} ${item.isEternal ? 'eternal-frame' : item.isShiny ? 'shiny-frame' : ''} ${isSel ? 'inv-slot-selected' : ''}`}
                 style={{ width: '100%' }}
-                onClick={() => setSelectedId(id)}
+                onClick={(e) => {
+                  if (e.altKey) {
+                    toggleLockItem(id);
+                    return;
+                  }
+                  setSelectedId(id);
+                }}
                 onDoubleClick={() => {
-                  if (item.kind === 'chest') openChest(id, 1);
+                  if (item.kind === 'chest') openChest(id, 1, 'inventory');
                   else if (item.slot) equipItem(id);
                   else if (item.kind === 'food') equipFood(id);
                 }}
                 onContextMenu={(e) => {
-                  if (item.kind === 'chest') {
-                    e.preventDefault();
-                    openChest(id, (state.inventory?.[id] ?? 0) + (state.bank[id] ?? 0));
-                  }
+                  e.preventDefault();
+                  setCtxMenu({ itemId: id, x: e.clientX, y: e.clientY, source: 'inventory' });
                 }}
               >
                 <Sprite spriteKey={item.spriteKey} filter={item.spriteFilter} size={44} />
+                <span className={`rarity-pip rarity-pip-${item.rarity}`} />
                 <span className="inv-qty tabular">{formatNumber(qty)}</span>
-                {primaryTag && (
+                {matChip ? (
+                  <span className={`mat-chip ${matChip.className}`}>{matChip.label}</span>
+                ) : primaryTag ? (
                   <span className={`slot-style-chip tag-${primaryTag}`}>
                     {ITEM_TAG_META[primaryTag].short}
                   </span>
-                )}
+                ) : null}
                 {item.isEternal && <span className="inv-shiny-dot" style={{ color: '#7cf6ff', fontWeight: 900 }} title="Eternal (+40% stats, keeps across Rebirth)">∞</span>}
                 {item.isShiny && !item.isEternal && <span className="inv-shiny-dot" title="Emberforged (+20% stats)">✨</span>}
                 {item.uniqueDropFrom && !item.isShiny && !item.isEternal && <span className="inv-uniq-dot" title="Unique Drop">★</span>}
-                {((item.slot && !canWear) || isWorn) && (
+                {((item.slot && !canWear) || isProtected || isWorn) && (
                   <span className="inv-top-right">
+                    {isProtected && <Lock size={9} color="#f2cc76" />}
                     {item.slot && !canWear && <Lock size={9} color="#f27c8b" />}
                     {isWorn && <span className="inv-worn-dot" title="Equipped" />}
                   </span>
@@ -415,7 +464,7 @@ export const InventorySidebar: React.FC = React.memo(() => {
                   type="button"
                   className="btn btn-sm btn-violet"
                   style={{ flex: 1, fontSize: 12, padding: '3px 6px' }}
-                  onClick={() => openChest(selItem.id, 1)}
+                  onClick={() => openChest(selItem.id, 1, 'inventory')}
                 >
                   Open 1
                 </button>
@@ -423,7 +472,7 @@ export const InventorySidebar: React.FC = React.memo(() => {
                   type="button"
                   className="btn btn-sm btn-gold"
                   style={{ flex: 1, fontSize: 12, padding: '3px 6px' }}
-                  onClick={() => openChest(selItem.id, (state.inventory?.[selItem.id] ?? 0) + (state.bank[selItem.id] ?? 0))}
+                  onClick={() => openChest(selItem.id, state.inventory?.[selItem.id] ?? 0, 'inventory')}
                 >
                   Open All
                 </button>
@@ -433,11 +482,40 @@ export const InventorySidebar: React.FC = React.memo(() => {
               type="button"
               className="btn btn-sm"
               style={{ fontSize: 12, padding: '3px 6px' }}
-              onClick={() => moveInventoryToBank(selItem.id)}
+              onClick={() => moveInventoryToBank(selItem.id, 1)}
+              title="Deposit 1 to Bank"
             >
-              → Bank
+              Bank 1
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              style={{ fontSize: 12, padding: '3px 6px' }}
+              onClick={() => moveInventoryToBank(selItem.id)}
+              title="Deposit entire stack to Bank"
+            >
+              → Bank All
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${state.lockedItems?.[selItem.id] ? 'btn-gold' : ''}`}
+              style={{ fontSize: 12, padding: '3px 6px' }}
+              onClick={() => toggleLockItem(selItem.id)}
+              title="Toggle gold sell/salvage protection lock (or Alt+Click)"
+            >
+              <Lock size={11} /> {state.lockedItems?.[selItem.id] ? 'Unlock' : 'Lock'}
             </button>
           </div>
+          {state.lockedItems?.[selItem.id] && (
+            <div style={{ fontSize: 11, color: '#f2cc76', marginTop: 4 }}>
+              🔒 Gold lock protects from Sell &amp; Salvage. Click <strong>Unlock</strong> or Alt+Click to allow.
+            </div>
+          )}
+          {selItem.slot && !reqMet(selItem.id) && selItem.skillReq && selItem.levelReq && (
+            <div style={{ fontSize: 11, color: '#ff7c8a', marginTop: 4 }}>
+              🔴 Red lock: Requires {SKILLS[selItem.skillReq].name} Lv {selItem.levelReq} to equip.
+            </div>
+          )}
           {!state.lockedItems?.[selItem.id] && (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 4 }}>
               {isSalvageableItem(selItem) && (
@@ -487,6 +565,17 @@ export const InventorySidebar: React.FC = React.memo(() => {
       ) : (
         <div style={{ marginTop: 10, padding: '10px 8px', textAlign: 'center', fontSize: 13, color: 'var(--text-muted)', border: '1px dashed var(--border-muted)', borderRadius: 8 }}>
           Click a slot to inspect, equip, or bank.<br />Double-click to quick-use!
+        </div>
+      )}
+
+      {state.lastSaleUndo && Date.now() <= state.lastSaleUndo.expiresAt && (
+        <div className="undo-sale-bar" style={{ marginTop: 8 }}>
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            Sold {state.lastSaleUndo.qty}× {ITEMS[state.lastSaleUndo.itemId]?.name ?? state.lastSaleUndo.itemId}
+          </span>
+          <button type="button" className="btn btn-sm btn-gold" style={{ padding: '2px 7px', fontSize: 11, flexShrink: 0 }} onClick={undoLastSale}>
+            Undo
+          </button>
         </div>
       )}
 
@@ -573,9 +662,10 @@ export const InventorySidebar: React.FC = React.memo(() => {
             {' · '}
             ∞ <strong className="tabular" style={{ color: '#7cf6ff' }}>{state.eternalFound ?? 0}</strong>
           </span>
-          <span>Right-click chests: Open All</span>
+          <span>Right-click items: Menu</span>
         </div>
       </div>
+      <ItemContextMenu menu={ctxMenu} onClose={() => setCtxMenu(null)} />
     </aside>
   );
 });

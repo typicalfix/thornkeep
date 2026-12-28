@@ -6,7 +6,7 @@ export interface TooltipProps {
   title: string;
   subtitle?: string;
   accent?: string;
-  lines?: string[];
+  lines?: Array<string | { text: string; color?: string }>;
   footer?: string;
   children: React.ReactElement;
 }
@@ -90,9 +90,15 @@ export const Tooltip: React.FC<TooltipProps> = ({
             {subtitle && <div className="av-tooltip-sub">{subtitle}</div>}
             {lines && lines.length > 0 && (
               <ul className="av-tooltip-list">
-                {lines.map((line, i) => (
-                  <li key={i}>{line}</li>
-                ))}
+                {lines.map((line, i) =>
+                  typeof line === 'string' ? (
+                    <li key={i}>{line}</li>
+                  ) : (
+                    <li key={i} style={{ color: line.color, fontWeight: line.color ? 700 : undefined }}>
+                      {line.text}
+                    </li>
+                  ),
+                )}
               </ul>
             )}
             {footer && <div className="av-tooltip-footer">{footer}</div>}

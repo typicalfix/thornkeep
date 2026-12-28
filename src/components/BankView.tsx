@@ -41,11 +41,13 @@ import { formatNumber } from '../data/xp';
 import { EQUIPMENT_SET_META, isItemAllowedInSet } from '../engine/combatEngine';
 import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../engine/gameStore';
+import { buildChestPreviewLines, buildItemComparisonLines, getLoadoutUpgrades } from '../engine/itemHelpers';
 import { computeModifiers, getCachedUiModifiers } from '../engine/modifiers';
 import { formatSalvagePreviewLines, isSalvageableItem, ownsEternalVariant, ownsShinyOrEternalVariant } from '../engine/salvageEngine';
 import type { AutoFilterMode, BankTabRule, EquipmentSetIndex, EquipmentSlot, EquipmentTag, ItemDef, SortMode } from '../types/game';
 import { getGearOutfitStyle } from '../data/paintedHero';
 import { useComposedHero } from '../engine/heroCompositor';
+import { getMaterialChipMeta, ItemContextMenu, type ItemContextMenuState } from './ItemContextMenu';
 import { Sprite } from './Sprite';
 import { Tooltip } from './Tooltip';
 
@@ -55,7 +57,8 @@ const EQUIP_SLOTS: Array<{ key: EquipmentSlot; label: string }> = [
   { key: 'helm', label: 'Helm' },
   { key: 'body', label: 'Body' },
   { key: 'legs', label: 'Legs' },
-  { key: 'ring', label: 'Ring' },
+  { key: 'ring', label: 'Ring 1' },
+  { key: 'ring2', label: 'Ring 2' },
   { key: 'amulet', label: 'Amulet' },
   { key: 'cape', label: 'Cape' },
   { key: 'potion', label: 'Potion' },
@@ -76,7 +79,8 @@ const SLOT_LABELS: Record<EquipmentSlot, string> = {
   helm: 'Helm',
   body: 'Body',
   legs: 'Legs',
-  ring: 'Ring',
+  ring: 'Ring 1',
+  ring2: 'Ring 2',
   amulet: 'Amulet',
   cape: 'Cape',
   toolPickaxe: 'Pickaxe',
@@ -142,6 +146,9 @@ export const BankView: React.FC = () => {
     updateSettings,
     openChest,
     toggleAutoOpenChests,
+    equipBestForLoadout,
+    toggleAutoEquipBestGear,
+    undoLastSale,
     equipFood,
     moveBankToInventory,
     sortBank,
@@ -173,6 +180,9 @@ export const BankView: React.FC = () => {
       updateSettings: s.updateSettings,
       openChest: s.openChest,
       toggleAutoOpenChests: s.toggleAutoOpenChests,
+      equipBestForLoadout: s.equipBestForLoadout,
+      toggleAutoEquipBestGear: s.toggleAutoEquipBestGear,
+      undoLastSale: s.undoLastSale,
       equipFood: s.equipFood,
       moveBankToInventory: s.moveBankToInventory,
       sortBank: s.sortBank,
@@ -195,6 +205,7 @@ export const BankView: React.FC = () => {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [pickerSlot, setPickerSlot] = useState<EquipmentSlot | null>(null);
   const [pickerStyleFilter, setPickerStyleFilter] = useState<'all' | EquipmentTag>('all');
+  const [ctxMenu, setCtxMenu] = useState<ItemContextMenuState | null>(null);
 
   // Drag-and-drop state (items onto tabs, items onto items, tabs onto tabs)
   const [dragItemId, setDragItemId] = useState<string | null>(null);
@@ -213,6 +224,14 @@ export const BankView: React.FC = () => {
   const safeEditingIdx = (editingSetIdx < maxSets ? editingSetIdx : state.activeEquipmentSet) as EquipmentSetIndex;
   const editingMeta = EQUIPMENT_SET_META[safeEditingIdx];
   const isEditingActiveSet = safeEditingIdx === state.activeEquipmentSet;
+  const setUpgradesByIdx = useMemo(() => {
+    const out: Record<number, { count: number; bySlot: Partial<Record<EquipmentSlot, string>> }> = {};
+    for (let i = 0; i < maxSets; i++) {
+      out[i] = getLoadoutUpgrades(state, i as EquipmentSetIndex);
+    }
+    return out;
+  }, [state, maxSets]);
+  const editingUpgrades = setUpgradesByIdx[safeEditingIdx] ?? { count: 0, bySlot: {} };
   const mods = useMemo(
     () =>
       isEditingActiveSet
@@ -319,11 +338,12 @@ export const BankView: React.FC = () => {
     const equippedBase = equippedId ? getBaseItemId(equippedId) : null;
     const equippedRank = getVariantRank(equippedIt);
     const counts: Record<string, number> = {};
+    const targetItemSlot: EquipmentSlot = pickerSlot === 'ring2' ? 'ring' : pickerSlot;
     for (const [id, q] of Object.entries(state.bank)) {
-      if (q > 0 && ITEMS[id]?.slot === pickerSlot) counts[id] = (counts[id] ?? 0) + q;
+      if (q > 0 && ITEMS[id]?.slot === targetItemSlot) counts[id] = (counts[id] ?? 0) + q;
     }
     for (const [id, q] of Object.entries(state.inventory ?? {})) {
-      if (q > 0 && ITEMS[id]?.slot === pickerSlot) counts[id] = (counts[id] ?? 0) + q;
+      if (q > 0 && ITEMS[id]?.slot === targetItemSlot) counts[id] = (counts[id] ?? 0) + q;
     }
     return Object.entries(counts)
       .filter(([id]) => {
@@ -427,46 +447,76 @@ export const BankView: React.FC = () => {
             Set #{safeEditingIdx + 1}: {editingMeta.label}
           </h3>
           <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-            {EQUIPMENT_SET_META.map((meta) => (
-              <button
-                key={meta.idx}
-                type="button"
-                className={`btn btn-sm ${safeEditingIdx === meta.idx ? 'btn-gold' : ''}`}
-                disabled={meta.idx >= maxSets}
-                onClick={() => {
-                  setEditingSetIdx(meta.idx);
-                  setPickerStyleFilter('all');
-                }}
-                title={
-                  meta.idx >= maxSets
-                    ? 'Unlock extra sets in the Upgrade Shop'
-                    : `Inspect & edit Set #${meta.idx + 1} (${meta.label}) — does not change active combat loadout`
-                }
-              >
-                {meta.idx + 1} {meta.shortLabel}
-                {state.activeEquipmentSet === meta.idx ? ' ★' : ''}
-              </button>
-            ))}
+            {EQUIPMENT_SET_META.map((meta) => {
+              const upCnt = setUpgradesByIdx[meta.idx]?.count ?? 0;
+              return (
+                <button
+                  key={meta.idx}
+                  type="button"
+                  className={`btn btn-sm ${safeEditingIdx === meta.idx ? 'btn-gold' : ''}`}
+                  disabled={meta.idx >= maxSets}
+                  onClick={() => {
+                    setEditingSetIdx(meta.idx);
+                    setPickerStyleFilter('all');
+                  }}
+                  title={
+                    meta.idx >= maxSets
+                      ? 'Unlock extra sets in the Upgrade Shop'
+                      : `Inspect & edit Set #${meta.idx + 1} (${meta.label})${upCnt > 0 ? ` · ${upCnt} upgrade(s) owned!` : ''} — does not change active combat loadout`
+                  }
+                >
+                  {meta.idx + 1} {meta.shortLabel}
+                  {state.activeEquipmentSet === meta.idx ? ' ★' : ''}
+                  {meta.idx < maxSets && upCnt > 0 && (
+                    <span className="upgrade-arrow-badge" style={{ marginLeft: 3 }}>▲{upCnt}</span>
+                  )}
+                </button>
+              );
+            })}
           </div>
         </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginBottom: 10, fontSize: 13 }}>
-          {isEditingActiveSet ? (
-            <span className="badge badge-safe" style={{ fontSize: 11 }}>★ Active Combat Loadout</span>
-          ) : (
-            <>
-              <span className="badge badge-gold" style={{ fontSize: 11 }}>
-                Editing Set #{safeEditingIdx + 1} (Combat still uses Set #{state.activeEquipmentSet + 1})
-              </span>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 10, fontSize: 13 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            {isEditingActiveSet ? (
+              <span className="badge badge-safe" style={{ fontSize: 11 }}>★ Active Combat Loadout</span>
+            ) : (
+              <>
+                <span className="badge badge-gold" style={{ fontSize: 11 }}>
+                  Editing Set #{safeEditingIdx + 1} (Combat uses #{state.activeEquipmentSet + 1})
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-emerald"
+                  style={{ padding: '2px 7px', fontSize: 12 }}
+                  onClick={() => setEquipmentSet(safeEditingIdx)}
+                >
+                  Use in Combat
+                </button>
+              </>
+            )}
+          </div>
+          <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className={`btn btn-sm ${editingUpgrades.count > 0 ? 'btn-emerald' : ''}`}
+              style={{ padding: '2px 8px', fontSize: 11.5 }}
+              disabled={editingUpgrades.count === 0}
+              onClick={() => equipBestForLoadout(safeEditingIdx)}
+              title="Equip every stronger wearable style-matched item currently owned into this loadout"
+            >
+              ▲ Equip Best{editingUpgrades.count > 0 ? ` (${editingUpgrades.count})` : ''}
+            </button>
+            {(state.qolUpgrades.qol_auto_equip_best ?? 0) >= 1 && (
               <button
                 type="button"
-                className="btn btn-sm btn-emerald"
-                style={{ padding: '2px 7px', fontSize: 12 }}
-                onClick={() => setEquipmentSet(safeEditingIdx)}
+                className={`btn btn-sm ${state.autoEquipBestGearEnabled !== false ? 'btn-violet' : ''}`}
+                style={{ padding: '2px 8px', fontSize: 11.5 }}
+                onClick={toggleAutoEquipBestGear}
               >
-                Use in Combat
+                Auto-Equip: {state.autoEquipBestGearEnabled !== false ? 'ON' : 'OFF'}
               </button>
-            </>
-          )}
+            )}
+          </div>
         </div>
 
         <div className="card" style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
@@ -498,11 +548,16 @@ export const BankView: React.FC = () => {
             const tierKey = id ? getItemTierKey(id) : null;
             const styleTag = getEquipmentStyleTag(item);
             const isPicking = pickerSlot === key;
+            const upgradeId = editingUpgrades.bySlot[key];
+            const upgradeItem = upgradeId ? ITEMS[upgradeId] : null;
             return (
               <Tooltip
                 key={key}
                 title={item ? `${item.name}${ref > 0 ? ` +${ref}` : ''}` : `${label} (Empty)`}
-                lines={item ? buildItemTooltipLines(item, 1, ref) : ['Click to browse available gear for this slot.']}
+                lines={[
+                  ...(item ? buildItemTooltipLines(item, 1, ref) : ['Click to browse available gear for this slot.']),
+                  ...(upgradeItem ? [{ text: `▲ Upgrade owned: ${upgradeItem.name}`, color: '#6ef0b4' }] : []),
+                ]}
                 footer="Click to choose equipment · Right-click to unequip."
               >
                 <button
@@ -539,11 +594,14 @@ export const BankView: React.FC = () => {
                       <span style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)' }}>
                         {label}
                       </span>
-                      {styleTag && (
-                        <span className={`equip-tag-badge tag-${styleTag}`} style={{ fontSize: 10, padding: '0px 4px' }}>
-                          {EQUIPMENT_TAG_META[styleTag].label}
-                        </span>
-                      )}
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                        {upgradeItem && <span className="upgrade-arrow-badge">▲</span>}
+                        {styleTag && (
+                          <span className={`equip-tag-badge tag-${styleTag}`} style={{ fontSize: 10, padding: '0px 4px' }}>
+                            {EQUIPMENT_TAG_META[styleTag].label}
+                          </span>
+                        )}
+                      </span>
                     </div>
                     <div style={{ fontSize: 13, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: item ? (item.isPinnacle ? '#ff9de8' : item.isEternal ? '#7cf6ff' : `var(--rarity-${item.rarity})`) : 'var(--text-muted)' }}>
                       {item ? `${item.isPinnacle ? '❖ ' : item.isEternal ? '∞ ' : ''}${item.name}${ref > 0 ? ` +${ref}` : ''}` : '—'}
@@ -740,9 +798,31 @@ export const BankView: React.FC = () => {
                     curEq && getBaseItemId(cid) === getBaseItemId(curEq.id) && getVariantRank(it) > getVariantRank(curEq),
                   );
                   return (
-                    <div
+                    <Tooltip
                       key={`pick-${cid}`}
+                      title={`${it.isPinnacle ? '❖ ' : it.isEternal ? '∞ ' : it.isShiny ? '✨ ' : ''}${it.name}${ref > 0 ? ` +${ref}` : ''}`}
+                      subtitle={`${it.rarity.toUpperCase()} · ×${qty}`}
+                      accent={it.isEternal ? '#7cf6ff' : `var(--rarity-${it.rarity})`}
+                      lines={[
+                        ...buildItemTooltipLines(it, qty, ref),
+                        ...buildItemComparisonLines(cid, state, safeEditingIdx),
+                      ]}
+                      footer="Right-click for Sell / Salvage / Lock menu"
+                    >
+                    <div
                       className={`slot-picker-item rarity-${it.rarity} ${tierKey ? `tier-${tierKey}` : ''} ${it.isEternal ? 'eternal-frame' : it.isShiny ? 'shiny-frame' : ''}`}
+                      style={{ width: '100%' }}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        setCtxMenu({
+                          itemId: cid,
+                          x: e.clientX,
+                          y: e.clientY,
+                          source: 'loadout_picker',
+                          targetSetIdx: safeEditingIdx,
+                          targetSlot: pickerSlot,
+                        });
+                      }}
                     >
                       <Sprite spriteKey={it.spriteKey} filter={it.spriteFilter} size={36} />
                       <div style={{ flex: 1, minWidth: 0 }}>
@@ -801,6 +881,7 @@ export const BankView: React.FC = () => {
                         Equip
                       </button>
                     </div>
+                    </Tooltip>
                   );
                 })}
               </div>
@@ -1204,6 +1285,17 @@ export const BankView: React.FC = () => {
           </div>
         </div>
 
+        {state.lastSaleUndo && Date.now() <= state.lastSaleUndo.expiresAt && (
+          <div className="undo-sale-bar" style={{ marginBottom: 10 }}>
+            <span>
+              Sold <strong>{state.lastSaleUndo.qty}× {ITEMS[state.lastSaleUndo.itemId]?.name ?? state.lastSaleUndo.itemId}</strong> for <strong>{state.lastSaleUndo.gold.toLocaleString()}g</strong>
+            </span>
+            <button type="button" className="btn btn-sm btn-gold" onClick={undoLastSale}>
+              Undo Sale (Buyback)
+            </button>
+          </div>
+        )}
+
         {/* Traditional Bank Grid */}
         {visibleEntries.length === 0 ? (
           <div
@@ -1232,19 +1324,34 @@ export const BankView: React.FC = () => {
               const isLocked = Boolean(state.lockedItems[id]);
               const tierKey = getItemTierKey(id);
               const primaryTag = getPrimaryItemTag(item);
+              const matChip = getMaterialChipMeta(item);
               const ref = state.itemRefinement[id] ?? 0;
+              const cannotWear = Boolean(item.slot && !reqMet(item));
+              const tipLines = [
+                ...buildItemTooltipLines(item, qty, ref),
+                ...(cannotWear && item.skillReq && item.levelReq
+                  ? [{ text: `🔴 Cannot equip yet: Requires ${SKILLS[item.skillReq].name} Lv ${item.levelReq}`, color: '#ff7c8a' }]
+                  : []),
+                ...(isLocked && !isPlaceholder
+                  ? [{ text: '🔒 Protected from Sell/Salvage (Alt+Click or Right-Click to unlock)', color: '#f2cc76' }]
+                  : []),
+                ...(!isPlaceholder && item.slot && item.kind !== 'potion'
+                  ? buildItemComparisonLines(id, state, safeEditingIdx)
+                  : []),
+                ...(!isPlaceholder && item.kind === 'chest'
+                  ? buildChestPreviewLines(id, state)
+                  : []),
+              ];
               return (
                 <Tooltip
                   key={id}
                   title={`${item.name}${ref > 0 ? ` +${ref}` : ''}${isPlaceholder ? ' (Placeholder)' : ''}`}
                   subtitle={`${item.rarity.toUpperCase()}${primaryTag ? ` · ${ITEM_TAG_META[primaryTag].label.toUpperCase()}` : ''} · ×${formatNumber(qty)}`}
-                  lines={buildItemTooltipLines(item, qty, ref)}
+                  lines={tipLines}
                   footer={
                     isPlaceholder
                       ? 'Placeholder slot · Click or right-click to clear · Drag onto a tab to move.'
-                      : item.kind === 'chest'
-                        ? 'Right-click to Open All · Drag onto any tab to organize.'
-                        : 'Click to inspect · Drag onto a tab or another item.'
+                      : 'Right-click: Menu · Alt+Click: Lock/Unlock · Drag onto tab to organize'
                   }
                 >
                   <button
@@ -1268,34 +1375,42 @@ export const BankView: React.FC = () => {
                       }
                     }}
                     className={`bank-slot rarity-${item.rarity} ${isSelected ? 'selected' : ''} ${isPlaceholder ? 'placeholder' : ''} ${item.isEternal ? 'eternal-frame' : item.isShiny ? 'shiny-frame' : ''} ${tierKey ? `tier-${tierKey}` : ''}`}
-                    onClick={() => {
-                      if (isPlaceholder) clearBankPlaceholder(id);
-                      else setSelectedId(id);
+                    onClick={(e) => {
+                      if (isPlaceholder) {
+                        clearBankPlaceholder(id);
+                      } else if (e.altKey) {
+                        toggleLockItem(id);
+                      } else {
+                        setSelectedId(id);
+                      }
                     }}
                     onContextMenu={(e) => {
+                      e.preventDefault();
                       if (isPlaceholder) {
-                        e.preventDefault();
                         clearBankPlaceholder(id);
-                      } else if (item.kind === 'chest') {
-                        e.preventDefault();
-                        openChest(id, qty);
+                      } else {
+                        setCtxMenu({ itemId: id, x: e.clientX, y: e.clientY, source: 'bank', targetSetIdx: safeEditingIdx });
                       }
                     }}
                   >
                     <Sprite spriteKey={item.spriteKey} filter={item.spriteFilter} size={40} />
+                    <span className={`rarity-pip rarity-pip-${item.rarity}`} style={{ top: 2, right: 2, width: 6, height: 6 }} />
                     <span className="bank-slot-qty tabular" style={isPlaceholder ? { color: '#ff9aa6' } : undefined}>
                       {isPlaceholder ? '0' : formatNumber(qty)}
                     </span>
-                    {primaryTag && (
+                    {matChip ? (
+                      <span className={`mat-chip ${matChip.className}`}>{matChip.label}</span>
+                    ) : primaryTag ? (
                       <span className={`slot-style-chip tag-${primaryTag}`}>
                         {ITEM_TAG_META[primaryTag].short}
                       </span>
-                    )}
-                    {((isLocked && !isPlaceholder) || item.isShiny || item.isEternal || item.isPinnacle) && (
-                      <span style={{ position: 'absolute', top: 3, right: 4, display: 'inline-flex', alignItems: 'center', gap: 2, pointerEvents: 'none' }}>
+                    ) : null}
+                    {((isLocked && !isPlaceholder) || cannotWear || item.isShiny || item.isEternal || item.isPinnacle) && (
+                      <span style={{ position: 'absolute', top: 3, right: 10, display: 'inline-flex', alignItems: 'center', gap: 2, pointerEvents: 'none' }}>
                         {item.isPinnacle && <span style={{ fontSize: 12, fontWeight: 900, color: '#ff9de8', lineHeight: 1 }} title="Pinnacle Ultra-Unique (keeps across Rebirth)">❖</span>}
                         {item.isEternal && !item.isPinnacle && <span style={{ fontSize: 13, fontWeight: 900, color: '#7cf6ff', lineHeight: 1 }} title="Eternal (+40% stats, keeps across Rebirth)">∞</span>}
                         {item.isShiny && !item.isEternal && !item.isPinnacle && <Sparkles size={10} color="#ffe57f" />}
+                        {cannotWear && !isPlaceholder && <Lock size={10} color="#f27c8b" />}
                         {isLocked && !isPlaceholder && <Lock size={11} color="var(--gold-bright)" />}
                       </span>
                     )}
@@ -1385,8 +1500,8 @@ export const BankView: React.FC = () => {
                 )}
                 {selectedItem.kind === 'chest' && (
                   <>
-                    <button type="button" className="btn btn-sm btn-violet" onClick={() => openChest(selectedItem.id, 1)}>Open 1</button>
-                    <button type="button" className="btn btn-sm btn-gold" onClick={() => openChest(selectedItem.id, selectedQty)}>Open All ({selectedQty})</button>
+                    <button type="button" className="btn btn-sm btn-violet" onClick={() => openChest(selectedItem.id, 1, 'bank')}>Open 1</button>
+                    <button type="button" className="btn btn-sm btn-gold" onClick={() => openChest(selectedItem.id, selectedQty, 'bank')}>Open All ({selectedQty})</button>
                   </>
                 )}
                 {selectedItem.slot && selectedItem.kind !== 'potion' && (
@@ -1470,6 +1585,7 @@ export const BankView: React.FC = () => {
           </div>
         )}
       </div>
+      <ItemContextMenu menu={ctxMenu} onClose={() => setCtxMenu(null)} />
     </div>
   );
 };

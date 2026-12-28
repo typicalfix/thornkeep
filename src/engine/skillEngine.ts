@@ -10,6 +10,7 @@ import { PETS } from '../data/realmSystems';
 import { SKILLS } from '../data/skills';
 import { computeCombatLevel, levelForXp, MAX_SKILL_LEVEL } from '../data/xp';
 import { isSalvageableItem, resolveAutoLootAction, rollSalvageOutput } from './salvageEngine';
+import { formatFrenzySummary } from './modifiers';
 import type {
   AdventureLogEntry,
   AgilityStance,
@@ -173,20 +174,25 @@ export function rollShinyItemId(
   const baseDef = ITEMS[itemId];
   if (!canBeShiny(baseDef)) return itemId;
   const frenzyBonus = state.frenzyRemainingMs > 0 ? 1.45 : 1;
-  const lensBonus = (state.qolUpgrades.qol_shiny_lens ?? 0) * 0.006;
+  const lensBonus = (state.qolUpgrades.qol_shiny_lens ?? 0) * 0.004;
   const gearMult = mods.shinyGearChanceMult ?? 1;
+  // Rarer Emberforged gear (hard-capped at 14% instead of 25%) + optional Emberforged Catalyst pity guarantee!
   const shinyChance = Math.min(
-    0.25,
-    (baseChance + lensBonus) * frenzyBonus * Math.max(1, mods.dropRateMult * 0.55 + 0.45) * gearMult,
+    0.14,
+    (baseChance + lensBonus) * frenzyBonus * Math.max(1, mods.dropRateMult * 0.5 + 0.5) * gearMult,
   );
   // Ultra-rare ∞ Eternal roll — unlocks automatically at Rebirth 1+ (cap scales to 4.5% at R12+!)
   const eternalCap = state.rebirthCount >= 12 ? 0.045 : 0.035;
   const eternalChance =
     state.rebirthCount >= 1
-      ? Math.min(eternalCap, shinyChance * 0.05 * (1 + Math.min(5, state.rebirthCount - 1) * 0.1))
+      ? Math.min(eternalCap, shinyChance * 0.055 * (1 + Math.min(5, state.rebirthCount - 1) * 0.1))
       : 0;
+  const pityRank = state.qolUpgrades.qol_ember_pity ?? 0;
+  const pityThreshold = pityRank === 1 ? 140 : pityRank === 2 ? 100 : pityRank >= 3 ? 70 : 0;
+  const pityReady = pityThreshold > 0 && (state.emberforgedPityCounter ?? 0) + 1 >= pityThreshold;
   const roll = rng();
   if (roll < eternalChance) {
+    state.emberforgedPityCounter = 0;
     const eternalId = toEternalId(itemId);
     state.eternalFound = (state.eternalFound ?? 0) + 1;
     if (ev) {
@@ -200,19 +206,23 @@ export function rollShinyItemId(
     }
     return eternalId;
   }
-  if (roll < shinyChance) {
+  if (roll < shinyChance || pityReady) {
+    state.emberforgedPityCounter = 0;
     const shinyId = toShinyId(itemId);
     state.shinyFound = (state.shinyFound ?? 0) + 1;
     if (ev) {
       ev.sounds.push('chest');
       ev.notifications.push({
         title: `✨ EMBERFORGED ${baseDef.name.toUpperCase()}!`,
-        body: `${sourceLabel ? sourceLabel + ' — ' : ''}+20% stats & matches set bonus!`,
+        body: `${sourceLabel ? sourceLabel + ' — ' : ''}+20% stats & matches set bonus!${pityReady && roll >= shinyChance ? ' (Pity)' : ''}`,
         tone: 'violet',
         spriteKey: baseDef.spriteKey,
       });
     }
     return shinyId;
+  }
+  if (pityThreshold > 0) {
+    state.emberforgedPityCounter = (state.emberforgedPityCounter ?? 0) + 1;
   }
   return itemId;
 }
@@ -366,7 +376,8 @@ export function rollChestLoot(
   state.totalChestsOpened += count;
   advanceContracts(state, 'chest', count);
   const totalWeight = chest.chestTable.reduce((s, r) => s + r.weight, 0);
-  const autoChain = state.autoOpenChestsEnabled && (state.qolUpgrades.qol_auto_open_chests ?? 0) >= 1 && depth < 3;
+  const autoChain = state.autoOpenChestsEnabled && (state.qolUpgrades.qol_auto_open_chests ?? 0) >= 1 && depth < 6;
+  const extraRollChance = 0.1 + (state.qolUpgrades.qol_chest_bonus_roll ?? 0) * 0.15;
 
   for (let i = 0; i < count; i++) {
     if (chest.chestGold) {
@@ -376,7 +387,7 @@ export function rollChestLoot(
           (1 + mods.chestLuckPct / 100),
       );
     }
-    const bonusRoll = rng() < 0.1 ? 1 : 0;
+    const bonusRoll = rng() < extraRollChance ? 1 : 0;
     const rolls = (chest.chestRolls ?? 3) + bonusRoll;
     for (let r = 0; r < rolls; r++) {
       let pick = rng() * totalWeight;
@@ -393,7 +404,7 @@ export function rollChestLoot(
             }
           } else if (baseIt?.slot && baseIt.kind !== 'potion') {
             for (let k = 0; k < q; k++) {
-              const finalId = rollShinyItemId(state, entry.itemId, 0.026, mods, rng, ev, `From ${chest.name}`);
+              const finalId = rollShinyItemId(state, entry.itemId, 0.015, mods, rng, ev, `From ${chest.name}`);
               const handled = tryAutoHandleLootDrop(state, finalId, 1, rng, ev, dest, false);
               if (handled.handled) {
                 if (handled.action === 'sell') {
@@ -463,8 +474,10 @@ export function rollChestLoot(
       ev?.logEntries.push({
         category: 'drop',
         title: `🍀 Lucky Drop: ${lk.qty}× ${lkName}`,
-        body: lk.isJackpot ? `Prismatic Jackpot inside ${chest.name}!` : `Shared Lucky Table (${(chestLuckyChance * 100).toFixed(2)}% roll)`,
-        tone: 'emerald',
+        body: lk.isJackpot
+          ? `Prismatic Jackpot inside ${chest.name}! (${(chestLuckyChance * 100).toFixed(2)}% chance)`
+          : `Shared Lucky Table (${(chestLuckyChance * 100).toFixed(2)}% trigger chance)`,
+        tone: 'lucky',
         spriteKey: ITEMS[lk.itemId]?.spriteKey ?? 'sys_chest',
       });
     }
@@ -804,9 +817,16 @@ export function consumeEquippedPotionCharge(state: GameState): void {
   if (cur > 0) {
     state.activePotionCharges[potId] = cur - 1;
     if (cur - 1 <= 0) {
-      if ((state.bank[potId] ?? 0) > 0) {
+      const hasAutoPot = (state.qolUpgrades.qol_auto_potion ?? 0) >= 1;
+      const canRestock = hasAutoPot && state.autoRestockPotionEnabled !== false;
+      const nextCharges = Math.round((ITEMS[potId]?.potionCharges ?? 25) * (hasAutoPot ? 1.25 : 1));
+      if (canRestock && (state.bank[potId] ?? 0) > 0) {
         consumeItemFromBank(state, potId, 1);
-        state.activePotionCharges[potId] = ITEMS[potId]?.potionCharges ?? 25;
+        state.activePotionCharges[potId] = nextCharges;
+      } else if (canRestock && (state.inventory?.[potId] ?? 0) > 0) {
+        state.inventory[potId] -= 1;
+        if (state.inventory[potId] <= 0) delete state.inventory[potId];
+        state.activePotionCharges[potId] = nextCharges;
       } else {
         state.equipmentSets[state.activeEquipmentSet].potion = null;
       }
@@ -1092,7 +1112,7 @@ function runSingleStandardAction(
     if (canBeShiny(outItem)) {
       const total = out.qty * qtyMult;
       for (let i = 0; i < total; i++) {
-        const finalId = rollShinyItemId(state, out.itemId, 0.02, mods, rng, ev, 'Emberforged Craft');
+        const finalId = rollShinyItemId(state, out.itemId, 0.012, mods, rng, ev, 'Emberforged Craft');
         if (!tryAutoHandleLootDrop(state, finalId, 1, rng, ev, skillDest, true).handled) {
           if (skillDest === 'bank') addItemToBank(state, finalId, 1, ev);
           else addItemToInventory(state, finalId, 1, ev);
@@ -1221,7 +1241,7 @@ function runSingleStandardAction(
       ev.sounds.push('levelup');
       ev.notifications.push({
         title: '⚡ GOLDEN FRENZY!',
-        body: `${Math.round(mods.frenzyDurationMs / 1000)}s: +100% Speed, +50% Double, +35% XP, +30% DMG & 1.45× Emberforged!`,
+        body: `${Math.round(mods.frenzyDurationMs / 1000)}s: ${formatFrenzySummary()}`,
         tone: 'gold',
         spriteKey: 'skill_firemaking',
       });
@@ -1246,9 +1266,16 @@ function runSingleStandardAction(
     ev.sounds.push('chest');
     ev.notifications.push({
       title: '✦ LUCKY FIND!',
-      body: `+${bonusGold.toLocaleString()}g & 1× ${ITEMS[bonusItem]?.name}!`,
+      body: `+${bonusGold.toLocaleString()}g & 1× ${ITEMS[bonusItem]?.name} (${(luckyChance * 100).toFixed(2)}% chance)!`,
       tone: 'emerald',
       spriteKey: ITEMS[bonusItem]?.spriteKey,
+    });
+    ev.logEntries.push({
+      category: 'drop',
+      title: `✦ Lucky Find: +${bonusGold.toLocaleString()}g & 1× ${ITEMS[bonusItem]?.name}`,
+      body: `Skilling Lucky Find (${(luckyChance * 100).toFixed(2)}% chance)`,
+      tone: 'lucky',
+      spriteKey: ITEMS[bonusItem]?.spriteKey ?? 'item_gold',
     });
   }
 
@@ -1420,7 +1447,7 @@ export function resolveAgilityTrialRun(
         ev.sounds.push('levelup');
         ev.notifications.push({
           title: '⚡ GOLDEN FRENZY!',
-          body: `${Math.round(mods.frenzyDurationMs / 1000)}s: +100% Speed, +50% Double, +35% XP, +30% DMG & 1.45× Emberforged!`,
+          body: `${Math.round(mods.frenzyDurationMs / 1000)}s: ${formatFrenzySummary()}`,
           tone: 'gold',
           spriteKey: 'skill_firemaking',
         });

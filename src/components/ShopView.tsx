@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { SlidersHorizontal } from 'lucide-react';
 import { ARTISAN_THREAD_EXCHANGE_COST, SKILLING_PIECE_IDS } from '../data/luckyDropTable';
 import { ITEMS } from '../data/items';
@@ -20,6 +20,15 @@ export const ShopView: React.FC = () => {
   );
   const qol = SHOP_UPGRADES.filter((u) => u.store === 'qol');
   const hunting = SHOP_UPGRADES.filter((u) => u.store === 'hunting');
+  const [qolCat, setQolCat] = useState<'all' | 'automation' | 'crafting' | 'combat' | 'luck' | 'capacity'>('all');
+  const getQolCategory = (id: string): 'automation' | 'crafting' | 'combat' | 'luck' | 'capacity' => {
+    if (id.includes('auto') || id.includes('replant') || id.includes('open_chest') || id.includes('bury')) return 'automation';
+    if (id.includes('craft') || id.includes('verdant') || id.includes('preserve') || id.includes('dual_wc') || id.includes('salvage')) return 'crafting';
+    if (id.includes('phoenix') || id.includes('blessing') || id.includes('eat') || id.includes('frenzy')) return 'combat';
+    if (id.includes('ember') || id.includes('chest') || id.includes('unique') || id.includes('lucky')) return 'luck';
+    return 'capacity';
+  };
+  const filteredQol = qolCat === 'all' ? qol : qol.filter((u) => getQolCategory(u.id) === qolCat);
   const threads = state.artisanThreads ?? 0;
   const skillingSorted = [...SKILLING_PIECE_IDS].sort((a, b) => {
     const aFound = state.discoveredItems.includes(a) ? 1 : 0;
@@ -48,21 +57,65 @@ export const ShopView: React.FC = () => {
 
       <div className="grid-2">
         <div className="panel">
-          <h3 style={{ margin: '0 0 12px', color: 'var(--gold-bright)' }}>Quality-of-Life Upgrades (Gold)</h3>
+          <h3 style={{ margin: '0 0 8px', color: 'var(--gold-bright)' }}>Quality-of-Life Upgrades (Gold)</h3>
+          <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginBottom: 10 }}>
+            {([
+              ['all', 'All'],
+              ['automation', 'Automation'],
+              ['crafting', 'Crafting & Gathering'],
+              ['combat', 'Combat & Survival'],
+              ['luck', 'Luck & Loot'],
+              ['capacity', 'Capacity & Loadouts'],
+            ] as const).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                className={`btn btn-sm ${qolCat === key ? 'btn-gold' : ''}`}
+                style={{ fontSize: 11.5, padding: '2px 8px' }}
+                onClick={() => setQolCat(key)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {qol.map((u) => {
+            {filteredQol.map((u) => {
               const cur = state.qolUpgrades[u.id] ?? 0;
               const unlockedViaBounty = u.id === 'qol_auto_switch_loadout' && (state.slayerUpgrades.autoSwitchLoadout ?? 0) >= 1;
               const maxed = cur >= u.maxLevel || unlockedViaBounty;
               const cost = upgradeCost(u, cur);
+              const statusPill = (() => {
+                if (u.id === 'qol_auto_eat' && cur > 0) return { label: state.autoEatEnabled ? 'ACTIVE: ON' : 'PAUSED: OFF', on: state.autoEatEnabled };
+                if (u.id === 'qol_auto_loot' && cur > 0) return { label: `ROUTE: ${state.lootRouteMode.toUpperCase()}`, on: state.lootRouteMode !== 'loot_box' };
+                if (u.id === 'qol_auto_open_chests' && cur > 0) return { label: state.autoOpenChestsEnabled ? 'ACTIVE: ON' : 'PAUSED: OFF', on: state.autoOpenChestsEnabled };
+                if (u.id === 'qol_auto_bury' && cur > 0) return { label: state.autoBuryBonesEnabled ? 'ACTIVE: ON' : 'PAUSED: OFF', on: state.autoBuryBonesEnabled };
+                if (u.id === 'qol_auto_bank_skill' && cur > 0) return { label: state.autoBankSkillingEnabled ? 'ACTIVE: ON' : 'PAUSED: OFF', on: state.autoBankSkillingEnabled };
+                if (u.id === 'qol_auto_pet' && cur > 0) return { label: state.autoEquipPetEnabled ? 'ACTIVE: ON' : 'PAUSED: OFF', on: state.autoEquipPetEnabled };
+                if (u.id === 'qol_auto_faction' && cur > 0) return { label: state.autoFactionEnabled ? 'ACTIVE: ON' : 'PAUSED: OFF', on: state.autoFactionEnabled };
+                if (u.id === 'qol_auto_equip_best' && cur > 0) return { label: state.autoEquipBestGearEnabled !== false ? 'ACTIVE: ON' : 'PAUSED: OFF', on: state.autoEquipBestGearEnabled !== false };
+                if (u.id === 'qol_auto_quick_dash' && cur > 0) return { label: state.autoQuickDashEnabled !== false ? 'ACTIVE: ON' : 'PAUSED: OFF', on: state.autoQuickDashEnabled !== false };
+                if (u.id === 'qol_auto_potion' && cur > 0) return { label: state.autoRestockPotionEnabled !== false ? 'ACTIVE: ON' : 'PAUSED: OFF', on: state.autoRestockPotionEnabled !== false };
+                if (u.id === 'qol_auto_sell' && cur > 0) return { label: state.autoLootRules.autoSellEnabled ? 'ACTIVE: ON' : 'PAUSED: OFF', on: state.autoLootRules.autoSellEnabled };
+                if (u.id === 'qol_auto_salvage' && cur > 0) return { label: state.autoLootRules.autoSalvageEnabled ? 'ACTIVE: ON' : 'PAUSED: OFF', on: state.autoLootRules.autoSalvageEnabled };
+                return null;
+              })();
               return (
-                <div key={u.id} className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+                <div key={u.id} className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, borderColor: maxed ? 'rgba(92,224,157,0.45)' : cur > 0 ? 'rgba(212,168,79,0.42)' : undefined }}>
                   <div>
-                    <div style={{ fontWeight: 700, fontSize: 14.5 }}>
-                      {u.name} <span className="tabular" style={{ color: 'var(--gold)', fontSize: 13 }}>({unlockedViaBounty ? '1' : cur}/{u.maxLevel})</span>
+                    <div style={{ fontWeight: 700, fontSize: 14.5, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <span>{u.name}</span>
+                      <span className="tabular" style={{ color: 'var(--gold)', fontSize: 13 }}>({unlockedViaBounty ? '1' : cur}/{u.maxLevel})</span>
+                      {maxed && <span className="badge badge-safe" style={{ fontSize: 10 }}>✓ OWNED</span>}
+                      {statusPill && (
+                        <span className={`badge ${statusPill.on ? 'badge-safe' : 'badge-risky'}`} style={{ fontSize: 10 }}>
+                          {statusPill.label}
+                        </span>
+                      )}
                     </div>
                     <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>{u.description}</div>
-                    <div style={{ fontSize: 13, color: '#5ce09d', marginTop: 2 }}>{u.effectLabel}</div>
+                    <div style={{ fontSize: 12.5, color: '#5ce09d', marginTop: 2 }}>
+                      {cur > 0 && !maxed ? `Current: Lv ${cur} → Next: Lv ${cur + 1} (${u.effectLabel})` : u.effectLabel}
+                    </div>
                   </div>
                   <div style={{ display: 'flex', gap: 6, flexShrink: 0, alignItems: 'center' }}>
                     {maxed && (u.id === 'qol_auto_sell' || u.id === 'qol_auto_salvage') && (

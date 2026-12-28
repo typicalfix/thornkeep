@@ -4,6 +4,29 @@ All notable changes to **Thornkeep: Age of Embers** are documented here. Release
 
 ---
 
+## [2.4.0-beta] — 2026-12-28
+
+> **100-Enemy Expansion & UX Mega-Overhaul:** Adds **33 new bespoke hand-painted monsters & 33 exclusive `★ Unique` relics** (reaching **100 total enemies & 100 unique drops**, all integrated into Endless Dungeons & Bounties), introduces the **Ring 2 slot** and rebirth-safe **Equipment Slot Empowering (`Lv 0 → 10`)**, ships **12 new QoL upgrades**, adds a built-in **Skill Wiki modal**, **Right-Click Item Context Menu**, **Match Helm Color**, **6-tier Combat Success badges**, **10s Undo Last Sale buyback**, and dozens of clarity & bug fixes.
+
+### Added — 100 Enemies, Ring 2, Slot Empowering & 12 New QoL Upgrades
+- **33 New Bespoke Painted Monsters & 33 Exclusive `★ Unique` Relics:** Expanded all 6 combat zones (`88` zone monsters + `12` World Bosses = **`100` total enemies**, **`100` unique drops**), wired into every matching **Endless Dungeon** and **Bounty** tier pool, with upgraded `mon_tomb_ghoul.webp` and full combat-view left-facing audit (`21` mirrored sprites via `RIGHT_FACING_ENEMY_SPRITES`).
+- **Second Ring Slot (`ring2`):** Wear two rings across every loadout (auto-fills empty Ring 2, prevents equipping 1 copy in both slots, and deduplicates identical unique ring effects).
+- **Equipment Slot Empowering (`Lv 0 → 10`, Rebirth-Safe):** New Forge tab empowering Weapon, Offhand, Helm, Body, Legs, Ring 1, Ring 2, Amulet, and Cape slots permanently (`+2%` base stats per rank, up to `+20%`, preserved across Rebirth).
+- **12 New QoL Upgrades (`SHOP_UPGRADES`):** *Armory Attendant* (`qol_auto_equip_best`), *Auto-Dash Reflex* (`qol_auto_quick_dash`, `8s / 6s / 4s`), *Runeforged Arsenal* (`qol_slot_empower`), *Artisan's Furnace* (`qol_multi_craft`), *Verdant Harvester* (`qol_verdant_harvest`), *Alchemical Crucible* (`qol_preserve_catalyst`), *Phoenix Ward* (`qol_phoenix_ward`, revive at `40%` HP), *Alchemist's Bandolier* (`qol_auto_potion`, auto-restock + `1.25×` charges), *Sanctified Incense* (`qol_blessing_eff`), *Emberforged Catalyst* (`qol_ember_pity`, `140/100/70` pity), *Gilded Lockpick* (`qol_chest_bonus_roll`), and *Relic Seeker's Lens* (`qol_unique_compass`, strictly capped at `2.5%` / `0.95%`).
+
+### Added — UI & UX Overhaul
+- **Right-Click Item Context Menu & Colored Stat Comparisons:** Full portal menu inside **Inventory**, **Bank**, and the **Loadout Slot Picker** (Equip / Ring 1 & 2, Open Chest 1/All, Deposit/Withdraw, Lock/Unlock, Salvage, Sell, Auto-Rule override), green/red stat delta tooltips, chest drop previews, `Alt+Click` quick lock/unlock, distinct red requirement-lock vs gold protection-lock indicators, **material chips** (`ORE`, `BAR`, `LOG`, `FISH`, `HERB`, `GEM`, `BONE`, `BOX`, `FOOD`, `POT`), and stronger rarity corner pips.
+- **Built-In Skill Wiki Modal (`Wiki`):** Available on every skill page with full actions/recipes table, tools ladder, skilling outfit pieces, matching companions, and vows — alongside bold **`Lv X / 100`** headers, clickable **Tool Swap** popovers with `▲` upgrade indicators, and **`Owned: X`** badges on every recipe card.
+- **Hero Studio Polish:** Numbered 4-step studio tabs (`1. Quick Presets` · `2. Head & Helm` · `3. Armor & Color` · `4. Backdrop & Upload`) and **`Match Helm Color: ON/OFF`** toggle (default `ON`) so helmets, hoods, and hats tint cleanly with armor.
+- **Combat Clarity:** 6-tier **`estimateCombatSuccess`** badges (`Impossible` → `Guaranteed`), 1-click **`All 3`** melee XP split button, live **Potion Duration `~Xm Ys`** + `<10` low-stock warning, **Bounty Target `★ Unique Found / Not Found`** tracker, and **Blessings** `pts/sec` drain + remaining duration + **`Offer Best Bones`**.
+- **Loadouts, Undo Buyback & Navigation:** Emerald **`▲ N`** upgrade badges on Loadout tabs & slots + 1-click **`Equip Best`**, **10s Undo Last Sale (Buyback)** bar, Shop category filters with **`OWNED` / `ACTIVE`** status pills & `Current → Next` readouts, Farming empty-plot alerts & clear Compost button label, Sidebar **`N empty`** badge + right-click Pin/Unpin, persistent Overview Onboarding Guide toggle (with Settings checkbox), Quick Dash callout + `Auto-Dash` toggle, Pets mechanics explainer card, and Quests completion-`%` sorting + **`Go To →`** buttons.
+
+### Changed & Fixed — Balance & Bugs
+- **Emberforged Rarity & Food Drop Balance:** Kept **Emberforged** naming with lowered base drop/craft odds (balanced by *Emberforged Catalyst* pity); reduced non-Fishing/Cooking food drops by **80%** across combat and chests.
+- **Chest & Feed Fixes:** Fixed Bank vs Inventory chest opening (`source` isolation so Bank chests never drain Inventory first), routed Sovereign Vault Void Caches through Auto-Open, swept already-owned chests when enabling Auto-Open, unified Golden Frenzy values via `FRENZY_BONUSES` / `formatFrenzySummary()`, fixed Adventure Feed auto-scroll (watches latest entry ID + `↓ Latest` jump pill), auto-enabled highest unlocked `qol_auto_loot` destination on purchase, auto-renamed default single-tag Bank tabs to the tag's label, and added dedicated cyan `tone: 'lucky'` highlighting in Adventure Feed.
+
+---
+
 ## [2.3.0-beta] — 2026-12-28
 
 > **Visual Overhaul & Workflow Update:** Introduces the hand-painted **Hero Portrait & Fighter Studio** (`12` relaxed standing bodies × `16` modular heads/helms, `18` presets, Auto-Outfit by gear style & custom offline upload), replaces all combat stages with **6 high-resolution (`1344×756`) seamless panoramic zone backdrops** with a translucent radial ground glaze, fixes **head-to-collar alignment, 19 right-facing enemy sprites, and bow orientation**, and adds streamlined local **dev, visual QA, sprite audit, and release workflows**.

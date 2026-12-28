@@ -39,7 +39,7 @@ const QUICK_SKILLS: NonCombatSkillId[] = [
 ];
 
 export const HomeView: React.FC = () => {
-  const { state, setView, setShowCharacterEditor, stopActivity, harvestAllPlots, startZoneCombat, startWorldBoss, claimContract, collectAllReady } = useGameStore(
+  const { state, setView, setShowCharacterEditor, stopActivity, harvestAllPlots, startZoneCombat, startWorldBoss, claimContract, collectAllReady, updateSettings } = useGameStore(
     useShallow((s) => ({
       state: s.state,
       setView: s.setView,
@@ -50,9 +50,10 @@ export const HomeView: React.FC = () => {
       startWorldBoss: s.startWorldBoss,
       claimContract: s.claimContract,
       collectAllReady: s.collectAllReady,
+      updateSettings: s.updateSettings,
     })),
   );
-  const [hideQuickGuide, setHideQuickGuide] = useState(false);
+  const hideQuickGuide = Boolean(state.settings.hideOnboardingGuide);
 
   const gearStyle = getGearOutfitStyle(state.equipmentSets[state.activeEquipmentSet], state.combatStyle, ITEMS);
   const { portraitSrc: heroPortrait } = useComposedHero(state.characterAppearance, state.combatStyle, gearStyle);
@@ -60,6 +61,7 @@ export const HomeView: React.FC = () => {
   const nextGuideStep = EARLY_GAME_STEPS.find((st) => !st.done(state)) ?? null;
 
   const readyPlots = state.cultivatingPlots.filter((p) => p.unlocked && p.ready).length;
+  const emptyPlots = state.cultivatingPlots.filter((p) => p.unlocked && !p.seedId).length;
   const unopenedChests =
     Object.entries(state.bank).reduce((sum, [id, qty]) => (qty > 0 && ITEMS[id]?.kind === 'chest' ? sum + qty : sum), 0) +
     Object.entries(state.inventory ?? {}).reduce((sum, [id, qty]) => (qty > 0 && ITEMS[id]?.kind === 'chest' ? sum + qty : sum), 0);
@@ -105,7 +107,7 @@ export const HomeView: React.FC = () => {
     activePct = Math.round((c.enemyHp / Math.max(1, c.enemyMaxHp)) * 100);
   }
 
-  const hasAlerts = readyPlots > 0 || unopenedChests > 0 || claimableQuests > 0 || rebirthReady || Boolean(state.slayerTask);
+  const hasAlerts = readyPlots > 0 || emptyPlots > 0 || unopenedChests > 0 || claimableQuests > 0 || rebirthReady || Boolean(state.slayerTask);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -235,8 +237,8 @@ export const HomeView: React.FC = () => {
             <button type="button" className="btn btn-sm" onClick={() => setView('guide')}>
               Full Guide
             </button>
-            <button type="button" className="btn btn-sm" onClick={() => setHideQuickGuide(true)} title="Hide until next visit">
-              Hide
+            <button type="button" className="btn btn-sm" onClick={() => updateSettings({ hideOnboardingGuide: true })} title="Hide from Overview (re-enable anytime in Settings)">
+              Hide Guide
             </button>
           </div>
         </div>
@@ -276,6 +278,19 @@ export const HomeView: React.FC = () => {
                   <button type="button" className="btn btn-sm btn-emerald" onClick={harvestAllPlots}>Harvest</button>
                   <button type="button" className="btn btn-sm" onClick={() => setView('cultivating')}>Open</button>
                 </div>
+              </div>
+            )}
+
+            {emptyPlots > 0 && (
+              <div className="card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, borderColor: 'rgba(242,204,118,0.52)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Sprout size={18} color="var(--gold-bright)" />
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: 12.5 }}>{emptyPlots} Empty Farming Plot{emptyPlots > 1 ? 's' : ''}</div>
+                    <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>Plant seeds to grow in parallel</div>
+                  </div>
+                </div>
+                <button type="button" className="btn btn-sm btn-gold" onClick={() => setView('cultivating')}>Plant</button>
               </div>
             )}
 

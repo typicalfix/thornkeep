@@ -3,6 +3,19 @@ import { ARMOR_SETS, ITEMS } from '../data/items';
 
 // Global XP pace calibrated for steady early/mid progression
 export const GLOBAL_XP_PACE = 0.54;
+
+// Single source of truth for Golden Frenzy bonuses & display copy (eliminates bar/popup drift!)
+export const FRENZY_BONUSES = {
+  speedPct: 100,
+  doublePct: 50,
+  xpPct: 35,
+  dmgPct: 30,
+  emberforgedMult: 1.45,
+} as const;
+
+export function formatFrenzySummary(): string {
+  return `+${FRENZY_BONUSES.speedPct}% Speed · +${FRENZY_BONUSES.doublePct}% Double Yield · +${FRENZY_BONUSES.xpPct}% XP · +${FRENZY_BONUSES.dmgPct}% DMG · ${FRENZY_BONUSES.emberforgedMult}× Emberforged`;
+}
 import {
   ACHIEVEMENTS_BY_ID,
   FACTION_MILESTONES,
@@ -223,8 +236,10 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     } else if (item.uniqueDropFrom) {
       wildcardUniqueCount += 1;
     }
-    if (item.uniqueEffect) {
+    if (item.uniqueEffect && !uniqueEffects.has(item.uniqueEffect.id)) {
       uniqueEffects.add(item.uniqueEffect.id);
+    } else if (slot === 'ring2' && item.uniqueEffect && uniqueEffects.has(item.uniqueEffect.id)) {
+      // Prevent stacking the exact same ring unique passive twice; base stats & modifiers still apply
     }
 
     const baseRefine = state.itemRefinement[itemId] ?? 0;
@@ -233,8 +248,10 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
         ? Math.min(10, state.rebirthCount * 2)
         : 0;
     const totalRefine = Math.min(35, baseRefine + rebirthRefineBonus);
-    const offRefMult = 1 + totalRefine * 0.025;
-    const defRefMult = 1 + totalRefine * 0.04;
+    const empowerLv = Math.max(0, Math.min(10, state.slotEmpowerLevels?.[slot as keyof typeof eq] ?? 0));
+    const empowerMult = 1 + empowerLv * 0.02;
+    const offRefMult = (1 + totalRefine * 0.025) * empowerMult;
+    const defRefMult = (1 + totalRefine * 0.04) * empowerMult;
 
     if (item.stats) {
       if (item.stats.attackBonus) attackBonus += Math.floor(item.stats.attackBonus * offRefMult);
@@ -352,9 +369,9 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
   // Golden Frenzy Surge (+100% multiplicative speed applied in intervalMult, +50% Double Loot, +35% XP, +30% DMG, max 60s)
   const frenzyActive = !disableFrenzy && state.frenzyRemainingMs > 0;
   if (frenzyActive) {
-    acc.globalXpPct += 35;
-    acc.doublingPct += 50;
-    acc.damagePct += 30;
+    acc.globalXpPct += FRENZY_BONUSES.xpPct;
+    acc.doublingPct += FRENZY_BONUSES.doublePct;
+    acc.damagePct += FRENZY_BONUSES.dmgPct;
   }
 
   // Combat Kill Streak (+1% Gold / +0.5% Drop per kill up to 30; doubled to 60 cap with Soul Harvest Echo!)

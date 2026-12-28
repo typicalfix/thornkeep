@@ -133,6 +133,7 @@ export const DEFAULT_PAINTED_HERO_CONFIG: PaintedHeroConfig = {
   headId: 'greathelm',
   outfitId: 'plate',
   armorTint: 'original',
+  matchHelmArmorTint: true,
   autoOutfitMode: 'both',
   bgStyle: 'keep',
   bgColor: '#22242c',
@@ -286,7 +287,7 @@ export function resolvePaintedHero(
     PAINTED_BODIES[0];
   const tint = TINT_MAP.get(config.armorTint) ?? ARMOR_TINTS[0];
 
-  const cacheKey = `${body.key}|${head.id}|${tint.id}|${config.bgStyle}|${config.bgColor}`;
+  const cacheKey = `${body.key}|${head.id}|${tint.id}|${config.matchHelmArmorTint !== false ? 'mt' : 'nm'}|${config.bgStyle}|${config.bgColor}`;
   return { bodyType, config, head, body, tint, cacheKey };
 }
 
@@ -325,6 +326,7 @@ export function randomizePaintedHero(current: CharacterAppearance): CharacterApp
       headId: head.id,
       outfitId: outfit.id,
       armorTint: tint.id,
+      matchHelmArmorTint: true,
       bgStyle,
       bgColor,
     },

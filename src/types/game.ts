@@ -98,6 +98,7 @@ export interface PaintedHeroConfig {
   autoOutfitMode?: AutoOutfitMode;
   bgStyle: 'keep' | 'moon' | 'ember' | 'forest' | 'sunburst' | 'void';
   bgColor: string;
+  matchHelmArmorTint?: boolean;
 }
 
 export interface ModularPortraitConfig {
@@ -157,7 +158,7 @@ export interface AdventureLogEntry {
   category: 'drop' | 'event' | 'combat' | 'skilling';
   title: string;
   body?: string;
-  tone: 'gold' | 'emerald' | 'violet' | 'crimson' | 'info';
+  tone: 'gold' | 'emerald' | 'violet' | 'crimson' | 'info' | 'lucky';
   spriteKey?: string;
 }
 
@@ -184,6 +185,7 @@ export type EquipmentSlot =
   | 'body'
   | 'legs'
   | 'ring'
+  | 'ring2'
   | 'amulet'
   | 'cape'
   | 'toolPickaxe'
@@ -978,6 +980,7 @@ export interface GameSettings {
   hideFoundUniques?: boolean;
   hideUnlockedAchievements?: boolean;
   muteWhenMinimized?: boolean;
+  hideOnboardingGuide?: boolean;
 }
 
 export interface EquipmentLoadout {
@@ -987,6 +990,7 @@ export interface EquipmentLoadout {
   body: string | null;
   legs: string | null;
   ring: string | null;
+  ring2: string | null;
   amulet: string | null;
   cape: string | null;
   toolPickaxe: string | null;
@@ -1102,8 +1106,15 @@ export interface GameState {
   equipmentSets: [EquipmentLoadout, EquipmentLoadout, EquipmentLoadout, EquipmentLoadout, EquipmentLoadout];
   activeEquipmentSet: EquipmentSetIndex;
   itemRefinement: Record<string, number>;
+  slotEmpowerLevels?: Partial<Record<EquipmentSlot, number>>;
   activePotionCharges: Record<string, number>;
   equippedFoodId: string | null;
+  autoEquipBestGearEnabled?: boolean;
+  autoQuickDashEnabled?: boolean;
+  autoRestockPotionEnabled?: boolean;
+  emberforgedPityCounter?: number;
+  phoenixWardCooldownMs?: number;
+  lastSaleUndo?: { itemId: string; qty: number; gold: number; source: 'inventory' | 'bank'; expiresAt: number } | null;
 
   // Combat & Resources
   currentHp: number;

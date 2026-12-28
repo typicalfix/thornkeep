@@ -346,6 +346,14 @@ const SaveSettingsDialogContent: React.FC = () => {
                 />
               </label>
               <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>Show Onboarding Guide on Overview</span>
+                <input
+                  type="checkbox"
+                  checked={!state.settings.hideOnboardingGuide}
+                  onChange={(e) => updateSettings({ hideOnboardingGuide: !e.target.checked })}
+                />
+              </label>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span>Show Sidebar XP Progress Bars</span>
                 <input
                   type="checkbox"

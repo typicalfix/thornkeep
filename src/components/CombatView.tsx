@@ -39,6 +39,7 @@ import {
 } from '../engine/combatEngine';
 import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../engine/gameStore';
+import { estimateCombatSuccess, estimatePotionRemainingMs } from '../engine/itemHelpers';
 import { getCachedUiModifiers } from '../engine/modifiers';
 import { REBIRTH_TRIALS_BY_ID, EMBER_ECHOES_BY_ID } from '../data/rebirthMechanics';
 import { isSalvageableItem } from '../engine/salvageEngine';
@@ -94,6 +95,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
     toggleAutoEat,
     toggleAutoSpecial,
     toggleAutoSwitchLoadout,
+    toggleAutoRestockPotion,
     triggerSpecialAttack,
     triggerCombatGuard,
     manualEat,
@@ -130,6 +132,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
       toggleAutoEat: s.toggleAutoEat,
       toggleAutoSpecial: s.toggleAutoSpecial,
       toggleAutoSwitchLoadout: s.toggleAutoSwitchLoadout,
+      toggleAutoRestockPotion: s.toggleAutoRestockPotion,
       triggerSpecialAttack: s.triggerSpecialAttack,
       triggerCombatGuard: s.triggerCombatGuard,
       manualEat: s.manualEat,
@@ -1081,6 +1084,26 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                     </button>
                   );
                 })}
+                {styleXpOptions.length === 3 && (
+                  <button
+                    type="button"
+                    className={`combat-xp-btn ${activeXpSkills.length === 3 ? 'active' : ''}`}
+                    style={{ fontSize: 11.5 }}
+                    onClick={() => {
+                      if (activeXpSkills.length === 3) {
+                        toggleCombatXpSkill('attack');
+                        toggleCombatXpSkill('defence');
+                      } else {
+                        for (const sid of styleXpOptions) {
+                          if (!activeXpSkills.includes(sid)) toggleCombatXpSkill(sid);
+                        }
+                      }
+                    }}
+                    title="Toggle training Attack, Strength & Defence together (33% XP each)"
+                  >
+                    All 3
+                  </button>
+                )}
               </div>
             );
           })()}
@@ -1139,6 +1162,45 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
           <button type="button" className="btn btn-sm btn-crimson" onClick={manualEat}>
             Eat
           </button>
+          {(() => {
+            const potId = state.equipmentSets[state.activeEquipmentSet]?.potion;
+            const potItem = potId ? ITEMS[potId] : null;
+            const charges = potId ? state.activePotionCharges[potId] ?? 0 : 0;
+            const stock = potId ? ownedQtyOf(potId) : 0;
+            const estMs = potId ? estimatePotionRemainingMs(state, potId) : 0;
+            if (!potId || !potItem) return null;
+            return (
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+                <Tooltip
+                  title={potItem.name}
+                  subtitle={`${charges} charges left in active bottle · ${stock} spare in Bank/Inv`}
+                  lines={[
+                    `Est. duration left (active bottle): ~${formatDuration(estMs)}`,
+                    stock < 10 ? '⚠ Low bottle stock (<10) — brew more in Alchemy!' : 'Stock healthy.',
+                  ]}
+                >
+                  <span
+                    className={`badge tabular ${stock < 10 ? 'badge-risky' : 'badge-violet'}`}
+                    style={{ fontSize: 11.5, cursor: 'help' }}
+                  >
+                    🧪 {charges} ({estMs > 0 ? `~${formatDuration(estMs)}` : '0s'})
+                    {stock < 10 && ' · Low'}
+                  </span>
+                </Tooltip>
+                {(state.qolUpgrades.qol_auto_potion ?? 0) >= 1 && (
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${state.autoRestockPotionEnabled !== false ? 'btn-emerald' : ''}`}
+                    style={{ fontSize: 11, padding: '2px 7px' }}
+                    onClick={toggleAutoRestockPotion}
+                    title="Auto-restock equipped potion from Bank/Inventory (+25% bonus charges)"
+                  >
+                    Auto-Pot: {state.autoRestockPotionEnabled !== false ? 'ON' : 'OFF'}
+                  </button>
+                )}
+              </div>
+            );
+          })()}
         </div>
       </div>
 
@@ -1296,6 +1358,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                     const m = MONSTERS[mid];
                     if (!m) return null;
                     const sInfo = calculateCombatSafety(state, m, mods);
+                    const est = estimateCombatSuccess(state, m, false);
                     const locked = Boolean(m.slayerReq && state.skills.slayer.level < m.slayerReq);
                     const uniqDrop = m.drops.map((d) => ITEMS[d.itemId]).find((it) => it?.uniqueDropFrom);
                     const uniqFound = uniqDrop ? state.discoveredItems.includes(uniqDrop.id) : false;
@@ -1309,9 +1372,14 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                               Lv {m.combatLevel} · {m.style} · {formatNumber(m.maxHp)} HP
                             </div>
                             <div style={{ display: 'flex', gap: 4, marginTop: 4, flexWrap: 'wrap' }}>
-                              <span className={`badge ${sInfo.status === 'SAFE' ? 'badge-safe' : sInfo.status === 'RISKY' ? 'badge-risky' : 'badge-lethal'}`} style={{ fontSize: 11 }}>
-                                {sInfo.status}
-                              </span>
+                              <Tooltip title={`Success Estimate: ${est.label}`} accent={est.color} lines={[est.detail]}>
+                                <span
+                                  className="badge"
+                                  style={{ fontSize: 11, color: est.color, background: est.bg, borderColor: est.color, cursor: 'help' }}
+                                >
+                                  {est.label}
+                                </span>
+                              </Tooltip>
                               <span className="badge tabular" style={{ fontSize: 11, color: '#f2cc76' }} title={`Est. ${sInfo.playerDps} DPS`}>
                                 ~{sInfo.estKillTimeSec}s
                               </span>
@@ -1433,6 +1501,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
             const locked = Boolean(wb.rebirthReq && state.rebirthCount < wb.rebirthReq);
             const kills = state.bossKills[wb.id] ?? 0;
             const bossSafety = calculateCombatSafety(state, mon, mods);
+            const bossEst = estimateCombatSuccess(state, mon, true);
             const uniqDrop = mon.drops.map((d) => ITEMS[d.itemId]).find((it) => it?.uniqueDropFrom);
             const uniqFound = uniqDrop ? state.discoveredItems.includes(uniqDrop.id) : false;
             return (
@@ -1443,6 +1512,14 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                     <div style={{ fontWeight: 700, fontSize: 15, color: '#ff8da8' }}>{wb.name}</div>
                     <div style={{ fontSize: 13, color: 'var(--gold)', fontStyle: 'italic' }}>{wb.title}</div>
                     <div style={{ display: 'flex', gap: 5, marginTop: 6, flexWrap: 'wrap' }}>
+                      <Tooltip title={`Success Estimate: ${bossEst.label}`} accent={bossEst.color} lines={[bossEst.detail]}>
+                        <span
+                          className="badge"
+                          style={{ fontSize: 11, color: bossEst.color, background: bossEst.bg, borderColor: bossEst.color, cursor: 'help' }}
+                        >
+                          {bossEst.label}
+                        </span>
+                      </Tooltip>
                       <span className="badge badge-lethal tabular">HP {formatNumber(mon.maxHp)}</span>
                       <span className="badge badge-gold tabular">Kills: {kills}</span>
                       <span className="badge tabular" style={{ color: '#f2cc76' }} title={`Est. ${bossSafety.playerDps} DPS`}>~{bossSafety.estKillTimeSec}s</span>
@@ -1521,6 +1598,26 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                     <div className="bar-track" style={{ marginTop: 6 }}>
                       <div className="bar-fill" style={{ width: `${(state.slayerTask.progress / state.slayerTask.required) * 100}%`, background: '#a64d79' }} />
                     </div>
+                    {(() => {
+                      const targetMon = MONSTERS[state.slayerTask!.monsterId];
+                      if (!targetMon) return null;
+                      const uniqDrops = targetMon.drops.map((d) => ITEMS[d.itemId]).filter((it): it is ItemDef => Boolean(it && (it.uniqueDropFrom || it.isPinnacle)));
+                      if (uniqDrops.length === 0) return null;
+                      const foundCount = uniqDrops.filter((u) => state.discoveredItems.includes(u.id)).length;
+                      return (
+                        <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginTop: 6 }}>
+                          {foundCount === uniqDrops.length ? (
+                            <span className="badge badge-safe" style={{ fontSize: 11 }}>
+                              ★ Unique Found ✓ ({foundCount}/{uniqDrops.length})
+                            </span>
+                          ) : (
+                            <span className="badge badge-gold" style={{ fontSize: 11 }}>
+                              ★ Unique Not Found ({foundCount}/{uniqDrops.length}): {uniqDrops.map((u) => `${u.isPinnacle ? '❖' : '★'} ${u.name}`).join(', ')}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
                 <button
@@ -1702,10 +1799,29 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
         );
       })()}
 
-      {tab === 'prayer' && (
+      {tab === 'prayer' && (() => {
+        const activeCombatDrainPerAttack = state.activePrayers.reduce((sum, pid) => {
+          const pr = PRAYERS.find((p) => p.id === pid);
+          return sum + (pr && pr.category !== 'skilling' ? pr.costPerAttack * mods.prayerCostMult : 0);
+        }, 0);
+        const ptsPerSec = activeCombatDrainPerAttack / Math.max(0.5, mods.attackIntervalMs / 1000);
+        const estRemainingMs = ptsPerSec > 0 ? (state.prayerPoints / ptsPerSec) * 1000 : 0;
+        const bestBoneId = [...ownedBones].sort(
+          (a, b) => (ITEMS[b]?.prayerRestore ?? 0) - (ITEMS[a]?.prayerRestore ?? 0),
+        )[0];
+        return (
         <div className="grid-2">
           <div className="panel">
-            <h3 style={{ margin: '0 0 6px', color: 'var(--gold-bright)' }}>Combat Blessings (15)</h3>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8, padding: '6px 10px', borderRadius: 8, background: 'rgba(212,168,79,0.08)', border: '1px solid var(--border-gold)' }}>
+              <span className="tabular" style={{ fontSize: 12.5, color: 'var(--gold-bright)' }}>
+                Active Drain: <strong>{ptsPerSec.toFixed(2)} pts/sec</strong>
+                {ptsPerSec > 0 && <> · Est. <strong>~{formatDuration(estRemainingMs)}</strong> remaining</>}
+              </span>
+              <span className="tabular" style={{ fontSize: 12, color: 'var(--text-dim)' }}>
+                Pool: {Math.floor(state.prayerPoints)}/{mods.maxPrayer}
+              </span>
+            </div>
+            <h3 style={{ margin: '0 0 6px', color: 'var(--gold-bright)' }}>Combat Vows (15)</h3>
             <div style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 10 }}>
               Toggle Blessings ON during battle for strong buffs — fighting with active Blessings also earns steady Blessings XP!
             </div>
@@ -1761,7 +1877,19 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
           </div>
 
           <div className="panel">
-            <h3 style={{ margin: '0 0 10px', color: 'var(--gold-bright)' }}>Offer Bones ({state.prayerPoints}/{mods.maxPrayer} Pts)</h3>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+              <h3 style={{ margin: 0, color: 'var(--gold-bright)' }}>Offer Bones ({Math.floor(state.prayerPoints)}/{mods.maxPrayer} Pts)</h3>
+              {bestBoneId && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-gold"
+                  onClick={() => buryBones(bestBoneId, Math.min(10, ownedQtyOf(bestBoneId)))}
+                  title={`Offers up to 10× ${ITEMS[bestBoneId]?.name}`}
+                >
+                  Offer Best Bones ({ITEMS[bestBoneId]?.name})
+                </button>
+              )}
+            </div>
             {ownedBones.length === 0 ? (
               <p style={{ color: 'var(--text-dim)', fontSize: 13 }}>Defeat monsters or hunt beasts to collect bones.</p>
             ) : (
@@ -1789,7 +1917,8 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
             )}
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* Drop Table Modal */}
       <dialog

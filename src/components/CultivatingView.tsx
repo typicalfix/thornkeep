@@ -208,13 +208,16 @@ export const CultivatingView: React.FC = () => {
                           <button type="button" className="btn btn-sm btn-emerald" disabled={qty <= 0} onClick={() => plantSeed(plot.id, sd.id, false)}>
                             Plant
                           </button>
-                          <button type="button" className="btn btn-sm btn-gold" disabled={qty <= 0 || state.gold < 75} onClick={() => plantSeed(plot.id, sd.id, true)} title="Compost: +50% yield (75g)">
-                            +75g
+                          <button type="button" className="btn btn-sm btn-gold" disabled={qty <= 0 || state.gold < 75} onClick={() => plantSeed(plot.id, sd.id, true)} title="Compost costs 75g and boosts this plot's harvest yield by +50%">
+                            Plant + Compost (75g · +50% Yield)
                           </button>
                         </div>
                       </div>
                     );
                   })}
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
+                    Compost costs 75g and increases that harvest&apos;s crop/herb yield by <strong>+50%</strong>.
+                  </div>
                 </div>
               )}
             </div>

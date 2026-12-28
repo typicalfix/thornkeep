@@ -1,6 +1,6 @@
 # Thornkeep: Age of Embers
 
-> **Beta Status (`v2.3.0-beta`):** *Thornkeep: Age of Embers* is currently in active **Beta**. Gameplay systems, tier balance, and drop rates are actively being tuned based on feedback, and existing saves remain compatible across updates.
+> **Beta Status (`v2.4.0-beta`):** *Thornkeep: Age of Embers* is currently in active **Beta**. Gameplay systems, tier balance, and drop rates are actively being tuned based on feedback, and existing saves remain compatible across updates.
 
 **Thornkeep: Age of Embers** is a **100% offline** dark-fantasy native Windows & Linux desktop idle RPG **inspired by RuneScape**, built with **Electron 35**, **Three.js (WebGL2)**, **React 18**, **Vite 6**, **Zustand 5**, and **TypeScript**.
 
@@ -44,17 +44,17 @@ When you download and run **`Thornkeep-Age-of-Embers-Portable.exe`**, Windows De
 ### Why this download is safe
 - **100% open source:** Every single line of game code, Electron shell logic, and packaging configuration is publicly auditable right here in this repository.
 - **Fully offline:** The game has **zero telemetry, zero ads, zero analytics, and zero external network requests**. All save data stays locally on your machine in `%APPDATA%\thornkeep-age-of-embers\saves\`.
-- **Verify the file hash (v2.3.0-beta):** Run this in PowerShell to confirm your download matches the official release asset:
+- **Verify the file hash (v2.4.0-beta):** Run this in PowerShell to confirm your download matches the official release asset:
   ```powershell
   Get-FileHash .\Thornkeep-Age-of-Embers-Portable.exe -Algorithm SHA256
   ```
   Expected SHA-256 (Windows `.exe`):
   ```text
-  b866142e95cd57cdaf86de6a3bb6edf547019b9bc2e66e08440c062041807caa
+  b3d30677907d0be986278ab35035dae5a88aa1b39b8132b9feb195b12827a346
   ```
   Expected SHA-256 (Linux `.AppImage`):
   ```text
-  e2a3e662319e6af6b7b866e2ee017af045cbbdb3b636dafeedcd596d1f78ea62
+  Updating from v2.4.0-beta CI build...
   ```
 - **Or build it yourself:** You can inspect the code and run directly from source using `npm install && npm start`, or build your own executable with `npm run package:portable`.
 - **Patch Notes:** See [CHANGELOG.md](CHANGELOG.md) or browse every version on the [GitHub Releases](https://github.com/typicalfix/thornkeep/releases) page.
@@ -138,7 +138,7 @@ Every skill shows its **live scaling passives** at the top of its screen, culmin
 
 ### World Content, Dungeons & Rebirth Endgame
 
-- **6 Combat Zones & 55 Bespoke Monsters:** Whispering Woods, Sunken Bone Crypts, Ashen Citadel, Dreadspire Ridge, Shattered Void, and Astral Sanctum — every monster has its own painted WebP sprite and dedicated drop table.
+- **6 Combat Zones & 88 Bespoke Monsters (100 Total Enemies & 100 Unique Relics):** Whispering Woods, Sunken Bone Crypts, Ashen Citadel, Dreadspire Ridge, Shattered Void, and Astral Sanctum — every monster has its own painted left-facing WebP sprite, exclusive `★ Unique` relic, dedicated drop table, and full Endless Dungeon & Bounty pool integration.
 - **Opt-In World Tiers I–V:** Unlock *Emberforged* (R1), *Ashen* (R2), *Abyssal* (R3), and *Sovereign* (R5) to scale enemy HP, Hit, and DR for higher Gold/XP, extra Void Crystals, bonus Sovereign Seals, and improved `<1%` Pinnacle luck.
 - **✦ Emberborn Monsters:** Rare glowing variants with higher HP/damage that drop `3×` Gold, `2.25×` XP, `2.5×` Drop Rate, `3×` Emberforged/Eternal gear odds, and `+2` bonus loot rolls.
 - **6 Zone-Cycling Endless Dungeons (F20+ Spire Affixes & Sovereign Seals):** Climb infinite scaled floors cycling **all monsters in each zone**, with floor-10 guardians, checkpoints, **Auto-Retry on KO**, **F20+ rotating Spire Affixes**, and bonus **👑 Sovereign Seals** on F30 / F50 / F100+ milestones.
@@ -151,7 +151,7 @@ Every skill shows its **live scaling passives** at the top of its screen, culmin
 - **64-Slot Monster Loot Box & Selective Auto-Loot Routing:** Dedicated drop tray under the enemy with global Auto-Loot Magnet routing (`Loot Box` / `→ Inv` / `→ Bank`), **per-category `Route Rules`** (e.g. *Mats/Food/Bones/Chests → Bank · Keep Gear in Box*), 1-click **Salvage Gear**, and loot-box chest auto-opening.
 - **Traditional Drag-and-Drop Bank (160 → 640 slots):** Starts with **160 slots** (expandable up to **640** via *Vault Expansion*). Custom player tabs with **18 Auto-Collect Item Tags** (`Melee`, `Ranged`, `Magic`, `Hybrid`, `Accessories`, `Tools`, `Metals`, `Crafting Mat`, `Logs`, `Bones`, `Raw Fish`, `Seeds & Herbs`, `Food`, `Potions`, `Chests`, `Unique`, `Emberforged`, `Eternal`), Placeholders, and sorting by Rarity, Tag/Style, Req Lv, Slot, Value, Type, Qty, or Name.
 - **Gear Salvaging & Auto-Sell / Auto-Salvage:** Choose between selling unwanted gear for Gold or salvaging it into crafting materials plus a chance at **Refinement Stones** and **Void Crystals**. Unlock *Merchant's Ledger* (Auto-Sell), *Runesmith's Crucible* (Auto-Salvage), and *Master Crucible* in the **Upgrade Shop**, then configure rarity rules, **`Normal Gear When ✨ Emberforged / ∞ Eternal Is Owned`**, safety guards, and per-item overrides inside **Auto-Rules** (never destroys locked, equipped, Master Mantle, or `∞ Eternal` gear).
-- **Upgrade Forge (with Sort & Variant Filters + Overforge):** Refine any gear up to **+20** (**+25** at R2, **+30** at R10) for `+2.5%` Offense, `+4%` Defence/HP, and `+0.12%` DR per rank, with sorting (`Default` / `Rarity` / `Level` / `Power` / `Name`) and filters (`All` / `✨ Emberforged+` / `∞ Eternal` / `Unmaxed`).
+- **Upgrade Forge (Slot Empowering, Sort, Variant Filters & Overforge):** Refine any gear up to **+20** (**+25** at R2, **+30** at R10) for `+2.5%` Offense, `+4%` Defence/HP, and `+0.12%` DR per rank, or permanently **Empower Equipment Slots (`Lv 0 → 10`, Rebirth-safe)** for `+2%` base stats per rank across every loadout. Includes sorting (`Default` / `Rarity` / `Level` / `Power` / `Name`) and filters (`All` / `✨ Emberforged+` / `∞ Eternal` / `Unmaxed`).
 - **Four Rare Gear Tiers:**
   - **★ Unique Drops:** Monster-exclusive relics with special combat effects that act as **Wildcard Set Pieces** (never break set bonuses).
   - **✨ Emberforged Gear:** `+20%` stats, full set-bonus compatibility.
@@ -165,6 +165,7 @@ Every skill shows its **live scaling passives** at the top of its screen, culmin
 - **11 UI Themes, OLED Black Mode & Live UI Scaling:** Switch across 11 curated dark & light themes, toggle true **`#000` OLED Black**, and scale `85%–140%` live from the top title bar.
 - **Top-Center Click-Through Toasts:** Notifications stack cleanly at the top center with duplicate coalescing (`×N`) and full click-through so they never block buttons.
 - **Offline Simulation, Royal Treasury & Rolling Backups:** Simulates up to 24h (expandable to 72h) with a rich Welcome Back summary (**Sovereign Seals**, **Auto-Sold/Salvaged** totals, and **Rare Highlights**), **Royal Treasury** endgame Gold sink in Upgrade Shop, **3 rotating `.bak/.bak2/.bak3` save backups**, **Mute When Minimized**, **`❖ Pinnacle` drop fanfare**, **1-click `Collect All Ready`** on Overview, and an opt-in **Check for Updates** button in Settings.
+- **Right-Click Context Menu, Skill Wiki & 12 New QoL Upgrades:** Full right-click item menu in Inventory, Bank, and Loadout Picker (including **Ring 2**, 10s **Undo Last Sale**, green/red stat comparisons, material chips & rarity pips); a built-in **`Wiki`** modal on every skill page; **Match Helm Color** in the Hero Studio; 6-tier **Combat Success** estimates; and 12 new QoL upgrades including **Armory Attendant**, **Auto-Dash Reflex**, **Runeforged Arsenal**, **Phoenix Ward**, **Alchemist's Bandolier**, and **Emberforged Catalyst** pity.
 - **Interactive Gameplay Guide (`G`):** Built-in 10-step early-game roadmap and mechanics reference, plus horizontal Pinned Favorites bar and keyboard shortcuts (`H`, `G`, `C`, `B`, `F`, `M`, `S`).
 
 ---

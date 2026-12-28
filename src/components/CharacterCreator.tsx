@@ -517,10 +517,10 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0 }}>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               {([
-                ['presets', `Presets (${PAINTED_HERO_PRESETS.length})`],
-                ['heads', `Head & Helm (${PAINTED_HEADS.length})`],
-                ['armor', 'Armor & Tint'],
-                ['backdrop', 'Backdrop & Upload'],
+                ['presets', `1. Quick Presets (${PAINTED_HERO_PRESETS.length})`],
+                ['heads', `2. Head & Helm (${PAINTED_HEADS.length})`],
+                ['armor', '3. Armor & Color'],
+                ['backdrop', '4. Backdrop & Upload'],
               ] as const).map(([id, label]) => (
                 <button
                   key={id}
@@ -681,8 +681,19 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
                 </div>
 
                 <div>
-                  <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--gold)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 8 }}>
-                    Painterly Armor Tint
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+                    <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--gold)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                      Painterly Armor Tint
+                    </div>
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${(cfg.matchHelmArmorTint !== false) ? 'btn-emerald' : ''}`}
+                      style={{ fontSize: 11.5 }}
+                      onClick={() => patchCfg({ matchHelmArmorTint: !(cfg.matchHelmArmorTint !== false) })}
+                      title="Automatically tints equipped helmets, hoods, and hats to match your armor color."
+                    >
+                      Match Helm Color: {cfg.matchHelmArmorTint !== false ? 'ON' : 'OFF'}
+                    </button>
                   </div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
                     {ARMOR_TINTS.map((t) => {

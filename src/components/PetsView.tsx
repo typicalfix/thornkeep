@@ -57,6 +57,13 @@ export const PetsView: React.FC = () => {
         </div>
       </div>
 
+      <div className="panel" style={{ marginBottom: 14, padding: '10px 14px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 10, fontSize: 12.5 }}>
+        <div><strong style={{ color: '#6ef0b4' }}>Active Pet (100%):</strong> Full passive stats + fights beside you using its Companion Skill.</div>
+        <div><strong style={{ color: '#d8beff' }}>Collection Aura (30%):</strong> Every discovered pet grants 30% of its passive bonus permanently, even when inactive!</div>
+        <div><strong style={{ color: 'var(--gold-bright)' }}>Dual Companion (R3):</strong> Unlock a 2nd full-strength active pet slot at Rebirth 3.</div>
+        <div><strong style={{ color: '#7cc2f5' }}>Auto-Equip Pet:</strong> Automatically picks your matching skilling pet or highest-damage combat-style pet when switching tasks.</div>
+      </div>
+
       <div className="grid-actions">
         {PETS.map((pet) => {
           const owned = state.ownedPets.includes(pet.id);

@@ -17,6 +17,7 @@ export const AgilityView: React.FC = () => {
     setAgilityTrial,
     setAgilityStance,
     agilityQuickDash,
+    toggleAutoQuickDash,
     startSkillAction,
     stopActivity,
     toggleAutoEat,
@@ -28,6 +29,7 @@ export const AgilityView: React.FC = () => {
       setAgilityTrial: s.setAgilityTrial,
       setAgilityStance: s.setAgilityStance,
       agilityQuickDash: s.agilityQuickDash,
+      toggleAutoQuickDash: s.toggleAutoQuickDash,
       startSkillAction: s.startSkillAction,
       stopActivity: s.stopActivity,
       toggleAutoEat: s.toggleAutoEat,
@@ -78,7 +80,17 @@ export const AgilityView: React.FC = () => {
           </div>
         </div>
 
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          {(state.qolUpgrades.qol_auto_quick_dash ?? 0) >= 1 && (
+            <button
+              type="button"
+              className={`btn ${state.autoQuickDashEnabled !== false ? 'btn-emerald' : ''}`}
+              onClick={toggleAutoQuickDash}
+              title="Automatically triggers Quick Dash while training Acrobatics"
+            >
+              Auto-Dash ({(state.qolUpgrades.qol_auto_quick_dash ?? 0) >= 3 ? '4s' : (state.qolUpgrades.qol_auto_quick_dash ?? 0) === 2 ? '6s' : '8s'}): {state.autoQuickDashEnabled !== false ? 'ON' : 'OFF'}
+            </button>
+          )}
           <Tooltip
             title="Quick Dash!"
             subtitle={dashCdMs > 0 ? `Cooldown: ${(dashCdMs / 1000).toFixed(1)}s` : 'Ready to use'}
@@ -187,6 +199,16 @@ export const AgilityView: React.FC = () => {
             Eat
           </button>
         </div>
+      </div>
+
+      {/* Quick Dash Callout */}
+      <div className="panel" style={{ padding: '10px 14px', borderColor: 'rgba(166,108,242,0.45)', fontSize: 12.5, color: 'var(--text-dim)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <span>
+          <strong style={{ color: '#d8beff' }}>⚡ Quick Dash:</strong> Fires an instant bonus lap using your current <strong>{stCfg.label}</strong> Stance (4s cooldown) to build Combo faster and roll extra chests &amp; Refinement Stones.
+        </span>
+        {(state.qolUpgrades.qol_auto_quick_dash ?? 0) < 1 && (
+          <span style={{ color: 'var(--gold-bright)', fontSize: 12 }}>Unlock <strong>Auto-Dash Reflex</strong> in the Upgrade Shop to automate it (8s / 6s / 4s)!</span>
+        )}
       </div>
 
       {/* Live Passive Bonuses from Acrobatics Level */}

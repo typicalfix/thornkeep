@@ -69,7 +69,7 @@ export function defaultAppearance(): CharacterAppearance {
 function emptyLoadout(): EquipmentLoadout {
   return {
     weapon: null, offhand: null, helm: null, body: null, legs: null,
-    ring: null, amulet: null, cape: null,
+    ring: null, ring2: null, amulet: null, cape: null,
     toolPickaxe: null, toolHatchet: null, toolRod: null,
     potion: null,
   };
@@ -130,8 +130,15 @@ export function createInitialState(slot = 1, characterName = 'Wanderer'): GameSt
     ],
     activeEquipmentSet: 0,
     itemRefinement: {},
+    slotEmpowerLevels: {},
     activePotionCharges: {},
     equippedFoodId: 'food_trout',
+    autoEquipBestGearEnabled: false,
+    autoQuickDashEnabled: false,
+    autoRestockPotionEnabled: false,
+    emberforgedPityCounter: 0,
+    phoenixWardCooldownMs: 0,
+    lastSaleUndo: null,
 
     currentHp: 100,
     prayerPoints: 165,
@@ -298,6 +305,7 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
       body: raw?.body ?? null,
       legs: raw?.legs ?? null,
       ring: raw?.ring ?? null,
+      ring2: raw?.ring2 ?? null,
       amulet: raw?.amulet ?? null,
       cape: raw?.cape ?? null,
       toolPickaxe,
@@ -375,6 +383,13 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
     bank: { ...(parsed.bank ?? base.bank) },
     bankPlaceholders: Array.isArray(parsed.bankPlaceholders) ? parsed.bankPlaceholders : [],
     bankPlaceholdersEnabled: parsed.bankPlaceholdersEnabled ?? false,
+    slotEmpowerLevels: { ...(parsed.slotEmpowerLevels ?? {}) },
+    autoEquipBestGearEnabled: parsed.autoEquipBestGearEnabled ?? false,
+    autoQuickDashEnabled: parsed.autoQuickDashEnabled ?? false,
+    autoRestockPotionEnabled: parsed.autoRestockPotionEnabled ?? false,
+    emberforgedPityCounter: Math.max(0, Number(parsed.emberforgedPityCounter) || 0),
+    phoenixWardCooldownMs: Math.max(0, Number(parsed.phoenixWardCooldownMs) || 0),
+    lastSaleUndo: null,
     bankTabs: Array.isArray(parsed.bankTabs)
       ? parsed.bankTabs.map((t) => ({
           id: String(t.id),
@@ -406,6 +421,7 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
       hideFoundUniques: Boolean(parsed.settings?.hideFoundUniques),
       hideUnlockedAchievements: Boolean(parsed.settings?.hideUnlockedAchievements),
       muteWhenMinimized: Boolean(parsed.settings?.muteWhenMinimized),
+      hideOnboardingGuide: Boolean(parsed.settings?.hideOnboardingGuide),
     },
     equippedEmberEchoes: Array.isArray(parsed.equippedEmberEchoes) ? parsed.equippedEmberEchoes : [],
     activeRebirthTrials: Array.isArray(parsed.activeRebirthTrials) ? parsed.activeRebirthTrials : [],

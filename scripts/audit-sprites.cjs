@@ -89,7 +89,7 @@ function collectGroup(group) {
 
 app.whenReady().then(async () => {
   const groups = args.group === 'all' ? ['monsters', 'items', 'hero_parts', 'backdrops'] : [args.group];
-  const win = new BrowserWindow({ width: 1440, height: 1120, show: false, webPreferences: { webSecurity: false } });
+  const win = new BrowserWindow({ width: 1440, height: 1380, show: false, webPreferences: { webSecurity: false } });
 
   for (const g of groups) {
     const entries = collectGroup(g);

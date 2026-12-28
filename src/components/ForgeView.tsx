@@ -13,6 +13,7 @@ import { getRefinementCost } from '../data/rebirthMechanics';
 import { formatNumber } from '../data/xp';
 import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../engine/gameStore';
+import { EMPOWERABLE_SLOTS, getSlotEmpowerCost } from '../engine/itemHelpers';
 import { getOwnedQty } from '../engine/skillEngine';
 import type { EquipmentTag } from '../types/game';
 import { Sprite } from './Sprite';
@@ -21,15 +22,17 @@ import { Tooltip } from './Tooltip';
 type ForgeFilter = 'all' | 'equipped' | 'weapon' | 'armor' | 'accessory' | 'tool';
 
 export const ForgeView: React.FC = () => {
-  const { state, refineItem, infuseItemToEmberforged, equipItem, setView } = useGameStore(
+  const { state, refineItem, empowerEquipmentSlot, infuseItemToEmberforged, equipItem, setView } = useGameStore(
     useShallow((s) => ({
       state: s.state,
       refineItem: s.refineItem,
+      empowerEquipmentSlot: s.empowerEquipmentSlot,
       infuseItemToEmberforged: s.infuseItemToEmberforged,
       equipItem: s.equipItem,
       setView: s.setView,
     })),
   );
+  const [forgeTab, setForgeTab] = useState<'refine' | 'empower'>('refine');
   const [filter, setFilter] = useState<ForgeFilter>('all');
   const [variantFilter, setVariantFilter] = useState<'all' | 'shiny_plus' | 'eternal' | 'unmaxed'>('all');
   const [sortBy, setSortBy] = useState<'default' | 'rarity' | 'level' | 'power' | 'name'>('default');
@@ -153,6 +156,103 @@ export const ForgeView: React.FC = () => {
         </button>
       </div>
 
+      {/* Forge Mode Tabs */}
+      <div style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
+        <button
+          type="button"
+          className={`btn ${forgeTab === 'refine' ? 'btn-gold' : ''}`}
+          onClick={() => setForgeTab('refine')}
+        >
+          <Hammer size={14} /> Gear Refinement &amp; Infusion
+        </button>
+        <button
+          type="button"
+          className={`btn ${forgeTab === 'empower' ? 'btn-violet' : ''}`}
+          onClick={() => setForgeTab('empower')}
+        >
+          <Sparkles size={14} /> Slot Empowering (Rebirth-Safe)
+        </button>
+      </div>
+
+      {forgeTab === 'empower' ? (
+        <div className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+            <div>
+              <h3 style={{ margin: 0, color: '#d8beff', fontSize: 16 }}>Equipment Slot Empowering (Lv 0 → 10)</h3>
+              <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-dim)' }}>
+                Permanently empowers each gear slot across ALL loadouts (+2% base stats per rank, up to +20%). Survives Rebirth!
+              </p>
+            </div>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <span className="badge badge-gold tabular">Gold: {formatNumber(state.gold)}g</span>
+              <span className="badge badge-gold tabular">Stones: {formatNumber(stones)}</span>
+              <span className="badge badge-violet tabular">Void Crystals: {formatNumber(voidCrystals)}</span>
+            </div>
+          </div>
+          {(state.qolUpgrades.qol_slot_empower ?? 0) < 1 && (
+            <div className="card" style={{ borderColor: 'var(--border-gold)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+              <div style={{ fontSize: 13, color: 'var(--gold-bright)' }}>
+                Unlock <strong>Runeforged Arsenal</strong> in the Upgrade Shop to start empowering equipment slots.
+              </div>
+              <button type="button" className="btn btn-sm btn-gold" onClick={() => setView('shop')}>
+                Go to Upgrade Shop →
+              </button>
+            </div>
+          )}
+          <div className="grid-3">
+            {EMPOWERABLE_SLOTS.map(({ slot, label }) => {
+              const rank = state.slotEmpowerLevels?.[slot] ?? 0;
+              const maxed = rank >= 10;
+              const cost = getSlotEmpowerCost(rank);
+              const unlocked = (state.qolUpgrades.qol_slot_empower ?? 0) >= 1;
+              const canAfford =
+                unlocked &&
+                !maxed &&
+                state.gold >= cost.gold &&
+                stones >= cost.stones &&
+                voidCrystals >= cost.crystals;
+              return (
+                <div key={slot} className="card" style={{ display: 'flex', flexDirection: 'column', gap: 8, borderColor: maxed ? 'var(--emerald)' : rank > 0 ? 'rgba(166,108,242,0.58)' : undefined }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <strong style={{ fontSize: 14, color: maxed ? '#6ef0b4' : 'var(--text-main)' }}>{label}</strong>
+                    <span className={`badge tabular ${maxed ? 'badge-safe' : 'badge-violet'}`}>Rank {rank} / 10</span>
+                  </div>
+                  <div className="bar-track" style={{ height: 6 }}>
+                    <div className="bar-fill" style={{ width: `${(rank / 10) * 100}%`, background: maxed ? 'var(--emerald)' : 'linear-gradient(90deg, #8b5cf6, #f2cc76)' }} />
+                  </div>
+                  <div style={{ fontSize: 12.5, color: 'var(--text-dim)' }}>
+                    Bonus: <strong style={{ color: '#6ef0b4' }}>+{rank * 2}% base stats</strong>
+                    {!maxed && <> → <strong style={{ color: 'var(--gold-bright)' }}>+{(rank + 1) * 2}%</strong></>}
+                  </div>
+                  {maxed ? (
+                    <div style={{ fontSize: 12.5, color: 'var(--emerald)', fontWeight: 700, textAlign: 'center' }}>★ Slot Fully Empowered</div>
+                  ) : (
+                    <>
+                      <div className="tabular" style={{ fontSize: 12, color: 'var(--text-dim)' }}>
+                        Cost: <strong style={{ color: state.gold >= cost.gold ? 'var(--gold-bright)' : '#ff7c8a' }}>{formatNumber(cost.gold)}g</strong>
+                        {' · '}
+                        <strong style={{ color: stones >= cost.stones ? 'var(--gold-bright)' : '#ff7c8a' }}>{cost.stones} Stones</strong>
+                        {cost.crystals > 0 && (
+                          <> · <strong style={{ color: voidCrystals >= cost.crystals ? '#d8beff' : '#ff7c8a' }}>{cost.crystals} Void Crystal{cost.crystals > 1 ? 's' : ''}</strong></>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-violet"
+                        disabled={!canAfford}
+                        onClick={() => empowerEquipmentSlot(slot)}
+                      >
+                        <Sparkles size={12} /> Empower {label}
+                      </button>
+                    </>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : (
+      <>
       {/* Category & Style Filters */}
       <div
         className="panel"
@@ -417,6 +517,8 @@ export const ForgeView: React.FC = () => {
             );
           })}
         </div>
+      )}
+      </>
       )}
     </div>
   );

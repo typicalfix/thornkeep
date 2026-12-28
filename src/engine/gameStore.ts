@@ -29,6 +29,7 @@ import {
   REBIRTH_TRIALS_BY_ID,
 } from '../data/rebirthMechanics';
 import {
+  BANK_TAB_RULES_BY_ID,
   getOrderedBankTabItemIds,
   itemMatchesBankRule,
   MAX_BANK_TABS,
@@ -84,7 +85,8 @@ import {
   tickCombat,
   triggerCombatSpecial,
 } from './combatEngine';
-import { computeModifiers } from './modifiers';
+import { computeModifiers, formatFrenzySummary } from './modifiers';
+import { getLoadoutUpgrades, getSlotEmpowerCost, scoreItemPower } from './itemHelpers';
 import { simulateOfflineProgress } from './offlineEngine';
 import { canRebirth, executeRebirth } from './rebirthEngine';
 import { isSalvageableItem, previewAutoRulesOnBank } from './salvageEngine';
@@ -233,8 +235,14 @@ export interface GameStore {
   setAutoLootRarityMode: (rarity: Rarity, mode: AutoFilterMode) => void;
   setAutoLootItemOverride: (itemId: string, mode: AutoFilterMode | null) => void;
   applyAutoLootRulesToBank: () => void;
-  openChest: (chestId: string, qty: number) => void;
+  openChest: (chestId: string, qty: number, source?: 'inventory' | 'bank') => void;
   toggleAutoOpenChests: () => void;
+  empowerEquipmentSlot: (slot: EquipmentSlot) => void;
+  equipBestForLoadout: (setIdx?: EquipmentSetIndex) => void;
+  toggleAutoEquipBestGear: () => void;
+  toggleAutoQuickDash: () => void;
+  toggleAutoRestockPotion: () => void;
+  undoLastSale: () => void;
   toggleAutoBuryBones: () => void;
   toggleAutoBankSkilling: () => void;
   toggleAutoFaction: () => void;
@@ -512,8 +520,31 @@ export const useGameStore = create<GameStore>((set, get) => ({
           if (state.activeCombat) {
             tickCombat(state, dtPerStep, mods, ev, Math.random);
           }
+          if ((state.phoenixWardCooldownMs ?? 0) > 0) {
+            state.phoenixWardCooldownMs = Math.max(0, (state.phoenixWardCooldownMs ?? 0) - dtPerStep);
+          }
           state.totalPlaytimeMs += dtPerStep;
           state.totalTimePlayedRebirthMs += dtPerStep;
+        }
+
+        // Expire 10s Undo Last Sale window
+        if (state.lastSaleUndo && now > state.lastSaleUndo.expiresAt) {
+          state.lastSaleUndo = null;
+        }
+
+        // Auto Quick Dash when training Acrobatics / Agility
+        const autoDashRank = state.qolUpgrades.qol_auto_quick_dash ?? 0;
+        if (
+          state.activeTask?.skillId === 'agility' &&
+          autoDashRank >= 1 &&
+          state.autoQuickDashEnabled !== false &&
+          (state.agilityDashCooldownMs ?? 0) <= 0
+        ) {
+          const dashTrial = AGILITY_TRIALS_BY_ID[state.agilityTrialId];
+          if (dashTrial && state.skills.agility.level >= dashTrial.levelReq) {
+            resolveAgilityTrialRun(state, dashTrial.id, mods, ev, Math.random);
+            state.agilityDashCooldownMs = autoDashRank >= 3 ? 4000 : autoDashRank === 2 ? 6000 : 8000;
+          }
         }
 
         checkAchievements(state, ev);
@@ -562,7 +593,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
                   state.frenzyRemainingMs = mods.frenzyDurationMs;
                   ev.notifications.push({
                     title: '⚡ GOLDEN FRENZY!',
-                    body: `${Math.round(mods.frenzyDurationMs / 1000)}s: +100% Speed, +50% Double, +35% XP, +30% DMG & 1.45× Emberforged!`,
+                    body: `${Math.round(mods.frenzyDurationMs / 1000)}s: ${formatFrenzySummary()}`,
                     tone: 'gold',
                     spriteKey: 'skill_firemaking',
                   });
@@ -603,6 +634,49 @@ export const useGameStore = create<GameStore>((set, get) => ({
               category: 'event',
               title: '🔧 Auto-Equipped Best Tool',
               body: swapped.join(', '),
+              tone: 'emerald',
+            });
+          }
+        }
+
+        // Auto-equip best style-matched gear into Sets #1–#3 (never downgrading Eternal/Pinnacle or touching Flex/Skilling)
+        if (
+          (state.qolUpgrades.qol_auto_equip_best ?? 0) >= 1 &&
+          state.autoEquipBestGearEnabled !== false &&
+          (ev.levelsGained.length > 0 ||
+            Object.keys(ev.itemsGained).some((id) => {
+              const it = ITEMS[id];
+              return Boolean(it?.slot && it.kind !== 'potion' && !it.slot.startsWith('tool'));
+            }))
+        ) {
+          const upgradesApplied: string[] = [];
+          const unlockedSets = 1 + (state.qolUpgrades.qol_equip_sets ?? 0);
+          for (const sIdx of [0, 1, 2] as EquipmentSetIndex[]) {
+            if (sIdx >= unlockedSets) continue;
+            const eq = state.equipmentSets[sIdx];
+            const { bySlot } = getLoadoutUpgrades(state, sIdx);
+            for (const [slotKey, bestId] of Object.entries(bySlot)) {
+              const slot = slotKey as EquipmentSlot;
+              if (!bestId || slot.startsWith('tool')) continue;
+              const curId = eq[slot];
+              const curItem = curId ? ITEMS[curId] : null;
+              const nextItem = ITEMS[bestId];
+              if (!nextItem) continue;
+              if ((curItem?.isEternal || curItem?.isPinnacle) && !nextItem.isEternal && !nextItem.isPinnacle) {
+                continue;
+              }
+              eq[slot] = bestId;
+              upgradesApplied.push(`Set #${sIdx + 1} ${slot}: ${nextItem.name}`);
+            }
+            if (sIdx === state.activeEquipmentSet) {
+              state.combatStyle = getLoadoutCombatStyle(eq, sIdx);
+            }
+          }
+          if (upgradesApplied.length > 0) {
+            ev.logEntries.push({
+              category: 'event',
+              title: '⚔ Auto-Equipped Best Gear',
+              body: upgradesApplied.slice(0, 3).join(', ') + (upgradesApplied.length > 3 ? ` (+${upgradesApplied.length - 3})` : ''),
               tone: 'emerald',
             });
           }
@@ -1301,9 +1375,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
         state.petBondXp[state.activePetId] = (state.petBondXp[state.activePetId] ?? 0) + 600 * count;
       }
     } else if (def.chargeKind === 'reliquary') {
-      addItemToBank(state, 'mat_refine_stone', 8 * count);
-      addItemToBank(state, 'mat_void_crystal', 4 * count);
-      addItemToBank(state, 'chest_void', count);
+      const ev = createEmptyTickEvents();
+      addItemToBank(state, 'mat_refine_stone', 8 * count, ev);
+      addItemToBank(state, 'mat_void_crystal', 4 * count, ev);
+      addItemOrAutoOpenChest(state, 'chest_void', count, computeModifiers(state), Math.random, ev, 'bank');
+      for (const n of ev.notifications) get().pushToast(n.title, n.body, n.tone, n.spriteKey);
     }
     soundEngine.play('chest');
     get().pushToast(`👑 Sovereign Vault: ${def.name}${count > 1 ? ` (×${count})` : ''}`, undefined, 'violet');
@@ -1374,8 +1450,34 @@ export const useGameStore = create<GameStore>((set, get) => ({
       return;
     }
     const eq = state.equipmentSets[targetSetIdx];
-    const slot = targetSlot ?? item.slot;
+    let slot = targetSlot ?? item.slot;
     if (!slot) return;
+    if (item.slot === 'ring') {
+      const ownedTotal = inBank + inInv;
+      if (!targetSlot) {
+        if (!eq.ring || eq.ring === itemId) {
+          slot = 'ring';
+        } else if (!eq.ring2 || eq.ring2 === itemId) {
+          if (eq.ring === itemId && ownedTotal < 2) {
+            get().pushToast('Need 2 Copies', `You only own 1× ${item.name} — cannot equip in both ring slots.`, 'crimson');
+            return;
+          }
+          slot = 'ring2';
+        } else {
+          const style = EQUIPMENT_SET_META[targetSetIdx].fixedStyle ?? state.combatStyle;
+          const s1 = scoreItemPower(eq.ring, style, state.itemRefinement[eq.ring] ?? 0);
+          const s2 = scoreItemPower(eq.ring2, style, state.itemRefinement[eq.ring2] ?? 0);
+          slot = s2 < s1 ? 'ring2' : 'ring';
+        }
+      } else if (targetSlot === 'ring' || targetSlot === 'ring2') {
+        const otherId = targetSlot === 'ring' ? eq.ring2 : eq.ring;
+        if (otherId === itemId && ownedTotal < 2) {
+          get().pushToast('Need 2 Copies', `You only own 1× ${item.name} — cannot equip in both ring slots.`, 'crimson');
+          return;
+        }
+        slot = targetSlot;
+      }
+    }
     if (item.kind === 'potion') {
       if ((state.activePotionCharges[itemId] ?? 0) <= 0) {
         if (inInv > 0) {
@@ -1384,7 +1486,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
         } else {
           consumeItemFromBank(state, itemId, 1);
         }
-        state.activePotionCharges[itemId] = item.potionCharges ?? 25;
+        const potBonusMult = (state.qolUpgrades.qol_auto_potion ?? 0) >= 1 ? 1.25 : 1;
+        state.activePotionCharges[itemId] = Math.round((item.potionCharges ?? 25) * potBonusMult);
       }
     }
     eq[slot] = itemId;
@@ -1442,16 +1545,28 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const count = Math.min(have, Math.max(0, Math.floor(qty)));
     if (count <= 0) return;
     consumeItemFromBank(state, itemId, count);
-    if (getOwnedQty(state, itemId) <= 0) {
+    const remainingQty = getOwnedQty(state, itemId);
+    if (remainingQty <= 0) {
       for (const eq of state.equipmentSets) {
         for (const slot of Object.keys(eq) as EquipmentSlot[]) {
           if (eq[slot] === itemId) eq[slot] = null;
         }
       }
+    } else if (remainingQty === 1) {
+      for (const eq of state.equipmentSets) {
+        if (eq.ring === itemId && eq.ring2 === itemId) eq.ring2 = null;
+      }
     }
     const gold = item.value * count;
     state.gold += gold;
     state.totalGoldEarned += gold;
+    state.lastSaleUndo = {
+      itemId,
+      qty: count,
+      gold,
+      source: 'bank',
+      expiresAt: Date.now() + 10_000,
+    };
     soundEngine.play('loot');
     set({ state });
   },
@@ -1466,17 +1581,61 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (count <= 0) return;
     state.inventory[itemId] -= count;
     if (state.inventory[itemId] <= 0) delete state.inventory[itemId];
-    if (getOwnedQty(state, itemId) <= 0) {
+    const remainingQty = getOwnedQty(state, itemId);
+    if (remainingQty <= 0) {
       for (const eq of state.equipmentSets) {
         for (const slot of Object.keys(eq) as EquipmentSlot[]) {
           if (eq[slot] === itemId) eq[slot] = null;
         }
       }
+    } else if (remainingQty === 1) {
+      for (const eq of state.equipmentSets) {
+        if (eq.ring === itemId && eq.ring2 === itemId) eq.ring2 = null;
+      }
     }
     const gold = item.value * count;
     state.gold += gold;
     state.totalGoldEarned += gold;
+    state.lastSaleUndo = {
+      itemId,
+      qty: count,
+      gold,
+      source: 'inventory',
+      expiresAt: Date.now() + 10_000,
+    };
     soundEngine.play('loot');
+    set({ state });
+  },
+
+  undoLastSale: () => {
+    const state = structuredClone(get().state);
+    const u = state.lastSaleUndo;
+    if (!u) return;
+    if (Date.now() > u.expiresAt) {
+      state.lastSaleUndo = null;
+      set({ state });
+      get().pushToast('Buyback Expired', 'The 10-second buyback window has ended.', 'info');
+      return;
+    }
+    if (state.gold < u.gold) {
+      get().pushToast('Not Enough Gold', `Need ${u.gold.toLocaleString()}g to buy back ${ITEMS[u.itemId]?.name ?? u.itemId}.`, 'crimson');
+      return;
+    }
+    state.gold -= u.gold;
+    state.totalGoldEarned = Math.max(0, state.totalGoldEarned - u.gold);
+    if (u.source === 'inventory') {
+      const alreadyInInv = Boolean(state.inventory?.[u.itemId] && state.inventory[u.itemId] > 0);
+      if (alreadyInInv || Object.keys(state.inventory ?? {}).length < MAX_INVENTORY_SLOTS) {
+        addItemToInventory(state, u.itemId, u.qty);
+      } else {
+        addItemToBank(state, u.itemId, u.qty);
+      }
+    } else {
+      addItemToBank(state, u.itemId, u.qty);
+    }
+    state.lastSaleUndo = null;
+    soundEngine.play('tick');
+    get().pushToast('Sale Undone', `Restored ${u.qty}× ${ITEMS[u.itemId]?.name ?? u.itemId} (-${u.gold.toLocaleString()}g).`, 'emerald', ITEMS[u.itemId]?.spriteKey);
     set({ state });
   },
 
@@ -1697,18 +1856,29 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set({ state });
   },
 
-  openChest: (chestId, qty) => {
+  openChest: (chestId, qty, source) => {
     const state = structuredClone(get().state);
     const chest = ITEMS[chestId];
     if (!chest || chest.kind !== 'chest' || !chest.chestTable) return;
     const inInv = state.inventory?.[chestId] ?? 0;
     const inBank = state.bank[chestId] ?? 0;
-    const count = Math.min(qty, inInv + inBank);
+    let fromInv = 0;
+    let fromBank = 0;
+    let count = 0;
+    if (source === 'bank') {
+      count = Math.min(qty, inBank);
+      fromBank = count;
+    } else if (source === 'inventory') {
+      count = Math.min(qty, inInv);
+      fromInv = count;
+    } else {
+      count = Math.min(qty, inInv + inBank);
+      fromInv = Math.min(count, inInv);
+      fromBank = count - fromInv;
+    }
     if (count <= 0) return;
 
     const mods = computeModifiers(state);
-    const fromInv = Math.min(count, inInv);
-    const fromBank = count - fromInv;
     if (fromInv > 0) {
       state.inventory[chestId] -= fromInv;
       if (state.inventory[chestId] <= 0) delete state.inventory[chestId];
@@ -1729,6 +1899,127 @@ export const useGameStore = create<GameStore>((set, get) => ({
       return;
     }
     state.autoOpenChestsEnabled = !state.autoOpenChestsEnabled;
+    if (state.autoOpenChestsEnabled) {
+      const mods = computeModifiers(state);
+      const ev = createEmptyTickEvents();
+      let totalOpened = 0;
+      let totalGold = 0;
+      const sweep = (bag: Record<string, number>, isBank: boolean) => {
+        for (const [id, q] of Object.entries({ ...bag })) {
+          const it = ITEMS[id];
+          if (!it || it.kind !== 'chest' || !it.chestTable || q <= 0 || state.lockedItems[id]) continue;
+          if (isBank) consumeItemFromBank(state, id, q);
+          else delete bag[id];
+          const res = rollChestLoot(state, id, q, mods, Math.random, ev, 'bank', 0);
+          totalOpened += q;
+          totalGold += res.gold;
+        }
+      };
+      sweep(state.lootBox, false);
+      sweep(state.inventory, false);
+      sweep(state.bank, true);
+      if (totalOpened > 0) {
+        soundEngine.play('chest');
+        get().pushToast(
+          `Auto-Opened ${totalOpened} Chest${totalOpened === 1 ? '' : 's'}!`,
+          `+${totalGold.toLocaleString()}g & loot sent to Bank.`,
+          'gold',
+          'sys_chest',
+        );
+      }
+      for (const n of ev.notifications) get().pushToast(n.title, n.body, n.tone, n.spriteKey);
+    }
+    set({ state });
+  },
+
+  empowerEquipmentSlot: (slot) => {
+    const state = structuredClone(get().state);
+    if ((state.qolUpgrades.qol_slot_empower ?? 0) < 1) {
+      get().pushToast('Runeforged Arsenal Required', 'Unlock Runeforged Arsenal in the Upgrade Shop first.', 'gold');
+      return;
+    }
+    if (!state.slotEmpowerLevels) state.slotEmpowerLevels = {};
+    const cur = state.slotEmpowerLevels[slot] ?? 0;
+    if (cur >= 10) return;
+    const cost = getSlotEmpowerCost(cur);
+    if (state.gold < cost.gold) {
+      get().pushToast('Not Enough Gold', `Need ${cost.gold.toLocaleString()}g.`, 'crimson');
+      return;
+    }
+    if (getOwnedQty(state, 'mat_refine_stone') < cost.stones) {
+      get().pushToast('Missing Refinement Stones', `Need ${cost.stones} Refinement Stones.`, 'crimson');
+      return;
+    }
+    if (cost.crystals > 0 && getOwnedQty(state, 'mat_void_crystal') < cost.crystals) {
+      get().pushToast('Missing Void Crystals', `Need ${cost.crystals} Void Crystal(s).`, 'crimson');
+      return;
+    }
+    state.gold -= cost.gold;
+    consumeOwnedItem(state, 'mat_refine_stone', cost.stones);
+    if (cost.crystals > 0) consumeOwnedItem(state, 'mat_void_crystal', cost.crystals);
+    state.slotEmpowerLevels[slot] = cur + 1;
+    soundEngine.play('levelup');
+    get().pushToast(
+      `Empowered ${slot.toUpperCase()} to Rank ${cur + 1}/10!`,
+      `+${(cur + 1) * 2}% base stats on ANY item worn in this slot (Rebirth-safe).`,
+      'violet',
+    );
+    set({ state });
+  },
+
+  equipBestForLoadout: (setIdx) => {
+    const state = structuredClone(get().state);
+    const idx = setIdx ?? state.activeEquipmentSet;
+    const unlocked = 1 + (state.qolUpgrades.qol_equip_sets ?? 0);
+    if (idx >= unlocked) return;
+    const { bySlot } = getLoadoutUpgrades(state, idx);
+    const eq = state.equipmentSets[idx];
+    const entries = Object.entries(bySlot).filter(([, id]) => Boolean(id)) as Array<[EquipmentSlot, string]>;
+    if (entries.length === 0) {
+      get().pushToast('Loadout Already Optimal', `Set #${idx + 1} has no stronger wearable upgrades owned.`, 'info');
+      return;
+    }
+    for (const [slot, bestId] of entries) {
+      eq[slot] = bestId;
+      if ((slot === 'toolPickaxe' || slot === 'toolHatchet' || slot === 'toolRod') && state.settings.syncToolsAcrossLoadouts !== false) {
+        for (const s of state.equipmentSets) s[slot] = bestId;
+      }
+    }
+    if (idx === state.activeEquipmentSet) {
+      state.combatStyle = getLoadoutCombatStyle(eq, idx);
+    }
+    soundEngine.play('chest');
+    get().pushToast(`Equipped ${entries.length} Upgrade${entries.length === 1 ? '' : 's'}!`, `Updated Set #${idx + 1}.`, 'emerald');
+    set({ state });
+  },
+
+  toggleAutoEquipBestGear: () => {
+    const state = structuredClone(get().state);
+    if ((state.qolUpgrades.qol_auto_equip_best ?? 0) < 1) {
+      get().pushToast('Armory Attendant Required', 'Unlock Armory Attendant in the Upgrade Shop first.', 'gold');
+      return;
+    }
+    state.autoEquipBestGearEnabled = !(state.autoEquipBestGearEnabled !== false);
+    set({ state });
+  },
+
+  toggleAutoQuickDash: () => {
+    const state = structuredClone(get().state);
+    if ((state.qolUpgrades.qol_auto_quick_dash ?? 0) < 1) {
+      get().pushToast('Auto-Dash Reflex Required', 'Unlock Auto-Dash Reflex in the Upgrade Shop first.', 'gold');
+      return;
+    }
+    state.autoQuickDashEnabled = !(state.autoQuickDashEnabled !== false);
+    set({ state });
+  },
+
+  toggleAutoRestockPotion: () => {
+    const state = structuredClone(get().state);
+    if ((state.qolUpgrades.qol_auto_potion ?? 0) < 1) {
+      get().pushToast("Alchemist's Bandolier Required", "Unlock Alchemist's Bandolier in the Upgrade Shop first.", 'gold');
+      return;
+    }
+    state.autoRestockPotionEnabled = !(state.autoRestockPotionEnabled !== false);
     set({ state });
   },
 
@@ -1829,7 +2120,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       if (state.surgeCharge >= 100) {
         state.surgeCharge = 0;
         state.frenzyRemainingMs = mods.frenzyDurationMs;
-        get().pushToast('⚡ GOLDEN FRENZY!', `${Math.round(mods.frenzyDurationMs / 1000)}s: +100% Speed, +50% Double, +35% XP, +30% DMG & 1.45× Emberforged!`, 'gold', 'skill_firemaking');
+        get().pushToast('⚡ GOLDEN FRENZY!', `${Math.round(mods.frenzyDurationMs / 1000)}s: ${formatFrenzySummary()}`, 'gold', 'skill_firemaking');
       }
     }
     soundEngine.play('chest');
@@ -2119,6 +2410,17 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const nextRules = Array.from(new Set(rules));
     const addedRules = nextRules.filter((r) => !prevRules.has(r));
     tab.rules = nextRules;
+    // Auto-rename default/tag-named tabs when narrowed to exactly 1 tag
+    if (nextRules.length === 1) {
+      const targetLabel = BANK_TAB_RULES_BY_ID[nextRules[0]]?.label;
+      const isDefaultName = /^Tab \d+$/i.test(tab.name.trim());
+      const isRuleLabel = Object.values(BANK_TAB_RULES_BY_ID).some(
+        (d) => d.label.toLowerCase() === tab.name.trim().toLowerCase(),
+      );
+      if (targetLabel && (isDefaultName || isRuleLabel)) {
+        tab.name = targetLabel.slice(0, 20);
+      }
+    }
     // Clear previous exclusions for any item matching a newly added tag
     if (addedRules.length > 0 && tab.excludedItemIds && tab.excludedItemIds.length > 0) {
       tab.excludedItemIds = tab.excludedItemIds.filter((id) => {
@@ -2357,7 +2659,62 @@ export const useGameStore = create<GameStore>((set, get) => ({
     bucket[upgradeId] = cur + 1;
     if (upgradeId === 'qol_bank_slots') state.maxBankSlots += 40;
     if (upgradeId === 'qol_auto_replant') state.autoReplantEnabled = true;
-    if (upgradeId === 'qol_auto_open_chests') state.autoOpenChestsEnabled = true;
+    if (upgradeId === 'qol_auto_loot') {
+      const nextLvl = cur + 1;
+      state.lootRouteMode = nextLvl >= 2 ? 'bank' : 'inventory';
+      get().pushToast(
+        'Auto-Loot Magnet Enabled!',
+        nextLvl >= 2 ? 'Loot now auto-routes directly to your Bank.' : 'Loot now auto-routes into your Inventory.',
+        'emerald',
+      );
+    }
+    if (upgradeId === 'qol_auto_open_chests') {
+      state.autoOpenChestsEnabled = true;
+      const mods = computeModifiers(state);
+      const ev = createEmptyTickEvents();
+      let totalOpened = 0;
+      const sweep = (bag: Record<string, number>, isBank: boolean) => {
+        for (const [id, q] of Object.entries({ ...bag })) {
+          const it = ITEMS[id];
+          if (!it || it.kind !== 'chest' || !it.chestTable || q <= 0 || state.lockedItems[id]) continue;
+          if (isBank) consumeItemFromBank(state, id, q);
+          else delete bag[id];
+          rollChestLoot(state, id, q, mods, Math.random, ev, 'bank', 0);
+          totalOpened += q;
+        }
+      };
+      sweep(state.lootBox, false);
+      sweep(state.inventory, false);
+      sweep(state.bank, true);
+      if (totalOpened > 0) {
+        get().pushToast(`Auto-Opened ${totalOpened} Stored Chest${totalOpened === 1 ? '' : 's'}!`, 'Loot delivered to Bank.', 'gold', 'sys_chest');
+      }
+    }
+    if (upgradeId === 'qol_auto_equip_best') {
+      state.autoEquipBestGearEnabled = true;
+      const unlockedSets = 1 + (state.qolUpgrades.qol_equip_sets ?? 0);
+      for (const sIdx of [0, 1, 2] as EquipmentSetIndex[]) {
+        if (sIdx >= unlockedSets) continue;
+        const eq = state.equipmentSets[sIdx];
+        const { bySlot } = getLoadoutUpgrades(state, sIdx);
+        for (const [slotKey, bestId] of Object.entries(bySlot)) {
+          const slot = slotKey as EquipmentSlot;
+          if (!bestId || slot.startsWith('tool')) continue;
+          const curItem = eq[slot] ? ITEMS[eq[slot]!] : null;
+          const nextItem = ITEMS[bestId];
+          if ((curItem?.isEternal || curItem?.isPinnacle) && !nextItem?.isEternal && !nextItem?.isPinnacle) continue;
+          eq[slot] = bestId;
+        }
+        if (sIdx === state.activeEquipmentSet) state.combatStyle = getLoadoutCombatStyle(eq, sIdx);
+      }
+      get().pushToast('Armory Attendant Active', 'Auto-equipping strongest wearable gear for Sets #1–#3.', 'emerald');
+    }
+    if (upgradeId === 'qol_auto_quick_dash') {
+      state.autoQuickDashEnabled = true;
+    }
+    if (upgradeId === 'qol_auto_potion') {
+      state.autoRestockPotionEnabled = true;
+    }
     if (upgradeId === 'qol_auto_pet') state.autoEquipPetEnabled = true;
     if (upgradeId === 'qol_auto_bury') {
       state.autoBuryBonesEnabled = true;
@@ -2411,7 +2768,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       state.surgeCharge = 0;
       state.frenzyRemainingMs = mods.frenzyDurationMs;
       soundEngine.play('levelup');
-      get().pushToast('⚡ Gilded Frenzy Spark!', `${Math.round(mods.frenzyDurationMs / 1000)}s of 2× speed, +50% Double Loot & +35% XP!`, 'gold', 'skill_firemaking');
+      get().pushToast('⚡ Gilded Frenzy Spark!', `${Math.round(mods.frenzyDurationMs / 1000)}s: ${formatFrenzySummary()}`, 'gold', 'skill_firemaking');
     } else if (offer.kind === 'shard_tithe') {
       state.gold -= totalCost;
       state.treasuryTithesThisRebirth = (state.treasuryTithesThisRebirth ?? 0) + 1;
@@ -2739,7 +3096,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       if (state.surgeCharge >= 100) {
         state.surgeCharge = 0;
         state.frenzyRemainingMs = mods.frenzyDurationMs;
-        get().pushToast('⚡ GOLDEN FRENZY!', `${Math.round(mods.frenzyDurationMs / 1000)}s: +100% Speed, +50% Double, +35% XP, +30% DMG & 1.45× Emberforged!`, 'gold', 'skill_firemaking');
+        get().pushToast('⚡ GOLDEN FRENZY!', `${Math.round(mods.frenzyDurationMs / 1000)}s: ${formatFrenzySummary()}`, 'gold', 'skill_firemaking');
       }
     }
 

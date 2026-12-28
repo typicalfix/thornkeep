@@ -32,9 +32,10 @@ function uniqueStatsPreview(item: ItemDef): string {
 }
 
 export const QuestsCodexView: React.FC = () => {
-  const { state, claimQuest, claimChallenge, claimAllReadyChallenges, startZoneCombat, startWorldBoss, updateSettings } = useGameStore(
+  const { state, setView, claimQuest, claimChallenge, claimAllReadyChallenges, startZoneCombat, startWorldBoss, updateSettings } = useGameStore(
     useShallow((s) => ({
       state: s.state,
+      setView: s.setView,
       claimQuest: s.claimQuest,
       claimChallenge: s.claimChallenge,
       claimAllReadyChallenges: s.claimAllReadyChallenges,
@@ -91,7 +92,9 @@ export const QuestsCodexView: React.FC = () => {
     const bUnlocked = !b.rebirthReq || state.rebirthCount >= b.rebirthReq;
     const aReady = aUnlocked && !aClaimed && getQuestProgress(state, a) >= a.target;
     const bReady = bUnlocked && !bClaimed && getQuestProgress(state, b) >= b.target;
-    return Number(bReady) - Number(aReady) || Number(aClaimed) - Number(bClaimed) || Number(bUnlocked) - Number(aUnlocked);
+    const aPct = Math.min(1, getQuestProgress(state, a) / Math.max(1, a.target));
+    const bPct = Math.min(1, getQuestProgress(state, b) / Math.max(1, b.target));
+    return Number(bReady) - Number(aReady) || Number(aClaimed) - Number(bClaimed) || Number(bUnlocked) - Number(aUnlocked) || bPct - aPct;
   });
 
   const handleHuntSource = (sourceName: string) => {
@@ -208,9 +211,35 @@ export const QuestsCodexView: React.FC = () => {
                         {q.rewardFrenzySec ? ` + ${q.rewardFrenzySec}s Frenzy!` : ''}
                       </div>
                     </div>
-                    <button type="button" className={`btn btn-sm ${ready ? 'btn-emerald' : ''}`} disabled={!ready} onClick={() => claimQuest(q.id)}>
-                      {claimed ? 'Claimed' : !unlocked ? `R${q.rebirthReq}+` : ready ? 'Claim!' : 'In Progress'}
-                    </button>
+                    <div style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
+                      {!claimed && unlocked && !ready && (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => {
+                            const txt = `${q.title} ${q.description}`.toLowerCase();
+                            if (txt.includes('boss')) setView('bosses');
+                            else if (txt.includes('dungeon') || txt.includes('floor')) setView('dungeons');
+                            else if (txt.includes('bounty') || txt.includes('kill') || txt.includes('combat')) setView('combat');
+                            else if (txt.includes('farm') || txt.includes('crop') || txt.includes('plant')) setView('cultivating');
+                            else if (txt.includes('mine') || txt.includes('ore')) setView('mining');
+                            else if (txt.includes('smelt') || txt.includes('smith') || txt.includes('bar')) setView('smithing');
+                            else if (txt.includes('fish')) setView('fishing');
+                            else if (txt.includes('cook')) setView('cooking');
+                            else if (txt.includes('log') || txt.includes('tree')) setView('woodcutting');
+                            else if (txt.includes('bank') || txt.includes('equip') || txt.includes('chest')) setView('bank');
+                            else if (txt.includes('forge') || txt.includes('refine')) setView('forge');
+                            else if (txt.includes('rebirth')) setView('rebirth');
+                            else setView('shop');
+                          }}
+                        >
+                          Go To →
+                        </button>
+                      )}
+                      <button type="button" className={`btn btn-sm ${ready ? 'btn-emerald' : ''}`} disabled={!ready} onClick={() => claimQuest(q.id)}>
+                        {claimed ? 'Claimed' : !unlocked ? `R${q.rebirthReq}+` : ready ? 'Claim!' : `${Math.round(Math.min(100, (prog / Math.max(1, q.target)) * 100))}%`}
+                      </button>
+                    </div>
                   </div>
                 </div>
               );

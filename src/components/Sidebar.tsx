@@ -28,6 +28,7 @@ export const Sidebar: React.FC = React.memo(() => {
   const isOpen = (g: GroupKey) => Boolean(q) || !collapsed[g];
 
   const readyPlots = state.cultivatingPlots.filter((p) => p.unlocked && p.ready).length;
+  const emptyPlots = state.cultivatingPlots.filter((p) => p.unlocked && !p.seedId).length;
   const activeCombatXpSkills = state.activeCombat ? getActiveCombatXpSkills(state) : [];
   const unopenedChests = useMemo(
     () =>
@@ -100,14 +101,23 @@ export const Sidebar: React.FC = React.memo(() => {
         <button
           type="button"
           className={`nav-item ${view === sid ? 'active' : ''}`}
-          title={def.description}
+          title={`${def.description} (Right-click to pin/unpin)`}
           onClick={() => setView(def.category === 'combat' ? 'combat' : sid)}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            togglePinView(sid);
+          }}
         >
           <Sprite spriteKey={`skill_${sid}`} size={26} />
           <span className="nav-item-label">{def.name}</span>
           {sid === 'cultivating' && readyPlots > 0 && (
-            <span className="badge badge-safe" style={{ fontSize: 12, padding: '2px 6px' }}>
-              READY
+            <span className="badge badge-safe" style={{ fontSize: 11, padding: '1px 5px' }}>
+              {readyPlots} READY
+            </span>
+          )}
+          {sid === 'cultivating' && readyPlots === 0 && emptyPlots > 0 && (
+            <span className="badge badge-gold" style={{ fontSize: 11, padding: '1px 5px' }} title={`${emptyPlots} unlocked plot(s) are empty`}>
+              {emptyPlots} empty
             </span>
           )}
           {(isActiveTask || (isCombatSkill && activeCombatXpSkills.includes(sid as CombatXpSkill))) && <span className="active-dot" />}
@@ -178,8 +188,12 @@ export const Sidebar: React.FC = React.memo(() => {
                 <button
                   type="button"
                   className={`nav-item ${view === it.id ? 'active' : ''}`}
-                  title={it.tip}
+                  title={`${it.tip} (Right-click to pin/unpin)`}
                   onClick={() => setView(it.id)}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    togglePinView(it.id);
+                  }}
                 >
                   <Sprite spriteKey={it.sprite} size={26} />
                   <span className="nav-item-label">{it.label}</span>

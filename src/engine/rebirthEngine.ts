@@ -143,8 +143,11 @@ export function executeRebirth(state: GameState): {
   }
   const eternalsKept = Object.values(keptEternals).reduce((s, q) => s + q, 0);
 
+  // Preserve permanent Rebirth-safe Equipment Slot Empowering levels alongside ∞ Eternal & ❖ Pinnacle gear!
+  const keptSlotEmpower = { ...(state.slotEmpowerLevels ?? {}) };
   state.rebirthCount += 1;
   state.rebirthShards += shardsEarned;
+  state.slotEmpowerLevels = keptSlotEmpower;
 
   const headstartLv = getRebirthHeadstartLevel(state.rebirthCount);
   const headstartXp = headstartLv > 1 ? xpForLevel(headstartLv) : 0;
@@ -194,6 +197,7 @@ export function executeRebirth(state: GameState): {
       body: null,
       legs: null,
       ring: null,
+      ring2: null,
       amulet: null,
       cape: null,
       toolPickaxe: null,
@@ -203,19 +207,19 @@ export function executeRebirth(state: GameState): {
     },
     {
       weapon: null, offhand: null, helm: null, body: null, legs: null,
-      ring: null, amulet: null, cape: null, toolPickaxe: null, toolHatchet: null, toolRod: null, potion: null,
+      ring: null, ring2: null, amulet: null, cape: null, toolPickaxe: null, toolHatchet: null, toolRod: null, potion: null,
     },
     {
       weapon: null, offhand: null, helm: null, body: null, legs: null,
-      ring: null, amulet: null, cape: null, toolPickaxe: null, toolHatchet: null, toolRod: null, potion: null,
+      ring: null, ring2: null, amulet: null, cape: null, toolPickaxe: null, toolHatchet: null, toolRod: null, potion: null,
     },
     {
       weapon: null, offhand: null, helm: null, body: null, legs: null,
-      ring: null, amulet: null, cape: null, toolPickaxe: null, toolHatchet: null, toolRod: null, potion: null,
+      ring: null, ring2: null, amulet: null, cape: null, toolPickaxe: null, toolHatchet: null, toolRod: null, potion: null,
     },
     {
       weapon: null, offhand: null, helm: null, body: null, legs: null,
-      ring: null, amulet: null, cape: null, toolPickaxe: null, toolHatchet: null, toolRod: null, potion: null,
+      ring: null, ring2: null, amulet: null, cape: null, toolPickaxe: null, toolHatchet: null, toolRod: null, potion: null,
     },
   ];
   state.activeEquipmentSet = 0;

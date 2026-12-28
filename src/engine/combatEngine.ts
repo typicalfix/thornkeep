@@ -765,21 +765,24 @@ function handleEnemyDefeat(
   const effectiveDropBoost = bestiary.dropMult * (spireAffix?.dropMult ?? 1) * bountyDropMult;
   const rollDropTableOnce = (dropBoost: number) => {
     const isAttunedBoss = c.mode === 'boss' && state.attunedBossId && state.attunedBossId === c.bossId;
+    const uniqueCompassMult = 1 + (state.qolUpgrades.qol_unique_compass ?? 0) * 0.1;
     for (const drop of enemy.drops) {
       const baseItem = ITEMS[drop.itemId];
       const isPin = Boolean(baseItem?.isPinnacle || isPinnacleItemId(drop.itemId));
-      const maxEffChance = isPin ? 0.0095 : baseItem?.uniqueDropFrom ? 0.04 : 1;
+      const maxEffChance = isPin ? 0.0095 : baseItem?.uniqueDropFrom ? 0.025 : 1;
       const pinLuck = isPin ? mods.pinnacleLuckMult * (isAttunedBoss ? 1 : 0.85) : 1;
       const chance = isPin
         ? Math.min(0.0095, drop.chance * pinLuck)
-        : Math.min(maxEffChance, drop.chance * mods.dropRateMult * dropBoost * effectiveDropBoost);
+        : baseItem?.uniqueDropFrom
+          ? Math.min(maxEffChance, drop.chance * mods.dropRateMult * dropBoost * effectiveDropBoost * uniqueCompassMult)
+          : Math.min(maxEffChance, drop.chance * mods.dropRateMult * dropBoost * effectiveDropBoost);
       if (rng() < chance) {
         let qty = drop.min + Math.floor(rng() * (drop.max - drop.min + 1));
         if (drop.itemId === 'mat_void_crystal' && wt.voidCrystalBonusPct > 0) {
           qty = Math.max(qty, Math.round(qty * (1 + wt.voidCrystalBonusPct / 100)));
         }
         if (slDoubleDropChance > 0 && rng() < slDoubleDropChance) qty *= 2;
-        const shinyChance = (c.mode === 'boss' ? 0.032 : 0.019) * vStats.shinyGearMult;
+        const shinyChance = (c.mode === 'boss' ? 0.02 : 0.012) * vStats.shinyGearMult;
         if (isPin) {
           state.lockedItems[drop.itemId] = true;
           deliverCombatDrop(state, drop.itemId, 1, mods, rng, ev);
@@ -838,7 +841,7 @@ function handleEnemyDefeat(
       const baseItem = ITEMS[bonusDrop.itemId];
       const qty = bonusDrop.min + Math.floor(rng() * (bonusDrop.max - bonusDrop.min + 1));
       if (baseItem?.slot && baseItem.kind !== 'potion') {
-        const finalId = rollShinyItemId(state, bonusDrop.itemId, 0.038 * vStats.shinyGearMult, mods, rng, ev, `Bonus from ${displayEnemyName}`);
+        const finalId = rollShinyItemId(state, bonusDrop.itemId, 0.022 * vStats.shinyGearMult, mods, rng, ev, `Bonus from ${displayEnemyName}`);
         deliverCombatDrop(state, finalId, 1, mods, rng, ev);
         droppedSummary.push(`1× ${ITEMS[finalId]?.name ?? finalId}`);
       } else {
@@ -871,7 +874,7 @@ function handleEnemyDefeat(
       category: 'drop',
       title: `🍀 Lucky Drop: ${lk.qty}× ${lkName}`,
       body: lk.isJackpot ? `Prismatic Jackpot from ${displayEnemyName}!` : `Shared Lucky Table (${(luckyTrigger * 100).toFixed(2)}% roll)`,
-      tone: 'emerald',
+      tone: 'lucky',
       spriteKey: ITEMS[lk.itemId]?.spriteKey ?? 'sys_chest',
     });
   }
@@ -1547,6 +1550,21 @@ export function tickCombat(
       if (c.enemyHp <= 0) {
         handleEnemyDefeat(state, enemy, mods, ev, rng);
         return false;
+      }
+
+      // Phoenix Ward (Upgrade Shop): survives a lethal hit at 40% HP (180s / 90s CD)
+      const phoenixRank = state.qolUpgrades.qol_phoenix_ward ?? 0;
+      if (state.currentHp <= 0 && phoenixRank >= 1 && (state.phoenixWardCooldownMs ?? 0) <= 0) {
+        state.phoenixWardCooldownMs = phoenixRank >= 2 ? 90_000 : 180_000;
+        state.currentHp = Math.max(1, Math.floor(mods.maxHp * 0.4));
+        pushLog(state, `🔥 Phoenix Ward saved you at 40% HP! (${phoenixRank >= 2 ? '90s' : '180s'} cooldown)`);
+        ev.sounds.push('heal');
+        ev.notifications.push({
+          title: '🔥 Phoenix Ward Triggered!',
+          body: `Survived lethal blow at 40% HP (${phoenixRank >= 2 ? '90s' : '180s'} CD).`,
+          tone: 'gold',
+          spriteKey: 'item_amulet',
+        });
       }
 
       // Phoenix Tear Pendant: Once per fight revive at 35% HP & deal burn counter

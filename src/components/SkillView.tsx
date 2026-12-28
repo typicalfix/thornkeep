@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { Award, Flame, Heart, TreePine, Zap } from 'lucide-react';
+import { Award, BookOpen, Flame, Heart, TreePine, Zap } from 'lucide-react';
 import { findSourceSkillForItem, getActionsForSkill } from '../data/actions';
-import { getPrimaryItemTag, ITEM_TAG_META, ITEMS } from '../data/items';
+import { ALL_ITEMS, getPrimaryItemTag, ITEM_TAG_META, ITEMS } from '../data/items';
 import { getSkillPassiveSummary } from '../data/skillPassives';
 import { SKILLS } from '../data/skills';
 import { PRAYERS } from '../data/supportSystems';
@@ -13,7 +13,7 @@ import {
 } from '../data/xp';
 import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../engine/gameStore';
-import { getCachedUiModifiers } from '../engine/modifiers';
+import { formatFrenzySummary, getCachedUiModifiers } from '../engine/modifiers';
 import {
   calculateSkillingSafety,
   getOwnedQty,
@@ -21,6 +21,7 @@ import {
   getThievingSuccessChance,
 } from '../engine/skillEngine';
 import type { NonCombatSkillId } from '../types/game';
+import { SkillWikiModal } from './SkillWikiModal';
 import { Sprite } from './Sprite';
 import { Tooltip } from './Tooltip';
 
@@ -30,6 +31,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
     setView,
     startSkillAction,
     toggleSecondaryTree,
+    equipItem,
     toggleAutoEat,
     equipFood,
     manualEat,
@@ -40,6 +42,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
       setView: s.setView,
       startSkillAction: s.startSkillAction,
       toggleSecondaryTree: s.toggleSecondaryTree,
+      equipItem: s.equipItem,
       toggleAutoEat: s.toggleAutoEat,
       equipFood: s.equipFood,
       manualEat: s.manualEat,
@@ -49,6 +52,8 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
   const [category, setCategory] = useState<string>('All');
   const [craftableOnly, setCraftableOnly] = useState(false);
   const [hideLocked, setHideLocked] = useState(false);
+  const [showWiki, setShowWiki] = useState(false);
+  const [showToolSwap, setShowToolSwap] = useState(false);
 
   const mods = getCachedUiModifiers(state);
   const def = SKILLS[skillId];
@@ -108,10 +113,34 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
             <Sprite spriteKey={`skill_${skillId}`} size={40} />
           </div>
           <div>
-            <h1 className="page-title" style={{ fontSize: 18 }}>{def.name}</h1>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <h1 className="page-title" style={{ fontSize: 20, margin: 0 }}>{def.name}</h1>
+              <span
+                className="tabular"
+                style={{
+                  fontSize: 16,
+                  fontWeight: 900,
+                  color: s.level >= 100 ? '#ffe484' : 'var(--gold-bright)',
+                  background: 'rgba(212,168,79,0.16)',
+                  border: '1px solid var(--border-gold)',
+                  borderRadius: 8,
+                  padding: '2px 10px',
+                }}
+              >
+                Lv {s.level} / 100
+              </span>
+              <button
+                type="button"
+                className="btn btn-sm"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                onClick={() => setShowWiki(true)}
+                title={`Open ${def.name} Wiki (recipes, formulas, tools, pets & blessings)`}
+              >
+                <BookOpen size={13} color="var(--gold-bright)" /> Wiki
+              </button>
+            </div>
             <p className="page-subtitle" style={{ fontSize: 13 }}>{def.description}</p>
             <div style={{ display: 'flex', gap: 6, marginTop: 5, flexWrap: 'wrap' }}>
-              <span className="badge badge-gold tabular">Lv {s.level} / 100</span>
               <Tooltip
                 title={dblPct > 100 ? 'Double & Triple Loot Chance' : 'Double Loot Chance'}
                 lines={[
@@ -141,35 +170,79 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
                 const tId = eq[toolSlot];
                 const tItem = tId ? ITEMS[tId] : null;
                 const reqOk = tItem && (!tItem.levelReq || s.level >= tItem.levelReq);
+                const ownedTools = ALL_ITEMS.filter(
+                  (it) => it.kind === 'tool' && it.stats?.toolSkill === skillId && getOwnedQty(state, it.id) > 0,
+                ).sort((a, b) => (b.stats?.toolSpeedPct ?? 0) - (a.stats?.toolSpeedPct ?? 0));
+                const curSpeed = tItem && reqOk ? tItem.stats?.toolSpeedPct ?? 0 : 0;
+                const bestUsable = ownedTools.find((it) => (!it.levelReq || s.level >= it.levelReq) && (it.stats?.toolSpeedPct ?? 0) > curSpeed);
                 return (
-                  <Tooltip
-                    title={tItem ? tItem.name : 'No Gathering Tool Equipped'}
-                    lines={
-                      tItem
-                        ? [
-                            reqOk
-                              ? `+${tItem.stats?.toolSpeedPct ?? 0}% Speed · +${tItem.stats?.toolYieldPct ?? 0}% Double Yield`
-                              : `Requires ${def.name} Lv ${tItem.levelReq} to activate bonuses!`,
-                            'Click to change tool in Bank & Gear.',
-                          ]
-                        : ['Equip a Pickaxe, Hatchet, or Fishing Rod in Bank & Gear for speed & yield bonuses.']
-                    }
-                    accent={tItem && reqOk ? '#5ce09d' : '#f2cc76'}
-                  >
-                    <button
-                      type="button"
-                      className={`badge ${tItem && reqOk ? 'badge-safe' : 'badge-gold'}`}
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer', background: tItem && reqOk ? 'rgba(52,194,125,0.14)' : 'rgba(212,168,79,0.14)' }}
-                      onClick={() => setView('bank')}
+                  <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                    <Tooltip
+                      title={tItem ? tItem.name : 'No Gathering Tool Equipped'}
+                      lines={
+                        tItem
+                          ? [
+                              reqOk
+                                ? `+${tItem.stats?.toolSpeedPct ?? 0}% Speed · +${tItem.stats?.toolYieldPct ?? 0}% Double Yield`
+                                : `Requires ${def.name} Lv ${tItem.levelReq} to activate bonuses!`,
+                              bestUsable ? `▲ Better tool owned: ${bestUsable.name}!` : 'Click to swap owned tools.',
+                            ]
+                          : ['Equip a Pickaxe, Hatchet, or Fishing Rod for speed & yield bonuses.']
+                      }
+                      accent={tItem && reqOk ? '#5ce09d' : '#f2cc76'}
                     >
-                      {tItem && <Sprite spriteKey={tItem.spriteKey} filter={tItem.spriteFilter} size={14} />}
-                      <span>
-                        {tItem
-                          ? `${tItem.name}${reqOk ? ` (+${tItem.stats?.toolSpeedPct ?? 0}% spd)` : ' (Req Lv)'}`
-                          : 'No Tool — Equip in Bank'}
-                      </span>
-                    </button>
-                  </Tooltip>
+                      <button
+                        type="button"
+                        className={`badge ${tItem && reqOk ? 'badge-safe' : 'badge-gold'}`}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer', background: tItem && reqOk ? 'rgba(52,194,125,0.14)' : 'rgba(212,168,79,0.14)' }}
+                        onClick={() => setShowToolSwap((v) => !v)}
+                      >
+                        {tItem && <Sprite spriteKey={tItem.spriteKey} filter={tItem.spriteFilter} size={14} />}
+                        <span>
+                          {tItem
+                            ? `${tItem.name}${reqOk ? ` (+${tItem.stats?.toolSpeedPct ?? 0}% spd)` : ' (Req Lv)'}`
+                            : 'No Tool — Swap'}
+                        </span>
+                        {bestUsable && <span className="upgrade-arrow-badge">▲</span>}
+                      </button>
+                    </Tooltip>
+                    {showToolSwap && (
+                      <div
+                        className="item-context-menu"
+                        style={{ position: 'absolute', top: '100%', left: 0, marginTop: 4, zIndex: 120, minWidth: 230 }}
+                      >
+                        <div className="item-context-header">
+                          <div className="item-context-title">Swap {def.name} Tool</div>
+                          <div className="item-context-sub">Owned tools ({ownedTools.length})</div>
+                        </div>
+                        {ownedTools.length === 0 ? (
+                          <div style={{ padding: '6px 8px', fontSize: 12, color: 'var(--text-muted)' }}>No tools owned yet. Craft or loot one!</div>
+                        ) : (
+                          ownedTools.map((ot) => {
+                            const ok = !ot.levelReq || s.level >= ot.levelReq;
+                            const isEq = ot.id === tId;
+                            return (
+                              <button
+                                key={ot.id}
+                                type="button"
+                                className={`item-context-btn ${isEq ? 'accent' : ''}`}
+                                disabled={!ok}
+                                onClick={() => {
+                                  equipItem(ot.id, toolSlot);
+                                  setShowToolSwap(false);
+                                }}
+                              >
+                                <span>{isEq ? '✓ ' : ''}{ot.name}</span>
+                                <span style={{ fontSize: 10.5, color: ok ? 'var(--text-dim)' : '#ff7c8a' }}>
+                                  {ok ? `+${ot.stats?.toolSpeedPct ?? 0}%` : `Lv ${ot.levelReq}`}
+                                </span>
+                              </button>
+                            );
+                          })
+                        )}
+                      </div>
+                    )}
+                  </div>
                 );
               })()}
               {skillId === 'firemaking' && state.bonfireRemainingMs > 0 && (
@@ -270,6 +343,16 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
       })()}
 
       {/* Golden Frenzy Surge Bar */}
+      <Tooltip
+        title="⚡ Golden Frenzy"
+        subtitle={state.frenzyRemainingMs > 0 ? `Active — ${formatDuration(state.frenzyRemainingMs)} left` : `Charges from skilling & combat (${Math.round(mods.frenzyDurationMs / 1000)}s duration)`}
+        accent="#f6d37f"
+        lines={[
+          formatFrenzySummary(),
+          'Double Yield: chance to gain 2× skilling outputs.',
+          'Above 100% Double Yield rolls Triple Loot (3× output)!',
+        ]}
+      >
       <div
         className="panel"
         style={{
@@ -278,6 +361,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
           display: 'flex',
           alignItems: 'center',
           gap: 10,
+          cursor: 'help',
           borderColor: state.frenzyRemainingMs > 0 ? 'rgba(242,204,118,0.85)' : undefined,
           background: state.frenzyRemainingMs > 0
             ? 'linear-gradient(90deg, rgba(212,168,79,0.22), rgba(240,124,46,0.14))'
@@ -287,7 +371,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
         <Zap size={15} color={state.frenzyRemainingMs > 0 ? '#f6d37f' : 'var(--gold)'} />
         <span style={{ fontSize: 13, fontWeight: 700, color: state.frenzyRemainingMs > 0 ? '#f6d37f' : 'var(--text-main)', whiteSpace: 'nowrap' }}>
           {state.frenzyRemainingMs > 0
-            ? `⚡ GOLDEN FRENZY (${formatDuration(state.frenzyRemainingMs)}) — +125% Speed · +75% Double · +45% XP · +35% DMG`
+            ? `⚡ GOLDEN FRENZY (${formatDuration(state.frenzyRemainingMs)}) — ${formatFrenzySummary()}`
             : `Frenzy Charge (${Math.round(mods.frenzyDurationMs / 1000)}s duration)`}
         </span>
         <div className="bar-track" style={{ height: 8, flex: 1, minWidth: 80 }}>
@@ -307,6 +391,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
           {state.frenzyRemainingMs > 0 ? 'ACTIVE' : `${state.surgeCharge ?? 0}%`}
         </span>
       </div>
+      </Tooltip>
 
       {/* Category & Usability Filter Toolbar */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
@@ -476,12 +561,15 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
                     {(() => {
                       const outItem = act.outputs[0] ? ITEMS[act.outputs[0].itemId] : null;
                       if (!outItem) return null;
+                      const outOwned = getOwnedQty(state, outItem.id);
                       const primaryTag = getPrimaryItemTag(outItem);
                       const hasReq = Boolean(outItem.levelReq && outItem.skillReq);
-                      if (!primaryTag && !hasReq) return null;
                       const met = hasReq && state.skills[outItem.skillReq!].level >= outItem.levelReq!;
                       return (
                         <div style={{ marginTop: 3, display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+                          <span className="badge tabular" style={{ fontSize: 10.5, padding: '1px 5px', background: 'rgba(255,255,255,0.06)', color: outOwned > 0 ? '#7ceab0' : 'var(--text-muted)' }}>
+                            Owned: {formatNumber(outOwned)}
+                          </span>
                           {primaryTag && (
                             <span className={`equip-tag-badge tag-${primaryTag}`}>
                               {ITEM_TAG_META[primaryTag].label}
@@ -599,6 +687,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
           })}
         </div>
       )}
+      {showWiki && <SkillWikiModal skillId={skillId} onClose={() => setShowWiki(false)} />}
     </div>
   );
 };

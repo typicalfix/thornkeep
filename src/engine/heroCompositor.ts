@@ -220,7 +220,10 @@ function renderFighterCanvas(
   ctx.restore();
 
   let headSource: CanvasImageSource = headImg;
-  if (res.head.category === 'faces') {
+  if (res.head.category === 'helms' && res.config.matchHelmArmorTint !== false && res.tint.id !== 'original') {
+    // Match helm metal/cloth hue to the active armor tint automatically
+    headSource = applyPainterlyTint(headImg, res.tint, 192, 192);
+  } else if (res.head.category === 'faces') {
     const hCanvas = document.createElement('canvas');
     hCanvas.width = 192;
     hCanvas.height = 192;

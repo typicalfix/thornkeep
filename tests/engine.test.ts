@@ -68,11 +68,14 @@ import {
   resolveAutoLootAction,
   rollSalvageOutput,
 } from '../src/engine/salvageEngine';
+import { estimateCombatSuccess, getLoadoutUpgrades, getSlotEmpowerCost } from '../src/engine/itemHelpers';
+import { formatFrenzySummary, FRENZY_BONUSES } from '../src/engine/modifiers';
 import {
   addItemOrAutoOpenChest,
   addItemToBank,
   addItemToInventory,
   calculateSkillingSafety,
+  consumeEquippedPotionCharge,
   consumeItemFromBank,
   createEmptyTickEvents,
   getThievingFailDamage,
@@ -420,7 +423,8 @@ describe('Combat Triangle, Safety Calculator, Bosses & Dungeons', () => {
 
   it('gives every monster and boss >= 6 varied drops and a dedicated unique or ultra-rare set drop', () => {
     expect(WORLD_BOSSES).toHaveLength(12);
-    expect(UNIQUE_DROP_ITEMS).toHaveLength(67);
+    expect(ALL_MONSTERS).toHaveLength(100);
+    expect(UNIQUE_DROP_ITEMS).toHaveLength(100);
     const setBossIds = new Set(['boss_kaelor', 'boss_veyla', 'boss_thalor']);
     for (const m of ALL_MONSTERS) {
       expect(m.drops.length).toBeGreaterThanOrEqual(6);
@@ -2303,9 +2307,9 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     expect(affix20!.name.length).toBeGreaterThan(0);
   });
 
-  it('keeps APP_VERSION in sync with package.json (2.3.0-beta)', () => {
+  it('keeps APP_VERSION in sync with package.json (2.4.0-beta)', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8')) as { version: string };
-    expect(APP_VERSION).toBe('2.3.0-beta');
+    expect(APP_VERSION).toBe('2.4.0-beta');
     expect(pkg.version).toBe(APP_VERSION);
   });
 
@@ -2804,7 +2808,7 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
       expect(buf.subarray(8, 12).toString('ascii')).toBe('WEBP');
     }
     const zoneTotal = COMBAT_ZONES.reduce((sum, z) => sum + z.monsterIds.length, 0);
-    expect(zoneTotal).toBe(55);
+    expect(zoneTotal).toBe(88);
   });
 
   it('protects 6 ❖ Pinnacle Ultra-Uniques (<1% drop, no auto-sell/salvage, Rebirth-safe with Forge rank)', () => {
@@ -3228,13 +3232,17 @@ describe('Monster-Style Painted Hero System & Custom Upload', () => {
   });
 
   it('flags right-facing enemy sprites for horizontal mirroring in combat', () => {
-    expect(RIGHT_FACING_ENEMY_SPRITES.size).toBe(19);
+    expect(RIGHT_FACING_ENEMY_SPRITES.size).toBe(21);
     for (const key of RIGHT_FACING_ENEMY_SPRITES) {
       expect(SPRITE_PATHS[key], `Missing SPRITE_PATHS entry for ${key}`).toBeTruthy();
     }
     expect(shouldFlipEnemySprite('mon_bone_archer')).toBe(true);
     expect(shouldFlipEnemySprite('mon_obsidian_drake')).toBe(true);
     expect(shouldFlipEnemySprite('boss_veyla')).toBe(true);
+    expect(shouldFlipEnemySprite('mon_void_stalker')).toBe(true);
+    expect(shouldFlipEnemySprite('mon_cosmic_serpent')).toBe(true);
+    expect(shouldFlipEnemySprite('mon_banshee_cantor')).toBe(true);
+    expect(shouldFlipEnemySprite('mon_bandit_cutthroat')).toBe(false);
     expect(shouldFlipEnemySprite('mon_cinder_archer')).toBe(false);
   });
 
@@ -3271,5 +3279,131 @@ describe('Monster-Style Painted Hero System & Custom Upload', () => {
     expect(pkg.build.linux?.icon).toBe('public/assets/sprites/branding/app_icon.png');
     expect(pkg.build.appImage?.artifactName).toBe('Thornkeep-Age-of-Embers-Linux-x86_64.AppImage');
     expect(fs.existsSync(path.join(process.cwd(), pkg.build.linux!.icon!))).toBe(true);
+  });
+
+  it('supports v2.4 mega-overhaul systems: ring2, slot empowering, 12 new QoL upgrades, frenzy single-source, combat success & loadout upgrades', () => {
+    const state = createInitialState(1, 'V24Tester');
+    state.skills.attack.level = 50;
+    state.skills.strength.level = 50;
+    state.skills.defence.level = 50;
+    state.skills.hitpoints.level = 50;
+    state.currentHp = 500;
+
+    // 1. 12 new QoL upgrades registered
+    const expectedUpgrades = [
+      'qol_auto_equip_best', 'qol_auto_quick_dash', 'qol_slot_empower',
+      'qol_multi_craft', 'qol_verdant_harvest', 'qol_preserve_catalyst',
+      'qol_phoenix_ward', 'qol_auto_potion', 'qol_blessing_eff',
+      'qol_ember_pity', 'qol_chest_bonus_roll', 'qol_unique_compass',
+    ];
+    for (const id of expectedUpgrades) {
+      expect(SHOP_UPGRADES.some((u) => u.id === id), `Missing QoL upgrade ${id}`).toBe(true);
+    }
+
+    // 2. Single source of truth for Golden Frenzy copy
+    expect(formatFrenzySummary()).toContain(`+${FRENZY_BONUSES.speedPct}% Speed`);
+    expect(formatFrenzySummary()).toContain(`+${FRENZY_BONUSES.doublePct}% Double Yield`);
+
+    // 3. Slot Empowering scales weapon stats & survives Rebirth
+    state.equipmentSets[0].weapon = 'copper_broadsword';
+    const baseMods = computeModifiers(state);
+    state.slotEmpowerLevels = { weapon: 5 };
+    const empMods = computeModifiers(state);
+    expect(getSlotEmpowerCost(0).gold).toBeGreaterThan(0);
+    expect(empMods.attackBonus).toBeGreaterThanOrEqual(baseMods.attackBonus);
+    state.rebirthCount = 1;
+    state.claimedQuests = QUESTS.filter((q) => !q.rebirthReq || q.rebirthReq <= 1).map((q) => q.id);
+    for (const sid of ALL_SKILL_IDS) state.skills[sid].level = 100;
+    executeRebirth(state);
+    expect(state.slotEmpowerLevels?.weapon).toBe(5);
+
+    // 4. matchHelmArmorTint defaults true & changes cacheKey when toggled
+    const a1 = { ...state.characterAppearance, paintedHero: { headId: 'greathelm' as const, outfitId: 'plate' as const, armorTint: 'crimson' as const, matchHelmArmorTint: true, bgStyle: 'keep' as const, bgColor: '#22242c' } };
+    const a2 = { ...state.characterAppearance, paintedHero: { headId: 'greathelm' as const, outfitId: 'plate' as const, armorTint: 'crimson' as const, matchHelmArmorTint: false, bgStyle: 'keep' as const, bgColor: '#22242c' } };
+    expect(resolvePaintedHero(a1).cacheKey).not.toBe(resolvePaintedHero(a2).cacheKey);
+
+    // 5. Loadout upgrade detector & 6-tier combat success estimator
+    state.skills.attack.level = 50;
+    state.bank.iron_sword = 1;
+    state.equipmentSets[0].weapon = 'bronze_sword';
+    const up = getLoadoutUpgrades(state, 0);
+    expect(up.count).toBeGreaterThanOrEqual(1);
+    expect(up.bySlot.weapon).toBe('iron_sword');
+
+    const est = estimateCombatSuccess(state, ALL_MONSTERS[0], false);
+    expect(['impossible', 'very_hard', 'risky', 'even', 'safe', 'guaranteed']).toContain(est.tier);
+
+    // 6. ring2 stats & duplicate unique effect dedup
+    const ringState = createInitialState(1, 'RingTest');
+    ringState.skills.attack.level = 50;
+    ringState.skills.defence.level = 50;
+    const sampleUniqueRing = UNIQUE_DROP_ITEMS.find((u) => u.slot === 'ring' && u.uniqueEffect);
+    if (sampleUniqueRing) {
+      ringState.equipmentSets[0].ring = sampleUniqueRing.id;
+      const r1Mods = computeModifiers(ringState);
+      ringState.equipmentSets[0].ring2 = sampleUniqueRing.id;
+      const r2Mods = computeModifiers(ringState);
+      expect(r2Mods.uniqueEffects.size).toBe(r1Mods.uniqueEffects.size);
+      expect(r2Mods.attackBonus).toBeGreaterThanOrEqual(r1Mods.attackBonus);
+    }
+
+    // 7. consumeEquippedPotionCharge gates auto-restock & grants +25% charges with qol_auto_potion
+    const potState = createInitialState(1, 'PotTest');
+    const potId = 'pot_combat_1';
+    const baseCharges = ITEMS[potId].potionCharges ?? 25;
+    potState.equipmentSets[0].potion = potId;
+    potState.activePotionCharges[potId] = 1;
+    potState.bank[potId] = 2;
+    potState.qolUpgrades.qol_auto_potion = 0;
+    consumeEquippedPotionCharge(potState);
+    expect(potState.equipmentSets[0].potion).toBeNull();
+    expect(potState.bank[potId]).toBe(2);
+    potState.equipmentSets[0].potion = potId;
+    potState.activePotionCharges[potId] = 1;
+    potState.qolUpgrades.qol_auto_potion = 1;
+    potState.autoRestockPotionEnabled = true;
+    consumeEquippedPotionCharge(potState);
+    expect(potState.equipmentSets[0].potion).toBe(potId);
+    expect(potState.bank[potId]).toBe(1);
+    expect(potState.activePotionCharges[potId]).toBe(Math.round(baseCharges * 1.25));
+
+    // 8. Store actions: openChest('bank') isolation, undoLastSale, qol_auto_loot auto-enable, single-tag tab auto-rename
+    const s = createInitialState(1, 'StoreTest');
+    s.gold = 100_000;
+    s.inventory.chest_wood = 2;
+    s.bank.chest_wood = 3;
+    useGameStore.setState({ state: s });
+    useGameStore.getState().openChest('chest_wood', 1, 'bank');
+    expect(useGameStore.getState().state.bank.chest_wood).toBe(2);
+    expect(useGameStore.getState().state.inventory.chest_wood).toBe(2);
+
+    useGameStore.getState().state.bank.ore_copper = 10;
+    const goldBeforeSell = useGameStore.getState().state.gold;
+    useGameStore.getState().sellItem('ore_copper', 4);
+    expect(useGameStore.getState().state.bank.ore_copper).toBe(6);
+    expect(useGameStore.getState().state.lastSaleUndo?.qty).toBe(4);
+    useGameStore.getState().undoLastSale();
+    expect(useGameStore.getState().state.bank.ore_copper).toBe(10);
+    expect(useGameStore.getState().state.gold).toBe(goldBeforeSell);
+
+    useGameStore.getState().buyShopUpgrade('qol_auto_loot');
+    expect(useGameStore.getState().state.lootRouteMode).toBe('inventory');
+    useGameStore.getState().buyShopUpgrade('qol_auto_loot');
+    expect(useGameStore.getState().state.lootRouteMode).toBe('bank');
+
+    const tabId = useGameStore.getState().createBankTab('Tab 1', []);
+    expect(tabId).toBeTruthy();
+    useGameStore.getState().setBankTabRules(tabId!, ['metals']);
+    const renamed = useGameStore.getState().state.bankTabs?.find((t) => t.id === tabId);
+    expect(renamed?.name).toBe('Metals');
+
+    // 9. Non-fishing food drop nerf check: all monster food drops have chance <= 0.15
+    for (const m of ALL_MONSTERS) {
+      for (const d of m.drops) {
+        if (ITEMS[d.itemId]?.kind === 'food') {
+          expect(d.chance, `${m.name} food drop ${d.itemId} too high`).toBeLessThanOrEqual(0.15);
+        }
+      }
+    }
   });
 });

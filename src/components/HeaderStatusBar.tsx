@@ -6,7 +6,8 @@ import { ITEMS } from '../data/items';
 import { SKILLS } from '../data/skills';
 import { formatDuration, formatNumber } from '../data/xp';
 import { useGameStore } from '../engine/gameStore';
-import { getCachedUiModifiers } from '../engine/modifiers';
+import { estimatePotionRemainingMs } from '../engine/itemHelpers';
+import { formatFrenzySummary, FRENZY_BONUSES, getCachedUiModifiers } from '../engine/modifiers';
 import type { ViewId } from '../types/game';
 import { Sprite } from './Sprite';
 import { Tooltip } from './Tooltip';
@@ -138,16 +139,47 @@ export const HeaderStatusBar: React.FC = React.memo(() => {
           </div>
         </Tooltip>
 
+        {(() => {
+          const potId = state.equipmentSets[state.activeEquipmentSet]?.potion;
+          const potItem = potId ? ITEMS[potId] : null;
+          if (!potId || !potItem) return null;
+          const charges = state.activePotionCharges[potId] ?? 0;
+          const stock = (state.bank[potId] ?? 0) + (state.inventory?.[potId] ?? 0);
+          const estMs = estimatePotionRemainingMs(state, potId);
+          return (
+            <Tooltip
+              title={potItem.name}
+              subtitle={`${charges} charges left · ${stock} spare bottle(s)`}
+              accent={stock < 10 ? '#f5b85c' : '#c4a4fa'}
+              lines={[
+                `Est. duration left: ~${formatDuration(estMs)}`,
+                stock < 10 ? '⚠ Low stock (<10) — brew more in Alchemy!' : 'Stock healthy.',
+              ]}
+            >
+              <div
+                className="status-chip"
+                style={{
+                  borderColor: stock < 10 ? 'rgba(245,184,92,0.7)' : 'rgba(166,108,242,0.5)',
+                  color: stock < 10 ? '#f5b85c' : '#d8beff',
+                  cursor: 'pointer',
+                }}
+                onClick={() => setView('alchemy')}
+              >
+                <span className="tabular">🧪 {formatDuration(estMs)}{stock < 10 ? ' ⚠' : ''}</span>
+              </div>
+            </Tooltip>
+          );
+        })()}
+
         {state.frenzyRemainingMs > 0 && (
           <Tooltip
             title="Golden Frenzy Surge"
             subtitle={`Active for ${formatDuration(state.frenzyRemainingMs)}`}
             accent="#f6d37f"
             lines={[
-              '+100% Action & Attack Speed (-50% interval)',
-              '+50% Double Loot Chance',
-              '+35% Global XP & +30% All Combat Damage',
-              '1.45× Emberforged Gear Drop Chance!',
+              formatFrenzySummary(),
+              `Double Yield: +${FRENZY_BONUSES.doublePct}% chance to double skilling output.`,
+              'Above 100% Double Yield rolls Triple Loot (3× output)!',
             ]}
             footer="Base 25s burst — extendable up to 60s max with upgrades, quest, Bounty & Rebirth."
           >

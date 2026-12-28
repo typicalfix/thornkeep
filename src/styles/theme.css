@@ -783,12 +783,12 @@ textarea {
 }
 
 /* Rarity borders */
-.rarity-common { border-color: rgba(154, 163, 178, 0.3); }
-.rarity-uncommon { border-color: rgba(74, 196, 126, 0.45); }
-.rarity-rare { border-color: rgba(77, 155, 232, 0.52); }
-.rarity-epic { border-color: rgba(166, 108, 242, 0.58); }
-.rarity-legendary { border-color: rgba(232, 165, 63, 0.68); box-shadow: 0 0 12px rgba(232, 165, 63, 0.14); }
-.rarity-mythic { border-color: rgba(232, 75, 122, 0.78); box-shadow: 0 0 16px rgba(232, 75, 122, 0.22); }
+.rarity-common { border-color: rgba(154, 163, 178, 0.36); }
+.rarity-uncommon { border-color: rgba(74, 196, 126, 0.62); box-shadow: inset 0 0 0 1px rgba(74, 196, 126, 0.16); }
+.rarity-rare { border-color: rgba(77, 155, 232, 0.72); box-shadow: inset 0 0 0 1px rgba(77, 155, 232, 0.22); }
+.rarity-epic { border-color: rgba(166, 108, 242, 0.78); box-shadow: inset 0 0 10px rgba(166, 108, 242, 0.16); }
+.rarity-legendary { border-color: rgba(232, 165, 63, 0.88); box-shadow: 0 0 12px rgba(232, 165, 63, 0.22), inset 0 0 10px rgba(232, 165, 63, 0.14); }
+.rarity-mythic { border-color: rgba(232, 75, 122, 0.94); box-shadow: 0 0 16px rgba(232, 75, 122, 0.3), inset 0 0 12px rgba(232, 75, 122, 0.16); }
 
 /* Battle Stage */
 .battle-stage {
@@ -2343,6 +2343,19 @@ dialog.thornkeep-dialog::backdrop {
 .sidebar-feed-item.tone-violet { border-left-color: #a875ff; }
 .sidebar-feed-item.tone-emerald { border-left-color: #34c27d; }
 .sidebar-feed-item.tone-gold { border-left-color: #f0be59; }
+.sidebar-feed-item.tone-lucky {
+  border-left-color: #5ef2d6;
+  background: rgba(94, 242, 214, 0.085);
+  box-shadow: inset 0 0 12px rgba(94, 242, 214, 0.08);
+}
+.sidebar-feed-item.tone-lucky .sidebar-feed-text {
+  color: #82ffe8;
+  font-weight: 700;
+}
+.adv-feed-row.tone-lucky {
+  border-left-color: #5ef2d6;
+  background: rgba(94, 242, 214, 0.075);
+}
 
 .sidebar-feed-time {
   font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
@@ -2675,4 +2688,183 @@ dialog.thornkeep-dialog::backdrop {
   justify-content: space-between;
   gap: 6px;
   font-size: 12px;
+}
+
+/* ============ Right-Click Item Context Menu ============ */
+.item-context-menu {
+  position: fixed;
+  z-index: 250;
+  min-width: 196px;
+  max-width: 248px;
+  background: linear-gradient(180deg, rgba(20, 24, 34, 0.98), rgba(13, 16, 24, 0.99));
+  border: 1px solid var(--border-gold);
+  border-radius: 10px;
+  padding: 5px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.68), 0 0 0 1px rgba(212, 168, 79, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.item-context-header {
+  padding: 5px 8px 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  margin-bottom: 2px;
+}
+
+.item-context-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--gold-bright);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.item-context-sub {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.item-context-sep {
+  height: 1px;
+  background: rgba(255, 255, 255, 0.08);
+  margin: 3px 4px;
+}
+
+.item-context-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: var(--text-main);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 8px;
+  border-radius: 6px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.item-context-btn:hover:not(:disabled) {
+  background: rgba(212, 168, 79, 0.18);
+  color: #fff;
+}
+
+.item-context-btn.danger:hover:not(:disabled) {
+  background: rgba(224, 82, 99, 0.2);
+  color: #ff99a5;
+}
+
+.item-context-btn.accent {
+  color: #6ef0b4;
+}
+
+.item-context-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+/* ============ Skill Wiki Modal ============ */
+.wiki-modal {
+  width: min(880px, 94vw);
+  max-height: 88vh;
+  overflow-y: auto;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-gold);
+  border-radius: 14px;
+  padding: 18px 20px;
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.72);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* ============ Upgrade Indicator & Material Type Chips ============ */
+.upgrade-arrow-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(45, 198, 126, 0.22);
+  border: 1px solid rgba(92, 224, 157, 0.72);
+  color: #70f2b0;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1.25;
+  letter-spacing: 0.02em;
+}
+
+.mat-chip {
+  position: absolute;
+  bottom: 2px;
+  left: 2px;
+  font-size: 8.5px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  padding: 2px 3px;
+  border-radius: 3px;
+  text-transform: uppercase;
+  pointer-events: none;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+.mat-chip-ore { background: rgba(110, 125, 150, 0.88); color: #eef3fa; }
+.mat-chip-bar { background: rgba(186, 134, 72, 0.9); color: #fff4df; }
+.mat-chip-log { background: rgba(124, 82, 48, 0.9); color: #ffe7ce; }
+.mat-chip-fish { background: rgba(52, 134, 186, 0.9); color: #e2f5ff; }
+.mat-chip-herb { background: rgba(52, 150, 88, 0.9); color: #e2ffeb; }
+.mat-chip-gem { background: rgba(140, 82, 206, 0.92); color: #f4e6ff; }
+.mat-chip-bone { background: rgba(168, 160, 142, 0.9); color: #1f1b15; }
+.mat-chip-chest { background: rgba(212, 158, 52, 0.94); color: #241703; }
+.mat-chip-food { background: rgba(204, 108, 62, 0.92); color: #fff1e8; }
+.mat-chip-pot { background: rgba(176, 68, 148, 0.92); color: #ffe8f8; }
+
+.rarity-pip {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  pointer-events: none;
+  box-shadow: 0 0 4px rgba(0, 0, 0, 0.85);
+}
+.rarity-pip-common { background: #9aa3b2; }
+.rarity-pip-uncommon { background: #4ac47e; }
+.rarity-pip-rare { background: #4d9be8; }
+.rarity-pip-epic { background: #a66cf2; }
+.rarity-pip-legendary { background: #e8a53f; }
+.rarity-pip-mythic { background: #e84b7a; }
+
+.undo-sale-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: rgba(212, 168, 79, 0.14);
+  border: 1px solid rgba(212, 168, 79, 0.58);
+  font-size: 11.5px;
+  color: var(--gold-bright);
+}
+
+.feed-jump-pill {
+  position: sticky;
+  bottom: 4px;
+  align-self: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(24, 31, 48, 0.96);
+  border: 1px solid var(--border-gold);
+  color: var(--gold-bright);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
 }
