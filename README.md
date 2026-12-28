@@ -2,9 +2,12 @@
 
 > **Beta Status (`v2.3.0-beta`):** *Thornkeep: Age of Embers* is currently in active **Beta**. Gameplay systems, tier balance, and drop rates are actively being tuned based on feedback, and existing saves remain compatible across updates.
 
-**Thornkeep: Age of Embers** is a dark-fantasy native Windows idle RPG **inspired by Melvor Idle**, built with **Electron 35**, **Three.js (WebGL2)**, **React 18**, **Vite 6**, **Zustand 5**, and **TypeScript**.
+**Thornkeep: Age of Embers** is a **100% offline** dark-fantasy native Windows idle RPG **inspired by RuneScape**, built with **Electron 35**, **Three.js (WebGL2)**, **React 18**, **Vite 6**, **Zustand 5**, and **TypeScript**.
 
-It blends classic interlocking idle-skill progression with original dark-fantasy worldbuilding, an **HD-2.5D Three.js animated combat arena**, **modular hand-painted Hero Portrait & Fighter Studio**, bespoke painted art for every monster and boss, isolated equipment loadouts, active risk-reward mechanics, and streamlined quality-of-life automation — with **no runes, no mastery-pool bloat, and no pay-to-win mechanics**.
+It blends classic interlocking idle-skill progression with original dark-fantasy worldbuilding, an **HD-2.5D Three.js animated combat arena**, **modular hand-painted Hero Portrait & Fighter Studio**, bespoke painted art for every monster and boss, isolated equipment loadouts, active risk-reward mechanics, and streamlined quality-of-life automation — **100% offline, with no mastery-pool bloat and no pay-to-win mechanics**.
+
+![Thornkeep: Age of Embers — HD-2.5D Pinnacle World Boss Arena](docs/screenshots/combat.png)
+*HD-2.5D Three.js WebGL2 Pinnacle World Boss arena (`Aurelion, Eternal Chronomancer`) featuring dual companion pets, Battle Overdrive, optional Boss `COUNTER!`, `70% DR`, loaded 64-slot Loot Box, and 100% offline desktop saves.*
 
 ---
 
@@ -45,25 +48,48 @@ When you download and run **`Thornkeep-Age-of-Embers-Portable.exe`**, Windows De
 
 ## Screenshots
 
-| 3D Animated Combat Arena & Full-Body Heroes | Bank Vault, 5 Loadouts & 3 Tool Slots |
+| Ranged Auto-Outfit & Seamless Zone Backdrops | Hero Portrait & Fighter Studio |
 | :---: | :---: |
-| ![3D Animated Combat Arena](docs/screenshots/combat.png) | ![Bank and Equipment Sets](docs/screenshots/bank.png) |
-| *HD-2.5D Three.js WebGL arena with 6 crisp `1344×756` seamless panoramic zone backdrops & translucent ground glaze, modular painted hero with Auto-Outfit, mirrored enemy facing, corrected weapon visuals, 64-slot Loot Box, filtered Adventure Feed & Inventory.* | *5 Loadouts, 3 dedicated Gathering Tool slots with Sync Tools, `∞ Eternal` & `✨ Emberforged` gear, Bounty gear, and custom auto-collect Bank tabs.* |
+| ![Ranged Auto-Outfit Combat vs Lich Lord](docs/screenshots/combat-zones.png) | ![Hero Portrait and Fighter Studio](docs/screenshots/character-creator.png) |
+| *Auto-Outfit switches your painted hero between Melee, Ranged, and Magic silhouettes on 6 crisp `1344×756` seamless panoramic backdrops with mirrored enemies, corrected bow visuals, and dual companion pets.* | *18 presets built from 12 relaxed standing bodies + 16 modular heads/helms with Auto-Outfit by gear style, armor tints, backdrops, and offline custom portrait upload.* |
 
-| Buffed World Bosses, Shared XP & Ember Echoes | Mining, Skilling Blessings & Tool Pill |
+| Bank Vault, 5 Loadouts & 3 Tool Slots | 12 Two-Phase World Bosses & TTK Estimates |
 | :---: | :---: |
-| ![Mythic World Bosses and Loadouts](docs/screenshots/bosses.png) | ![Mining and Skilling Blessings](docs/screenshots/skilling.png) |
-| *9 progressively buffed two-phase World Bosses, Loadout Auto-Switch, shared `TRAIN XP` splits, active Ember Echoes, and live `XP/hr` Session Tracker.* | *Inline Skilling Blessings strip, equipped tool speed/yield pill, Golden Frenzy charge bar, and live level passives.* |
+| ![Bank and Equipment Sets](docs/screenshots/bank.png) | ![Mythic World Bosses Roster](docs/screenshots/bosses.png) |
+| *5 Loadouts, 3 dedicated Gathering Tool slots with Sync Tools, `∞ Eternal` & `❖ Pinnacle` relics, Bounty gear, and custom auto-collect Bank tabs.* | *12 two-phase World Bosses (including 3 Pinnacle bosses), live `~Xs` TTK badges, Phase 2 enrage mechanics, drop previews, and Sovereign Seals.* |
 
-| Altar of Rebirth (R1–R20 Ascension Ladder) | Realm Overview & Action Alerts |
+| Mining, Skilling Blessings & Tool Pill | Altar of Rebirth (R1–R20 Ascension Ladder) |
 | :---: | :---: |
-| ![Altar of Rebirth](docs/screenshots/rebirth.png) | ![Overview Dashboard](docs/screenshots/overview.png) |
-| *R1–R20 Ascension Milestones, Auto-Equip Best Tool, Overforge `+25/+30`, Dual Companion Pets, Emberforged Infusion, and Auto-Claim Events.* | *Track active battles, unopened chests, ready quests, Boss Bounties, and Instant Contracts at a glance.* |
+| ![Mining and Skilling Blessings](docs/screenshots/skilling.png) | ![Altar of Rebirth](docs/screenshots/rebirth.png) |
+| *Inline Skilling Blessings strip, equipped Celestial Pickaxe speed/yield pill, Golden Frenzy charge bar, live `XP/hr` & `TTL`, and Lv 100 Master Perk.* | *R1–R20 Ascension Milestones, Auto-Equip Best Tool, Overforge `+25/+30`, Dual Companion Pets, Emberforged Infusion, and Auto-Claim Events.* |
 
-| Character Stats & Caps Breakdown | Hero Portrait & Fighter Studio |
+| Character Stats & Caps Breakdown | Built-In Interactive Gameplay Guide (`G`) |
 | :---: | :---: |
-| ![Character Stats and Caps Breakdown](docs/screenshots/stats.png) | ![Hero Portrait and Fighter Studio](docs/screenshots/character-creator.png) |
-| *Live combat DPS, weapon tempo & relative speed floor, Diminishing-Returns & Caps matrix, Active vs 30% Aura pets, and full Per-Source Modifier table.* | *18 presets built from 12 relaxed standing bodies + 16 modular heads/helms with Auto-Outfit by gear style, armor tints, backdrops, and offline custom portrait upload.* |
+| ![Character Stats and Caps Breakdown](docs/screenshots/stats.png) | ![Adventurer's Gameplay Guide](docs/screenshots/guide.png) |
+| *Live combat DPS, weapon tempo & relative speed floor, Diminishing-Returns & Caps matrix, Active vs 30% Aura pets, and full Per-Source Modifier table.* | *10-step Starter Roadmap with live automatic checklist tracking plus deep tabs covering skilling loops, combat, bank tags, Forge, and Rebirth.* |
+
+---
+
+## Gameplay Guide
+
+> **Read the full handbook:** **[Adventurer's Gameplay Guide (`docs/GAMEPLAY_GUIDE.md`)](docs/GAMEPLAY_GUIDE.md)** — also built right into the game via hotkey **`G`**.
+
+### First 15 Minutes (10-Step Roadmap)
+1. **Chop Alder Logs** (*Logging*) → fuels **Bonfires** (+Global XP) and **Bowcraft**.
+2. **Mine Copper Ore** (*Mining*) → every bar in Thornkeep smelts cleanly from **1 ore → 1 bar**.
+3. **Smelt Copper Bars & Forge Gear** (*Smithing*) → craft starter weapons, armor & tools across tier tabs.
+4. **Catch & Cook Fish** (*Fishing → Cooking*) → equip cooked food in Combat for automatic healing.
+5. **Equip Gear in Bank** (*Bank & Gear*) → editing inactive Equipment Sets **never** interrupts active combat.
+6. **Buy Auto-Heal Tier 1** (*Upgrade Shop*) → enables safe idle **Combat**, **Heisting**, and **Acrobatics**.
+7. **Defeat Your First Monster** (*Combat Zones*) → start in *Whispering Woods* and loot the **Monster Loot Box**.
+8. **Plant Seeds** (*Farming*) → crops grow **in parallel** while you fight, skill, or close the app.
+9. **Claim Your First Quest** (*Quests*) → earn Gold, chests, Bounty Marks & permanent Golden Frenzy duration.
+10. **Start a Bounty or Refine Gear** (*Bounties / Upgrade Forge*) → unlock Loadout Auto-Switch and temper gear up to **+20 / +30**.
+
+### Combat Triangle & Top Early Upgrades
+- **Combat Triangle:** `Melee > Ranged > Magic > Melee` (`+15%` Accuracy, `+20%` Damage, `+8%` DR advantage). Always aim for **`SAFE`** on the live calculator before idling.
+- **Priority Unlocks:** **Auto-Heal T1** → **Armory Loadouts (5 sets)** → **Auto-Loot Magnet** → **Skeleton Key & Bonekeeper's Urn** → **Tactical Loadout Codex & Auto-Bounty Writ**.
+- **Hotkeys:** `H` Overview · `G` Guide · `L` Collection Log · `T` Stats & Caps · `C` Combat · `B` Bank · `F` Forge · `M` Upgrade Shop · `S` Saves & Settings.
 
 ---
 
@@ -73,7 +99,7 @@ When you download and run **`Thornkeep-Age-of-Embers-Portable.exe`**, Windows De
 
 Every skill shows its **live scaling passives** at the top of its screen, culminates in a **Lv 100 Master Perk**, and awards a matching **Master Mantle** cape (plus the **Thornkeep Sovereign Mantle** once all 21 skills reach Lv 100).
 
-- **Combat (8):** *Attack*, *Strength*, *Defense*, *Ranged*, *Magic* (no runes required!), *Health*, *Blessings* (combat vows fueled by bones & active use), and *Bounties* (monster contracts, Bounty Marks, and the Bounty Shop).
+- **Combat (8):** *Attack*, *Strength*, *Defense*, *Ranged*, *Magic* (streamlined spellcasting with crafted & boss-drop staves), *Health*, *Blessings* (combat vows fueled by bones & active use), and *Bounties* (monster contracts, Bounty Marks, and the Bounty Shop).
 - **Gathering (6):** *Logging*, *Mining*, *Fishing*, *Hunting* (with Hunting Trophies store), *Farming* (parallel background crops that grow during any other activity or offline, with 1-click *Plant All Empty*), and *Heisting* (pickpockets, market stalls, and vaults with stealth scaling from Acrobatics).
 - **Artisan (6):** *Bonfires* (Global XP Bonfires), *Smithing* (1-ore → 1-bar smelting across 11 single-ore metals: Copper, Iron, Silverite, Cobalt, Malachite, Emerald, Aetherite, Crimsonite, Obsidian, Voidstone, and Celestial), *Cooking*, *Bowcraft*, *Crafting* (Ranged armor, Magic robes, staves, and tiered jewelry), and *Alchemy* (charged combat & skilling draughts).
 - **Support (1):** *Acrobatics* (Shadow Trials parkour with `Safe` / `Balanced` / `Reckless` stances, Quick Dash, combo streaks, and 5 permanent realm-wide passive bonuses per level).
@@ -211,4 +237,4 @@ npm run package:win      # Build unpacked Windows executable under release/
 
 ## Acknowledgments
 
-Inspired by **Melvor Idle** and classic dark-fantasy RPG progression systems. All game assets, code, and systems in Thornkeep: Age of Embers are standalone and open source.
+Inspired by **RuneScape** and classic dark-fantasy RPG progression systems. All game assets, code, and systems in Thornkeep: Age of Embers are standalone, 100% offline, and open source.
