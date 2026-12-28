@@ -393,6 +393,164 @@ export const CHALLENGES: ChallengeDef[] = [
     rewardItems: [{ itemId: 'chest_ashen', qty: 2 }],
     modifiers: { globalXpPct: 5, doublingPct: 4 },
   },
+  // v2.5 Expansion Challenges (+14)
+  {
+    id: 'ch_uniques_50',
+    title: 'Half-Vault Collector',
+    description: 'Discover 50 distinct ★ Unique monster relics.',
+    category: 'combat',
+    target: 50,
+    rewardLabel: '+4% Drop Rate & +5% Damage',
+    rewardGold: 95000,
+    rewardItems: [{ itemId: 'chest_void', qty: 3 }],
+    modifiers: { dropRatePct: 4, damagePct: 5 },
+  },
+  {
+    id: 'ch_uniques_100',
+    title: 'Hundred-Relic Sovereign',
+    description: 'Discover all 100 distinct ★ Unique relics across Thornkeep!',
+    category: 'combat',
+    target: 100,
+    rewardLabel: '+8% All Damage, +8% Drop Rate & +6% Gold',
+    rewardGold: 350000,
+    rewardItems: [{ itemId: 'chest_void', qty: 8 }, { itemId: 'mat_void_crystal', qty: 12 }],
+    modifiers: { damagePct: 8, dropRatePct: 8, goldPct: 6 },
+  },
+  {
+    id: 'ch_empower_30',
+    title: 'Runebound Vanguard',
+    description: 'Reach 30 total Equipment Slot Empowering ranks.',
+    category: 'economy',
+    target: 30,
+    rewardLabel: '+4% Damage & +3% DR',
+    rewardGold: 65000,
+    rewardItems: [{ itemId: 'mat_refine_stone', qty: 12 }],
+    modifiers: { damagePct: 4, damageReductionPct: 3 },
+  },
+  {
+    id: 'ch_empower_75',
+    title: 'Apex Runeforge',
+    description: 'Reach 75 total Equipment Slot Empowering ranks.',
+    category: 'economy',
+    target: 75,
+    rewardLabel: '+6% Damage, +4% DR & +5% ASPD',
+    rewardGold: 220000,
+    rewardItems: [{ itemId: 'mat_void_crystal', qty: 10 }],
+    modifiers: { damagePct: 6, damageReductionPct: 4, attackSpeedPct: 5 },
+  },
+  {
+    id: 'ch_shiny_25',
+    title: 'Emberforged Virtuoso',
+    description: 'Find or forge 25 Emberforged or ∞ Eternal gear pieces.',
+    category: 'economy',
+    target: 25,
+    rewardLabel: '+4% Crit Chance & +8% Crit DMG',
+    rewardGold: 85000,
+    rewardItems: [{ itemId: 'chest_ashen', qty: 4 }],
+    modifiers: { critChancePct: 4, critDamagePct: 8 },
+  },
+  {
+    id: 'ch_eternal_5',
+    title: 'Prismatic Curator',
+    description: 'Acquire 5 ∞ Eternal Artifacts across Rebirths.',
+    category: 'rebirth',
+    rebirthReq: 1,
+    target: 5,
+    rewardLabel: '+10% Global XP & +6% Double Loot',
+    rewardGold: 180000,
+    rewardRebirthShards: 120,
+    modifiers: { globalXpPct: 10, doublingPct: 6 },
+  },
+  {
+    id: 'ch_pinnacle_trio',
+    title: 'Crown of the Three',
+    description: 'Defeat all 3 Pinnacle World Bosses (Malakor, Nyxara & Aurelion).',
+    category: 'rebirth',
+    rebirthReq: 2,
+    target: 3,
+    rewardLabel: '+12% Boss DMG & +5% Drop Rate',
+    rewardGold: 320000,
+    rewardRebirthShards: 220,
+    modifiers: { bossDamagePct: 12, dropRatePct: 5 },
+  },
+  {
+    id: 'ch_dg_75',
+    title: 'Spire Demigod',
+    description: 'Reach Floor 75 in any Endless Dungeon.',
+    category: 'combat',
+    target: 75,
+    rewardLabel: '+6% Damage & +100 Max HP',
+    rewardGold: 145000,
+    rewardItems: [{ itemId: 'chest_void', qty: 4 }],
+    modifiers: { damagePct: 6, maxHpFlat: 100 },
+  },
+  {
+    id: 'ch_dg_150',
+    title: 'Endless Sovereign',
+    description: 'Reach Floor 150 in any Endless Dungeon.',
+    category: 'combat',
+    target: 150,
+    rewardLabel: '+10% Damage, +4% DR & +10% Gold',
+    rewardGold: 400000,
+    rewardItems: [{ itemId: 'chest_void', qty: 10 }],
+    modifiers: { damagePct: 10, damageReductionPct: 4, goldPct: 10 },
+  },
+  {
+    id: 'ch_salvage_500',
+    title: 'Master Foundry',
+    description: 'Salvage 500 pieces of spare equipment.',
+    category: 'economy',
+    target: 500,
+    rewardLabel: '+6% Preservation & +5% Gold',
+    rewardGold: 95000,
+    rewardItems: [{ itemId: 'mat_refine_stone', qty: 15 }],
+    modifiers: { preservationPct: 6, goldPct: 5 },
+  },
+  {
+    id: 'ch_farm_100',
+    title: 'Verdant Archon',
+    description: 'Harvest 100 Farming plots.',
+    category: 'skilling',
+    target: 100,
+    rewardLabel: '+20% Farming Yield & +10% Growth Speed',
+    rewardGold: 62000,
+    rewardItems: [{ itemId: 'seed_spirit', qty: 10 }],
+    modifiers: { farmYieldPct: 20, farmSpeedPct: 10 },
+  },
+  {
+    id: 'ch_bones_500',
+    title: 'Sanctum High Priest',
+    description: 'Offer 500 bones across all 6 bone tiers.',
+    category: 'skilling',
+    target: 500,
+    rewardLabel: '-10% Blessing Drain & +6% Global XP',
+    rewardGold: 78000,
+    rewardItems: [{ itemId: 'mat_astral_bones', qty: 15 }],
+    modifiers: { prayerCostReductionPct: 10, globalXpPct: 6 },
+  },
+  {
+    id: 'ch_pets_20',
+    title: 'Grand Menagerie',
+    description: 'Discover 20 Wild & Boss Companion Pets.',
+    category: 'economy',
+    target: 20,
+    rewardLabel: '+15% Pet Chance & +8% Global XP',
+    rewardGold: 160000,
+    rewardItems: [{ itemId: 'chest_void', qty: 3 }],
+    modifiers: { petChancePct: 15, globalXpPct: 8 },
+  },
+  {
+    id: 'ch_rb_5',
+    title: 'Fifth Ember',
+    description: 'Reach Rebirth Tier 5.',
+    category: 'rebirth',
+    rebirthReq: 1,
+    target: 5,
+    rewardLabel: '+25% Global XP & +20% Gold',
+    rewardGold: 380000,
+    rewardRebirthShards: 260,
+    modifiers: { globalXpPct: 25, goldPct: 20 },
+  },
 ];
 
 export const CHALLENGES_BY_ID: Record<string, ChallengeDef> = Object.fromEntries(
@@ -404,15 +562,32 @@ export function getChallengeProgress(state: GameState, ch: ChallengeDef): number
   switch (ch.id) {
     case 'ch_streak_25': return Math.max(state.bestKillStreak ?? 0, state.killStreak ?? 0);
     case 'ch_dg_15':
-    case 'ch_dg_40': return Math.max(0, ...Object.values(state.dungeonBestFloors ?? {}));
+    case 'ch_dg_40':
+    case 'ch_dg_75':
+    case 'ch_dg_150': return Math.max(0, ...Object.values(state.dungeonBestFloors ?? {}));
     case 'ch_core_bosses':
       return ['wb_kaelith', 'wb_vorgath', 'wb_morvane'].filter((id) => (state.bossKills[id] ?? 0) > 0).length;
     case 'ch_salvage_25':
-    case 'ch_salvage_150': return state.totalItemsSalvaged ?? 0;
+    case 'ch_salvage_150':
+    case 'ch_salvage_500': return state.totalItemsSalvaged ?? 0;
     case 'ch_refine_10':
     case 'ch_refine_20': return Math.max(0, ...Object.values(state.itemRefinement ?? {}));
-    case 'ch_shiny_10': return (state.shinyFound ?? 0) + (state.eternalFound ?? 0);
-    case 'ch_eternal_1': return state.eternalFound ?? 0;
+    case 'ch_shiny_10':
+    case 'ch_shiny_25': return (state.shinyFound ?? 0) + (state.eternalFound ?? 0);
+    case 'ch_eternal_1':
+    case 'ch_eternal_5': return state.eternalFound ?? 0;
+    case 'ch_uniques_50':
+    case 'ch_uniques_100':
+      return (state.discoveredItems ?? []).filter((id) => id.startsWith('uniq_') || id.startsWith('shiny_uniq_') || id.startsWith('eternal_uniq_')).length;
+    case 'ch_empower_30':
+    case 'ch_empower_75':
+      return Object.values(state.slotEmpowerLevels ?? {}).reduce((a, b) => a + (b ?? 0), 0);
+    case 'ch_pinnacle_trio':
+      return ['wb_malakor', 'wb_nyxara', 'wb_aurelion'].filter((id) => (state.bossKills[id] ?? 0) > 0).length;
+    case 'ch_farm_100': return state.totalFarmHarvests ?? 0;
+    case 'ch_bones_500': return state.bonesOffered ?? 0;
+    case 'ch_pets_20': return (state.ownedPets ?? []).length;
+    case 'ch_rb_5': return state.rebirthCount ?? 0;
     case 'ch_rb_ironclad_50': return cs.ironcladKills ?? 0;
     case 'ch_rb_glass_100': return cs.glassCannonKills ?? 0;
     case 'ch_rb_apex_50': return cs.apexKills ?? 0;

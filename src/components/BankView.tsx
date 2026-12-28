@@ -44,7 +44,7 @@ import { useGameStore } from '../engine/gameStore';
 import { buildChestPreviewLines, buildItemComparisonLines, getLoadoutUpgrades } from '../engine/itemHelpers';
 import { computeModifiers, getCachedUiModifiers } from '../engine/modifiers';
 import { formatSalvagePreviewLines, isSalvageableItem, ownsEternalVariant, ownsShinyOrEternalVariant } from '../engine/salvageEngine';
-import type { AutoFilterMode, BankTabRule, EquipmentSetIndex, EquipmentSlot, EquipmentTag, ItemDef, SortMode } from '../types/game';
+import type { AutoFilterMode, BankTabRule, EquipmentSetIndex, EquipmentSlot, EquipmentTag, ItemDef, LoadoutStatPriority, SortMode } from '../types/game';
 import { getGearOutfitStyle } from '../data/paintedHero';
 import { useComposedHero } from '../engine/heroCompositor';
 import { getMaterialChipMeta, ItemContextMenu, type ItemContextMenuState } from './ItemContextMenu';
@@ -216,6 +216,7 @@ export const BankView: React.FC = () => {
   const [renamingTabId, setRenamingTabId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
   const [showTagPicker, setShowTagPicker] = useState(false);
+  const [showAutoSlots, setShowAutoSlots] = useState(false);
 
   // Local Bank loadout editor index — changing gear or browsing sets in Bank NEVER changes the active combat loadout!
   const [editingSetIdx, setEditingSetIdx] = useState<EquipmentSetIndex>(state.activeEquipmentSet);
@@ -495,7 +496,46 @@ export const BankView: React.FC = () => {
               </>
             )}
           </div>
-          <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', alignItems: 'center' }}>
+            <select
+              value={state.settings.loadoutPriorities?.[safeEditingIdx] ?? 'balanced'}
+              onChange={(e) => {
+                const nextPriority = e.target.value as LoadoutStatPriority;
+                updateSettings({
+                  loadoutPriorities: {
+                    ...(state.settings.loadoutPriorities ?? {}),
+                    [safeEditingIdx]: nextPriority,
+                  },
+                });
+              }}
+              aria-label="Loadout stat priority"
+              title="Choose which stats Equip Best & Auto-Equip prioritize for this loadout"
+              style={{
+                padding: '2px 6px',
+                fontSize: 11.5,
+                borderRadius: 6,
+                background: 'var(--bg-deep)',
+                color: 'var(--gold-bright)',
+                border: '1px solid var(--border-gold)',
+              }}
+            >
+              {safeEditingIdx === 4 ? (
+                <>
+                  <option value="balanced">Priority: Balanced</option>
+                  <option value="active_skill">Priority: Active Skill Match</option>
+                  <option value="xp">Priority: Max XP</option>
+                  <option value="speed">Priority: Max Speed</option>
+                  <option value="yield">Priority: Double &amp; Preserve</option>
+                </>
+              ) : (
+                <>
+                  <option value="balanced">Priority: Balanced</option>
+                  <option value="dps">Priority: Max DPS</option>
+                  <option value="tank">Priority: Tank &amp; DR</option>
+                  <option value="loot">Priority: Loot &amp; Gold</option>
+                </>
+              )}
+            </select>
             <button
               type="button"
               className={`btn btn-sm ${editingUpgrades.count > 0 ? 'btn-emerald' : ''}`}
@@ -507,14 +547,70 @@ export const BankView: React.FC = () => {
               ▲ Equip Best{editingUpgrades.count > 0 ? ` (${editingUpgrades.count})` : ''}
             </button>
             {(state.qolUpgrades.qol_auto_equip_best ?? 0) >= 1 && (
-              <button
-                type="button"
-                className={`btn btn-sm ${state.autoEquipBestGearEnabled !== false ? 'btn-violet' : ''}`}
-                style={{ padding: '2px 8px', fontSize: 11.5 }}
-                onClick={toggleAutoEquipBestGear}
-              >
-                Auto-Equip: {state.autoEquipBestGearEnabled !== false ? 'ON' : 'OFF'}
-              </button>
+              <>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${state.autoEquipBestGearEnabled !== false ? 'btn-violet' : ''}`}
+                  style={{ padding: '2px 8px', fontSize: 11.5 }}
+                  onClick={toggleAutoEquipBestGear}
+                >
+                  Auto-Equip: {state.autoEquipBestGearEnabled !== false ? 'ON' : 'OFF'}
+                </button>
+                <div style={{ position: 'relative' }}>
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${showAutoSlots ? 'btn-gold' : ''}`}
+                    style={{ padding: '2px 8px', fontSize: 11.5 }}
+                    onClick={() => setShowAutoSlots((v) => !v)}
+                    title="Choose which equipment slots Armory Attendant is allowed to auto-swap"
+                  >
+                    <SlidersHorizontal size={11} /> Auto-Slots
+                  </button>
+                  {showAutoSlots && (
+                    <div
+                      className="panel"
+                      style={{
+                        position: 'absolute',
+                        right: 0,
+                        top: '100%',
+                        marginTop: 4,
+                        zIndex: 140,
+                        minWidth: 195,
+                        padding: '8px 10px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 5,
+                        boxShadow: '0 10px 30px rgba(0,0,0,0.65)',
+                      }}
+                    >
+                      <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--gold-bright)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <span>Auto-Equip Slots</span>
+                        <button type="button" className="btn btn-sm" style={{ padding: '1px 5px', fontSize: 10.5 }} onClick={() => setShowAutoSlots(false)}>
+                          <X size={10} />
+                        </button>
+                      </div>
+                      {[...EQUIP_SLOTS, ...TOOL_SLOTS].filter((s) => s.key !== 'potion').map(({ key, label }) => {
+                        const excluded = (state.settings.autoEquipExcludedSlots ?? []).includes(key);
+                        return (
+                          <label key={key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, cursor: 'pointer' }}>
+                            <span style={{ color: excluded ? 'var(--text-muted)' : 'var(--text-main)' }}>{label}</span>
+                            <input
+                              type="checkbox"
+                              checked={!excluded}
+                              onChange={(e) => {
+                                const cur = new Set(state.settings.autoEquipExcludedSlots ?? []);
+                                if (e.target.checked) cur.delete(key);
+                                else cur.add(key);
+                                updateSettings({ autoEquipExcludedSlots: Array.from(cur) });
+                              }}
+                            />
+                          </label>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </>
             )}
           </div>
         </div>

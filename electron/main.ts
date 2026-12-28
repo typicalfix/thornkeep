@@ -9,6 +9,8 @@ import {
   shell,
   Tray,
 } from 'electron';
+import { spawn } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -514,15 +516,26 @@ function registerIpcHandlers(): void {
         tag_name?: string;
         html_url?: string;
         published_at?: string;
-        assets?: Array<{ browser_download_url?: string; name?: string }>;
+        assets?: Array<{
+          browser_download_url?: string;
+          name?: string;
+          size?: number;
+          digest?: string;
+        }>;
       };
       const targetExt = process.platform === 'linux' ? '.AppImage' : '.exe';
       const platformAsset = data.assets?.find((a) => a.name?.endsWith(targetExt));
+      const digestRaw = platformAsset?.digest ?? '';
+      const expectedSha256 = digestRaw.startsWith('sha256:') ? digestRaw.slice(7) : undefined;
       return {
         ok: true,
         latestTag: data.tag_name ?? '',
         releaseUrl: data.html_url ?? 'https://github.com/typicalfix/thornkeep/releases/latest',
         downloadUrl: platformAsset?.browser_download_url,
+        assetName: platformAsset?.name,
+        assetSize: platformAsset?.size,
+        expectedSha256,
+        canAutoReplace: Boolean(process.env.PORTABLE_EXECUTABLE_FILE || process.env.APPIMAGE),
         publishedAt: data.published_at,
       };
     } catch (err) {
@@ -530,9 +543,150 @@ function registerIpcHandlers(): void {
     }
   });
 
+  ipcMain.handle(
+    'thornkeep:download-apply-update',
+    async (
+      event,
+      payload: { downloadUrl: string; assetName: string; expectedSha256?: string },
+    ) => {
+      const url = String(payload?.downloadUrl ?? '');
+      if (!url.startsWith('https://github.com/typicalfix/thornkeep/releases/download/')) {
+        return { ok: false, error: 'Blocked untrusted update download URL.' };
+      }
+      const safeName = path.basename(String(payload?.assetName ?? '')).replace(/[^a-zA-Z0-9._-]/g, '_');
+      if (!safeName || (!safeName.endsWith('.exe') && !safeName.endsWith('.AppImage'))) {
+        return { ok: false, error: 'Invalid update asset filename.' };
+      }
+      const sendProgress = (p: {
+        stage: string;
+        receivedBytes: number;
+        totalBytes: number;
+        pct: number;
+        message?: string;
+      }) => {
+        try {
+          event.sender.send('thornkeep:update-progress', p);
+        } catch {
+          // ignore if window closed
+        }
+      };
+
+      const tmpDir = path.join(app.getPath('temp'), 'thornkeep-update');
+      if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir, { recursive: true });
+      const tmpPath = path.join(tmpDir, `${Date.now()}-${safeName}`);
+
+      try {
+        sendProgress({ stage: 'downloading', receivedBytes: 0, totalBytes: 0, pct: 0, message: 'Connecting to GitHub...' });
+        const res = await net.fetch(url, {
+          headers: { 'User-Agent': `Thornkeep-Age-of-Embers/${app.getVersion()}` },
+        });
+        if (!res.ok || !res.body) {
+          return { ok: false, error: `Download failed (HTTP ${res.status})` };
+        }
+        const totalBytes = Number(res.headers.get('content-length') || '0') || 0;
+        const hash = crypto.createHash('sha256');
+        const ws = fs.createWriteStream(tmpPath);
+        const reader = res.body.getReader();
+        let receivedBytes = 0;
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value && value.byteLength > 0) {
+            hash.update(value);
+            await new Promise<void>((resolve, reject) => {
+              ws.write(value, (err) => (err ? reject(err) : resolve()));
+            });
+            receivedBytes += value.byteLength;
+            const pct = totalBytes > 0 ? Math.min(99, Math.round((receivedBytes / totalBytes) * 100)) : 0;
+            sendProgress({ stage: 'downloading', receivedBytes, totalBytes, pct });
+          }
+        }
+        await new Promise<void>((resolve, reject) => {
+          ws.end((err?: Error | null) => (err ? reject(err) : resolve()));
+        });
+
+        sendProgress({ stage: 'verifying', receivedBytes, totalBytes: totalBytes || receivedBytes, pct: 99, message: 'Verifying SHA-256 checksum...' });
+        const actualSha = hash.digest('hex').toLowerCase();
+        const expected = String(payload?.expectedSha256 ?? '').trim().toLowerCase();
+        if (expected && actualSha !== expected) {
+          try {
+            fs.unlinkSync(tmpPath);
+          } catch {
+            // ignore cleanup failure
+          }
+          return { ok: false, error: 'SHA-256 verification failed — download was discarded.' };
+        }
+
+        // Safe auto-swap & relaunch for packaged portable builds
+        if (process.platform === 'win32' && process.env.PORTABLE_EXECUTABLE_FILE) {
+          const targetExe = process.env.PORTABLE_EXECUTABLE_FILE;
+          const scriptPath = path.join(tmpDir, `apply-update-${Date.now()}.cmd`);
+          const cmdBody = [
+            '@echo off',
+            'timeout /t 2 /nobreak > nul',
+            `move /Y "${tmpPath}" "${targetExe}" > nul`,
+            'if errorlevel 1 (',
+            '  timeout /t 2 /nobreak > nul',
+            `  move /Y "${tmpPath}" "${targetExe}" > nul`,
+            ')',
+            `start "" "${targetExe}"`,
+            '(goto) 2>nul & del "%~f0"',
+            '',
+          ].join('\r\n');
+          fs.writeFileSync(scriptPath, cmdBody, 'utf-8');
+          sendProgress({ stage: 'applying', receivedBytes, totalBytes: receivedBytes, pct: 100, message: 'Restarting with new version...' });
+          const child = spawn('cmd.exe', ['/c', scriptPath], { detached: true, stdio: 'ignore', windowsHide: true });
+          child.unref();
+          setTimeout(() => app.exit(0), 450);
+          return { ok: true, mode: 'auto_relaunch', targetPath: targetExe };
+        }
+
+        if (process.platform === 'linux' && process.env.APPIMAGE) {
+          const targetAppImage = process.env.APPIMAGE;
+          fs.chmodSync(tmpPath, 0o755);
+          sendProgress({ stage: 'applying', receivedBytes, totalBytes: receivedBytes, pct: 100, message: 'Restarting with new AppImage...' });
+          const child = spawn(
+            'sh',
+            ['-c', 'sleep 2 && mv -f "$1" "$2" && chmod +x "$2" && "$2" &', '_', tmpPath, targetAppImage],
+            { detached: true, stdio: 'ignore' },
+          );
+          child.unref();
+          setTimeout(() => app.exit(0), 450);
+          return { ok: true, mode: 'auto_relaunch', targetPath: targetAppImage };
+        }
+
+        // Dev / unpacked fallback: copy to Downloads and reveal in folder
+        const downloadsDir = app.getPath('downloads');
+        const destPath = path.join(downloadsDir, safeName);
+        fs.copyFileSync(tmpPath, destPath);
+        if (process.platform === 'linux') fs.chmodSync(destPath, 0o755);
+        try {
+          fs.unlinkSync(tmpPath);
+        } catch {
+          // ignore
+        }
+        shell.showItemInFolder(destPath);
+        sendProgress({ stage: 'done', receivedBytes, totalBytes: receivedBytes, pct: 100, message: `Saved to ${destPath}` });
+        return { ok: true, mode: 'downloaded_folder', targetPath: destPath };
+      } catch (err) {
+        try {
+          if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+        } catch {
+          // ignore
+        }
+        logCrash('download-apply-update', err);
+        return { ok: false, error: err instanceof Error ? err.message : String(err) };
+      }
+    },
+  );
+
   ipcMain.handle('thornkeep:open-external', async (_event, url: string) => {
     const safeUrl = String(url ?? '');
-    if (!safeUrl.startsWith('https://github.com/typicalfix/thornkeep')) {
+    const allowed =
+      safeUrl.startsWith('https://github.com/typicalfix/thornkeep') ||
+      safeUrl.startsWith('https://buymeacoffee.com/');
+    if (!allowed) {
       return { ok: false, error: 'Blocked external URL' };
     }
     await shell.openExternal(safeUrl);

@@ -158,11 +158,13 @@ export interface GameStore {
   showSaveModal: boolean;
   showCharacterEditor: boolean;
   showAutoLootModal: boolean;
+  showCreditsModal: boolean;
 
   setView: (view: ViewId) => void;
   setShowSaveModal: (open: boolean) => void;
   setShowCharacterEditor: (open: boolean) => void;
   setShowAutoLootModal: (open: boolean) => void;
+  setShowCreditsModal: (open: boolean) => void;
   dismissOfflineReport: () => void;
   dismissChestResult: () => void;
   dismissToast: (id: number) => void;
@@ -320,6 +322,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   showSaveModal: false,
   showCharacterEditor: false,
   showAutoLootModal: false,
+  showCreditsModal: false,
 
   setView: (view) => set({ view }),
   setShowSaveModal: (open) => {
@@ -330,6 +333,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
   setShowCharacterEditor: (open) => set({ showCharacterEditor: open }),
   setShowAutoLootModal: (open) => set({ showAutoLootModal: open }),
+  setShowCreditsModal: (open) => set({ showCreditsModal: open }),
   dismissOfflineReport: () => set({ offlineReport: null }),
   dismissChestResult: () => set({ chestResult: null }),
   dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
@@ -651,10 +655,15 @@ export const useGameStore = create<GameStore>((set, get) => ({
         ) {
           const upgradesApplied: string[] = [];
           const unlockedSets = 1 + (state.qolUpgrades.qol_equip_sets ?? 0);
-          for (const sIdx of [0, 1, 2] as EquipmentSetIndex[]) {
+          const candidateSets: EquipmentSetIndex[] =
+            state.activeTask && unlockedSets >= 5 ? [0, 1, 2, 4] : [0, 1, 2];
+          for (const sIdx of candidateSets) {
             if (sIdx >= unlockedSets) continue;
             const eq = state.equipmentSets[sIdx];
-            const { bySlot } = getLoadoutUpgrades(state, sIdx);
+            const { bySlot } = getLoadoutUpgrades(state, sIdx, {
+              forAutoEquip: true,
+              activeSkillId: sIdx === 4 ? state.activeTask?.skillId : undefined,
+            });
             for (const [slotKey, bestId] of Object.entries(bySlot)) {
               const slot = slotKey as EquipmentSlot;
               if (!bestId || slot.startsWith('tool')) continue;
@@ -1287,6 +1296,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     consumeOwnedItem(state, itemId, count);
     const mods = computeModifiers(state);
     state.prayerPoints = Math.min(mods.maxPrayer, state.prayerPoints + Math.ceil(item.prayerRestore * 1.3) * count);
+    state.bonesOffered = (state.bonesOffered ?? 0) + count;
     const ev = createEmptyTickEvents();
     addSkillXp(state, 'prayer', Math.floor(item.prayerRestore * 6.5 * count * mods.skillXpMult('prayer')), ev);
     soundEngine.play('loot');

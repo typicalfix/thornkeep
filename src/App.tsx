@@ -70,6 +70,7 @@ export const App: React.FC = () => {
   const theme = useGameStore((s) => s.state.settings.theme);
   const oledBlack = useGameStore((s) => s.state.settings.oledBlack);
   const compactMode = useGameStore((s) => s.state.settings.compactMode);
+  const highReadability = useGameStore((s) => s.state.settings.highReadability);
   const uiScale = useGameStore((s) => s.state.settings.uiScale);
   const hasActiveRandomEvent = useGameStore((s) => Boolean(s.state.activeRandomEvent));
   const lastDailyClaimDay = useGameStore((s) => s.state.lastDailyClaimDay);
@@ -86,15 +87,21 @@ export const App: React.FC = () => {
       .catch(() => {});
   }, [initGame]);
 
-  // Apply active UI theme, compact mode & scale on <html> so dialogs & portaled tooltips inherit all
+  // Apply active UI theme, compact/readability mode & native Electron zoom (fixes tooltip & menu drift!)
   useEffect(() => {
     document.documentElement.dataset.theme = theme ?? 'thornkeep';
     document.documentElement.dataset.oled = oledBlack ? 'true' : 'false';
     document.documentElement.dataset.compact = compactMode ? 'true' : 'false';
-    const scale = Math.max(0.85, Math.min(1.4, Number(uiScale) || 1));
+    document.documentElement.dataset.readability = highReadability ? 'large' : 'normal';
+    const scale = Math.max(0.85, Math.min(1.8, Number(uiScale) || 1));
     document.documentElement.style.setProperty('--ui-scale', String(scale));
-    document.documentElement.style.zoom = String(scale);
-  }, [theme, oledBlack, compactMode, uiScale]);
+    if (window.thornkeepNative?.setZoomFactor) {
+      window.thornkeepNative.setZoomFactor(scale);
+      document.documentElement.style.zoom = '';
+    } else {
+      document.documentElement.style.zoom = String(scale);
+    }
+  }, [theme, oledBlack, compactMode, highReadability, uiScale]);
 
   // Unlock Web Audio + start gentle ambient soundtrack on first user gesture; respect mute-when-minimized
   useEffect(() => {
@@ -126,6 +133,11 @@ export const App: React.FC = () => {
           target.tagName === 'SELECT' ||
           target.isContentEditable)
       ) {
+        return;
+      }
+      if (e.key === '?') {
+        const cur = useGameStore.getState().showCreditsModal;
+        useGameStore.getState().setShowCreditsModal(!cur);
         return;
       }
       switch (e.key.toLowerCase()) {

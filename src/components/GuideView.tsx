@@ -6,6 +6,7 @@ import {
   Circle,
   Compass,
   Flame,
+  Keyboard,
   Package,
   Shield,
   Sparkles,
@@ -261,6 +262,25 @@ export const GuideView: React.FC = () => {
           </div>
         </div>
       )}
+
+      <div className="panel" style={{ padding: '12px 14px' }}>
+        <h3 style={{ margin: '0 0 8px', color: 'var(--gold-bright)', display: 'flex', alignItems: 'center', gap: 7, fontSize: 14 }}>
+          <Keyboard size={15} /> Keyboard Shortcuts (Press <code>?</code> Anytime)
+        </h3>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(155px, 1fr))', gap: 6, fontSize: 12.5, color: 'var(--text-dim)' }}>
+          <div><strong style={{ color: 'var(--text-main)' }}>H</strong> — Overview</div>
+          <div><strong style={{ color: 'var(--text-main)' }}>G</strong> — Gameplay Guide</div>
+          <div><strong style={{ color: 'var(--text-main)' }}>L</strong> — Collection Log</div>
+          <div><strong style={{ color: 'var(--text-main)' }}>C</strong> — Combat</div>
+          <div><strong style={{ color: 'var(--text-main)' }}>B</strong> — Bank &amp; Loadouts</div>
+          <div><strong style={{ color: 'var(--text-main)' }}>F</strong> — Upgrade Forge</div>
+          <div><strong style={{ color: 'var(--text-main)' }}>M</strong> — Mining</div>
+          <div><strong style={{ color: 'var(--text-main)' }}>S</strong> — Smithing</div>
+          <div><strong style={{ color: 'var(--text-main)' }}>T</strong> — Stats Breakdown</div>
+          <div><strong style={{ color: 'var(--text-main)' }}>?</strong> — Credits &amp; Hotkeys</div>
+          <div><strong style={{ color: 'var(--text-main)' }}>Esc</strong> — Close dialogs</div>
+        </div>
+      </div>
     </div>
   );
 };

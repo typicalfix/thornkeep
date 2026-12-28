@@ -71,51 +71,51 @@ export const LUCKY_DROP_TABLE: LuckyDropEntry[] = [
       weight,
     };
   }),
-  // Caches (23.9%)
-  { id: 'lk_stones', itemId: 'mat_refine_stone', label: 'Refinement Stone Bundle', category: 'cache', min: 3, max: 6, weight: 75 },
-  { id: 'lk_void_crystal', itemId: 'mat_void_crystal', label: 'Void Crystal Cache', category: 'cache', min: 1, max: 2, weight: 45 },
-  { id: 'lk_chest_crypt', itemId: 'chest_crypt', label: 'Crypt Reliquary Cache', category: 'cache', min: 1, max: 2, weight: 65 },
-  { id: 'lk_chest_ashen', itemId: 'chest_ashen', label: 'Ashen Warchest Cache', category: 'cache', min: 1, max: 2, weight: 54 },
+  // Caches
+  { id: 'lk_stones', itemId: 'mat_refine_stone', label: 'Refinement Stone Bundle', category: 'cache', min: 2, max: 4, weight: 75 },
+  { id: 'lk_void_crystal', itemId: 'mat_void_crystal', label: 'Void Crystal Cache', category: 'cache', min: 1, max: 1, weight: 45 },
+  { id: 'lk_chest_crypt', itemId: 'chest_crypt', label: 'Crypt Reliquary Cache', category: 'cache', min: 1, max: 1, weight: 65 },
+  { id: 'lk_chest_ashen', itemId: 'chest_ashen', label: 'Ashen Warchest Cache', category: 'cache', min: 1, max: 1, weight: 54 },
   // Lucky-Exclusive Relics (13.0%)
   { id: 'lk_clover_charm', itemId: 'lucky_clover_charm', label: 'Clover Ember Charm', category: 'relic', min: 1, max: 1, weight: 30 },
   { id: 'lk_fortune_signet', itemId: 'lucky_fortune_signet', label: "Fortune's Signet", category: 'relic', min: 1, max: 1, weight: 36 },
   { id: 'lk_wayfarer_cloak', itemId: 'lucky_wayfarer_cloak', label: 'Cloak of Providence', category: 'relic', min: 1, max: 1, weight: 30 },
   { id: 'lk_prism_orb', itemId: 'lucky_prism_orb', label: 'Prism of Fortune', category: 'relic', min: 1, max: 1, weight: 34 },
-  // Prismatic Jackpot (5.0%)
+  // Prismatic Jackpot
   {
     id: 'lk_jackpot_prismatic',
     label: 'Prismatic Jackpot (Emberforged Skilling/Relic · ∞ Eternal at R1+)',
     category: 'jackpot',
     min: 1,
     max: 1,
-    weight: 50,
+    weight: 32,
     isJackpot: true,
   },
 ];
 
 export const CHEST_LUCKY_TRIGGER_CHANCE: Record<string, number> = {
-  chest_wood: 0.012,
-  chest_crypt: 0.014,
-  chest_ashen: 0.016,
-  chest_void: 0.018,
+  chest_wood: 0.008,
+  chest_crypt: 0.0095,
+  chest_ashen: 0.011,
+  chest_void: 0.0125,
 };
 
 /**
- * Monster Lucky Drop trigger chance (STRICTLY < 2.0%).
- * Normal: 1.2% base · Boss / Emberborn: 1.5% base · gently scaled by Drop Rate · hard cap 1.95%.
+ * Monster Lucky Drop trigger chance (STRICTLY < 1.5%).
+ * Normal: 0.85% base · Boss / Emberborn: 1.1% base · gently scaled by Drop Rate · hard cap 1.45%.
  */
 export function getMonsterLuckyTriggerChance(
   mods: ComputedModifiers,
   isBoss = false,
   isEmberborn = false,
 ): number {
-  const base = isBoss || isEmberborn ? 0.015 : 0.012;
-  const scaled = base * (1 + Math.max(0, mods.dropRateMult - 1) * 0.25);
-  return Math.min(0.0195, Math.round(scaled * 10000) / 10000);
+  const base = isBoss || isEmberborn ? 0.011 : 0.0085;
+  const scaled = base * (1 + Math.max(0, mods.dropRateMult - 1) * 0.18);
+  return Math.min(0.0145, Math.round(scaled * 10000) / 10000);
 }
 
 export function getChestLuckyTriggerChance(chestId: string): number {
-  return Math.min(0.0195, CHEST_LUCKY_TRIGGER_CHANCE[chestId] ?? 0.012);
+  return Math.min(0.0145, CHEST_LUCKY_TRIGGER_CHANCE[chestId] ?? 0.008);
 }
 
 function ownsItemAnywhere(state: GameState, itemId: string): boolean {
@@ -192,7 +192,7 @@ export function rollLuckyDropTable(
     const eternalId = toEternalId(baseId);
     const shinyId = toShinyId(baseId);
     const canEternal = state.rebirthCount >= 1 && Boolean(ITEMS[eternalId]);
-    if (canEternal && rng() < 0.08) {
+    if (canEternal && rng() < 0.05) {
       return { itemId: eternalId, qty: 1, isJackpot: true, isEternal: true, isEmberforged: false, category: 'jackpot' };
     }
     const finalId = ITEMS[shinyId] ? shinyId : baseId;

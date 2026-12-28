@@ -14,6 +14,7 @@ import { Tooltip } from './Tooltip';
 export const AgilityView: React.FC = () => {
   const {
     state,
+    setView,
     setAgilityTrial,
     setAgilityStance,
     agilityQuickDash,
@@ -26,6 +27,7 @@ export const AgilityView: React.FC = () => {
   } = useGameStore(
     useShallow((s) => ({
       state: s.state,
+      setView: s.setView,
       setAgilityTrial: s.setAgilityTrial,
       setAgilityStance: s.setAgilityStance,
       agilityQuickDash: s.agilityQuickDash,
@@ -177,11 +179,18 @@ export const AgilityView: React.FC = () => {
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <button
             type="button"
-            className={`btn btn-sm ${state.autoEatEnabled && mods.autoEatTier > 0 ? 'btn-emerald' : ''}`}
-            onClick={toggleAutoEat}
+            className={`btn btn-sm ${mods.autoEatTier === 0 ? 'btn-gold' : state.autoEatEnabled ? 'btn-emerald' : ''}`}
+            onClick={() => (mods.autoEatTier === 0 ? setView('shop') : toggleAutoEat())}
+            title={
+              mods.autoEatTier === 0
+                ? 'Requires Auto-Heal Mastery — click to open the Upgrade Shop'
+                : 'Toggle automatic food eating during Acrobatics trials'
+            }
           >
-            <Heart size={12} /> Auto-Heal{' '}
-            {mods.autoEatTier > 0 ? `T${mods.autoEatTier} (${Math.round(mods.autoEatThresholdPct * 100)}%)` : '(Buy in Shop)'}
+            <Heart size={12} />{' '}
+            {mods.autoEatTier > 0
+              ? `Auto-Heal T${mods.autoEatTier} (${Math.round(mods.autoEatThresholdPct * 100)}%): ${state.autoEatEnabled ? 'ON' : 'OFF'}`
+              : 'Auto-Heal: Locked (Buy in Shop →)'}
           </button>
           <select
             value={state.equippedFoodId ?? ''}

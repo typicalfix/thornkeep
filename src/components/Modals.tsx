@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { FolderOpen, UserCog, X } from 'lucide-react';
+import { Coffee, Download, ExternalLink, FolderOpen, Heart, Keyboard, ShieldCheck, UserCog, X } from 'lucide-react';
+import { BUY_ME_A_COFFEE_URL, CREATOR_INFO, GITHUB_REPO_URL, SUPPORTERS, TECH_CREDITS } from '../data/credits';
 import { ITEMS } from '../data/items';
 import { SKILLS } from '../data/skills';
 import { THEMES } from '../data/themes';
@@ -173,6 +174,8 @@ const SaveSettingsDialogContent: React.FC = () => {
   const state = useGameStore((s) => s.state);
   const setShowSaveModal = useGameStore((s) => s.setShowSaveModal);
   const setShowCharacterEditor = useGameStore((s) => s.setShowCharacterEditor);
+  const setShowCreditsModal = useGameStore((s) => s.setShowCreditsModal);
+  const saveNow = useGameStore((s) => s.saveNow);
   const saveSlots = useGameStore((s) => s.saveSlots);
   const switchSaveSlot = useGameStore((s) => s.switchSaveSlot);
   const resetSlot = useGameStore((s) => s.resetSlot);
@@ -188,9 +191,47 @@ const SaveSettingsDialogContent: React.FC = () => {
   const toggleAutoFaction = useGameStore((s) => s.toggleAutoFaction);
   const [importText, setImportText] = useState('');
   const [copied, setCopied] = useState(false);
-  const [updateStatus, setUpdateStatus] = useState<{ checking: boolean; message: string; url?: string; isNewer?: boolean } | null>(null);
+  const [updateStatus, setUpdateStatus] = useState<{
+    checking: boolean;
+    message: string;
+    url?: string;
+    isNewer?: boolean;
+    downloadUrl?: string;
+    assetName?: string;
+    assetSize?: number;
+    expectedSha256?: string;
+    canAutoReplace?: boolean;
+    latestTag?: string;
+  } | null>(null);
+  const [downloadProgress, setDownloadProgress] = useState<{
+    active: boolean;
+    phase: string;
+    pct: number;
+    message: string;
+    error?: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    const bridge = window.thornkeepNative;
+    if (!bridge?.onUpdateProgress) return;
+    return bridge.onUpdateProgress((evt) => {
+      const pct = Number.isFinite(evt.pct)
+        ? Math.min(100, Math.max(0, Math.round(evt.pct)))
+        : evt.totalBytes > 0
+          ? Math.min(100, Math.round((evt.receivedBytes / evt.totalBytes) * 100))
+          : 0;
+      setDownloadProgress({
+        active: evt.stage === 'downloading' || evt.stage === 'verifying' || evt.stage === 'installing',
+        phase: evt.stage,
+        pct,
+        message: evt.message ?? evt.stage,
+        error: evt.stage === 'error',
+      });
+    });
+  }, []);
 
   const handleCheckUpdates = async () => {
+    setDownloadProgress(null);
     setUpdateStatus({ checking: true, message: 'Checking GitHub Releases...' });
     try {
       const res = window.thornkeepNative?.checkUpdates
@@ -208,14 +249,57 @@ const SaveSettingsDialogContent: React.FC = () => {
       }
       const latest = res.latestTag.replace(/^v/, '');
       const isNewer = latest !== APP_VERSION;
+      const nativeRes = res as {
+        latestTag: string;
+        releaseUrl?: string;
+        downloadUrl?: string;
+        assetName?: string;
+        assetSize?: number;
+        expectedSha256?: string;
+        canAutoReplace?: boolean;
+      };
       setUpdateStatus({
         checking: false,
         message: isNewer ? `New version available: ${res.latestTag} (you have v${APP_VERSION})` : `You're up to date (v${APP_VERSION}).`,
-        url: res.releaseUrl ?? 'https://github.com/typicalfix/thornkeep/releases/latest',
+        url: nativeRes.releaseUrl ?? 'https://github.com/typicalfix/thornkeep/releases/latest',
         isNewer,
+        downloadUrl: nativeRes.downloadUrl,
+        assetName: nativeRes.assetName,
+        assetSize: nativeRes.assetSize,
+        expectedSha256: nativeRes.expectedSha256,
+        canAutoReplace: nativeRes.canAutoReplace,
+        latestTag: nativeRes.latestTag,
       });
     } catch {
       setUpdateStatus({ checking: false, message: 'Offline or GitHub unreachable.' });
+    }
+  };
+
+  const handleDownloadAndApplyUpdate = async () => {
+    const bridge = window.thornkeepNative;
+    if (!bridge?.downloadAndApplyUpdate || !updateStatus?.downloadUrl || !updateStatus?.assetName) return;
+    setDownloadProgress({ active: true, phase: 'downloading', pct: 0, message: 'Saving progress & starting download...' });
+    try {
+      await saveNow();
+      const res = await bridge.downloadAndApplyUpdate({
+        downloadUrl: updateStatus.downloadUrl,
+        assetName: updateStatus.assetName,
+        expectedSha256: updateStatus.expectedSha256,
+      });
+      if (!res.ok) {
+        setDownloadProgress({ active: false, phase: 'error', pct: 0, message: res.error ?? 'Update failed.', error: true });
+      } else if (res.mode === 'auto_relaunch') {
+        setDownloadProgress({ active: false, phase: 'done', pct: 100, message: 'Verified! Restarting Thornkeep...' });
+      } else {
+        setDownloadProgress({
+          active: false,
+          phase: 'done',
+          pct: 100,
+          message: res.targetPath ? `Verified & saved to ${res.targetPath}` : 'Downloaded to your Downloads folder.',
+        });
+      }
+    } catch (e) {
+      setDownloadProgress({ active: false, phase: 'error', pct: 0, message: e instanceof Error ? e.message : 'Update failed.', error: true });
     }
   };
 
@@ -245,13 +329,7 @@ const SaveSettingsDialogContent: React.FC = () => {
                         : 'Empty Slot'}
                     </div>
                   </div>
-                  {updateStatus && (
-            <div style={{ fontSize: 12, color: updateStatus.isNewer ? '#5ce09d' : 'var(--text-dim)', marginBottom: 8 }}>
-              {updateStatus.message}
-            </div>
-          )}
-
-          <div style={{ display: 'flex', gap: 6 }}>
+                  <div style={{ display: 'flex', gap: 6 }}>
                     {!isCurrent && (
                       <button type="button" className="btn btn-sm btn-gold" onClick={() => void switchSaveSlot(slot)}>
                         {info?.exists ? 'Load' : 'Create'}
@@ -304,7 +382,7 @@ const SaveSettingsDialogContent: React.FC = () => {
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginBottom: 14 }}>
               <div className="scale-preset-row">
-                {[0.9, 1, 1.1, 1.2, 1.3].map((s) => {
+                {[0.9, 1, 1.15, 1.3, 1.5, 1.75].map((s) => {
                   const active = Math.abs((state.settings.uiScale || 1) - s) < 0.01;
                   return (
                     <button
@@ -321,7 +399,7 @@ const SaveSettingsDialogContent: React.FC = () => {
               <input
                 type="range"
                 min={0.85}
-                max={1.4}
+                max={1.8}
                 step={0.05}
                 value={state.settings.uiScale || 1}
                 aria-label="UI scale slider"
@@ -329,6 +407,14 @@ const SaveSettingsDialogContent: React.FC = () => {
               />
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5 }}>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>Large / High-Readability UI</span>
+                <input
+                  type="checkbox"
+                  checked={Boolean(state.settings.highReadability)}
+                  onChange={(e) => updateSettings({ highReadability: e.target.checked })}
+                />
+              </label>
               <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span>Compact Mode</span>
                 <input
@@ -626,18 +712,39 @@ const SaveSettingsDialogContent: React.FC = () => {
             >
               Check for Updates (v{APP_VERSION})
             </button>
-            {updateStatus?.isNewer && updateStatus.url && (
+            {updateStatus?.isNewer && updateStatus.downloadUrl && updateStatus.assetName && window.thornkeepNative?.downloadAndApplyUpdate && (
               <button
                 type="button"
                 className="btn btn-sm btn-emerald"
+                disabled={Boolean(downloadProgress?.active)}
+                onClick={() => void handleDownloadAndApplyUpdate()}
+              >
+                <Download size={12} /> {updateStatus.canAutoReplace ? 'Download & Auto-Update' : 'Download Update'}
+              </button>
+            )}
+            {updateStatus?.isNewer && updateStatus.url && (
+              <button
+                type="button"
+                className="btn btn-sm"
                 onClick={() => {
                   if (window.thornkeepNative?.openExternal) void window.thornkeepNative.openExternal(updateStatus.url!);
                   else window.open(updateStatus.url!, '_blank', 'noopener');
                 }}
               >
-                Open Release Page
+                <ExternalLink size={12} /> Release Page
               </button>
             )}
+            <button
+              type="button"
+              className="btn btn-sm"
+              style={{ color: '#f6d37f' }}
+              onClick={() => {
+                setShowSaveModal(false);
+                setShowCreditsModal(true);
+              }}
+            >
+              <Coffee size={12} /> Credits &amp; Support
+            </button>
             <button
               type="button"
               className="btn btn-sm"
@@ -670,6 +777,30 @@ const SaveSettingsDialogContent: React.FC = () => {
           {updateStatus && (
             <div style={{ fontSize: 12, color: updateStatus.isNewer ? '#5ce09d' : 'var(--text-dim)', marginBottom: 8 }}>
               {updateStatus.message}
+              {updateStatus.isNewer && updateStatus.expectedSha256 && (
+                <span style={{ marginLeft: 8, color: 'var(--text-muted)' }}>
+                  <ShieldCheck size={11} style={{ verticalAlign: -1 }} /> SHA-256 verified
+                </span>
+              )}
+            </div>
+          )}
+
+          {downloadProgress && (
+            <div style={{ marginBottom: 10 }}>
+              <div style={{ fontSize: 12, color: downloadProgress.error ? '#ff7c8a' : '#7cf6ff', marginBottom: 4 }}>
+                {downloadProgress.message}
+              </div>
+              {!downloadProgress.error && (
+                <div className="bar-track" style={{ height: 7 }}>
+                  <div
+                    className="bar-fill"
+                    style={{
+                      width: `${downloadProgress.pct}%`,
+                      background: 'linear-gradient(90deg, #34c27d, #7cf6ff)',
+                    }}
+                  />
+                </div>
+              )}
             </div>
           )}
 
@@ -694,6 +825,110 @@ const SaveSettingsDialog: React.FC = React.memo(() => {
   const showSaveModal = useGameStore((s) => s.showSaveModal);
   if (!showSaveModal) return null;
   return <SaveSettingsDialogContent />;
+});
+
+const CreditsDialogContent: React.FC = () => {
+  const setShowCreditsModal = useGameStore((s) => s.setShowCreditsModal);
+  const openUrl = (url: string) => {
+    if (window.thornkeepNative?.openExternal) void window.thornkeepNative.openExternal(url);
+    else window.open(url, '_blank', 'noopener');
+  };
+
+  return (
+    <DialogShell open onClose={() => setShowCreditsModal(false)}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <h2 style={{ margin: 0, fontFamily: 'var(--font-display)', color: 'var(--gold-bright)', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Coffee size={20} color="#f6d37f" /> Credits &amp; Support
+          </h2>
+          <button type="button" className="btn btn-sm" onClick={() => setShowCreditsModal(false)}>
+            <X size={14} />
+          </button>
+        </div>
+
+        <div className="panel" style={{ padding: 12, borderColor: 'var(--border-gold)' }}>
+          <div style={{ fontWeight: 800, fontSize: 14.5, color: 'var(--gold-bright)' }}>
+            {CREATOR_INFO.project} · v{APP_VERSION}
+          </div>
+          <p style={{ margin: '4px 0 10px', fontSize: 12.5, color: 'var(--text-dim)' }}>
+            {CREATOR_INFO.tagline}
+          </p>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-gold"
+              onClick={() => openUrl(BUY_ME_A_COFFEE_URL)}
+            >
+              <Coffee size={14} /> Buy Me a Coffee
+            </button>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => openUrl(GITHUB_REPO_URL)}
+            >
+              <ExternalLink size={14} /> GitHub Repository
+            </button>
+          </div>
+        </div>
+
+        <div className="panel" style={{ padding: 12 }}>
+          <div style={{ fontSize: 13, fontWeight: 700, color: '#ff9de8', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <Heart size={13} /> Supporters Wall
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {SUPPORTERS.map((sup) => (
+              <div key={sup.name} className="card" style={{ padding: '7px 10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <div>
+                  <strong style={{ fontSize: 13 }}>{sup.name}</strong>
+                  {sup.note && <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>{sup.note}</div>}
+                </div>
+                {sup.tier && <span className="badge badge-gold">{sup.tier}</span>}
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="panel" style={{ padding: 12 }}>
+          <div style={{ fontSize: 13, fontWeight: 700, color: '#7cf6ff', marginBottom: 6 }}>
+            Built With
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 6 }}>
+            {TECH_CREDITS.map((tc) => (
+              <div key={tc.name} className="card" style={{ padding: '6px 9px' }}>
+                <div style={{ fontWeight: 700, fontSize: 12.5 }}>{tc.name}</div>
+                <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>{tc.role}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="panel" style={{ padding: 12 }}>
+          <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--gold-bright)', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <Keyboard size={13} /> Keyboard Shortcuts
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 5, fontSize: 12, color: 'var(--text-dim)' }}>
+            <div><strong style={{ color: 'var(--text-main)' }}>H</strong> — Overview</div>
+            <div><strong style={{ color: 'var(--text-main)' }}>G</strong> — Gameplay Guide</div>
+            <div><strong style={{ color: 'var(--text-main)' }}>L</strong> — Collection Log</div>
+            <div><strong style={{ color: 'var(--text-main)' }}>C</strong> — Combat</div>
+            <div><strong style={{ color: 'var(--text-main)' }}>B</strong> — Bank &amp; Loadouts</div>
+            <div><strong style={{ color: 'var(--text-main)' }}>F</strong> — Upgrade Forge</div>
+            <div><strong style={{ color: 'var(--text-main)' }}>M</strong> — Mining</div>
+            <div><strong style={{ color: 'var(--text-main)' }}>S</strong> — Smithing</div>
+            <div><strong style={{ color: 'var(--text-main)' }}>T</strong> — Stats Breakdown</div>
+            <div><strong style={{ color: 'var(--text-main)' }}>?</strong> — Credits &amp; Hotkeys</div>
+            <div><strong style={{ color: 'var(--text-main)' }}>Esc</strong> — Close dialogs</div>
+          </div>
+        </div>
+      </div>
+    </DialogShell>
+  );
+};
+
+const CreditsDialog: React.FC = React.memo(() => {
+  const showCreditsModal = useGameStore((s) => s.showCreditsModal);
+  if (!showCreditsModal) return null;
+  return <CreditsDialogContent />;
 });
 
 const ToastStack: React.FC = React.memo(() => {
@@ -730,6 +965,7 @@ export const ModalsAndToasts: React.FC = React.memo(() => (
     <OfflineReportDialog />
     <ChestResultDialog />
     <SaveSettingsDialog />
+    <CreditsDialog />
     <ToastStack />
   </>
 ));

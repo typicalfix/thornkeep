@@ -39,7 +39,7 @@ import {
 } from '../engine/combatEngine';
 import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../engine/gameStore';
-import { estimateCombatSuccess, estimatePotionRemainingMs } from '../engine/itemHelpers';
+import { estimateCombatSuccess, estimatePotionRemainingMs, getRareVariantOdds } from '../engine/itemHelpers';
 import { getCachedUiModifiers } from '../engine/modifiers';
 import { REBIRTH_TRIALS_BY_ID, EMBER_ECHOES_BY_ID } from '../data/rebirthMechanics';
 import { isSalvageableItem } from '../engine/salvageEngine';
@@ -1141,11 +1141,27 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
         </div>
 
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <button type="button" className={`btn btn-sm ${state.autoEatEnabled && mods.autoEatTier > 0 && !mods.disableCombatFood ? 'btn-emerald' : ''}`} onClick={toggleAutoEat}>
+          <button
+            type="button"
+            className={`btn btn-sm ${state.autoEatEnabled && mods.autoEatTier > 0 && !mods.disableCombatFood ? 'btn-emerald' : mods.autoEatTier <= 0 && !mods.disableCombatFood ? 'btn-gold' : ''}`}
+            onClick={() => {
+              if (!mods.disableCombatFood && mods.autoEatTier <= 0) setView('shop');
+              else toggleAutoEat();
+            }}
+            title={
+              mods.disableCombatFood
+                ? 'Food is disabled by the Ironclad Rebirth Trial.'
+                : mods.autoEatTier <= 0
+                  ? 'Auto-Heal Mastery is locked — click to open the Upgrade Shop'
+                  : 'Toggle automatic food eating in combat'
+            }
+          >
             <Heart size={12} />{' '}
             {mods.disableCombatFood
               ? 'Food Disabled (Ironclad)'
-              : `Auto-Heal ${mods.autoEatTier > 0 ? `T${mods.autoEatTier} (${Math.round(mods.autoEatThresholdPct * 100)}%)` : '(Buy in Shop)'}`}
+              : mods.autoEatTier > 0
+                ? `Auto-Heal: ${state.autoEatEnabled ? 'ON' : 'OFF'} (T${mods.autoEatTier} · ${Math.round(mods.autoEatThresholdPct * 100)}%)`
+                : 'Auto-Heal: Locked (Buy in Shop →)'}
           </button>
           <select
             value={state.equippedFoodId ?? ''}
@@ -1894,25 +1910,32 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
               <p style={{ color: 'var(--text-dim)', fontSize: 13 }}>Defeat monsters or hunt beasts to collect bones.</p>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {ownedBones.map((bid) => {
-                  const item = ITEMS[bid];
-                  const qty = ownedQtyOf(bid);
-                  return (
-                    <div key={bid} className="card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <Sprite spriteKey={item.spriteKey} filter={item.spriteFilter} size={28} />
-                        <div>
-                          <div style={{ fontWeight: 700 }}>{item.name} ×{qty}</div>
-                          <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>+{Math.ceil((item.prayerRestore ?? 0) * 1.3)} Blessing Pts each</div>
+                {[...ownedBones]
+                  .sort((a, b) => (ITEMS[b]?.prayerRestore ?? 0) - (ITEMS[a]?.prayerRestore ?? 0))
+                  .map((bid) => {
+                    const item = ITEMS[bid];
+                    const qty = ownedQtyOf(bid);
+                    const ptsEach = Math.ceil((item.prayerRestore ?? 0) * 1.3);
+                    const xpEach = Math.floor((item.prayerRestore ?? 0) * 6.5 * mods.skillXpMult('prayer'));
+                    return (
+                      <div key={bid} className="card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <Sprite spriteKey={item.spriteKey} filter={item.spriteFilter} size={28} />
+                          <div>
+                            <div style={{ fontWeight: 700 }}>{item.name} ×{formatNumber(qty)}</div>
+                            <div className="tabular" style={{ fontSize: 12.5, color: 'var(--text-dim)' }}>
+                              +{ptsEach} Blessing Pts · +{formatNumber(xpEach)} XP each
+                            </div>
+                          </div>
+                        </div>
+                        <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                          <button type="button" className="btn btn-sm btn-gold" onClick={() => buryBones(bid, 1)}>Offer 1</button>
+                          <button type="button" className="btn btn-sm btn-emerald" onClick={() => buryBones(bid, 10)}>Offer 10</button>
+                          <button type="button" className="btn btn-sm btn-violet" onClick={() => buryBones(bid, qty)}>Offer All</button>
                         </div>
                       </div>
-                      <div style={{ display: 'flex', gap: 5 }}>
-                        <button type="button" className="btn btn-sm btn-gold" onClick={() => buryBones(bid, 1)}>Offer 1</button>
-                        <button type="button" className="btn btn-sm btn-emerald" onClick={() => buryBones(bid, 10)}>Offer 10</button>
-                      </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
               </div>
             )}
           </div>
@@ -1959,9 +1982,12 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                   const isAttunedModal = Boolean(
                     state.attunedBossId && WORLD_BOSSES_BY_ID[state.attunedBossId]?.monsterId === dropModalMonster.id,
                   );
+                  const uniqueCompassMult = 1 + (state.qolUpgrades.qol_unique_compass ?? 0) * 0.1;
                   const effPct = isPin
                     ? Math.min(0.95, d.chance * mods.pinnacleLuckMult * (isAttunedModal ? 1 : 0.85) * 100)
-                    : Math.min(isUnique ? 4 : 100, d.chance * mods.dropRateMult * 100);
+                    : isUnique
+                      ? Math.min(1.25, d.chance * mods.dropRateMult * uniqueCompassMult * 100)
+                      : Math.min(100, d.chance * mods.dropRateMult * 100);
                   const owned = state.bank[d.itemId] ?? 0;
                   const found = state.discoveredItems.includes(d.itemId);
                   const statsText = summarizeItemStats(item);
@@ -2002,12 +2028,43 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                         )}
                       </div>
                       <div className="tabular" style={{ textAlign: 'right', fontWeight: 700, fontSize: 12.5, color: isPin ? '#ff9de8' : effPct >= 50 ? '#5ce09d' : effPct < 5 ? '#f6d37f' : 'var(--text-main)' }}>
-                        {isPin ? `${effPct.toFixed(2)}%` : effPct >= 10 ? `${effPct.toFixed(0)}%` : `${effPct.toFixed(1)}%`}
+                        {isPin || isUnique || effPct < 2 ? `${effPct.toFixed(2)}%` : effPct >= 10 ? `${effPct.toFixed(0)}%` : `${effPct.toFixed(1)}%`}
                       </div>
                     </div>
                   );
                 })}
             </div>
+            {(() => {
+              const odds = getRareVariantOdds(state, mods);
+              const roll = dropModalMonster.isBoss ? odds.boss : odds.monster;
+              return (
+                <div
+                  className="tabular"
+                  style={{
+                    marginTop: 12,
+                    padding: '8px 12px',
+                    borderRadius: 8,
+                    background: 'rgba(255,228,132,0.08)',
+                    border: '1px solid rgba(255,228,132,0.35)',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: 8,
+                    fontSize: 12,
+                  }}
+                >
+                  <span style={{ color: '#ffe484', fontWeight: 700 }}>
+                    Gear Variant Odds ({dropModalMonster.isBoss ? 'Boss' : 'Monster'}): ✨ Emberforged {roll.shinyPct.toFixed(2)}%
+                    {!dropModalMonster.isBoss && ` (Emberborn 3×: ${odds.emberborn.shinyPct.toFixed(2)}%)`}
+                  </span>
+                  <span style={{ color: odds.eternalUnlocked ? '#7cf6ff' : 'var(--text-muted)', fontWeight: 700 }}>
+                    ∞ Eternal: {odds.eternalUnlocked ? `${roll.eternalPct.toFixed(2)}%` : '0% (Unlocks at R1)'}
+                    {odds.pityThreshold > 0 ? ` · Pity ${odds.pityCount}/${odds.pityThreshold}` : ''}
+                  </span>
+                </div>
+              );
+            })()}
           </div>
         )}
       </dialog>

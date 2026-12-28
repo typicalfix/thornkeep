@@ -1,14 +1,21 @@
-import { getEquipmentStyleTag, ITEMS } from '../data/items';
+import { ACTIONS } from '../data/actions';
+import { ALL_MONSTERS, COMBAT_ZONES } from '../data/combat';
+import { ALL_ITEMS, getEquipmentStyleTag, ITEMS } from '../data/items';
 import { getChestLuckyTriggerChance, LUCKY_DROP_TABLE } from '../data/luckyDropTable';
+import { SKILLS } from '../data/skills';
 import { computeModifiers } from './modifiers';
 import { computePlayerMaxHit, EQUIPMENT_SET_META, getCombatTriangle, isItemAllowedInSet } from './combatEngine';
 import type {
   CombatStyle,
+  ComputedModifiers,
   EquipmentSetIndex,
   EquipmentSlot,
   GameState,
   ItemDef,
+  LoadoutStatPriority,
   MonsterDef,
+  SkillId,
+  ViewId,
 } from '../types/game';
 
 export interface TooltipLine {
@@ -53,6 +60,8 @@ export function scoreItemPower(
   itemId: string | null | undefined,
   preferredStyle: CombatStyle | 'skilling' | 'flex',
   refinement = 0,
+  priority: LoadoutStatPriority = 'balanced',
+  activeSkillId?: SkillId,
 ): number {
   if (!itemId) return 0;
   const it = ITEMS[itemId];
@@ -62,17 +71,33 @@ export function scoreItemPower(
   const m = it.modifiers ?? {};
   if (preferredStyle === 'skilling') {
     if (s.toolSkill) {
-      return ((s.toolSpeedPct ?? 0) * 10 + (s.toolYieldPct ?? 0) * 14) * refMult;
+      const matchBoost = activeSkillId && s.toolSkill === activeSkillId ? 3 : 1;
+      const spdW = priority === 'speed' ? 18 : 10;
+      const yldW = priority === 'yield' ? 22 : 14;
+      return ((s.toolSpeedPct ?? 0) * spdW + (s.toolYieldPct ?? 0) * yldW) * matchBoost * refMult;
     }
+    const skillMatchXp = activeSkillId ? (m.skillXpPct?.[activeSkillId] ?? 0) : 0;
+    const skillMatchDbl = activeSkillId ? (m.skillDoublingPct?.[activeSkillId] ?? 0) : 0;
+    const skillMatchSpd = activeSkillId ? (m.skillIntervalReductionPct?.[activeSkillId] ?? 0) : 0;
+    const activeBonus =
+      priority === 'active_skill' && activeSkillId
+        ? skillMatchXp * 45 + skillMatchDbl * 48 + skillMatchSpd * 52
+        : 0;
+    const xpW = priority === 'xp' ? 42 : 20;
+    const dblW = priority === 'yield' ? 38 : 18;
+    const presW = priority === 'yield' ? 36 : 18;
+    const spdW = priority === 'speed' ? 46 : 22;
     return (
-      (m.globalXpPct ?? 0) * 20 +
-      (m.doublingPct ?? 0) * 18 +
-      (m.preservationPct ?? 0) * 18 +
-      (m.intervalReductionPct ?? 0) * 22 +
+      activeBonus +
+      (m.globalXpPct ?? 0) * xpW +
+      (m.doublingPct ?? 0) * dblW +
+      (m.preservationPct ?? 0) * presW +
+      (m.intervalReductionPct ?? 0) * spdW +
       (m.goldPct ?? 0) * 10 +
       (m.dropRatePct ?? 0) * 10 +
-      Object.values(m.skillXpPct ?? {}).reduce((a, b) => a + (b ?? 0), 0) * 6 +
-      Object.values(m.skillDoublingPct ?? {}).reduce((a, b) => a + (b ?? 0), 0) * 7
+      Object.values(m.skillXpPct ?? {}).reduce((a, b) => a + (b ?? 0), 0) * (priority === 'xp' ? 10 : 6) +
+      Object.values(m.skillDoublingPct ?? {}).reduce((a, b) => a + (b ?? 0), 0) * (priority === 'yield' ? 12 : 7) +
+      Object.values(m.skillIntervalReductionPct ?? {}).reduce((a, b) => a + (b ?? 0), 0) * (priority === 'speed' ? 14 : 7)
     );
   }
 
@@ -98,17 +123,35 @@ export function scoreItemPower(
     (s.maxHpBonus ?? 0) * 0.25 +
     (s.hazardResist ?? 0) * 0.4;
   const speedBonus = s.attackIntervalMs ? Math.max(0, (2600 - s.attackIntervalMs) * 0.14) : 0;
-  const modsScore =
+  const offMods =
     (m.damagePct ?? 0) * 5.5 +
     (m.bossDamagePct ?? 0) * 3.5 +
     (m.critChancePct ?? 0) * 4.5 +
     (m.critDamagePct ?? 0) * 2 +
-    (m.attackSpeedPct ?? 0) * 5.5 +
+    (m.attackSpeedPct ?? 0) * 5.5;
+  const defMods =
     (m.lifestealPct ?? 0) * 5 +
     (m.damageReductionPct ?? 0) * 8 +
     (m.maxHpPct ?? 0) * 2.5;
+  const lootMods =
+    (m.dropRatePct ?? 0) * 14 +
+    (m.goldPct ?? 0) * 10 +
+    (m.globalXpPct ?? 0) * 10 +
+    (m.doublingPct ?? 0) * 10;
+
+  let weighted = offense + defense + speedBonus + offMods + defMods;
+  if (priority === 'dps') {
+    weighted = (offense + speedBonus + offMods) * 1.85 + (defense + defMods) * 0.25;
+  } else if (priority === 'tank') {
+    weighted = (defense + defMods) * 2.4 + (offense + speedBonus + offMods) * 0.35;
+  } else if (priority === 'loot') {
+    weighted = lootMods * 2.2 + (offense + defense + offMods + defMods) * 0.45;
+  } else if (priority === 'xp') {
+    weighted = (m.globalXpPct ?? 0) * 28 + (offense + defense + offMods + defMods) * 0.55;
+  }
+
   const rarityBonus = it.isPinnacle ? 120 : it.isEternal ? 80 : it.isShiny ? 25 : it.uniqueDropFrom ? 18 : 0;
-  return (offense + defense + speedBonus + modsScore) * refMult + rarityBonus;
+  return weighted * refMult + rarityBonus;
 }
 
 export function getTotalOwnedPool(state: GameState): Set<string> {
@@ -130,11 +173,16 @@ export function canWearItem(state: GameState, item: ItemDef): boolean {
 export function getLoadoutUpgrades(
   state: GameState,
   setIdx: EquipmentSetIndex,
+  options?: { activeSkillId?: SkillId; forAutoEquip?: boolean },
 ): { count: number; bySlot: Partial<Record<EquipmentSlot, string>> } {
   const eq = state.equipmentSets[setIdx];
   const meta = EQUIPMENT_SET_META[setIdx];
   const style: CombatStyle | 'skilling' | 'flex' =
     meta.fixedStyle ?? (setIdx === 4 ? 'skilling' : 'flex');
+  const priority: LoadoutStatPriority =
+    state.settings.loadoutPriorities?.[setIdx] ?? (setIdx === 4 ? 'active_skill' : 'balanced');
+  const activeSkillId = options?.activeSkillId ?? state.activeTask?.skillId;
+  const excluded = new Set(options?.forAutoEquip ? (state.settings.autoEquipExcludedSlots ?? []) : []);
   const pool = getTotalOwnedPool(state);
   const bySlot: Partial<Record<EquipmentSlot, string>> = {};
   const checkSlots: EquipmentSlot[] = [
@@ -145,11 +193,15 @@ export function getLoadoutUpgrades(
   ];
 
   for (const slot of checkSlots) {
+    if (excluded.has(slot)) continue;
     const curId = eq[slot];
+    const slotStyle = slot.startsWith('tool') ? 'skilling' : style;
     const curScore = scoreItemPower(
       curId,
-      slot.startsWith('tool') ? 'skilling' : style,
+      slotStyle,
       curId ? state.itemRefinement[curId] ?? 0 : 0,
+      priority,
+      activeSkillId,
     );
     let bestId: string | null = null;
     let bestScore = curScore;
@@ -173,8 +225,10 @@ export function getLoadoutUpgrades(
       if (!isItemAllowedInSet(it, setIdx)) continue;
       const sc = scoreItemPower(
         id,
-        slot.startsWith('tool') ? 'skilling' : style,
+        slotStyle,
         state.itemRefinement[id] ?? 0,
+        priority,
+        activeSkillId,
       );
       if (sc > bestScore + 0.5) {
         bestScore = sc;
@@ -394,12 +448,121 @@ export function estimatePotionRemainingMs(state: GameState, potionId: string | n
   return Math.round(charges * perChargeMs);
 }
 
+export interface RareVariantOdds {
+  monster: { shinyPct: number; eternalPct: number };
+  emberborn: { shinyPct: number; eternalPct: number };
+  boss: { shinyPct: number; eternalPct: number };
+  chest: { shinyPct: number; eternalPct: number };
+  craft: { shinyPct: number; eternalPct: number };
+  eternalUnlocked: boolean;
+  eternalCapPct: number;
+  frenzyMult: number;
+  lensBonusPct: number;
+  dropScaleMult: number;
+  gearMult: number;
+  pityCount: number;
+  pityThreshold: number;
+}
+
+export function getRareVariantOdds(state: GameState, mods?: ComputedModifiers): RareVariantOdds {
+  const m = mods ?? computeModifiers(state);
+  const frenzyMult = state.frenzyRemainingMs > 0 ? 1.45 : 1;
+  const lensBonus = (state.qolUpgrades.qol_shiny_lens ?? 0) * 0.004;
+  const dropScaleMult = Math.max(1, m.dropRateMult * 0.5 + 0.5);
+  const gearMult = m.shinyGearChanceMult ?? 1;
+  const eternalCap = state.rebirthCount >= 12 ? 0.045 : 0.035;
+  const eternalScale =
+    state.rebirthCount >= 1 ? 0.055 * (1 + Math.min(5, state.rebirthCount - 1) * 0.1) : 0;
+
+  const calc = (baseChance: number) => {
+    const sc = Math.min(0.14, (baseChance + lensBonus) * frenzyMult * dropScaleMult * gearMult);
+    const ec = state.rebirthCount >= 1 ? Math.min(eternalCap, sc * eternalScale) : 0;
+    return {
+      shinyPct: Math.round(sc * 10000) / 100,
+      eternalPct: Math.round(ec * 10000) / 100,
+    };
+  };
+
+  const pityRank = state.qolUpgrades.qol_ember_pity ?? 0;
+  const pityThreshold = pityRank === 1 ? 140 : pityRank === 2 ? 100 : pityRank >= 3 ? 70 : 0;
+
+  return {
+    monster: calc(0.012),
+    emberborn: calc(0.012 * 3),
+    boss: calc(0.02),
+    chest: calc(0.012),
+    craft: calc(0.012),
+    eternalUnlocked: state.rebirthCount >= 1,
+    eternalCapPct: eternalCap * 100,
+    frenzyMult,
+    lensBonusPct: Math.round(lensBonus * 10000) / 100,
+    dropScaleMult: Math.round(dropScaleMult * 100) / 100,
+    gearMult: Math.round(gearMult * 100) / 100,
+    pityCount: state.emberforgedPityCounter ?? 0,
+    pityThreshold,
+  };
+}
+
+export interface SeedSourceEntry {
+  label: string;
+  targetView: ViewId;
+  detail: string;
+}
+
+const seedSourceCache = new Map<string, SeedSourceEntry[]>();
+
+export function findSeedSources(seedId: string): SeedSourceEntry[] {
+  const cached = seedSourceCache.get(seedId);
+  if (cached) return cached;
+  const sources: SeedSourceEntry[] = [];
+
+  for (const act of ACTIONS) {
+    const match =
+      act.outputs.some((o) => o.itemId === seedId) ||
+      (act.bonusOutputs ?? []).some((b) => b.itemId === seedId);
+    if (match) {
+      sources.push({
+        label: `${SKILLS[act.skillId].name}: ${act.name}`,
+        targetView: act.skillId,
+        detail: `Lv ${act.levelReq}`,
+      });
+    }
+  }
+
+  for (const m of ALL_MONSTERS) {
+    if (m.drops.some((d) => d.itemId === seedId)) {
+      const zone = COMBAT_ZONES.find((z) => z.id === m.zoneId);
+      sources.push({
+        label: m.isBoss ? `Boss: ${m.name}` : `${zone?.name ?? 'Combat'}: ${m.name}`,
+        targetView: m.isBoss ? 'bosses' : 'combat',
+        detail: `Lv ${m.combatLevel}`,
+      });
+    }
+  }
+
+  for (const it of ALL_ITEMS) {
+    if (it.kind === 'chest' && it.chestTable?.some((e) => e.itemId === seedId)) {
+      sources.push({
+        label: it.name,
+        targetView: 'bank',
+        detail: 'Chest',
+      });
+    }
+  }
+
+  const trimmed = sources.slice(0, 6);
+  seedSourceCache.set(seedId, trimmed);
+  return trimmed;
+}
+
 export function buildChestPreviewLines(chestId: string, state: GameState): TooltipLine[] {
   const chest = ITEMS[chestId];
   if (!chest || chest.kind !== 'chest' || !chest.chestTable) return [];
   const luckyPct = (getChestLuckyTriggerChance(chestId) * 100).toFixed(2);
+  const odds = getRareVariantOdds(state);
   const lines: TooltipLine[] = [
-    { text: `Rolls per chest: ${chest.chestRolls ?? 3} (+${10 + (state.qolUpgrades.qol_chest_bonus_roll ?? 0) * 15}% bonus roll)`, color: '#9aa7bd' },
+    { text: `Rolls per chest: ${chest.chestRolls ?? 3} (+${6 + (state.qolUpgrades.qol_chest_bonus_roll ?? 0) * 10}% bonus roll)`, color: '#9aa7bd' },
+    { text: `✨ Emberforged: ${odds.chest.shinyPct.toFixed(2)}% · ∞ Eternal: ${odds.eternalUnlocked ? `${odds.chest.eternalPct.toFixed(2)}%` : '0% (R1+)'}`, color: '#ffe484' },
     { text: `🍀 Lucky Table trigger: ${luckyPct}% (${LUCKY_DROP_TABLE.length} shared drops)`, color: '#5ef2d6' },
   ];
   const rare = [...chest.chestTable]

@@ -50,7 +50,7 @@ execFileSync(isWin ? 'npx.cmd' : 'npx', ['tsc', '-p', 'tsconfig.electron.json'],
 });
 
 console.log(`[dev] Starting Vite renderer at ${DEV_URL}...`);
-const vite = spawn(isWin ? 'npx.cmd' : 'npx', ['vite', '--port', '5173', '--strictPort'], {
+const vite = spawn(isWin ? 'npx.cmd' : 'npx', ['vite', '--host', '127.0.0.1', '--port', '5173', '--strictPort'], {
   stdio: 'inherit',
   shell: isWin,
 });
@@ -77,7 +77,7 @@ vite.on('exit', (code) => {
 try {
   await waitForServer(DEV_URL);
   console.log('[dev] Launching Electron (hot-reload enabled)...');
-  electron = spawn(isWin ? 'npx.cmd' : 'npx', ['electron', '.'], {
+  electron = spawn(isWin ? 'npx.cmd' : 'npx', ['electron', '.', ...process.argv.slice(2)], {
     stdio: 'inherit',
     shell: isWin,
     env: { ...process.env, VITE_DEV_SERVER_URL: DEV_URL },

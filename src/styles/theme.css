@@ -388,21 +388,22 @@ textarea {
 .titlebar-right {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
 }
 
 .titlebar-btn {
   -webkit-app-region: no-drag;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid var(--border-muted);
   border-radius: var(--radius-sm);
-  padding: 5px 10px;
+  padding: 4px 8px;
   font-size: 13px;
   font-weight: 600;
   color: var(--text-dim);
+  white-space: nowrap;
   cursor: pointer;
   transition: all 0.15s ease;
 }
@@ -416,12 +417,13 @@ textarea {
 .titlebar-brand {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 7px;
   font-family: var(--font-display);
-  font-size: 15px;
-  letter-spacing: 0.04em;
+  font-size: 14px;
+  letter-spacing: 0.03em;
   color: var(--gold-bright);
   font-weight: 700;
+  white-space: nowrap;
 }
 
 .event-pill {
@@ -2867,4 +2869,41 @@ dialog.thornkeep-dialog::backdrop {
   font-weight: 700;
   cursor: pointer;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+}
+
+/* ============ Large / High-Readability UI Mode ============ */
+:root[data-readability='large'] {
+  --text-dim: #cfd7e6;
+  --text-muted: #9aa7bf;
+  font-size: 15.5px;
+}
+
+:root[data-readability='large'] .btn,
+:root[data-readability='large'] .btn-sm {
+  font-size: 13.5px;
+  padding: 6px 11px;
+}
+
+:root[data-readability='large'] .badge {
+  font-size: 12px;
+  padding: 2px 7px;
+}
+
+:root[data-readability='large'] .card {
+  padding: 13px;
+}
+
+:root[data-readability='large'] .nav-item {
+  padding: 8px 10px;
+  font-size: 14px;
+}
+
+:root[data-readability='large'] .page-subtitle {
+  font-size: 14px;
+  line-height: 1.48;
+}
+
+:root[data-readability='large'] .av-tooltip {
+  font-size: 13px;
+  max-width: 340px;
 }

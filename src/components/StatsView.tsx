@@ -10,6 +10,7 @@ import {
   getActiveMonsterDef,
 } from '../engine/combatEngine';
 import { useGameStore } from '../engine/gameStore';
+import { getRareVariantOdds } from '../engine/itemHelpers';
 import { computeStatBreakdown, getCachedUiModifiers } from '../engine/modifiers';
 import { Sprite } from './Sprite';
 
@@ -39,6 +40,7 @@ export const StatsView: React.FC = () => {
   const estDps = Math.round(((0.675 * maxHit * sampleHitChance) / Math.max(0.5, mods.attackIntervalMs / 1000)) * 10) / 10;
   const doublePct = Math.round(mods.doublingChance('mining') * 100);
   const preservePct = Math.round(mods.preservationChance('smithing') * 100);
+  const rareOdds = useMemo(() => getRareVariantOdds(state, mods), [state, mods]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -157,6 +159,51 @@ export const StatsView: React.FC = () => {
                 <span>Raw: {m.raw}</span>
                 <span>{m.note}</span>
               </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Emberforged & Eternal Drop Odds */}
+      <div className="panel">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+          <div>
+            <h3 style={{ margin: 0, color: '#ffe484' }}>✨ Emberforged &amp; ∞ Eternal Drop Odds</h3>
+            <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>
+              Live variant roll chances based on your Drop Rate ({rareOdds.dropScaleMult}×), Catalyst Lens (+{rareOdds.lensBonusPct.toFixed(2)}%), Gear Bonus ({rareOdds.gearMult}×)
+              {rareOdds.frenzyMult > 1 ? `, and Golden Frenzy (${rareOdds.frenzyMult}×)` : ''}.
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <span className={`badge tabular ${rareOdds.eternalUnlocked ? 'badge-violet' : 'badge-gold'}`}>
+              {rareOdds.eternalUnlocked
+                ? `∞ Eternal Unlocked (Cap ${rareOdds.eternalCapPct.toFixed(1)}%)`
+                : '∞ Eternal unlocks at Rebirth 1'}
+            </span>
+            {rareOdds.pityThreshold > 0 && (
+              <span className="badge badge-safe tabular">
+                Pity: {rareOdds.pityCount} / {rareOdds.pityThreshold}
+              </span>
+            )}
+          </div>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 8 }}>
+          {[
+            { label: 'Zone Monster', data: rareOdds.monster, note: 'Standard gear drop' },
+            { label: 'Emberborn Monster', data: rareOdds.emberborn, note: '3× base variant roll' },
+            { label: 'World / Dungeon Boss', data: rareOdds.boss, note: 'Elevated boss odds' },
+            { label: 'Loot Chests', data: rareOdds.chest, note: 'Per chest gear roll' },
+            { label: 'Crafting / Forge', data: rareOdds.craft, note: 'Smithing, Crafting & Fletching' },
+          ].map((row) => (
+            <div key={row.label} className="card" style={{ padding: '8px 10px' }}>
+              <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text-main)' }}>{row.label}</div>
+              <div className="tabular" style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4, fontSize: 12.5 }}>
+                <span style={{ color: '#ffe484', fontWeight: 700 }}>✨ {row.data.shinyPct.toFixed(2)}%</span>
+                <span style={{ color: rareOdds.eternalUnlocked ? '#7cf6ff' : 'var(--text-muted)', fontWeight: 700 }}>
+                  ∞ {rareOdds.eternalUnlocked ? `${row.data.eternalPct.toFixed(2)}%` : '0%'}
+                </span>
+              </div>
+              <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>{row.note}</div>
             </div>
           ))}
         </div>

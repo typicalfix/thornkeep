@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Award, BookOpen, Flame, Heart, TreePine, Zap } from 'lucide-react';
 import { findSourceSkillForItem, getActionsForSkill } from '../data/actions';
-import { ALL_ITEMS, getPrimaryItemTag, ITEM_TAG_META, ITEMS } from '../data/items';
+import { ALL_ITEMS, canBeShiny, getPrimaryItemTag, ITEM_TAG_META, ITEMS } from '../data/items';
 import { getSkillPassiveSummary } from '../data/skillPassives';
 import { SKILLS } from '../data/skills';
 import { PRAYERS } from '../data/supportSystems';
@@ -13,6 +13,7 @@ import {
 } from '../data/xp';
 import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../engine/gameStore';
+import { getLoadoutUpgrades, getRareVariantOdds } from '../engine/itemHelpers';
 import { formatFrenzySummary, getCachedUiModifiers } from '../engine/modifiers';
 import {
   calculateSkillingSafety,
@@ -66,6 +67,12 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
   const dblPct = Math.round(mods.doublingChance(skillId) * 100);
   const intMult = mods.intervalMult(skillId);
   const dualWcUnlocked = skillId === 'woodcutting' && (state.qolUpgrades.qol_dual_wc ?? 0) >= 1;
+  const rareOdds = useMemo(() => getRareVariantOdds(state, mods), [state, mods]);
+  const skillingSetUpgrades = useMemo(() => {
+    const unlockedSets = 1 + (state.qolUpgrades.qol_equip_sets ?? 0);
+    if (unlockedSets < 5) return { count: 0 };
+    return getLoadoutUpgrades(state, 4, { activeSkillId: skillId });
+  }, [state, skillId]);
 
   const eq = state.equipmentSets[state.activeEquipmentSet];
   const potionItem = eq.potion ? ITEMS[eq.potion] : null;
@@ -164,6 +171,17 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
               </Tooltip>
               {potionItem && potionCharges > 0 && (
                 <span className="badge badge-safe">Potion: {potionItem.name} ({potionCharges})</span>
+              )}
+              {skillingSetUpgrades.count > 0 && (
+                <button
+                  type="button"
+                  className="badge badge-safe"
+                  style={{ cursor: 'pointer', background: 'rgba(52,194,125,0.16)', borderColor: 'rgba(52,194,125,0.5)' }}
+                  onClick={() => setView('bank')}
+                  title="Stronger skilling gear is available in your Bank for Set #5 (Skilling)."
+                >
+                  ▲ Skilling Gear Available ({skillingSetUpgrades.count})
+                </button>
               )}
               {(skillId === 'mining' || skillId === 'woodcutting' || skillId === 'fishing') && (() => {
                 const toolSlot = skillId === 'mining' ? 'toolPickaxe' : skillId === 'woodcutting' ? 'toolHatchet' : 'toolRod';
@@ -494,11 +512,21 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <button
                 type="button"
-                className={`btn btn-sm ${state.autoEatEnabled && mods.autoEatTier > 0 ? 'btn-emerald' : ''}`}
-                onClick={toggleAutoEat}
+                className={`btn btn-sm ${state.autoEatEnabled && mods.autoEatTier > 0 ? 'btn-emerald' : mods.autoEatTier === 0 ? 'btn-gold' : ''}`}
+                onClick={() => {
+                  if (mods.autoEatTier <= 0) setView('shop');
+                  else toggleAutoEat();
+                }}
+                title={
+                  mods.autoEatTier <= 0
+                    ? 'Auto-Heal Mastery is locked — click to open the Upgrade Shop'
+                    : 'Toggle automatic food eating when HP drops below threshold during Heisting'
+                }
               >
-                <Heart size={12} /> Auto-Heal{' '}
-                {mods.autoEatTier > 0 ? `T${mods.autoEatTier} (${Math.round(mods.autoEatThresholdPct * 100)}%)` : '(Buy in Shop)'}
+                <Heart size={12} />{' '}
+                {mods.autoEatTier > 0
+                  ? `Auto-Heal: ${state.autoEatEnabled ? 'ON' : 'OFF'} (T${mods.autoEatTier} · ${Math.round(mods.autoEatThresholdPct * 100)}%)`
+                  : 'Auto-Heal: Locked (Buy in Shop →)'}
               </button>
               <select
                 value={state.equippedFoodId ?? ''}
@@ -578,6 +606,21 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
                           {hasReq && (
                             <span className={`badge ${met ? 'badge-safe' : 'badge-lethal'}`} style={{ fontSize: 11, padding: '1px 5px' }}>
                               GEAR REQ: {SKILLS[outItem.skillReq!].name.slice(0, 3).toUpperCase()} {outItem.levelReq}
+                            </span>
+                          )}
+                          {(skillId === 'smithing' || skillId === 'crafting' || skillId === 'fletching') && canBeShiny(outItem) && (
+                            <span
+                              className="badge tabular"
+                              style={{ fontSize: 10.5, padding: '1px 5px', background: 'rgba(255,228,132,0.12)', borderColor: 'rgba(255,228,132,0.4)', color: '#ffe484' }}
+                              title={
+                                rareOdds.pityThreshold > 0
+                                  ? `Craft roll odds — Emberforged Catalyst Pity: ${rareOdds.pityCount}/${rareOdds.pityThreshold}`
+                                  : 'Live Emberforged / Eternal craft roll odds'
+                              }
+                            >
+                              ✨ {rareOdds.craft.shinyPct.toFixed(2)}%
+                              {rareOdds.eternalUnlocked ? ` / ∞ ${rareOdds.craft.eternalPct.toFixed(2)}%` : ''}
+                              {rareOdds.pityThreshold > 0 ? ` · Pity ${rareOdds.pityCount}/${rareOdds.pityThreshold}` : ''}
                             </span>
                           )}
                         </div>

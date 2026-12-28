@@ -35,9 +35,27 @@ interface ThornkeepNativeBridge {
     latestTag?: string;
     releaseUrl?: string;
     downloadUrl?: string;
+    assetName?: string;
+    assetSize?: number;
+    expectedSha256?: string;
+    canAutoReplace?: boolean;
     publishedAt?: string;
     error?: string;
   }>;
+  downloadAndApplyUpdate?: (payload: {
+    downloadUrl: string;
+    assetName: string;
+    expectedSha256?: string;
+  }) => Promise<{
+    ok: boolean;
+    mode?: 'auto_relaunch' | 'downloaded_folder';
+    targetPath?: string;
+    error?: string;
+  }>;
+  onUpdateProgress?: (
+    cb: (p: { stage: string; receivedBytes: number; totalBytes: number; pct: number; message?: string }) => void,
+  ) => () => void;
+  setZoomFactor?: (factor: number) => void;
   openExternal?: (url: string) => Promise<{ ok: boolean; error?: string }>;
   onRequestSave: (cb: () => void) => () => void;
   notifySaveComplete?: () => void;
@@ -405,7 +423,7 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
     settings: {
       ...base.settings,
       ...(parsed.settings ?? {}),
-      uiScale: Math.max(0.85, Math.min(1.4, Number(parsed.settings?.uiScale) || 1)),
+      uiScale: Math.max(0.85, Math.min(1.8, Number(parsed.settings?.uiScale) || 1)),
       pickerHideSupersededNormal: parsed.settings?.pickerHideSupersededNormal ?? true,
       pickerHideSupersededShiny: parsed.settings?.pickerHideSupersededShiny ?? false,
       pickerHideUnusable: parsed.settings?.pickerHideUnusable ?? false,
@@ -422,7 +440,12 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
       hideUnlockedAchievements: Boolean(parsed.settings?.hideUnlockedAchievements),
       muteWhenMinimized: Boolean(parsed.settings?.muteWhenMinimized),
       hideOnboardingGuide: Boolean(parsed.settings?.hideOnboardingGuide),
+      highReadability: Boolean(parsed.settings?.highReadability),
+      loadoutPriorities: parsed.settings?.loadoutPriorities ? { ...parsed.settings.loadoutPriorities } : {},
+      autoEquipExcludedSlots: Array.isArray(parsed.settings?.autoEquipExcludedSlots) ? parsed.settings.autoEquipExcludedSlots : [],
+      shopWishlist: Array.isArray(parsed.settings?.shopWishlist) ? parsed.settings.shopWishlist : [],
     },
+    bonesOffered: Math.max(0, Number(parsed.bonesOffered) || 0),
     equippedEmberEchoes: Array.isArray(parsed.equippedEmberEchoes) ? parsed.equippedEmberEchoes : [],
     activeRebirthTrials: Array.isArray(parsed.activeRebirthTrials) ? parsed.activeRebirthTrials : [],
     claimedChallenges: Array.isArray(parsed.claimedChallenges) ? parsed.claimedChallenges : [],

@@ -26,7 +26,8 @@ import { sortRecordByMode } from '../src/data/itemSort';
 import { buildItemModifierBadges, buildItemTooltipLines } from '../src/data/itemTooltip';
 import { rollContract } from '../src/data/contracts';
 import { rollRandomEvent } from '../src/data/randomEvents';
-import { FACTION_MILESTONES, factionRankFromRep, getQuestProgress, getTreasuryOfferCost, MAX_FACTION_RANK, PETS, QUESTS, REBIRTH_MILESTONES, REBIRTH_TALENTS, rebirthTalentCost, ROYAL_TREASURY_OFFERS, SHOP_UPGRADES, upgradeCost } from '../src/data/realmSystems';
+import { BUY_ME_A_COFFEE_URL, CREATOR_INFO, SUPPORTERS, TECH_CREDITS } from '../src/data/credits';
+import { FACTION_MILESTONES, factionRankFromRep, getQuestProgress, getTreasuryOfferCost, MAX_FACTION_RANK, PETS, QUESTS, REBIRTH_MILESTONES, REBIRTH_TALENTS, rebirthTalentCost, ROYAL_TREASURY_OFFERS, SHOP_UPGRADES, SHOP_UPGRADES_BY_ID, upgradeCost } from '../src/data/realmSystems';
 import { PRAYERS, SLAYER_SHOP, SLAYER_TIERS, SOVEREIGN_SHOP } from '../src/data/supportSystems';
 import { THEMES } from '../src/data/themes';
 import { getActiveWorldEvent, WORLD_EVENTS } from '../src/data/realmSystems';
@@ -68,7 +69,7 @@ import {
   resolveAutoLootAction,
   rollSalvageOutput,
 } from '../src/engine/salvageEngine';
-import { estimateCombatSuccess, getLoadoutUpgrades, getSlotEmpowerCost } from '../src/engine/itemHelpers';
+import { estimateCombatSuccess, findSeedSources, getLoadoutUpgrades, getRareVariantOdds, getSlotEmpowerCost, scoreItemPower } from '../src/engine/itemHelpers';
 import { formatFrenzySummary, FRENZY_BONUSES } from '../src/engine/modifiers';
 import {
   addItemOrAutoOpenChest,
@@ -625,7 +626,7 @@ describe('Rebirth Retention, Offline Simulation & Save Serialization', () => {
     expect(importSaveString(exportSaveString(state), 1).settings.uiScale).toBe(1.25);
 
     state.settings.uiScale = 5;
-    expect(importSaveString(exportSaveString(state), 1).settings.uiScale).toBe(1.4);
+    expect(importSaveString(exportSaveString(state), 1).settings.uiScale).toBe(1.8);
 
     state.settings.uiScale = 0.2;
     expect(importSaveString(exportSaveString(state), 1).settings.uiScale).toBe(0.85);
@@ -1335,10 +1336,10 @@ describe('Rebirth Retention, Offline Simulation & Save Serialization', () => {
     expect(Object.keys(lbState.inventory).length).toBe(0);
     expect(ev.logEntries.some((l) => l.title.includes('Collection Log'))).toBe(true);
 
-    // 6. Nerfed chest (-30%) and unique (-1% from previous effective rate, 0.4% floor, 2.5% base cap)
+    // 6. Nerfed chest (-45%) and unique (halved: 0.2% floor, 1.25% base cap)
     const wolfDrops = MONSTERS.dire_wolf.drops;
-    expect(wolfDrops.find((d) => d.itemId === 'chest_wood')!.chance).toBeCloseTo(0.07, 3);
-    expect(wolfDrops.find((d) => d.itemId === 'uniq_wolf_fang_blade')!.chance).toBeCloseTo(0.0163, 4);
+    expect(wolfDrops.find((d) => d.itemId === 'chest_wood')!.chance).toBeCloseTo(0.055, 3);
+    expect(wolfDrops.find((d) => d.itemId === 'uniq_wolf_fang_blade')!.chance).toBeCloseTo(0.0081, 4);
   });
 
   it('supports Eternal gear (+40% stats & Rebirth carry-over), Bank loadout edit isolation, and 1-to-1 unique monster sprites', () => {
@@ -2238,14 +2239,14 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     }
   });
 
-  it('enforces exact unique drop bounds (0.4%–2.5%), nerfed pet drops, and R1+ Eternal scaling', () => {
+  it('enforces exact unique drop bounds (0.2%–1.25%), nerfed pet drops, and R1+ Eternal scaling', () => {
     let uniqueCount = 0;
     for (const mon of ALL_MONSTERS) {
       for (const drop of mon.drops) {
         if (drop.itemId.startsWith('uniq_')) {
           uniqueCount++;
-          expect(drop.chance).toBeGreaterThanOrEqual(0.004);
-          expect(drop.chance).toBeLessThanOrEqual(0.025);
+          expect(drop.chance).toBeGreaterThanOrEqual(0.002);
+          expect(drop.chance).toBeLessThanOrEqual(0.0125);
         }
       }
     }
@@ -2307,9 +2308,9 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     expect(affix20!.name.length).toBeGreaterThan(0);
   });
 
-  it('keeps APP_VERSION in sync with package.json (2.4.0-beta)', () => {
+  it('keeps APP_VERSION in sync with package.json (2.5.0-beta)', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8')) as { version: string };
-    expect(APP_VERSION).toBe('2.4.0-beta');
+    expect(APP_VERSION).toBe('2.5.0-beta');
     expect(pkg.version).toBe(APP_VERSION);
   });
 
@@ -2409,13 +2410,13 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
       expect((act.bonusOutputs ?? []).some((b) => b.itemId.startsWith('sk_'))).toBe(false);
     }
 
-    // 2. Trigger odds strictly < 2% everywhere
+    // 2. Trigger odds strictly <= 1.45% everywhere
     const st = createInitialState(1);
     const mods = computeModifiers(st);
-    expect(getMonsterLuckyTriggerChance(mods, false, false)).toBeLessThan(0.02);
-    expect(getMonsterLuckyTriggerChance(mods, true, true)).toBeLessThan(0.02);
+    expect(getMonsterLuckyTriggerChance(mods, false, false)).toBeLessThanOrEqual(0.0145);
+    expect(getMonsterLuckyTriggerChance(mods, true, true)).toBeLessThanOrEqual(0.0145);
     for (const cid of ['chest_wood', 'chest_crypt', 'chest_ashen', 'chest_void']) {
-      expect(getChestLuckyTriggerChance(cid)).toBeLessThan(0.02);
+      expect(getChestLuckyTriggerChance(cid)).toBeLessThanOrEqual(0.0145);
     }
 
     // 3. All 28 skilling pieces are in Lucky Table & across the 4 chests
@@ -3232,18 +3233,33 @@ describe('Monster-Style Painted Hero System & Custom Upload', () => {
   });
 
   it('flags right-facing enemy sprites for horizontal mirroring in combat', () => {
-    expect(RIGHT_FACING_ENEMY_SPRITES.size).toBe(21);
+    expect(RIGHT_FACING_ENEMY_SPRITES.size).toBe(19);
     for (const key of RIGHT_FACING_ENEMY_SPRITES) {
       expect(SPRITE_PATHS[key], `Missing SPRITE_PATHS entry for ${key}`).toBeTruthy();
     }
     expect(shouldFlipEnemySprite('mon_bone_archer')).toBe(true);
     expect(shouldFlipEnemySprite('mon_obsidian_drake')).toBe(true);
     expect(shouldFlipEnemySprite('boss_veyla')).toBe(true);
-    expect(shouldFlipEnemySprite('mon_void_stalker')).toBe(true);
-    expect(shouldFlipEnemySprite('mon_cosmic_serpent')).toBe(true);
-    expect(shouldFlipEnemySprite('mon_banshee_cantor')).toBe(true);
-    expect(shouldFlipEnemySprite('mon_bandit_cutthroat')).toBe(false);
+    expect(shouldFlipEnemySprite('mon_bandit_cutthroat')).toBe(true);
+    expect(shouldFlipEnemySprite('mon_void_stalker')).toBe(false);
+    expect(shouldFlipEnemySprite('mon_cosmic_serpent')).toBe(false);
+    expect(shouldFlipEnemySprite('mon_banshee_cantor')).toBe(false);
     expect(shouldFlipEnemySprite('mon_cinder_archer')).toBe(false);
+  });
+
+  it('prevents chests and monsters from bypassing Logging and Bonfires', () => {
+    for (const cid of ['chest_wood', 'chest_crypt', 'chest_ashen', 'chest_void']) {
+      const table = ITEMS[cid].chestTable ?? [];
+      expect(table.some((e) => e.itemId.startsWith('log_')), `${cid} should not drop logs`).toBe(false);
+    }
+    for (const m of ALL_MONSTERS) {
+      for (const d of m.drops) {
+        if (d.itemId.startsWith('log_')) {
+          expect(d.chance, `${m.name} log drop ${d.itemId} chance too high`).toBeLessThanOrEqual(0.08);
+          expect(d.max, `${m.name} log drop ${d.itemId} max too high`).toBeLessThanOrEqual(2);
+        }
+      }
+    }
   });
 
   it('ships 6 high-resolution panoramic zone backdrops (>=1024px wide WebP) registered in SPRITE_PATHS', () => {
@@ -3369,7 +3385,7 @@ describe('Monster-Style Painted Hero System & Custom Upload', () => {
 
     // 8. Store actions: openChest('bank') isolation, undoLastSale, qol_auto_loot auto-enable, single-tag tab auto-rename
     const s = createInitialState(1, 'StoreTest');
-    s.gold = 100_000;
+    s.gold = 250_000;
     s.inventory.chest_wood = 2;
     s.bank.chest_wood = 3;
     useGameStore.setState({ state: s });
@@ -3405,5 +3421,102 @@ describe('Monster-Style Painted Hero System & Custom Upload', () => {
         }
       }
     }
+  });
+
+  it('supports v2.5 bones, repriced shop, expanded quests/challenges, loadout priorities, rare odds, seed sources & credits', () => {
+    // 1. 6-tier bone ladder & bonesOffered tracking
+    const boneIds = ['mat_bones', 'mat_crypt_bones', 'mat_ashen_bones', 'mat_dragon_bones', 'mat_void_bones', 'mat_astral_bones'];
+    const restores = boneIds.map((id) => ITEMS[id]?.prayerRestore ?? 0);
+    for (let i = 0; i < boneIds.length; i++) {
+      expect(ITEMS[boneIds[i]]?.kind, boneIds[i]).toBe('bone');
+      expect(restores[i], boneIds[i]).toBeGreaterThan(0);
+      if (i > 0) expect(restores[i]).toBeGreaterThan(restores[i - 1]);
+    }
+    const bs = createInitialState(1, 'BoneTester');
+    bs.bank.mat_crypt_bones = 5;
+    useGameStore.setState({ state: bs });
+    useGameStore.getState().buryBones('mat_crypt_bones', 3);
+    expect(useGameStore.getState().state.bonesOffered).toBe(3);
+    expect(useGameStore.getState().state.bank.mat_crypt_bones).toBe(2);
+
+    // 2. Expanded quests & challenges
+    expect(QUESTS.length).toBeGreaterThanOrEqual(78);
+    expect(CHALLENGES.length).toBeGreaterThanOrEqual(30);
+    expect(new Set(QUESTS.map((q) => q.id)).size).toBe(QUESTS.length);
+    expect(new Set(CHALLENGES.map((c) => c.id)).size).toBe(CHALLENGES.length);
+    const qs = createInitialState(1, 'QuestCheck');
+    qs.bonesOffered = 42;
+    for (const q of QUESTS) {
+      expect(Number.isFinite(getQuestProgress(qs, q)), q.id).toBe(true);
+    }
+    for (const c of CHALLENGES) {
+      expect(Number.isFinite(getChallengeProgress(qs, c)), c.id).toBe(true);
+    }
+
+    // 3. Moderate shop repricing
+    expect(upgradeCost(SHOP_UPGRADES_BY_ID.qol_autoeat, 0)).toBe(2500);
+    const trophyUpgrades = SHOP_UPGRADES.filter((u) => u.currency === 'huntingTrophies');
+    expect(trophyUpgrades.length).toBeGreaterThan(0);
+    for (const u of trophyUpgrades) {
+      expect(u.baseCost, u.id).toBeGreaterThanOrEqual(30);
+    }
+
+    // 4. Priority scoring & autoEquipExcludedSlots
+    const ps = createInitialState(1, 'PriorityTest');
+    ps.skills.attack.level = 100;
+    ps.skills.strength.level = 100;
+    ps.skills.defence.level = 100;
+    const glassSword = ALL_ITEMS.find((i) => i.slot === 'weapon' && (i.stats?.strengthBonus ?? 0) > 20);
+    const tankShield = ALL_ITEMS.find((i) => i.slot === 'offhand' && (i.stats?.damageReduction ?? 0) > 0);
+    if (glassSword) {
+      expect(scoreItemPower(glassSword.id, 'melee', 0, 'dps')).toBeGreaterThan(0);
+    }
+    if (tankShield) {
+      expect(scoreItemPower(tankShield.id, 'melee', 0, 'tank')).toBeGreaterThanOrEqual(
+        scoreItemPower(tankShield.id, 'melee', 0, 'dps'),
+      );
+    }
+    expect(scoreItemPower('sk_cook_helm', 'skilling', 0, 'active_skill', 'cooking')).toBeGreaterThan(
+      scoreItemPower('sk_cook_helm', 'skilling', 0, 'active_skill', 'fishing'),
+    );
+    // Verify autoEquipExcludedSlots blocks a slot when forAutoEquip is true
+    ps.qolUpgrades.qol_equip_sets = 4;
+    ps.equipmentSets[0].weapon = null;
+    ps.bank.bronze_sword = 1;
+    ps.settings.autoEquipExcludedSlots = ['weapon'];
+    expect(getLoadoutUpgrades(ps, 0, { forAutoEquip: true }).bySlot.weapon).toBeUndefined();
+    expect(getLoadoutUpgrades(ps, 0, { forAutoEquip: false }).bySlot.weapon).toBeTruthy();
+
+    // 5. getRareVariantOdds (R0 vs R1+, Frenzy 1.45x, pity)
+    const os = createInitialState(1, 'OddsTest');
+    const r0 = getRareVariantOdds(os);
+    expect(r0.eternalUnlocked).toBe(false);
+    expect(r0.monster.eternalPct).toBe(0);
+    expect(r0.chest.eternalPct).toBe(0);
+    os.rebirthCount = 2;
+    os.qolUpgrades.qol_ember_pity = 2;
+    os.emberforgedPityCounter = 12;
+    const r2 = getRareVariantOdds(os);
+    expect(r2.eternalUnlocked).toBe(true);
+    expect(r2.monster.eternalPct).toBeGreaterThan(0);
+    expect(r2.pityThreshold).toBe(100);
+    expect(r2.pityCount).toBe(12);
+    os.frenzyRemainingMs = 30_000;
+    const r2Frenzy = getRareVariantOdds(os);
+    expect(r2Frenzy.frenzyMult).toBe(1.45);
+    expect(r2Frenzy.monster.shinyPct).toBeGreaterThan(r2.monster.shinyPct);
+
+    // 6. findSeedSources covers every seed item
+    const seedItems = ALL_ITEMS.filter((i) => i.kind === 'seed');
+    expect(seedItems.length).toBeGreaterThanOrEqual(7);
+    for (const seed of seedItems) {
+      expect(findSeedSources(seed.id).length, `No source found for ${seed.id}`).toBeGreaterThan(0);
+    }
+
+    // 7. Credits metadata integrity
+    expect(BUY_ME_A_COFFEE_URL).toMatch(/^https:\/\/buymeacoffee\.com\//);
+    expect(CREATOR_INFO.project).toContain('Thornkeep');
+    expect(SUPPORTERS.length).toBeGreaterThan(0);
+    expect(TECH_CREDITS.length).toBeGreaterThanOrEqual(4);
   });
 });

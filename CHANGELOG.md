@@ -4,6 +4,30 @@ All notable changes to **Thornkeep: Age of Embers** are documented here. Release
 
 ---
 
+## [2.5.0-beta] — 2026-12-28
+
+> **Native Scaling, Auto-Updater, Loadout Priorities, 6-Tier Bones & Balance Pass:** Switches Electron UI scaling to crisp native `webFrame.setZoomFactor` (`85%–180%`) with High-Readability mode and zero tooltip/context-menu drift, adds opt-in in-app **Download & Auto-Update** with SHA-256 verification, introduces **per-loadout Stat Priorities** & `Auto-Slots` opt-outs, expands **Bones to 6 tiers**, adds **`+24` Quests & `+14` Challenges**, adds **Credits & Support (`?`)**, and rebalances chests, logs, Lucky Drops, and `★ Unique` drop rates.
+
+### Added — Scaling, Auto-Updater & Support
+- **Native UI Scaling (`85%–180%`) & Large / High-Readability Mode:** Uses Electron's native `webFrame.setZoomFactor` (with CSS zoom normalization fallback for browsers), expands scale presets (`90/100/115/130/150/175%`), adds the High-Readability UI toggle, and eliminates off-center drift on both `Tooltip` and `ItemContextMenu`.
+- **In-App Download & Auto-Update (100% Opt-In):** Checks GitHub Releases only when clicked, streams the update with a live progress bar, verifies the asset's **SHA-256**, auto-saves progress, and safely swaps & relaunches (`PORTABLE_EXECUTABLE_FILE` on Windows, `APPIMAGE` on Linux; Downloads + reveal fallback in dev/unpacked builds).
+- **Credits, Supporters & Hotkey Quick-Reference (`?`):** New modal accessible via the TitleBar `☕` button, Saves & Settings, or pressing **`?`** anywhere (with Buy Me a Coffee link, Supporters Wall, Tech Credits, and full `H/G/L/C/B/F/M/S/T/?/Esc` hotkey grid also shown in Gameplay Guide).
+
+### Added — Progression, Loadouts & Transparency
+- **Per-Loadout Stat Priorities & `Auto-Slots`:** Choose `Balanced`, `Max DPS`, `Tank & DR`, or `Loot & Gold` for combat sets `#1–#4`, and `Balanced`, `Active Skill Match`, `Max XP`, `Max Speed`, or `Double & Preserve` for `#5 Skilling` — plus per-slot checkboxes to exclude slots from *Armory Attendant*, and `▲ Skilling Gear Available` chips inside Skill views.
+- **6-Tier Bone Ladder & `Offer All`:** Added **Crypt Bones** (`38 pts`), **Ashen Bones** (`60 pts`), and **Astral Relic Bones** (`220 pts`) alongside Ancient, Dragon, and Void-Touched Bones; Blessings sorts strongest-first with per-bone Pts/XP readouts and **`Offer All`** beside `Offer 1` / `Offer 10`.
+- **+24 Guided Quests (`56 → 80`) & +14 Permanent Challenges (`18 → 32`):** Adds new goals across bone offerings, slot empowering, skilling outfits, and Pinnacle bosses.
+- **Live Emberforged / Eternal `%` Odds & Forge Previews:** Dedicated drop-odds panel in **Stats & Caps**, live footer odds in Combat Drop Tables, chest preview odds, craft-roll `%` + pity badges on Smithing/Crafting/Fletching cards, collapsible **How Refining & Empowering Work** guide in Forge, and explicit **Current → Next (`+1`)** stat diffs matching exact engine math.
+- **Shop Wishlist & Dynamic Farming Seed Sources:** Star upgrades in the Upgrade Shop to pin a live Gold progress bar, and view clickable 1-click **Seed Source** chips in Cultivating.
+
+### Changed & Fixed — Balance, Facing & Dev Workflow
+- **Auto-Heal UX & Shop Fix:** Unified explicit `Auto-Heal: ON / OFF` and `Auto-Heal: Locked (Buy in Shop →)` buttons across Acrobatics, Heisting, and Combat; fixed the `qol_auto_eat` → `qol_autoeat` Shop typo; moderately bumped Shop pricing (`~2.5×–3×` Gold, `~2×` Hunting Trophies, steeper multi-rank scaling; `Auto-Heal Mastery` T1 accessible at `2,500g`).
+- **Logging & Bonfire Protection + Chest/Lucky Drop Nerf:** Removed **all `log_*` drops** from all 4 chests, cut monster `log_*` drops by **80%** (capped `8%`, max `2`), lowered chest rolls (`3/4/5/6 → 2/3/3/4`), gold, nested-chest weights, and material stacks, scaled monster chest drops `×0.70 → ×0.55`, lowered chest Emberforged base odds (`1.5% → 1.2%`), and lowered Lucky Drop trigger odds (`1.45%` hard cap), cache stacks, and Prismatic Jackpot / Eternal weights.
+- **Halved Non-Pinnacle `★ Unique` Drops:** Cut every `uniq_*` base drop rate and effective cap in half (`0.4%–2.5%` → **`0.2%–1.25%`**; Pinnacle Ultra-Uniques remain `<1%` at `0.45%–0.55%`, capped at `0.95%`).
+- **Enemy Facing & Dev/TitleBar Fixes:** Fixed the 4 remaining backwards enemy sprites (`mon_void_stalker`, `mon_cosmic_serpent`, `mon_banshee_cantor`, and `mon_bandit_cutthroat`) so **100/100** enemies face left in combat; tightened TitleBar spacing so the brand stays on one crisp line at `1280px`; fixed `npm run dev` on Windows/Node 22 by binding Vite explicitly to `127.0.0.1` and forwarding CLI flags to Electron.
+
+---
+
 ## [2.4.0-beta] — 2026-12-28
 
 > **100-Enemy Expansion & UX Mega-Overhaul:** Adds **33 new bespoke hand-painted monsters & 33 exclusive `★ Unique` relics** (reaching **100 total enemies & 100 unique drops**, all integrated into Endless Dungeons & Bounties), introduces the **Ring 2 slot** and rebirth-safe **Equipment Slot Empowering (`Lv 0 → 10`)**, ships **12 new QoL upgrades**, adds a built-in **Skill Wiki modal**, **Right-Click Item Context Menu**, **Match Helm Color**, **6-tier Combat Success badges**, **10s Undo Last Sale buyback**, and dozens of clarity & bug fixes.

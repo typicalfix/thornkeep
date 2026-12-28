@@ -377,7 +377,7 @@ export function rollChestLoot(
   advanceContracts(state, 'chest', count);
   const totalWeight = chest.chestTable.reduce((s, r) => s + r.weight, 0);
   const autoChain = state.autoOpenChestsEnabled && (state.qolUpgrades.qol_auto_open_chests ?? 0) >= 1 && depth < 6;
-  const extraRollChance = 0.1 + (state.qolUpgrades.qol_chest_bonus_roll ?? 0) * 0.15;
+  const extraRollChance = 0.06 + (state.qolUpgrades.qol_chest_bonus_roll ?? 0) * 0.1;
 
   for (let i = 0; i < count; i++) {
     if (chest.chestGold) {
@@ -404,7 +404,7 @@ export function rollChestLoot(
             }
           } else if (baseIt?.slot && baseIt.kind !== 'potion') {
             for (let k = 0; k < q; k++) {
-              const finalId = rollShinyItemId(state, entry.itemId, 0.015, mods, rng, ev, `From ${chest.name}`);
+              const finalId = rollShinyItemId(state, entry.itemId, 0.012, mods, rng, ev, `From ${chest.name}`);
               const handled = tryAutoHandleLootDrop(state, finalId, 1, rng, ev, dest, false);
               if (handled.handled) {
                 if (handled.action === 'sell') {
@@ -508,6 +508,7 @@ export function addItemOrAutoOpenChest(
     if (count > 0) {
       const gained = Math.ceil(item.prayerRestore * 1.5 * 1.3) * count;
       state.prayerPoints = Math.min(mods.maxPrayer, state.prayerPoints + gained);
+      state.bonesOffered = (state.bonesOffered ?? 0) + count;
       const xp = Math.floor(item.prayerRestore * 7.5 * count * mods.skillXpMult('prayer'));
       addSkillXp(state, 'prayer', xp, ev);
       recordDiscoveredItem(state, itemId, ev);
@@ -1249,18 +1250,18 @@ function runSingleStandardAction(
   }
 
   // Lucky Find Proc (boosted by Gambler's Die QoL upgrade — toned down for calmer pop-ups!)
-  const luckyChance = 0.022 + (state.qolUpgrades.qol_lucky_charm ?? 0) * 0.01;
+  const luckyChance = 0.014 + (state.qolUpgrades.qol_lucky_charm ?? 0) * 0.006;
   if (rng() < luckyChance) {
     state.luckyFinds = (state.luckyFinds ?? 0) + 1;
-    const bonusGold = Math.floor((35 + state.skills[skillId].level * 12) * mods.goldMult);
+    const bonusGold = Math.floor((25 + state.skills[skillId].level * 8) * mods.goldMult);
     state.gold += bonusGold;
     state.totalGoldEarned += bonusGold;
     ev.goldGained += bonusGold;
     const roll = rng();
     const bonusItem =
-      roll < 0.28 ? 'mat_refine_stone'
-      : roll < 0.45 ? (state.metaCombatLevel >= 50 ? 'chest_ashen' : state.metaCombatLevel >= 22 ? 'chest_crypt' : 'chest_wood')
-      : roll < 0.76 ? 'mat_emerald'
+      roll < 0.26 ? 'mat_refine_stone'
+      : roll < 0.36 ? (state.metaCombatLevel >= 50 ? 'chest_ashen' : state.metaCombatLevel >= 22 ? 'chest_crypt' : 'chest_wood')
+      : roll < 0.72 ? 'mat_emerald'
       : 'mat_ruby';
     addItemOrAutoOpenChest(state, bonusItem, 1, mods, rng, ev, skillDest);
     ev.sounds.push('chest');

@@ -659,7 +659,7 @@ export const CollectionLogView: React.FC = () => {
                     <span className="badge badge-safe tabular">Monsters: {normalTrigger}%</span>
                     <span className="badge badge-gold tabular">Boss / Emberborn: {eliteTrigger}%</span>
                     <span className="badge badge-violet tabular">Chests: 1.20%–1.80%</span>
-                    <span className="badge tabular">Hard Cap: 1.95%</span>
+                    <span className="badge tabular">Hard Cap: 1.45%</span>
                     <span className="badge badge-safe tabular">Triggered: {state.luckyDropsFound ?? 0}×</span>
                   </div>
                 </div>

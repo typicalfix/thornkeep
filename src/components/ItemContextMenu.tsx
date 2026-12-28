@@ -62,12 +62,17 @@ export const ItemContextMenu: React.FC<ItemContextMenuProps> = ({ menu, onClose 
 
   useLayoutEffect(() => {
     if (!menu) return;
+    const cssZoom = parseFloat(document.documentElement.style.zoom || '1') || 1;
     const el = ref.current;
     const w = el?.offsetWidth ?? 214;
     const h = el?.offsetHeight ?? 240;
     const pad = 8;
-    const left = Math.max(pad, Math.min(window.innerWidth - w - pad, menu.x));
-    const top = Math.max(pad, Math.min(window.innerHeight - h - pad, menu.y));
+    const vw = window.innerWidth / cssZoom;
+    const vh = window.innerHeight / cssZoom;
+    const mx = menu.x / cssZoom;
+    const my = menu.y / cssZoom;
+    const left = Math.max(pad, Math.min(vw - w - pad, mx));
+    const top = Math.max(pad, Math.min(vh - h - pad, my));
     setCoords({ left, top });
   }, [menu]);
 

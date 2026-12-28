@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { SlidersHorizontal } from 'lucide-react';
+import { SlidersHorizontal, Star } from 'lucide-react';
 import { ARTISAN_THREAD_EXCHANGE_COST, SKILLING_PIECE_IDS } from '../data/luckyDropTable';
 import { ITEMS } from '../data/items';
 import { getTreasuryOfferCost, ROYAL_TREASURY_OFFERS, SHOP_UPGRADES, upgradeCost } from '../data/realmSystems';
@@ -9,15 +9,21 @@ import { useGameStore } from '../engine/gameStore';
 import { Sprite } from './Sprite';
 
 export const ShopView: React.FC = () => {
-  const { state, buyShopUpgrade, buyTreasuryOffer, setShowAutoLootModal, claimSkillingPieceWithThreads } = useGameStore(
+  const { state, buyShopUpgrade, buyTreasuryOffer, setShowAutoLootModal, claimSkillingPieceWithThreads, updateSettings } = useGameStore(
     useShallow((s) => ({
       state: s.state,
       buyShopUpgrade: s.buyShopUpgrade,
       buyTreasuryOffer: s.buyTreasuryOffer,
       setShowAutoLootModal: s.setShowAutoLootModal,
       claimSkillingPieceWithThreads: s.claimSkillingPieceWithThreads,
+      updateSettings: s.updateSettings,
     })),
   );
+  const wishlist = state.settings.shopWishlist ?? [];
+  const toggleWishlist = (id: string) => {
+    const next = wishlist.includes(id) ? wishlist.filter((x) => x !== id) : [...wishlist, id];
+    updateSettings({ shopWishlist: next });
+  };
   const qol = SHOP_UPGRADES.filter((u) => u.store === 'qol');
   const hunting = SHOP_UPGRADES.filter((u) => u.store === 'hunting');
   const [qolCat, setQolCat] = useState<'all' | 'automation' | 'crafting' | 'combat' | 'luck' | 'capacity'>('all');
@@ -55,6 +61,41 @@ export const ShopView: React.FC = () => {
         </div>
       </div>
 
+      {wishlist.length > 0 && (
+        <div className="panel" style={{ marginBottom: 14, padding: '10px 14px', borderColor: 'rgba(242,204,118,0.55)' }}>
+          <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--gold-bright)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 8 }}>
+            ★ Wishlist — Saving Up For ({wishlist.length})
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: 8 }}>
+            {wishlist.map((wid) => {
+              const wu = SHOP_UPGRADES.find((x) => x.id === wid);
+              if (!wu) return null;
+              const bucket = wu.store === 'qol' ? state.qolUpgrades : state.huntingUpgrades;
+              const cur = bucket[wid] ?? 0;
+              const maxed = cur >= wu.maxLevel;
+              const cost = upgradeCost(wu, cur);
+              const have = wu.currency === 'gold' ? state.gold : state.huntingTrophies;
+              const pct = maxed ? 100 : Math.min(100, Math.round((have / Math.max(1, cost)) * 100));
+              return (
+                <div key={wid} className="card" style={{ padding: '7px 10px', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, fontSize: 12.5 }}>
+                    <strong style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{wu.name}</strong>
+                    <button type="button" className="btn btn-sm" style={{ padding: '1px 5px', fontSize: 10.5 }} onClick={() => toggleWishlist(wid)}>✕</button>
+                  </div>
+                  <div className="bar-track" style={{ height: 5 }}>
+                    <div className="bar-fill" style={{ width: `${pct}%`, background: pct >= 100 ? 'var(--emerald)' : 'var(--gold-bright)' }} />
+                  </div>
+                  <div className="tabular" style={{ fontSize: 11, color: pct >= 100 ? '#6ef0b4' : 'var(--text-dim)', display: 'flex', justifyContent: 'space-between' }}>
+                    <span>{maxed ? 'MAXED ✓' : `${formatNumber(have)} / ${formatNumber(cost)}${wu.currency === 'gold' ? 'g' : ' T'}`}</span>
+                    <span>{pct}%</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       <div className="grid-2">
         <div className="panel">
           <h3 style={{ margin: '0 0 8px', color: 'var(--gold-bright)' }}>Quality-of-Life Upgrades (Gold)</h3>
@@ -85,7 +126,7 @@ export const ShopView: React.FC = () => {
               const maxed = cur >= u.maxLevel || unlockedViaBounty;
               const cost = upgradeCost(u, cur);
               const statusPill = (() => {
-                if (u.id === 'qol_auto_eat' && cur > 0) return { label: state.autoEatEnabled ? 'ACTIVE: ON' : 'PAUSED: OFF', on: state.autoEatEnabled };
+                if (u.id === 'qol_autoeat' && cur > 0) return { label: state.autoEatEnabled ? 'ACTIVE: ON' : 'PAUSED: OFF', on: state.autoEatEnabled };
                 if (u.id === 'qol_auto_loot' && cur > 0) return { label: `ROUTE: ${state.lootRouteMode.toUpperCase()}`, on: state.lootRouteMode !== 'loot_box' };
                 if (u.id === 'qol_auto_open_chests' && cur > 0) return { label: state.autoOpenChestsEnabled ? 'ACTIVE: ON' : 'PAUSED: OFF', on: state.autoOpenChestsEnabled };
                 if (u.id === 'qol_auto_bury' && cur > 0) return { label: state.autoBuryBonesEnabled ? 'ACTIVE: ON' : 'PAUSED: OFF', on: state.autoBuryBonesEnabled };
@@ -127,6 +168,16 @@ export const ShopView: React.FC = () => {
                         <SlidersHorizontal size={12} /> Rules
                       </button>
                     )}
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      style={{ padding: '4px 6px' }}
+                      onClick={() => toggleWishlist(u.id)}
+                      title={wishlist.includes(u.id) ? 'Remove from Wishlist' : 'Pin to Wishlist to track saving progress'}
+                      aria-label={`Wishlist ${u.name}`}
+                    >
+                      <Star size={12} fill={wishlist.includes(u.id) ? '#f2cc76' : 'none'} color={wishlist.includes(u.id) ? '#f2cc76' : 'var(--text-muted)'} />
+                    </button>
                     <button
                       type="button"
                       className="btn btn-sm btn-gold"

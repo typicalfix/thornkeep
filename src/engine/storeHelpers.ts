@@ -119,6 +119,7 @@ export function autoBuryExistingBones(
       delete bag[id];
       const restore = Math.ceil(it.prayerRestore * 1.5 * 1.3) * qty;
       state.prayerPoints = Math.min(mods.maxPrayer, state.prayerPoints + restore);
+      state.bonesOffered = (state.bonesOffered ?? 0) + qty;
       addSkillXp(state, 'prayer', Math.floor(it.prayerRestore * 7.5 * qty * mods.skillXpMult('prayer')));
       totalBones += qty;
       totalPrayer += restore;

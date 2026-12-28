@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BookOpen, Compass, Minus, Music, Palette, Plus, Save, Settings, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import { BookOpen, Coffee, Compass, Minus, Music, Palette, Plus, Save, Settings, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import { ALL_ITEMS, ITEMS } from '../data/items';
 import { getActiveWorldEvent, WORLD_EVENTS } from '../data/realmSystems';
 import { THEMES, THEMES_BY_ID } from '../data/themes';
@@ -47,6 +47,7 @@ export const TitleBar: React.FC = React.memo(() => {
   const saveNow = useGameStore((s) => s.saveNow);
   const updateSettings = useGameStore((s) => s.updateSettings);
   const setShowSaveModal = useGameStore((s) => s.setShowSaveModal);
+  const setShowCreditsModal = useGameStore((s) => s.setShowCreditsModal);
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -64,9 +65,9 @@ export const TitleBar: React.FC = React.memo(() => {
     updateSettings({ theme: next.id });
   };
 
-  const curScale = Math.max(0.85, Math.min(1.4, Number(uiScale) || 1));
+  const curScale = Math.max(0.85, Math.min(1.8, Number(uiScale) || 1));
   const bumpScale = (delta: number) => {
-    const next = Math.round(Math.max(0.85, Math.min(1.4, curScale + delta)) * 100) / 100;
+    const next = Math.round(Math.max(0.85, Math.min(1.8, curScale + delta)) * 100) / 100;
     updateSettings({ uiScale: next });
   };
   const rebirthCheck = useMemo(
@@ -261,7 +262,7 @@ export const TitleBar: React.FC = React.memo(() => {
               type="button"
               className="titlebar-btn"
               onClick={() => bumpScale(0.1)}
-              disabled={curScale >= 1.4}
+              disabled={curScale >= 1.8}
               aria-label="Increase UI size"
               style={{ padding: '5px 7px' }}
             >
@@ -321,6 +322,22 @@ export const TitleBar: React.FC = React.memo(() => {
         >
           {soundEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
         </button>
+        <Tooltip
+          title="Credits & Support"
+          subtitle="Buy Me a Coffee, Supporters & Hotkeys"
+          accent="#f6d37f"
+          lines={['Support offline development, view community supporters, tech credits, and keyboard shortcuts.']}
+        >
+          <button
+            type="button"
+            className="titlebar-btn"
+            onClick={() => setShowCreditsModal(true)}
+            aria-label="Open Credits and Support"
+            style={{ color: '#f6d37f', padding: '5px 8px' }}
+          >
+            <Coffee size={14} />
+          </button>
+        </Tooltip>
         <button
           type="button"
           className="titlebar-btn"

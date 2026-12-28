@@ -31,19 +31,26 @@ export const Tooltip: React.FC<TooltipProps> = ({
       const el = triggerRef.current;
       const tip = tipRef.current;
       if (!el) return;
+      const cssZoom = parseFloat(document.documentElement.style.zoom || '1') || 1;
       const rect = el.getBoundingClientRect();
+      const vw = window.innerWidth / cssZoom;
+      const vh = window.innerHeight / cssZoom;
+      const rLeft = rect.left / cssZoom;
+      const rTop = rect.top / cssZoom;
+      const rBottom = rect.bottom / cssZoom;
+      const rWidth = rect.width / cssZoom;
       const tipW = tip?.offsetWidth ?? 260;
       const tipH = tip?.offsetHeight ?? 90;
       const pad = 10;
 
-      let top = rect.bottom + 8;
-      if (top + tipH > window.innerHeight - pad) {
-        top = Math.max(pad, rect.top - tipH - 8);
+      let top = rBottom + 8;
+      if (top + tipH > vh - pad) {
+        top = Math.max(pad, rTop - tipH - 8);
       }
-      let left = rect.left + rect.width / 2 - tipW / 2;
+      let left = rLeft + rWidth / 2 - tipW / 2;
       if (left < pad) left = pad;
-      if (left + tipW > window.innerWidth - pad) {
-        left = Math.max(pad, window.innerWidth - tipW - pad);
+      if (left + tipW > vw - pad) {
+        left = Math.max(pad, vw - tipW - pad);
       }
       setPos({ top, left });
     };

@@ -782,7 +782,11 @@ export interface QuestDef {
     | 'farm_harvests'
     | 'agility_trials'
     | 'goblin_kills'
-    | 'rebirth_count';
+    | 'rebirth_count'
+    | 'slot_empower_total'
+    | 'skilling_pieces_count'
+    | 'bone_offerings'
+    | 'pinnacle_boss_kills';
   skillId?: SkillId;
   bossId?: string;
   rebirthReq?: number;
@@ -949,6 +953,16 @@ export interface ToastItem {
   createdAt: number;
 }
 
+export type LoadoutStatPriority =
+  | 'balanced'
+  | 'dps'
+  | 'tank'
+  | 'loot'
+  | 'xp'
+  | 'speed'
+  | 'yield'
+  | 'active_skill';
+
 export interface GameSettings {
   theme: ThemeId;
   uiScale: number;
@@ -981,6 +995,10 @@ export interface GameSettings {
   hideUnlockedAchievements?: boolean;
   muteWhenMinimized?: boolean;
   hideOnboardingGuide?: boolean;
+  highReadability?: boolean;
+  loadoutPriorities?: Partial<Record<EquipmentSetIndex, LoadoutStatPriority>>;
+  autoEquipExcludedSlots?: EquipmentSlot[];
+  shopWishlist?: string[];
 }
 
 export interface EquipmentLoadout {
@@ -1208,6 +1226,7 @@ export interface GameState {
   totalDeaths: number;
   totalActionsCompleted: number;
   totalFarmHarvests: number;
+  bonesOffered?: number;
   totalTimePlayedRebirthMs: number;
 
   // Fun & Momentum Gameplay Systems

@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webFrame } from 'electron';
 
 export interface SaveSlotSummary {
   slot: number;
@@ -65,9 +65,38 @@ const thornkeepNative = {
       latestTag?: string;
       releaseUrl?: string;
       downloadUrl?: string;
+      assetName?: string;
+      assetSize?: number;
+      expectedSha256?: string;
+      canAutoReplace?: boolean;
       publishedAt?: string;
       error?: string;
     }>,
+  downloadAndApplyUpdate: (payload: {
+    downloadUrl: string;
+    assetName: string;
+    expectedSha256?: string;
+  }) =>
+    ipcRenderer.invoke('thornkeep:download-apply-update', payload) as Promise<{
+      ok: boolean;
+      mode?: 'auto_relaunch' | 'downloaded_folder';
+      targetPath?: string;
+      error?: string;
+    }>,
+  onUpdateProgress: (
+    cb: (p: { stage: string; receivedBytes: number; totalBytes: number; pct: number; message?: string }) => void,
+  ) => {
+    const handler = (
+      _e: Electron.IpcRendererEvent,
+      p: { stage: string; receivedBytes: number; totalBytes: number; pct: number; message?: string },
+    ) => cb(p);
+    ipcRenderer.on('thornkeep:update-progress', handler);
+    return () => ipcRenderer.removeListener('thornkeep:update-progress', handler);
+  },
+  setZoomFactor: (factor: number) => {
+    const clamped = Math.max(0.85, Math.min(1.8, Number(factor) || 1));
+    webFrame.setZoomFactor(clamped);
+  },
   openExternal: (url: string) =>
     ipcRenderer.invoke('thornkeep:open-external', url) as Promise<{
       ok: boolean;

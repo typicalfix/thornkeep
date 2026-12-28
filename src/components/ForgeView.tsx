@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Flame, Hammer, Search, Sparkles } from 'lucide-react';
+import { Flame, Hammer, HelpCircle, Search, Sparkles } from 'lucide-react';
 import {
   EQUIPMENT_TAG_META,
   getEquipmentStyleTag,
@@ -38,6 +38,7 @@ export const ForgeView: React.FC = () => {
   const [sortBy, setSortBy] = useState<'default' | 'rarity' | 'level' | 'power' | 'name'>('default');
   const [styleFilter, setStyleFilter] = useState<'all' | EquipmentTag>('all');
   const [query, setQuery] = useState('');
+  const [showHowItWorks, setShowHowItWorks] = useState(false);
 
   const stones = getOwnedQty(state, 'mat_refine_stone');
   const voidCrystals = getOwnedQty(state, 'mat_void_crystal');
@@ -157,22 +158,54 @@ export const ForgeView: React.FC = () => {
       </div>
 
       {/* Forge Mode Tabs */}
-      <div style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className={`btn ${forgeTab === 'refine' ? 'btn-gold' : ''}`}
+            onClick={() => setForgeTab('refine')}
+          >
+            <Hammer size={14} /> Gear Refinement &amp; Infusion
+          </button>
+          <button
+            type="button"
+            className={`btn ${forgeTab === 'empower' ? 'btn-violet' : ''}`}
+            onClick={() => setForgeTab('empower')}
+          >
+            <Sparkles size={14} /> Slot Empowering (Rebirth-Safe)
+          </button>
+        </div>
         <button
           type="button"
-          className={`btn ${forgeTab === 'refine' ? 'btn-gold' : ''}`}
-          onClick={() => setForgeTab('refine')}
+          className={`btn btn-sm ${showHowItWorks ? 'btn-gold' : ''}`}
+          onClick={() => setShowHowItWorks((v) => !v)}
         >
-          <Hammer size={14} /> Gear Refinement &amp; Infusion
-        </button>
-        <button
-          type="button"
-          className={`btn ${forgeTab === 'empower' ? 'btn-violet' : ''}`}
-          onClick={() => setForgeTab('empower')}
-        >
-          <Sparkles size={14} /> Slot Empowering (Rebirth-Safe)
+          <HelpCircle size={13} /> How Refining &amp; Empowering Work
         </button>
       </div>
+
+      {showHowItWorks && (
+        <div className="panel" style={{ marginBottom: 14, borderColor: 'var(--border-gold)', fontSize: 12.5, lineHeight: 1.55 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12 }}>
+            <div>
+              <strong style={{ color: 'var(--gold-bright)' }}>Item Refinement (+1 → +{maxRef})</strong>
+              <ul style={{ margin: '4px 0 0', paddingLeft: 16, color: 'var(--text-dim)' }}>
+                <li>Each rank boosts Offense stats by <strong>+2.5%</strong>, Defence &amp; Max HP by <strong>+4%</strong>, and flat DR by <strong>+0.12%</strong>.</li>
+                <li>Uses <strong>Refinement Stones</strong> (from Salvaging, Chests, Quests, Daily Tribute) + Gold.</li>
+                <li><strong>Rebirth behavior:</strong> Normal &amp; Emberforged gear reset on Rebirth, while <strong>∞ Eternal &amp; ❖ Pinnacle</strong> gear keep their Forge rank permanently!</li>
+              </ul>
+            </div>
+            <div>
+              <strong style={{ color: '#d8beff' }}>Slot Empowering (Rank 0 → 10)</strong>
+              <ul style={{ margin: '4px 0 0', paddingLeft: 16, color: 'var(--text-dim)' }}>
+                <li>Empowers the <strong>equipment slot itself</strong> across all 5 loadouts (+2% base stats per rank, up to +20%).</li>
+                <li>Stacks multiplicatively with Item Refinement and applies to every item you wear in that slot.</li>
+                <li><strong>100% Rebirth-safe:</strong> Slot ranks never reset!</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      )}
 
       {forgeTab === 'empower' ? (
         <div className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -449,6 +482,35 @@ export const ForgeView: React.FC = () => {
                     <span key={b} className="item-stat-pill mod tabular">{b}</span>
                   ))}
                 </div>
+
+                {/* Explicit Before → After (+1) stat diff preview */}
+                {!maxed && (() => {
+                  const st = item.stats;
+                  if (!st) return null;
+                  const off0 = 1 + ref * 0.025;
+                  const off1 = 1 + (ref + 1) * 0.025;
+                  const def0 = 1 + ref * 0.04;
+                  const def1 = 1 + (ref + 1) * 0.04;
+                  const diffs: string[] = [];
+                  if (st.attackBonus) diffs.push(`ATK ${Math.floor(st.attackBonus * off0)}→${Math.floor(st.attackBonus * off1)}`);
+                  if (st.strengthBonus) diffs.push(`STR ${Math.floor(st.strengthBonus * off0)}→${Math.floor(st.strengthBonus * off1)}`);
+                  if (st.rangedAttack) diffs.push(`R.ATK ${Math.floor(st.rangedAttack * off0)}→${Math.floor(st.rangedAttack * off1)}`);
+                  if (st.rangedStrength) diffs.push(`R.STR ${Math.floor(st.rangedStrength * off0)}→${Math.floor(st.rangedStrength * off1)}`);
+                  if (st.magicAttack) diffs.push(`M.ATK ${Math.floor(st.magicAttack * off0)}→${Math.floor(st.magicAttack * off1)}`);
+                  if (st.defenceBonus) diffs.push(`DEF ${Math.floor(st.defenceBonus * def0)}→${Math.floor(st.defenceBonus * def1)}`);
+                  if (st.maxHpBonus) diffs.push(`HP ${Math.floor(st.maxHpBonus * def0)}→${Math.floor(st.maxHpBonus * def1)}`);
+                  if (st.damageReduction) diffs.push(`DR ${(st.damageReduction + ref * 0.12).toFixed(2)}%→${(st.damageReduction + (ref + 1) * 0.12).toFixed(2)}%`);
+                  if (diffs.length === 0) return null;
+                  return (
+                    <div className="tabular" style={{ display: 'flex', flexWrap: 'wrap', gap: 4, fontSize: 11, color: '#6ef0b4' }}>
+                      {diffs.slice(0, 4).map((d) => (
+                        <span key={d} style={{ background: 'rgba(52,194,125,0.12)', border: '1px solid rgba(52,194,125,0.3)', borderRadius: 5, padding: '1px 6px' }}>
+                          {d}
+                        </span>
+                      ))}
+                    </div>
+                  );
+                })()}
 
                 {/* Cost & Actions */}
                 <div style={{ marginTop: 'auto', paddingTop: 6, borderTop: '1px solid var(--border-muted)' }}>

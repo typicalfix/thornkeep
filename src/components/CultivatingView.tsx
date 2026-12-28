@@ -5,13 +5,15 @@ import { getSkillPassiveSummary } from '../data/skillPassives';
 import { formatDuration, formatNumber } from '../data/xp';
 import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../engine/gameStore';
+import { findSeedSources } from '../engine/itemHelpers';
 import { computeModifiers } from '../engine/modifiers';
 import { Sprite } from './Sprite';
 
 export const CultivatingView: React.FC = () => {
-  const { state, plantSeed, harvestPlot, harvestAllPlots, unlockPlot, toggleAutoReplant } = useGameStore(
+  const { state, setView, plantSeed, harvestPlot, harvestAllPlots, unlockPlot, toggleAutoReplant } = useGameStore(
     useShallow((s) => ({
       state: s.state,
+      setView: s.setView,
       plantSeed: s.plantSeed,
       harvestPlot: s.harvestPlot,
       harvestAllPlots: s.harvestAllPlots,
@@ -182,36 +184,63 @@ export const CultivatingView: React.FC = () => {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                   {matchingSeeds.map((sd) => {
                     const qty = (state.bank[sd.id] ?? 0) + (state.inventory?.[sd.id] ?? 0);
+                    const sources = findSeedSources(sd.id);
                     return (
                       <div
                         key={sd.id}
                         style={{
                           display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
+                          flexDirection: 'column',
+                          gap: 5,
                           padding: '6px 8px',
                           background: 'rgba(0,0,0,0.28)',
                           borderRadius: 6,
                           border: '1px solid var(--border-muted)',
                         }}
                       >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <Sprite spriteKey={sd.spriteKey} filter={sd.spriteFilter} size={24} />
-                          <div>
-                            <div style={{ fontSize: 13, fontWeight: 600 }}>{sd.name}</div>
-                            <div className="tabular" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                              Own {qty} · {formatDuration(sd.growTimeMs ?? 60_000)} · +{Math.floor((sd.farmXp ?? 0) * mods.skillXpMult('cultivating'))} XP
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <Sprite spriteKey={sd.spriteKey} filter={sd.spriteFilter} size={24} />
+                            <div>
+                              <div style={{ fontSize: 13, fontWeight: 600 }}>{sd.name}</div>
+                              <div className="tabular" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                                Own {qty} · {formatDuration(sd.growTimeMs ?? 60_000)} · +{Math.floor((sd.farmXp ?? 0) * mods.skillXpMult('cultivating'))} XP
+                              </div>
                             </div>
                           </div>
+                          <div style={{ display: 'flex', gap: 4 }}>
+                            <button type="button" className="btn btn-sm btn-emerald" disabled={qty <= 0} onClick={() => plantSeed(plot.id, sd.id, false)}>
+                              Plant
+                            </button>
+                            <button type="button" className="btn btn-sm btn-gold" disabled={qty <= 0 || state.gold < 75} onClick={() => plantSeed(plot.id, sd.id, true)} title="Compost costs 75g and boosts this plot's harvest yield by +50%">
+                              +Compost (75g)
+                            </button>
+                          </div>
                         </div>
-                        <div style={{ display: 'flex', gap: 4 }}>
-                          <button type="button" className="btn btn-sm btn-emerald" disabled={qty <= 0} onClick={() => plantSeed(plot.id, sd.id, false)}>
-                            Plant
-                          </button>
-                          <button type="button" className="btn btn-sm btn-gold" disabled={qty <= 0 || state.gold < 75} onClick={() => plantSeed(plot.id, sd.id, true)} title="Compost costs 75g and boosts this plot's harvest yield by +50%">
-                            Plant + Compost (75g · +50% Yield)
-                          </button>
-                        </div>
+                        {sources.length > 0 && (
+                          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'center', fontSize: 10.5 }}>
+                            <span style={{ color: 'var(--text-muted)' }}>Find:</span>
+                            {sources.slice(0, 3).map((src) => (
+                              <button
+                                key={`${sd.id}-${src.label}`}
+                                type="button"
+                                onClick={() => setView(src.targetView)}
+                                style={{
+                                  padding: '1px 6px',
+                                  borderRadius: 999,
+                                  border: '1px solid rgba(92,224,157,0.3)',
+                                  background: 'rgba(52,194,125,0.1)',
+                                  color: '#9cefd0',
+                                  fontSize: 10.5,
+                                  cursor: 'pointer',
+                                }}
+                                title={`Click to jump to ${src.label} (${src.detail})`}
+                              >
+                                {src.label} ({src.detail})
+                              </button>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     );
                   })}

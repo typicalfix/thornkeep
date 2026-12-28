@@ -715,6 +715,7 @@ function handleEnemyDefeat(
         delete bag[id];
         const gained = Math.ceil(it.prayerRestore * 1.5 * 1.3) * qty;
         state.prayerPoints = Math.min(mods.maxPrayer, state.prayerPoints + gained);
+        state.bonesOffered = (state.bonesOffered ?? 0) + qty;
         addSkillXp(state, 'prayer', Math.floor(it.prayerRestore * 7.5 * qty * mods.skillXpMult('prayer')), ev);
         pushLog(state, `🔥 Auto-buried ${qty}× ${it.name} (+${gained} Blessings)`);
       }
@@ -769,7 +770,7 @@ function handleEnemyDefeat(
     for (const drop of enemy.drops) {
       const baseItem = ITEMS[drop.itemId];
       const isPin = Boolean(baseItem?.isPinnacle || isPinnacleItemId(drop.itemId));
-      const maxEffChance = isPin ? 0.0095 : baseItem?.uniqueDropFrom ? 0.025 : 1;
+      const maxEffChance = isPin ? 0.0095 : baseItem?.uniqueDropFrom ? 0.0125 : 1;
       const pinLuck = isPin ? mods.pinnacleLuckMult * (isAttunedBoss ? 1 : 0.85) : 1;
       const chance = isPin
         ? Math.min(0.0095, drop.chance * pinLuck)
