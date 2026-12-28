@@ -46,9 +46,13 @@ When you download and run **`Thornkeep-Age-of-Embers-Portable.exe`**, Windows De
   ```powershell
   Get-FileHash .\Thornkeep-Age-of-Embers-Portable.exe -Algorithm SHA256
   ```
-  Expected SHA-256:
+  Expected SHA-256 (Windows `.exe`):
   ```text
   b866142e95cd57cdaf86de6a3bb6edf547019b9bc2e66e08440c062041807caa
+  ```
+  Expected SHA-256 (Linux `.AppImage`):
+  ```text
+  ac5f7ff40b66d2ebb70004e34e82ace20e6380e7f9274241f9857b3647795316
   ```
 - **Or build it yourself:** You can inspect the code and run directly from source using `npm install && npm start`, or build your own executable with `npm run package:portable`.
 - **Patch Notes:** See [CHANGELOG.md](CHANGELOG.md) or browse every version on the [GitHub Releases](https://github.com/typicalfix/thornkeep/releases) page.
