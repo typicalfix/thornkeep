@@ -379,6 +379,11 @@ textarea {
   z-index: 40;
 }
 
+:root[data-platform="linux"] .titlebar {
+  padding: 0 12px;
+  -webkit-app-region: no-drag;
+}
+
 .titlebar-left,
 .titlebar-right {
   display: flex;

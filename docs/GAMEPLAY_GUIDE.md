@@ -125,4 +125,4 @@ Every skill displays its **live scaling passives** at the top of its screen, unl
 | **`S`** | Saves & Desktop Settings |
 
 - **100% Offline & Private:** Zero telemetry, zero analytics, zero ads, and zero automatic network requests.
-- **Atomic Rolling Backups:** Desktop saves are stored locally in `%APPDATA%\thornkeep-age-of-embers\saves\` with automatic rotation across `.bak`, `.bak2`, and `.bak3` backups — plus Base64 export/import in **Saves & Settings (`S`)**.
+- **Atomic Rolling Backups:** Desktop saves are stored locally on **Windows** at `%APPDATA%\thornkeep-age-of-embers\saves\` and on **Linux** at `~/.config/thornkeep-age-of-embers/saves/` with automatic rotation across `.bak`, `.bak2`, and `.bak3` backups — plus Base64 export/import in **Saves & Settings (`S`)**.

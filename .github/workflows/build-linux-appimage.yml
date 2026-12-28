@@ -1,0 +1,64 @@
+name: Build Linux AppImage
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Existing GitHub Release tag to attach the AppImage to (e.g. v2.3.0-beta)'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux-appimage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run package:linux
+
+      - name: Verify AppImage & compute SHA-256
+        run: |
+          APPIMAGE="release/Thornkeep-Age-of-Embers-Linux-x86_64.AppImage"
+          test -f "$APPIMAGE"
+          chmod +x "$APPIMAGE"
+          ls -lh "$APPIMAGE"
+          SIZE=$(stat -c%s "$APPIMAGE")
+          SHA=$(sha256sum "$APPIMAGE" | awk '{print $1}')
+          echo "Size: $SIZE bytes"
+          echo "SHA-256: $SHA"
+          {
+            echo "### Linux x86_64 AppImage"
+            echo "- **File:** \`Thornkeep-Age-of-Embers-Linux-x86_64.AppImage\`"
+            echo "- **Size:** \`$SIZE\` bytes"
+            echo "- **SHA-256:** \`$SHA\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Thornkeep-Age-of-Embers-Linux-x86_64-AppImage
+          path: release/Thornkeep-Age-of-Embers-Linux-x86_64.AppImage
+          if-no-files-found: error
+
+      - name: Attach AppImage to GitHub Release
+        if: github.ref_type == 'tag' || inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ inputs.release_tag || github.ref_name }}"
+          echo "Uploading AppImage to release: $TAG"
+          gh release upload "$TAG" "release/Thornkeep-Age-of-Embers-Linux-x86_64.AppImage" --clobber

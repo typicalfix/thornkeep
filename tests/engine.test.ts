@@ -3255,4 +3255,19 @@ describe('Monster-Style Painted Hero System & Custom Upload', () => {
       expect(width, `${k} width (${width}) should be >= 1024px`).toBeGreaterThanOrEqual(1024);
     }
   });
+
+  it('configures Linux x86_64 AppImage packaging in package.json', () => {
+    const pkg = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8')) as {
+      scripts: Record<string, string>;
+      build: {
+        linux?: { target?: Array<{ target: string; arch?: string[] }>; icon?: string };
+        appImage?: { artifactName?: string };
+      };
+    };
+    expect(pkg.scripts['package:linux']).toContain('electron-builder --linux AppImage');
+    expect(pkg.build.linux?.target?.[0]?.target).toBe('AppImage');
+    expect(pkg.build.linux?.icon).toBe('public/assets/sprites/branding/app_icon.png');
+    expect(pkg.build.appImage?.artifactName).toBe('Thornkeep-Age-of-Embers-Linux-x86_64.AppImage');
+    expect(fs.existsSync(path.join(process.cwd(), pkg.build.linux!.icon!))).toBe(true);
+  });
 });

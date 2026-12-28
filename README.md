@@ -2,7 +2,7 @@
 
 > **Beta Status (`v2.3.0-beta`):** *Thornkeep: Age of Embers* is currently in active **Beta**. Gameplay systems, tier balance, and drop rates are actively being tuned based on feedback, and existing saves remain compatible across updates.
 
-**Thornkeep: Age of Embers** is a **100% offline** dark-fantasy native Windows idle RPG **inspired by RuneScape**, built with **Electron 35**, **Three.js (WebGL2)**, **React 18**, **Vite 6**, **Zustand 5**, and **TypeScript**.
+**Thornkeep: Age of Embers** is a **100% offline** dark-fantasy native Windows & Linux desktop idle RPG **inspired by RuneScape**, built with **Electron 35**, **Three.js (WebGL2)**, **React 18**, **Vite 6**, **Zustand 5**, and **TypeScript**.
 
 It blends classic interlocking idle-skill progression with original dark-fantasy worldbuilding, an **HD-2.5D Three.js animated combat arena**, **modular hand-painted Hero Portrait & Fighter Studio**, bespoke painted art for every monster and boss, isolated equipment loadouts, active risk-reward mechanics, and streamlined quality-of-life automation — **100% offline, with no mastery-pool bloat and no pay-to-win mechanics**.
 
@@ -11,11 +11,23 @@ It blends classic interlocking idle-skill progression with original dark-fantasy
 
 ---
 
-## Download & Play (Windows — No Install Needed)
+## Download & Play (No Install Needed)
 
+### Windows (Portable `.exe`)
 1. Go to the [latest release](https://github.com/typicalfix/thornkeep/releases/latest) or use the direct download: **[`Thornkeep-Age-of-Embers-Portable.exe`](https://github.com/typicalfix/thornkeep/releases/latest/download/Thornkeep-Age-of-Embers-Portable.exe)**.
 2. Double-click **`Thornkeep-Age-of-Embers-Portable.exe`** to play — no installer, Node.js, or internet connection required.
-3. Progress saves automatically (with `.bak` backup recovery) to `%APPDATA%\thornkeep-age-of-embers\saves\`.
+3. Progress saves automatically (with 3 rolling `.bak` backups) to `%APPDATA%\thornkeep-age-of-embers\saves\`.
+
+### Linux (`x86_64 AppImage`)
+1. Download **[`Thornkeep-Age-of-Embers-Linux-x86_64.AppImage`](https://github.com/typicalfix/thornkeep/releases/latest/download/Thornkeep-Age-of-Embers-Linux-x86_64.AppImage)** from the [latest release](https://github.com/typicalfix/thornkeep/releases/latest).
+2. Make it executable and launch:
+   ```bash
+   chmod +x Thornkeep-Age-of-Embers-Linux-x86_64.AppImage
+   ./Thornkeep-Age-of-Embers-Linux-x86_64.AppImage
+   ```
+   - *No FUSE2 (`libfuse2`)?* Run `./Thornkeep-Age-of-Embers-Linux-x86_64.AppImage --appimage-extract-and-run`.
+   - *Ubuntu 24.04 AppArmor sandbox warning?* Add `--no-sandbox`.
+3. Progress saves automatically (with 3 rolling `.bak` backups) to `~/.config/thornkeep-age-of-embers/saves/`.
 
 ---
 
@@ -204,6 +216,16 @@ npm run package:win
 
 Outputs `release/Thornkeep - Age of Embers-win32-x64/Thornkeep - Age of Embers.exe` (launchable via **`Launch Thornkeep.bat`**).
 
+### Build Standalone Linux AppImage
+
+Run on Linux (or trigger the GitHub Actions workflow `.github/workflows/build-linux-appimage.yml`):
+
+```bash
+npm run package:linux
+```
+
+Outputs `release/Thornkeep-Age-of-Embers-Linux-x86_64.AppImage`.
+
 ### Typecheck & Tests
 
 ```bash
@@ -230,6 +252,7 @@ npm run verify:visual    # Capture offscreen WebGL QA scenes via Electron (-- --
 npm run audit:sprites    # Generate labeled sprite contact sheets (-- --group ...)
 npm run release:prep     # Bump version, run checks & build Windows portable exe (-- --version <semver>)
 npm run package:portable # Build single-file portable Windows exe under release/
+npm run package:linux    # Build Linux x86_64 AppImage under release/ (run on Linux)
 npm run package:win      # Build unpacked Windows executable under release/
 ```
 

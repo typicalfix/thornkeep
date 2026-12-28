@@ -49,20 +49,18 @@ function resolveAssetPath(...parts: string[]): string {
 
 function createWindowIcon() {
   if (cachedWindowIcon !== null) return cachedWindowIcon;
-  const icoPath = resolveAssetPath('assets', 'sprites', 'branding', 'app_icon.ico');
-  if (fs.existsSync(icoPath)) {
-    const img = nativeImage.createFromPath(icoPath);
-    if (!img.isEmpty()) {
-      cachedWindowIcon = img;
-      return img;
-    }
-  }
-  const pngPath = resolveAssetPath('assets', 'sprites', 'branding', 'app_icon.png');
-  if (fs.existsSync(pngPath)) {
-    const img = nativeImage.createFromPath(pngPath);
-    if (!img.isEmpty()) {
-      cachedWindowIcon = img;
-      return img;
+  const order =
+    process.platform === 'win32'
+      ? ['app_icon.ico', 'app_icon.png']
+      : ['app_icon.png', 'app_icon.ico'];
+  for (const fileName of order) {
+    const iconPath = resolveAssetPath('assets', 'sprites', 'branding', fileName);
+    if (fs.existsSync(iconPath)) {
+      const img = nativeImage.createFromPath(iconPath);
+      if (!img.isEmpty()) {
+        cachedWindowIcon = img;
+        return img;
+      }
     }
   }
   cachedWindowIcon = undefined;
@@ -206,6 +204,7 @@ function createTray(): void {
 
 function createMainWindow(): void {
   const icon = createWindowIcon();
+  const isWin = process.platform === 'win32';
   mainWindow = new BrowserWindow({
     width: 1440,
     height: 900,
@@ -214,12 +213,16 @@ function createMainWindow(): void {
     backgroundColor: '#0b0e14',
     title: `Thornkeep: Age of Embers (v${app.getVersion()})`,
     icon,
-    titleBarStyle: 'hidden',
-    titleBarOverlay: {
-      color: '#0d111a',
-      symbolColor: '#d4a84f',
-      height: 36,
-    },
+    ...(isWin
+      ? {
+          titleBarStyle: 'hidden' as const,
+          titleBarOverlay: {
+            color: '#0d111a',
+            symbolColor: '#d4a84f',
+            height: 36,
+          },
+        }
+      : {}),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -432,12 +435,13 @@ function registerIpcHandlers(): void {
         published_at?: string;
         assets?: Array<{ browser_download_url?: string; name?: string }>;
       };
-      const exeAsset = data.assets?.find((a) => a.name?.endsWith('.exe'));
+      const targetExt = process.platform === 'linux' ? '.AppImage' : '.exe';
+      const platformAsset = data.assets?.find((a) => a.name?.endsWith(targetExt));
       return {
         ok: true,
         latestTag: data.tag_name ?? '',
         releaseUrl: data.html_url ?? 'https://github.com/typicalfix/thornkeep/releases/latest',
-        downloadUrl: exeAsset?.browser_download_url,
+        downloadUrl: platformAsset?.browser_download_url,
         publishedAt: data.published_at,
       };
     } catch (err) {

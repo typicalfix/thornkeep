@@ -2,10 +2,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 exports.default = async function afterPack(context) {
-  if (context.electronPlatformName !== 'win32') return;
+  const platform = context.electronPlatformName;
+  if (platform !== 'win32' && platform !== 'linux') return;
   const appOutDir = context.appOutDir;
 
-  // Prune unused Chromium locales (~40 MB saved -> much faster portable self-extraction!)
+  // Prune unused Chromium locales (~40 MB saved -> smaller, faster portable builds on Windows & Linux)
   const localesDir = path.join(appOutDir, 'locales');
   if (fs.existsSync(localesDir)) {
     for (const file of fs.readdirSync(localesDir)) {
@@ -19,6 +20,9 @@ exports.default = async function afterPack(context) {
   if (fs.existsSync(strayNm)) {
     fs.rmSync(strayNm, { recursive: true, force: true });
   }
+
+  // PE icon & version stamping applies only to Windows executables
+  if (platform !== 'win32') return;
 
   const productName = context.packager.appInfo.productName;
   const exePath = path.join(appOutDir, `${productName}.exe`);

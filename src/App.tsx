@@ -78,6 +78,12 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     void initGame();
+    window.thornkeepNative
+      ?.getAppInfo?.()
+      .then((info) => {
+        if (info?.platform) document.documentElement.dataset.platform = info.platform;
+      })
+      .catch(() => {});
   }, [initGame]);
 
   // Apply active UI theme, compact mode & scale on <html> so dialogs & portaled tooltips inherit all

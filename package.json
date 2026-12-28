@@ -2,7 +2,8 @@
   "name": "thornkeep-age-of-embers",
   "productName": "Thornkeep - Age of Embers",
   "version": "2.3.0-beta",
-  "description": "Dark-fantasy native Windows idle RPG inspired by Melvor Idle featuring an HD-2.5D Three.js animated combat arena, full-body style-matched combat heroes, 21 interlocking skills, 52 bespoke monsters & bosses, R1–R20 Rebirth progression, and 11 themes + OLED Black.",
+  "description": "100% offline dark-fantasy native Windows & Linux idle RPG inspired by RuneScape featuring an HD-2.5D Three.js animated combat arena, Hero Portrait & Fighter Studio, 21 skills, 55 monsters, 12 World Bosses, Endless Dungeons, and R1–R20 Rebirth.",
+  "author": "Thornkeep Studio",
   "main": "dist-electron/main.js",
   "scripts": {
     "dev": "node scripts/dev-electron.mjs",
@@ -18,7 +19,8 @@
     "audit:sprites": "electron scripts/audit-sprites.cjs",
     "release:prep": "node scripts/prepare-release.mjs",
     "package:win": "npm run build && node scripts/package-win.mjs",
-    "package:portable": "npm run build && electron-builder --win portable --x64 --publish never"
+    "package:portable": "npm run build && electron-builder --win portable --x64 --publish never",
+    "package:linux": "npm run build && electron-builder --linux AppImage --x64 --publish never"
   },
   "build": {
     "appId": "com.thornkeep.ageofembers",
@@ -56,6 +58,29 @@
     },
     "portable": {
       "artifactName": "Thornkeep-Age-of-Embers-Portable.exe"
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "public/assets/sprites/branding/app_icon.png",
+      "category": "Game",
+      "desktop": {
+        "entry": {
+          "Name": "Thornkeep: Age of Embers",
+          "Comment": "100% offline dark-fantasy idle RPG inspired by RuneScape",
+          "Categories": "Game;RolePlaying;",
+          "StartupWMClass": "thornkeep-age-of-embers"
+        }
+      }
+    },
+    "appImage": {
+      "artifactName": "Thornkeep-Age-of-Embers-Linux-x86_64.AppImage"
     }
   },
   "dependencies": {
