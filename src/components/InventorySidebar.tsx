@@ -14,7 +14,7 @@ import {
   SlidersHorizontal,
   Sparkles,
 } from 'lucide-react';
-import { ARMOR_SETS, getItemTags, getItemTierKey, getPrimaryItemTag, ITEM_TAG_META, ITEMS, MAX_INVENTORY_SLOTS } from '../data/items';
+import { ARMOR_SETS, getEquippedSetCounts, getItemTags, getItemTierKey, getPrimaryItemTag, ITEM_TAG_META, ITEMS, MAX_INVENTORY_SLOTS } from '../data/items';
 import { SORT_MODE_LABELS } from '../data/itemSort';
 import { buildItemModifierBadges, buildItemStatBadges, buildItemTooltipLines } from '../data/itemTooltip';
 import { SKILLS } from '../data/skills';
@@ -284,7 +284,7 @@ export const InventorySidebar: React.FC = React.memo(() => {
           const primaryTag = getPrimaryItemTag(item);
           const matChip = getMaterialChipMeta(item);
           const isProtected = Boolean(state.lockedItems?.[id]);
-          const baseLines = buildItemTooltipLines(item, qty, state.itemRefinement[id] ?? 0);
+          const baseLines = buildItemTooltipLines(item, qty, state.itemRefinement[id] ?? 0, eq);
           const extraLines = [
             ...(item.slot && !canWear && item.skillReq && item.levelReq
               ? [{ text: `🔴 Cannot equip yet: Requires ${SKILLS[item.skillReq].name} Lv ${item.levelReq}`, color: '#ff7c8a' }]
@@ -423,12 +423,30 @@ export const InventorySidebar: React.FC = React.memo(() => {
             );
           })()}
 
-          {selItem.setId && ARMOR_SETS[selItem.setId] && (
-            <div style={{ fontSize: 12, color: 'var(--gold)', marginTop: 5, lineHeight: 1.3 }}>
-              2-pc: {ARMOR_SETS[selItem.setId].twoPieceLabel}<br />
-              4-pc: {ARMOR_SETS[selItem.setId].fourPieceLabel}
-            </div>
-          )}
+          {selItem.setId && ARMOR_SETS[selItem.setId] && (() => {
+            const def = ARMOR_SETS[selItem.setId];
+            const worn = getEquippedSetCounts(eq)[selItem.setId] ?? 0;
+            const tiers: Array<[number, string]> = [
+              [2, def.twoPieceLabel],
+              [3, def.threePieceLabel],
+              [4, def.fourPieceLabel],
+            ];
+            return (
+              <div style={{ fontSize: 12, marginTop: 5, lineHeight: 1.35 }}>
+                <div style={{ color: 'var(--gold-bright)', fontWeight: 700 }}>
+                  Set: {def.name} [{worn}/4]
+                </div>
+                {tiers.map(([req, label]) => {
+                  const on = worn >= req;
+                  return (
+                    <div key={req} style={{ color: on ? '#5ce09d' : 'var(--text-dim)', paddingLeft: 6 }}>
+                      {on ? '✓' : '○'} {req}-pc: {label}
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()}
 
           {selItem.uniqueEffect && (
             <p style={{ fontSize: 12, color: '#d4b8ff', margin: '5px 0 0', lineHeight: 1.35 }}>

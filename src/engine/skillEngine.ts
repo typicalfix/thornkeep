@@ -10,8 +10,15 @@ import { PETS } from '../data/realmSystems';
 import { SKILLS } from '../data/skills';
 import { computeCombatLevel, levelForXp, MAX_SKILL_LEVEL } from '../data/xp';
 import { isSalvageableItem, resolveAutoLootAction, rollSalvageOutput } from './salvageEngine';
-import { formatFrenzySummary } from './modifiers';
+import {
+  ACTION_MIN_INTERVAL_MS,
+  ARTISAN_SKILL_IDS,
+  BONFIRE_MAX_DURATION_MS,
+  formatFrenzySummary,
+  getDoublingCapForSkill,
+} from './modifiers';
 import type {
+  ActionDef,
   AdventureLogEntry,
   AgilityStance,
   CombatStyle,
@@ -942,6 +949,48 @@ export function rollPetDrop(
 }
 
 // Parallel Cultivating plots tick EVERY frame regardless of active task/combat
+function tryAutoApplyCompost(
+  state: GameState,
+  plot: GameState['cultivatingPlots'][number],
+): void {
+  if (
+    (state.qolUpgrades.qol_auto_replant ?? 0) >= 3 &&
+    state.autoCompostEnabled !== false &&
+    !plot.compostApplied &&
+    state.gold >= 75
+  ) {
+    state.gold -= 75;
+    plot.compostApplied = true;
+  }
+}
+
+function pickAutoPlantSeedId(
+  state: GameState,
+  plotType: 'allotment' | 'herb' | 'spirit',
+): string | null {
+  const pref = state.settings.farmPreferredSeeds?.[plotType] ?? 'highest_xp';
+  if (pref === 'none') return null;
+  if (pref !== 'highest_xp') {
+    const it = ITEMS[pref];
+    if (it && it.kind === 'seed' && it.cropType === plotType && getOwnedQty(state, pref) > 0) {
+      return pref;
+    }
+    return null;
+  }
+  let bestId: string | null = null;
+  let bestXp = -1;
+  for (const it of Object.values(ITEMS)) {
+    if (it.kind !== 'seed' || it.cropType !== plotType) continue;
+    if (getOwnedQty(state, it.id) <= 0) continue;
+    const xp = it.farmXp ?? 0;
+    if (xp > bestXp) {
+      bestXp = xp;
+      bestId = it.id;
+    }
+  }
+  return bestId;
+}
+
 export function tickCultivatingPlots(
   state: GameState,
   dtMs: number,
@@ -949,16 +998,37 @@ export function tickCultivatingPlots(
   ev: TickEvents,
   rng: () => number,
 ): void {
+  const replantRank = state.qolUpgrades.qol_auto_replant ?? 0;
   for (const plot of state.cultivatingPlots) {
-    if (!plot.unlocked || !plot.seedId) continue;
-    if (!plot.ready) {
-      plot.elapsedMs += dtMs * mods.farmSpeedMult;
-      if (plot.elapsedMs >= plot.growTimeMs) {
-        plot.elapsedMs = plot.growTimeMs;
-        plot.ready = true;
-        if (state.autoReplantEnabled) {
-          harvestPlotInternal(state, plot, mods, ev, rng, true);
+    if (!plot.unlocked) continue;
+    if (plot.seedId) {
+      if (!plot.ready) {
+        plot.elapsedMs += dtMs * mods.farmSpeedMult;
+        if (plot.elapsedMs >= plot.growTimeMs) {
+          plot.elapsedMs = plot.growTimeMs;
+          plot.ready = true;
         }
+      }
+      if (plot.ready && state.autoReplantEnabled) {
+        harvestPlotInternal(state, plot, mods, ev, rng, true);
+      }
+    }
+    if (
+      !plot.seedId &&
+      state.autoReplantEnabled &&
+      replantRank >= 2 &&
+      state.autoPlantEmptyEnabled !== false
+    ) {
+      const nextSeedId = pickAutoPlantSeedId(state, plot.plotType);
+      if (nextSeedId && consumeOwnedItem(state, nextSeedId, 1)) {
+        const seed = ITEMS[nextSeedId];
+        plot.seedId = nextSeedId;
+        plot.plantedAt = Date.now();
+        plot.elapsedMs = 0;
+        plot.growTimeMs = seed?.growTimeMs ?? 60_000;
+        plot.ready = false;
+        plot.compostApplied = false;
+        tryAutoApplyCompost(state, plot);
       }
     }
   }
@@ -996,11 +1066,11 @@ export function harvestPlotInternal(
   plot.elapsedMs = 0;
   plot.compostApplied = false;
 
-  if (replant && (state.bank[prevSeed] ?? 0) > 0) {
-    consumeItemFromBank(state, prevSeed, 1, ev);
+  if (replant && getOwnedQty(state, prevSeed) > 0 && consumeOwnedItem(state, prevSeed, 1)) {
     plot.seedId = prevSeed;
     plot.plantedAt = Date.now();
     plot.growTimeMs = seed.growTimeMs ?? 60_000;
+    tryAutoApplyCompost(state, plot);
   } else {
     plot.seedId = null;
     plot.plantedAt = null;
@@ -1013,8 +1083,66 @@ export function hasIngredients(state: GameState, inputs?: Array<{ itemId: string
   return inputs.every((inp) => getOwnedQty(state, inp.itemId) >= inp.qty);
 }
 
+export interface EffectiveActionStats {
+  intervalMs: number;
+  xpPerAction: number;
+  xpPerHour: number;
+  preservationChance: number;
+  doublingChance: number;
+  doublingCap: number;
+  isArtisan: boolean;
+  effectiveInputMult: number;
+  expectedOutputMult: number;
+  bonfireBonusPct: number;
+  bonfireAddMinutes: number;
+  bonfireMaxHours: number;
+}
+
+export function getEffectiveActionStats(
+  state: GameState,
+  action: ActionDef,
+  mods: ComputedModifiers,
+): EffectiveActionStats {
+  const skillId = action.skillId;
+  const intervalMs = Math.max(ACTION_MIN_INTERVAL_MS, Math.floor(action.baseIntervalMs * mods.intervalMult(skillId)));
+  const xpPerAction = Math.floor(action.xp * mods.skillXpMult(skillId));
+  const xpPerHour = Math.round((xpPerAction / intervalMs) * 3_600_000);
+  const preservationChance = mods.preservationChance(skillId);
+  const doublingChance = mods.doublingChance(skillId);
+  const doublingCap = getDoublingCapForSkill(skillId);
+  const isArtisan = ARTISAN_SKILL_IDS.has(skillId);
+  const effectiveInputMult = action.inputs && action.inputs.length > 0 ? Math.max(0, 1 - preservationChance) : 0;
+  let expectedOutputMult: number;
+  if (isArtisan) {
+    expectedOutputMult = 1 + doublingChance + 0.03 * (1 - doublingChance);
+  } else if (doublingChance >= 1) {
+    const pTriple = doublingChance - 1;
+    expectedOutputMult = 2 + pTriple + 0.03 * (1 - pTriple);
+  } else {
+    expectedOutputMult = 1 + doublingChance + 0.03 * (2 - doublingChance);
+  }
+  const bonfireBonusPct = action.bonfireXpBonusPct
+    ? action.bonfireXpBonusPct + (state.skills.firemaking.level >= 100 ? 5 : 0)
+    : 0;
+  const bonfireAddMinutes = action.bonfireDurationMs ? Math.round(action.bonfireDurationMs / 60_000) : 0;
+  return {
+    intervalMs,
+    xpPerAction,
+    xpPerHour,
+    preservationChance,
+    doublingChance,
+    doublingCap,
+    isArtisan,
+    effectiveInputMult,
+    expectedOutputMult,
+    bonfireBonusPct,
+    bonfireAddMinutes,
+    bonfireMaxHours: BONFIRE_MAX_DURATION_MS / 3600_000,
+  };
+}
+
 function getActionIntervalMs(skillId: NonCombatSkillId, baseMs: number, mods: ComputedModifiers): number {
-  return Math.max(350, Math.floor(baseMs * mods.intervalMult(skillId)));
+  return Math.max(ACTION_MIN_INTERVAL_MS, Math.floor(baseMs * mods.intervalMult(skillId)));
 }
 
 function runSingleStandardAction(
@@ -1089,18 +1217,32 @@ function runSingleStandardAction(
     }
   }
 
-  const rawDouble = Math.max(0, Math.min(2, mods.doublingChance(skillId)));
+  const isArtisan = ARTISAN_SKILL_IDS.has(skillId);
+  const rawDouble = Math.max(0, Math.min(getDoublingCapForSkill(skillId), mods.doublingChance(skillId)));
   let qtyMult = rawDouble >= 1 ? (rng() < rawDouble - 1 ? 3 : 2) : (rng() < rawDouble ? 2 : 1);
-  // Critical Gather / Artisan Jackpot (3% chance → ×3 yield!)
+  // Critical Gather / Artisan Jackpot (3% chance → ×2 on Artisan, ×3 on Gathering!)
   if (rng() < 0.03) {
-    qtyMult = Math.max(qtyMult, 3);
-    ev.sounds.push('crit');
-    ev.notifications.push({
-      title: '💥 ×3 JACKPOT!',
-      body: `Triple yield on ${action.name}!`,
-      tone: 'gold',
-      spriteKey: action.spriteKey,
-    });
+    if (isArtisan) {
+      if (qtyMult < 2) {
+        qtyMult = 2;
+        ev.sounds.push('crit');
+        ev.notifications.push({
+          title: '💥 ×2 ARTISAN CRIT!',
+          body: `Double yield on ${action.name}!`,
+          tone: 'gold',
+          spriteKey: action.spriteKey,
+        });
+      }
+    } else {
+      qtyMult = Math.max(qtyMult, 3);
+      ev.sounds.push('crit');
+      ev.notifications.push({
+        title: '💥 ×3 JACKPOT!',
+        body: `Triple yield on ${action.name}!`,
+        tone: 'gold',
+        spriteKey: action.spriteKey,
+      });
+    }
   }
 
   const skillDest: 'bank' | 'inventory' =
@@ -1171,9 +1313,9 @@ function runSingleStandardAction(
     const bonus = action.bonfireXpBonusPct + masterBonus;
     if (bonus >= state.bonfireBonusPct) {
       state.bonfireBonusPct = bonus;
-      state.bonfireRemainingMs = Math.min(4 * 3600_000, state.bonfireRemainingMs + action.bonfireDurationMs);
+      state.bonfireRemainingMs = Math.min(BONFIRE_MAX_DURATION_MS, state.bonfireRemainingMs + action.bonfireDurationMs);
     } else {
-      state.bonfireRemainingMs = Math.min(4 * 3600_000, state.bonfireRemainingMs + Math.floor(action.bonfireDurationMs * 0.5));
+      state.bonfireRemainingMs = Math.min(BONFIRE_MAX_DURATION_MS, state.bonfireRemainingMs + Math.floor(action.bonfireDurationMs * 0.5));
     }
   }
 

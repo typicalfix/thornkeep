@@ -4,6 +4,7 @@ import { ALL_ITEMS, ITEMS } from '../data/items';
 import { CHALLENGES, getChallengeProgress } from '../data/rebirthMechanics';
 import { getQuestProgress, PETS, QUESTS } from '../data/realmSystems';
 import { SKILLS, SKILLS_BY_CATEGORY } from '../data/skills';
+import { getMaxActivePrayers } from '../data/supportSystems';
 import { skillProgressPct } from '../data/xp';
 import { getActiveCombatXpSkills } from '../engine/combatEngine';
 import { useGameStore } from '../engine/gameStore';
@@ -61,7 +62,7 @@ export const Sidebar: React.FC = React.memo(() => {
       id: 'forge',
       label: 'Upgrade Forge',
       sprite: 'skill_smithing',
-      tip: 'Refine gear up to +20 (+100% base stats) using Refinement Stones (F)',
+      tip: 'Refine gear up to +20 (+25 at R2 / +30 at R10) & empower slots (F)',
       badge: refineStones > 0 ? `${refineStones}` : undefined,
       badgeClass: 'badge-gold',
     },
@@ -96,13 +97,14 @@ export const Sidebar: React.FC = React.memo(() => {
     const pct = skillProgressPct(s.xp, s.level);
     const isActiveTask = state.activeTask?.skillId === sid;
     const isCombatSkill = def.category === 'combat' && Boolean(state.activeCombat);
+    const isActivePrayer = sid === 'prayer' && state.activePrayers.length > 0;
     return (
       <div key={sid} className="nav-item-wrap">
         <button
           type="button"
           className={`nav-item ${view === sid ? 'active' : ''}`}
           title={`${def.description} (Right-click to pin/unpin)`}
-          onClick={() => setView(def.category === 'combat' ? 'combat' : sid)}
+          onClick={() => setView(def.category === 'combat' && sid !== 'prayer' ? 'combat' : sid)}
           onContextMenu={(e) => {
             e.preventDefault();
             togglePinView(sid);
@@ -120,7 +122,12 @@ export const Sidebar: React.FC = React.memo(() => {
               {emptyPlots} empty
             </span>
           )}
-          {(isActiveTask || (isCombatSkill && activeCombatXpSkills.includes(sid as CombatXpSkill))) && <span className="active-dot" />}
+          {isActivePrayer && (
+            <span className="badge badge-gold tabular" style={{ fontSize: 10.5, padding: '1px 5px' }} title="Active Blessings">
+              {state.activePrayers.length}/{getMaxActivePrayers(state)}
+            </span>
+          )}
+          {(isActiveTask || isActivePrayer || (isCombatSkill && activeCombatXpSkills.includes(sid as CombatXpSkill))) && <span className="active-dot" />}
           <span className="nav-item-level tabular">{s.level}</span>
           {state.settings.showSkillProgressBars !== false && (
             <span className="nav-progress">

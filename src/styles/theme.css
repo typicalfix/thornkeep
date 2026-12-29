@@ -1631,6 +1631,52 @@ dialog.thornkeep-dialog::backdrop {
   border-color: rgba(207, 68, 85, 0.8);
 }
 
+/* High-Visibility Top-Center Floating Random Event Alert */
+@keyframes eventPulseGlow {
+  0%, 100% {
+    box-shadow: 0 10px 32px rgba(0, 0, 0, 0.65), 0 0 16px rgba(242, 204, 118, 0.45);
+    border-color: rgba(242, 204, 118, 0.92);
+  }
+  50% {
+    box-shadow: 0 10px 36px rgba(0, 0, 0, 0.72), 0 0 28px rgba(242, 204, 118, 0.82);
+    border-color: #ffe484;
+  }
+}
+
+.top-event-float {
+  position: fixed;
+  top: 54px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 800;
+  width: min(640px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.top-event-card {
+  pointer-events: auto;
+  background: linear-gradient(135deg, rgba(24, 20, 34, 0.97), rgba(38, 28, 18, 0.97));
+  animation: eventPulseGlow 2.1s ease-in-out infinite;
+  padding: 10px 14px;
+}
+
+.titlebar-event-pill {
+  -webkit-app-region: no-drag;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid #ffe484;
+  background: rgba(242, 204, 118, 0.2);
+  color: #ffe484;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  animation: eventPulseGlow 1.8s ease-in-out infinite;
+}
+
 /* Compact Mode Density */
 [data-compact='true'] .view-scroll {
   padding: 12px 14px 28px;

@@ -1,6 +1,6 @@
 # Thornkeep: Age of Embers
 
-> **Beta Status (`v2.5.0-beta`):** *Thornkeep: Age of Embers* is currently in active **Beta**. Gameplay systems, tier balance, and drop rates are actively being tuned based on feedback, and existing saves remain compatible across updates.
+> **Beta Status (`v2.6.0-beta`):** *Thornkeep: Age of Embers* is currently in active **Beta**. Gameplay systems, tier balance, and drop rates are actively being tuned based on feedback, and existing saves remain compatible across updates.
 
 **Thornkeep: Age of Embers** is a **100% offline** dark-fantasy native Windows & Linux desktop idle RPG **inspired by RuneScape**, built with **Electron 35**, **Three.js (WebGL2)**, **React 18**, **Vite 6**, **Zustand 5**, and **TypeScript**.
 
@@ -44,17 +44,17 @@ When you download and run **`Thornkeep-Age-of-Embers-Portable.exe`**, Windows De
 ### Why this download is safe
 - **100% open source:** Every single line of game code, Electron shell logic, and packaging configuration is publicly auditable right here in this repository.
 - **Fully offline:** The game has **zero telemetry, zero ads, zero analytics, and zero external network requests**. All save data stays locally on your machine in `%APPDATA%\thornkeep-age-of-embers\saves\`.
-- **Verify the file hash (v2.5.0-beta):** Run this in PowerShell to confirm your download matches the official release asset:
+- **Verify the file hash (v2.6.0-beta):** Run this in PowerShell to confirm your download matches the official release asset:
   ```powershell
   Get-FileHash .\Thornkeep-Age-of-Embers-Portable.exe -Algorithm SHA256
   ```
   Expected SHA-256 (Windows `.exe`):
   ```text
-  b9e656b13ef1f440b3367cfb704e7ee3efc1a42b49e44117cc
+  afd79f7f8a4863ec0a7225d04dc33ca9d5384eb5785efbe19908cbc1da2e3b95
   ```
   Expected SHA-256 (Linux `.AppImage`):
   ```text
-  28fbfe2e3bdc68638187f3869c309c432a38c0bfd2a03eecf2f46268485aaa65
+  (updating after v2.6.0-beta Linux CI build completes)
   ```
 - **Or build it yourself:** You can inspect the code and run directly from source using `npm install && npm start`, or build your own executable with `npm run package:portable`.
 - **Patch Notes:** See [CHANGELOG.md](CHANGELOG.md) or browse every version on the [GitHub Releases](https://github.com/typicalfix/thornkeep/releases) page.

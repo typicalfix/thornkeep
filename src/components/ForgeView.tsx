@@ -96,8 +96,14 @@ export const ForgeView: React.FC = () => {
         } else if (sortBy === 'power') {
           const pwr = (it: typeof ia, iid: string) => {
             const s = it?.stats;
-            const ref = 1 + (state.itemRefinement[iid] ?? 0) * 0.05;
-            return ((s?.attackBonus ?? 0) + (s?.strengthBonus ?? 0) + (s?.rangedAttack ?? 0) + (s?.rangedStrength ?? 0) + (s?.magicAttack ?? 0) + (s?.defenceBonus ?? 0) * 0.5 + (s?.damageReduction ?? 0) * 4) * ref;
+            const r = state.itemRefinement[iid] ?? 0;
+            const off = 1 + r * 0.025;
+            const def = 1 + r * 0.04;
+            return (
+              ((s?.attackBonus ?? 0) + (s?.strengthBonus ?? 0) + (s?.rangedAttack ?? 0) + (s?.rangedStrength ?? 0) + (s?.magicAttack ?? 0)) * off +
+              (s?.defenceBonus ?? 0) * 0.5 * def +
+              ((s?.damageReduction ?? 0) + (s?.damageReduction ? r * 0.12 : 0)) * 4
+            );
           };
           const d = pwr(ib, b) - pwr(ia, a);
           if (d !== 0) return d;
@@ -422,7 +428,7 @@ export const ForgeView: React.FC = () => {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   <Tooltip
                     title={`${item.name}${ref > 0 ? ` +${ref}` : ''}`}
-                    lines={buildItemTooltipLines(item, getOwnedQty(state, id), ref)}
+                    lines={buildItemTooltipLines(item, getOwnedQty(state, id), ref, state.equipmentSets[state.activeEquipmentSet])}
                   >
                     <Sprite spriteKey={item.spriteKey} filter={item.spriteFilter} size={46} />
                   </Tooltip>

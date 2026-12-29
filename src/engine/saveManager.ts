@@ -3,7 +3,9 @@ import { createInitialContracts } from '../data/contracts';
 import { DEFAULT_MODULAR_PORTRAIT_CONFIG } from '../data/modularPortrait';
 import { DEFAULT_PAINTED_HERO_CONFIG } from '../data/paintedHero';
 import { ALL_SKILL_IDS } from '../data/skills';
+import { getMaxActivePrayers } from '../data/supportSystems';
 import { createDefaultCombatXpTargets, sanitizeCombatXpTargets } from './combatEngine';
+import { BONFIRE_MAX_DURATION_MS } from './modifiers';
 import { createDefaultAutoLootRules } from './salvageEngine';
 import type { CharacterAppearance, EquipmentLoadout, GameState, WorldTier } from '../types/game';
 
@@ -152,6 +154,7 @@ export function createInitialState(slot = 1, characterName = 'Wanderer'): GameSt
     activePotionCharges: {},
     equippedFoodId: 'food_trout',
     autoEquipBestGearEnabled: false,
+    autoEquipSkillingGearEnabled: false,
     autoQuickDashEnabled: false,
     autoRestockPotionEnabled: false,
     emberforgedPityCounter: 0,
@@ -368,6 +371,7 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
     autoBuryBonesEnabled: parsed.autoBuryBonesEnabled ?? false,
     autoBankSkillingEnabled: parsed.autoBankSkillingEnabled ?? false,
     autoFactionEnabled: parsed.autoFactionEnabled ?? false,
+    bonfireRemainingMs: Math.min(BONFIRE_MAX_DURATION_MS, Math.max(0, Number(parsed.bonfireRemainingMs) || 0)),
     autoLootRules: (() => {
       const def = createDefaultAutoLootRules();
       const raw = parsed.autoLootRules;
@@ -403,6 +407,7 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
     bankPlaceholdersEnabled: parsed.bankPlaceholdersEnabled ?? false,
     slotEmpowerLevels: { ...(parsed.slotEmpowerLevels ?? {}) },
     autoEquipBestGearEnabled: parsed.autoEquipBestGearEnabled ?? false,
+    autoEquipSkillingGearEnabled: parsed.autoEquipSkillingGearEnabled ?? false,
     autoQuickDashEnabled: parsed.autoQuickDashEnabled ?? false,
     autoRestockPotionEnabled: parsed.autoRestockPotionEnabled ?? false,
     emberforgedPityCounter: Math.max(0, Number(parsed.emberforgedPityCounter) || 0),
@@ -444,7 +449,19 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
       loadoutPriorities: parsed.settings?.loadoutPriorities ? { ...parsed.settings.loadoutPriorities } : {},
       autoEquipExcludedSlots: Array.isArray(parsed.settings?.autoEquipExcludedSlots) ? parsed.settings.autoEquipExcludedSlots : [],
       shopWishlist: Array.isArray(parsed.settings?.shopWishlist) ? parsed.settings.shopWishlist : [],
+      lastCombatZoneId: typeof parsed.settings?.lastCombatZoneId === 'string' ? parsed.settings.lastCombatZoneId : undefined,
+      lastCombatTab:
+        parsed.settings?.lastCombatTab === 'dungeons' ||
+        parsed.settings?.lastCombatTab === 'bosses' ||
+        parsed.settings?.lastCombatTab === 'slayer' ||
+        parsed.settings?.lastCombatTab === 'zones'
+          ? parsed.settings.lastCombatTab
+          : undefined,
+      eventChimeEnabled: parsed.settings?.eventChimeEnabled ?? true,
+      farmPreferredSeeds: parsed.settings?.farmPreferredSeeds ? { ...parsed.settings.farmPreferredSeeds } : {},
     },
+    autoPlantEmptyEnabled: parsed.autoPlantEmptyEnabled ?? true,
+    autoCompostEnabled: parsed.autoCompostEnabled ?? false,
     bonesOffered: Math.max(0, Number(parsed.bonesOffered) || 0),
     equippedEmberEchoes: Array.isArray(parsed.equippedEmberEchoes) ? parsed.equippedEmberEchoes : [],
     activeRebirthTrials: Array.isArray(parsed.activeRebirthTrials) ? parsed.activeRebirthTrials : [],
@@ -476,6 +493,10 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
   // Clear any legacy active task referencing removed skills
   if (merged.activeTask && !ALL_SKILL_IDS.includes(merged.activeTask.skillId)) {
     merged.activeTask = null;
+  }
+  const maxActivePrayers = getMaxActivePrayers(merged);
+  if (Array.isArray(merged.activePrayers) && merged.activePrayers.length > maxActivePrayers) {
+    merged.activePrayers = merged.activePrayers.slice(0, maxActivePrayers);
   }
   if (!Array.isArray(merged.agilityCourse) || merged.agilityCourse.length !== 6) {
     merged.agilityCourse = [null, null, null, null, null, null];

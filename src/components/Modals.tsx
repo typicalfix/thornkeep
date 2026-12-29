@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Coffee, Download, ExternalLink, FolderOpen, Heart, Keyboard, ShieldCheck, UserCog, X } from 'lucide-react';
+import { Coffee, Compass, Download, ExternalLink, FolderOpen, Heart, Keyboard, ShieldCheck, UserCog, X } from 'lucide-react';
 import { BUY_ME_A_COFFEE_URL, CREATOR_INFO, GITHUB_REPO_URL, SUPPORTERS, TECH_CREDITS } from '../data/credits';
+import { EARLY_GAME_STEPS } from '../data/guideSteps';
 import { ITEMS } from '../data/items';
 import { SKILLS } from '../data/skills';
 import { THEMES } from '../data/themes';
@@ -407,6 +408,14 @@ const SaveSettingsDialogContent: React.FC = () => {
               />
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5 }}>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>Random Event Spawn Chime</span>
+                <input
+                  type="checkbox"
+                  checked={state.settings.eventChimeEnabled !== false}
+                  onChange={(e) => updateSettings({ eventChimeEnabled: e.target.checked })}
+                />
+              </label>
               <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span>Large / High-Readability UI</span>
                 <input
@@ -915,6 +924,7 @@ const CreditsDialogContent: React.FC = () => {
             <div><strong style={{ color: 'var(--text-main)' }}>F</strong> — Upgrade Forge</div>
             <div><strong style={{ color: 'var(--text-main)' }}>M</strong> — Mining</div>
             <div><strong style={{ color: 'var(--text-main)' }}>S</strong> — Smithing</div>
+            <div><strong style={{ color: 'var(--text-main)' }}>P</strong> — Blessings</div>
             <div><strong style={{ color: 'var(--text-main)' }}>T</strong> — Stats Breakdown</div>
             <div><strong style={{ color: 'var(--text-main)' }}>?</strong> — Credits &amp; Hotkeys</div>
             <div><strong style={{ color: 'var(--text-main)' }}>Esc</strong> — Close dialogs</div>
@@ -929,6 +939,65 @@ const CreditsDialog: React.FC = React.memo(() => {
   const showCreditsModal = useGameStore((s) => s.showCreditsModal);
   if (!showCreditsModal) return null;
   return <CreditsDialogContent />;
+});
+
+const WelcomeGuideDialog: React.FC = React.memo(() => {
+  const open = useGameStore((s) => s.showWelcomeGuideModal);
+  const setOpen = useGameStore((s) => s.setShowWelcomeGuideModal);
+  const setView = useGameStore((s) => s.setView);
+  const characterName = useGameStore((s) => s.state.characterName);
+  if (!open) return null;
+
+  return (
+    <DialogShell open onClose={() => setOpen(false)}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <h2 style={{ margin: 0, fontFamily: 'var(--font-display)', color: 'var(--gold-bright)', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Compass size={20} color="#69c2f2" /> Welcome to Thornkeep, {characterName}!
+          </h2>
+          <button type="button" className="btn btn-sm" onClick={() => setOpen(false)} aria-label="Close">
+            <X size={14} />
+          </button>
+        </div>
+
+        <p style={{ margin: 0, fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.55 }}>
+          Here&apos;s a quick-start roadmap to kick off your journey. You can reopen the full guide anytime from the top bar or by pressing <strong>G</strong> (press <strong>?</strong> for all hotkeys).
+        </p>
+
+        <div className="panel" style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 7 }}>
+          {EARLY_GAME_STEPS.slice(0, 5).map((step, idx) => (
+            <div key={step.id} style={{ display: 'flex', gap: 9, alignItems: 'flex-start', fontSize: 12.5 }}>
+              <span className="badge badge-gold tabular" style={{ fontSize: 11, flexShrink: 0 }}>{idx + 1}</span>
+              <div>
+                <strong style={{ color: 'var(--text-main)' }}>{step.title}:</strong>{' '}
+                <span style={{ color: 'var(--text-dim)' }}>{step.tip}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="card" style={{ fontSize: 12.5, color: 'var(--text-dim)', borderColor: 'rgba(105,194,242,0.4)' }}>
+          <strong style={{ color: '#a8dbf7' }}>Quick Tips:</strong> Follow the combat triangle (<strong>Melee &gt; Ranged &gt; Magic &gt; Melee</strong>), buy <strong>Auto-Heal Mastery</strong> early in the Upgrade Shop, and watch the glowing top banner for <strong>Random Events</strong>!
+        </div>
+
+        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              setOpen(false);
+              setView('guide');
+            }}
+          >
+            <Compass size={14} /> Open Full Gameplay Guide
+          </button>
+          <button type="button" className="btn btn-gold" onClick={() => setOpen(false)}>
+            Start Playing
+          </button>
+        </div>
+      </div>
+    </DialogShell>
+  );
 });
 
 const ToastStack: React.FC = React.memo(() => {
@@ -966,6 +1035,7 @@ export const ModalsAndToasts: React.FC = React.memo(() => (
     <ChestResultDialog />
     <SaveSettingsDialog />
     <CreditsDialog />
+    <WelcomeGuideDialog />
     <ToastStack />
   </>
 ));

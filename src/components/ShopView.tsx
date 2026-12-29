@@ -134,6 +134,7 @@ export const ShopView: React.FC = () => {
                 if (u.id === 'qol_auto_pet' && cur > 0) return { label: state.autoEquipPetEnabled ? 'ACTIVE: ON' : 'PAUSED: OFF', on: state.autoEquipPetEnabled };
                 if (u.id === 'qol_auto_faction' && cur > 0) return { label: state.autoFactionEnabled ? 'ACTIVE: ON' : 'PAUSED: OFF', on: state.autoFactionEnabled };
                 if (u.id === 'qol_auto_equip_best' && cur > 0) return { label: state.autoEquipBestGearEnabled !== false ? 'ACTIVE: ON' : 'PAUSED: OFF', on: state.autoEquipBestGearEnabled !== false };
+                if (u.id === 'qol_auto_skilling_gear' && cur > 0) return { label: state.autoEquipSkillingGearEnabled !== false ? 'ACTIVE: ON' : 'PAUSED: OFF', on: state.autoEquipSkillingGearEnabled !== false };
                 if (u.id === 'qol_auto_quick_dash' && cur > 0) return { label: state.autoQuickDashEnabled !== false ? 'ACTIVE: ON' : 'PAUSED: OFF', on: state.autoQuickDashEnabled !== false };
                 if (u.id === 'qol_auto_potion' && cur > 0) return { label: state.autoRestockPotionEnabled !== false ? 'ACTIVE: ON' : 'PAUSED: OFF', on: state.autoRestockPotionEnabled !== false };
                 if (u.id === 'qol_auto_sell' && cur > 0) return { label: state.autoLootRules.autoSellEnabled ? 'ACTIVE: ON' : 'PAUSED: OFF', on: state.autoLootRules.autoSellEnabled };

@@ -1,8 +1,28 @@
 import { getUnlockedCollectionMilestones } from '../data/collectionMilestones';
-import { ARMOR_SETS, ITEMS } from '../data/items';
+import { ARMOR_SETS, getBaseItemId, getEquippedSetCounts, ITEMS } from '../data/items';
 
 // Global XP pace calibrated for steady early/mid progression
 export const GLOBAL_XP_PACE = 0.54;
+
+// Shared skilling economy caps (single source of truth for engine, tooltips, StatsView & tests!)
+export const PRESERVATION_CAP = 0.5;          // 50% max preservation
+export const GATHERING_DOUBLING_CAP = 1.5;    // 150% max doubling for Gathering (guaranteed 2× + 50% 3×)
+export const ARTISAN_DOUBLING_CAP = 0.5;      // 50% max doubling for Artisan (no 3× craft overflow)
+export const ACTION_MIN_INTERVAL_MS = 350;
+export const BONFIRE_MAX_DURATION_MS = 2 * 3600_000; // 2h max bonfire stack
+
+export const ARTISAN_SKILL_IDS = new Set<SkillId>([
+  'firemaking',
+  'smithing',
+  'cooking',
+  'fletching',
+  'crafting',
+  'alchemy',
+]);
+
+export function getDoublingCapForSkill(skillId: SkillId): number {
+  return ARTISAN_SKILL_IDS.has(skillId) ? ARTISAN_DOUBLING_CAP : GATHERING_DOUBLING_CAP;
+}
 
 // Single source of truth for Golden Frenzy bonuses & display copy (eliminates bar/popup drift!)
 export const FRENZY_BONUSES = {
@@ -36,7 +56,7 @@ import {
   getUnlockedEchoSlots,
   REBIRTH_TRIALS_BY_ID,
 } from '../data/rebirthMechanics';
-import { AGILITY_OBSTACLES_BY_ID, PRAYERS_BY_ID } from '../data/supportSystems';
+import { AGILITY_OBSTACLES_BY_ID, getMaxActivePrayers, PRAYERS_BY_ID } from '../data/supportSystems';
 import { SKILLS } from '../data/skills';
 import type {
   ArmorSetId,
@@ -207,9 +227,7 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
 
   // 1. Equipped items + Refinement (+0..+20 => +5% stats per refine level)
   const eq = state.equipmentSets[state.activeEquipmentSet];
-  const setCounts: Partial<Record<ArmorSetId, number>> = {};
   const uniqueEffects = new Set<string>();
-  let wildcardUniqueCount = 0;
 
   const maxRefinementRank = getMaxRefinementForRebirth(state.rebirthCount);
   let bountyTaskDamagePct = 0;
@@ -231,11 +249,6 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
       bountyTaskDropPct = Math.max(bountyTaskDropPct, 10);
     }
 
-    if (item.setId) {
-      setCounts[item.setId] = (setCounts[item.setId] ?? 0) + 1;
-    } else if (item.uniqueDropFrom) {
-      wildcardUniqueCount += 1;
-    }
     if (item.uniqueEffect && !uniqueEffects.has(item.uniqueEffect.id)) {
       uniqueEffects.add(item.uniqueEffect.id);
     } else if (slot === 'ring2' && item.uniqueEffect && uniqueEffects.has(item.uniqueEffect.id)) {
@@ -281,29 +294,23 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     merge(acc, item.modifiers, 1);
   }
 
-  // 2. Armor Set Bonuses (2-pc & 4-pc — Unique gear acts as a Wildcard so equipping Uniques never breaks your set bonus!)
-  let bestSetId: ArmorSetId | null = null;
-  let bestSetCount = 0;
-  for (const [sid, cnt] of Object.entries(setCounts) as Array<[ArmorSetId, number]>) {
-    if (cnt > bestSetCount) {
-      bestSetCount = cnt;
-      bestSetId = sid;
-    }
-  }
+  // 2. Armor Set Bonuses (2-pc / 3-pc / 4-pc — strictly from set pieces; Emberforged & Eternal share their set's setId!)
+  const setCounts = getEquippedSetCounts(eq);
   const activeSetBonuses: ComputedModifiers['activeSetBonuses'] = [];
-  for (const [setId, rawCount] of Object.entries(setCounts) as Array<[ArmorSetId, number]>) {
+  for (const [setId, count] of Object.entries(setCounts) as Array<[ArmorSetId, number]>) {
     const def = ARMOR_SETS[setId];
     if (!def) continue;
-    const isPrimary = setId === bestSetId;
-    const count = isPrimary ? Math.min(4, rawCount + wildcardUniqueCount) : rawCount;
-    const wildTag = isPrimary && wildcardUniqueCount > 0 && count > rawCount ? ` (+${count - rawCount}★)` : '';
     if (count >= 2) {
       merge(acc, def.twoPieceMods, 1);
-      activeSetBonuses.push({ setId, name: def.name, count, label: `2-pc${wildTag}: ${def.twoPieceLabel}` });
+      activeSetBonuses.push({ setId, name: def.name, count, label: `2-pc: ${def.twoPieceLabel}` });
+    }
+    if (count >= 3) {
+      merge(acc, def.threePieceMods, 1);
+      activeSetBonuses.push({ setId, name: def.name, count, label: `3-pc: ${def.threePieceLabel}` });
     }
     if (count >= 4) {
       merge(acc, def.fourPieceMods, 1);
-      activeSetBonuses.push({ setId, name: def.name, count, label: `4-pc${wildTag}: ${def.fourPieceLabel}` });
+      activeSetBonuses.push({ setId, name: def.name, count, label: `4-pc: ${def.fourPieceLabel}` });
     }
   }
 
@@ -503,9 +510,10 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     merge(acc, pet.passiveModifiers, bondMult * petAuraMult);
   }
 
-  // 9. Active Prayers / Blessings (Combat + Skilling vows!)
+  // 9. Active Prayers / Blessings (Combat + Skilling vows, clamped to slot cap!)
   if (state.prayerPoints > 0) {
-    for (const pid of state.activePrayers) {
+    const maxPrayers = getMaxActivePrayers(state);
+    for (const pid of state.activePrayers.slice(0, maxPrayers)) {
       const pr = PRAYERS_BY_ID[pid];
       if (!pr) continue;
       if (pr.category === 'skilling') {
@@ -705,9 +713,9 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
       return baseMult * (frenzyActive ? 0.5 : 1);
     },
     preservationChance: (skillId) =>
-      Math.max(0, Math.min(0.8, (acc.preservationPct + (acc.skillPreservationPct[skillId] ?? 0)) / 100)),
+      Math.max(0, Math.min(PRESERVATION_CAP, (acc.preservationPct + (acc.skillPreservationPct[skillId] ?? 0)) / 100)),
     doublingChance: (skillId) =>
-      Math.max(0, Math.min(2.0, (acc.doublingPct + (acc.skillDoublingPct[skillId] ?? 0) + (toolYield[skillId] ?? 0)) / 100)),
+      Math.max(0, Math.min(getDoublingCapForSkill(skillId), (acc.doublingPct + (acc.skillDoublingPct[skillId] ?? 0) + (toolYield[skillId] ?? 0)) / 100)),
     goldMult,
     dropRateMult,
     petChanceMult: Math.max(0.5, 1 + acc.petChancePct / 100),
@@ -869,8 +877,7 @@ export function computeStatBreakdown(state: GameState, nowMs = Date.now()): Stat
   const rTemp = emptySourceRow('Blessings, Bonfire, Event & Agility');
 
   let weaponIntervalMs = 2400;
-  const setCounts: Partial<Record<ArmorSetId, number>> = {};
-  let wildcardUniqueCount = 0;
+  const setPieceBases: Partial<Record<ArmorSetId, Set<string>>> = {};
 
   for (const itemId of Object.values(eq)) {
     if (!itemId) continue;
@@ -879,8 +886,10 @@ export function computeStatBreakdown(state: GameState, nowMs = Date.now()): Stat
     if (item.kind === 'potion' && (state.activePotionCharges[itemId] ?? 0) <= 0) continue;
     if (item.levelReq && item.skillReq && (state.skills[item.skillReq]?.level ?? 1) < item.levelReq) continue;
     const ref = state.itemRefinement[itemId] ?? 0;
-    if (item.setId) setCounts[item.setId] = (setCounts[item.setId] ?? 0) + 1;
-    else if (item.uniqueDropFrom && item.kind !== 'tool' && item.kind !== 'potion') wildcardUniqueCount += 1;
+    if (item.setId) {
+      if (!setPieceBases[item.setId]) setPieceBases[item.setId] = new Set<string>();
+      setPieceBases[item.setId]!.add(getBaseItemId(itemId));
+    }
     if (item.stats) {
       rEquip.damageReductionPct += (item.stats.damageReduction ?? 0) * (1 + ref * 0.04) + ref * 0.12;
       if (item.slot === 'weapon' && item.stats.attackIntervalMs) weaponIntervalMs = item.stats.attackIntervalMs;
@@ -888,19 +897,12 @@ export function computeStatBreakdown(state: GameState, nowMs = Date.now()): Stat
     addBundleToRow(rEquip, item.modifiers, 1);
   }
 
-  let bestSetId: ArmorSetId | null = null;
-  let bestSetCount = 0;
-  for (const [sid, cnt] of Object.entries(setCounts) as Array<[ArmorSetId, number]>) {
-    if (cnt > bestSetCount) {
-      bestSetCount = cnt;
-      bestSetId = sid;
-    }
-  }
-  for (const [setId, rawCount] of Object.entries(setCounts) as Array<[ArmorSetId, number]>) {
+  for (const [setId, bases] of Object.entries(setPieceBases) as Array<[ArmorSetId, Set<string>]>) {
     const def = ARMOR_SETS[setId];
     if (!def) continue;
-    const count = setId === bestSetId ? Math.min(4, rawCount + wildcardUniqueCount) : rawCount;
+    const count = bases.size;
     if (count >= 2) addBundleToRow(rSets, def.twoPieceMods, 1);
+    if (count >= 3) addBundleToRow(rSets, def.threePieceMods, 1);
     if (count >= 4) addBundleToRow(rSets, def.fourPieceMods, 1);
   }
 
@@ -1005,7 +1007,8 @@ export function computeStatBreakdown(state: GameState, nowMs = Date.now()): Stat
     if (obsId && AGILITY_OBSTACLES_BY_ID[obsId]) addBundleToRow(rTemp, AGILITY_OBSTACLES_BY_ID[obsId].modifiers, 1);
   }
   if (state.prayerPoints > 0) {
-    for (const pid of state.activePrayers) {
+    const maxPrayers = getMaxActivePrayers(state);
+    for (const pid of state.activePrayers.slice(0, maxPrayers)) {
       const pr = PRAYERS_BY_ID[pid];
       if (!pr) continue;
       if (pr.category === 'skilling' && !state.activeCombat) addBundleToRow(rTemp, pr.modifiers, 1);

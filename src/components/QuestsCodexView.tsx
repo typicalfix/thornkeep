@@ -388,7 +388,7 @@ export const QuestsCodexView: React.FC = () => {
                   </div>
                 )}
                 <div style={{ fontSize: 12, color: 'var(--emerald)', marginTop: 3 }}>
-                  ★ Wildcard Set piece (never breaks set bonuses)
+                  ★ Standalone Unique Relic (mix freely with 2-pc / 3-pc set bonuses)
                 </div>
                 <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4 }}>{item.description}</div>
                 <button

@@ -222,8 +222,8 @@ export function getSalvagePreview(
 
   const baseId = getBaseItemId(item);
   const mastery = Math.max(0, Math.min(3, Math.floor(salvageMasteryRank)));
-  // Base 35% -> 45.5% at rank 3 (plus Echo bonus when slotted): kept strictly below 100% crafting break-even
-  let rate = 0.35 * (1 + mastery * 0.10 + Math.max(0, extraMatPct) / 100);
+  // Base 20% -> 26% at rank 3 (strictly capped at 30% before unique/variant multipliers so crafting+salvaging is always a net material sink!)
+  let rate = Math.min(0.30, 0.20 * (1 + mastery * 0.10 + Math.max(0, extraMatPct) / 100));
   if (item.uniqueDropFrom) rate *= 1.35;
   if (item.isShiny) rate *= 1.5;
   if (item.isEternal) rate *= 2.0;

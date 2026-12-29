@@ -7,7 +7,15 @@ import { SKILLS } from '../data/skills';
 import { formatDuration, formatNumber } from '../data/xp';
 import { useGameStore } from '../engine/gameStore';
 import { estimatePotionRemainingMs } from '../engine/itemHelpers';
-import { formatFrenzySummary, FRENZY_BONUSES, getCachedUiModifiers } from '../engine/modifiers';
+import {
+  ACTION_MIN_INTERVAL_MS,
+  ARTISAN_DOUBLING_CAP,
+  BONFIRE_MAX_DURATION_MS,
+  formatFrenzySummary,
+  FRENZY_BONUSES,
+  GATHERING_DOUBLING_CAP,
+  getCachedUiModifiers,
+} from '../engine/modifiers';
 import type { ViewId } from '../types/game';
 import { Sprite } from './Sprite';
 import { Tooltip } from './Tooltip';
@@ -34,7 +42,7 @@ export const HeaderStatusBar: React.FC = React.memo(() => {
     } else {
       const act = ACTIONS_BY_ID[t.actionId];
       taskLabel = `${SKILLS[t.skillId].name}: ${act?.name ?? 'Training'}`;
-      taskPct = act ? (t.progressMs / Math.max(350, act.baseIntervalMs * mods.intervalMult(t.skillId))) * 100 : 0;
+      taskPct = act ? (t.progressMs / Math.max(ACTION_MIN_INTERVAL_MS, act.baseIntervalMs * mods.intervalMult(t.skillId))) * 100 : 0;
     }
   } else if (state.activeCombat) {
     const m = MONSTERS[state.activeCombat.monsterId];
@@ -179,7 +187,7 @@ export const HeaderStatusBar: React.FC = React.memo(() => {
             lines={[
               formatFrenzySummary(),
               `Double Yield: +${FRENZY_BONUSES.doublePct}% chance to double skilling output.`,
-              'Above 100% Double Yield rolls Triple Loot (3× output)!',
+              `Gathering overflow >100% rolls Triple Loot (cap ${Math.round(GATHERING_DOUBLING_CAP * 100)}%); Artisan caps at ${Math.round(ARTISAN_DOUBLING_CAP * 100)}%.`,
             ]}
             footer="Base 25s burst — extendable up to 60s max with upgrades, quest, Bounty & Rebirth."
           >
@@ -216,7 +224,10 @@ export const HeaderStatusBar: React.FC = React.memo(() => {
             title="Bonfire XP Buff"
             subtitle={`${formatDuration(state.bonfireRemainingMs)} remaining`}
             accent="#f5a15a"
-            lines={[`+${state.bonfireBonusPct}% Global XP to all skills and combat.`, 'Click to jump to Bonfires to stoke a higher-tier fire.']}
+            lines={[
+              `+${state.bonfireBonusPct}% Global XP to all skills and combat.`,
+              `Each burned log adds duration (stacks up to ${BONFIRE_MAX_DURATION_MS / 3600_000}h max). Click to jump to Bonfires.`,
+            ]}
           >
             <div
               className="status-chip"

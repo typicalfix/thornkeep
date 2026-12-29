@@ -1,19 +1,22 @@
 import { ACTIONS } from '../data/actions';
 import { ALL_MONSTERS, COMBAT_ZONES } from '../data/combat';
-import { ALL_ITEMS, getEquipmentStyleTag, ITEMS } from '../data/items';
+import { ALL_ITEMS, ARMOR_SETS, getEquippedSetCounts, getEquipmentStyleTag, ITEMS, SKILLING_SET_BY_SKILL } from '../data/items';
 import { getChestLuckyTriggerChance, LUCKY_DROP_TABLE } from '../data/luckyDropTable';
 import { SKILLS } from '../data/skills';
 import { computeModifiers } from './modifiers';
 import { computePlayerMaxHit, EQUIPMENT_SET_META, getCombatTriangle, isItemAllowedInSet } from './combatEngine';
 import type {
+  ArmorSetId,
   CombatStyle,
   ComputedModifiers,
+  EquipmentLoadout,
   EquipmentSetIndex,
   EquipmentSlot,
   GameState,
   ItemDef,
   LoadoutStatPriority,
   MonsterDef,
+  NonCombatSkillId,
   SkillId,
   ViewId,
 } from '../types/game';
@@ -83,11 +86,17 @@ export function scoreItemPower(
       priority === 'active_skill' && activeSkillId
         ? skillMatchXp * 45 + skillMatchDbl * 48 + skillMatchSpd * 52
         : 0;
+    const targetSkillingSet = activeSkillId ? SKILLING_SET_BY_SKILL[activeSkillId as NonCombatSkillId] : undefined;
+    const matchingSetBonus =
+      targetSkillingSet && it.setId === targetSkillingSet
+        ? 5000 + (it.isEternal ? 300 : it.isShiny ? 150 : 0) + refinement * 10
+        : 0;
     const xpW = priority === 'xp' ? 42 : 20;
     const dblW = priority === 'yield' ? 38 : 18;
     const presW = priority === 'yield' ? 36 : 18;
     const spdW = priority === 'speed' ? 46 : 22;
     return (
+      matchingSetBonus +
       activeBonus +
       (m.globalXpPct ?? 0) * xpW +
       (m.doublingPct ?? 0) * dblW +
@@ -251,6 +260,7 @@ export function buildItemComparisonLines(
   const idx = targetSetIdx ?? state.activeEquipmentSet;
   const eq = state.equipmentSets[idx];
 
+  let targetSlot: EquipmentSlot = it.slot;
   let wornId: string | null = eq[it.slot] ?? null;
   let slotLabel = it.slot.toUpperCase();
   if (it.slot === 'ring') {
@@ -260,15 +270,19 @@ export function buildItemComparisonLines(
     const s1 = scoreItemPower(r1, style, r1 ? state.itemRefinement[r1] ?? 0 : 0);
     const s2 = scoreItemPower(r2, style, r2 ? state.itemRefinement[r2] ?? 0 : 0);
     if (!r1) {
+      targetSlot = 'ring';
       wornId = null;
       slotLabel = 'RING 1 (empty)';
     } else if (!r2) {
+      targetSlot = 'ring2';
       wornId = null;
       slotLabel = 'RING 2 (empty)';
     } else if (s2 < s1) {
+      targetSlot = 'ring2';
       wornId = r2;
       slotLabel = `RING 2 (${ITEMS[r2]?.name ?? r2})`;
     } else {
+      targetSlot = 'ring';
       wornId = r1;
       slotLabel = `RING 1 (${ITEMS[r1]?.name ?? r1})`;
     }
@@ -338,11 +352,157 @@ export function buildItemComparisonLines(
   if (lines.length === 1) {
     lines.push({ text: 'Identical base stats', color: '#9aa7bd' });
   }
+  // Set-break / set-activation warnings when swapping into targetSlot
+  const beforeCounts = getEquippedSetCounts(eq);
+  const afterEq: EquipmentLoadout = { ...eq, [targetSlot]: itemId };
+  const afterCounts = getEquippedSetCounts(afterEq);
+  if (worn?.setId && worn.setId !== it.setId && ARMOR_SETS[worn.setId]) {
+    const prev = beforeCounts[worn.setId] ?? 0;
+    const next = afterCounts[worn.setId] ?? 0;
+    const dropped = [4, 3, 2].filter((t) => prev >= t && next < t);
+    if (dropped.length > 0) {
+      lines.push({
+        text: `⚠ Breaks ${ARMOR_SETS[worn.setId].name} ${dropped.map((t) => `${t}-pc`).join(' & ')} bonus! (${prev}/4 → ${next}/4)`,
+        color: '#f0b86c',
+      });
+    }
+  }
+  if (it.setId && ARMOR_SETS[it.setId]) {
+    const prev = beforeCounts[it.setId] ?? 0;
+    const next = afterCounts[it.setId] ?? 0;
+    const gained = [2, 3, 4].filter((t) => prev < t && next >= t);
+    if (gained.length > 0) {
+      lines.push({
+        text: `✦ Activates ${ARMOR_SETS[it.setId].name} ${gained.map((t) => `${t}-pc`).join(' & ')} bonus! (${prev}/4 → ${next}/4)`,
+        color: '#5ce09d',
+      });
+    }
+  }
   const styleTag = getEquipmentStyleTag(it);
   if (styleTag && !isItemAllowedInSet(it, idx)) {
     lines.push({ text: `⚠ Not usable in Set #${idx + 1} (${EQUIPMENT_SET_META[idx].label})`, color: '#f0b86c' });
   }
   return lines;
+}
+
+export function autoEquipSkillingSetForSkill(
+  state: GameState,
+  skillId: NonCombatSkillId,
+): {
+  swappedSlots: EquipmentSlot[];
+  setId: ArmorSetId | null;
+  setName: string | null;
+  setPiecesEquipped: number;
+} {
+  const eq = state.equipmentSets[4];
+  const pool = getTotalOwnedPool(state);
+  for (const wornId of Object.values(eq)) {
+    if (wornId && ITEMS[wornId]) pool.add(wornId);
+  }
+  const excluded = new Set(state.settings.autoEquipExcludedSlots ?? []);
+  const targetSetId = SKILLING_SET_BY_SKILL[skillId] ?? null;
+  const swappedSlots: EquipmentSlot[] = [];
+
+  const variantRank = (item: ItemDef): number =>
+    item.isPinnacle ? 3 : item.isEternal ? 2 : item.isShiny ? 1 : 0;
+  const getTotalCopies = (id: string): number =>
+    (state.bank[id] ?? 0) + (state.inventory?.[id] ?? 0);
+
+  // Step A: Outfit slots prioritize matching skilling set (Eternal > Emberforged > Normal > Refinement)
+  const outfitSlots: EquipmentSlot[] = ['helm', 'body', 'legs', 'offhand'];
+  for (const slot of outfitSlots) {
+    if (excluded.has(slot)) continue;
+    let bestId: string | null = null;
+    if (targetSetId) {
+      const setMatches: string[] = [];
+      for (const id of pool) {
+        const it = ITEMS[id];
+        if (!it || it.slot !== slot || it.setId !== targetSetId) continue;
+        if (!canWearItem(state, it) || !isItemAllowedInSet(it, 4)) continue;
+        setMatches.push(id);
+      }
+      if (setMatches.length > 0) {
+        setMatches.sort((a, b) => {
+          const vDiff = variantRank(ITEMS[b]) - variantRank(ITEMS[a]);
+          if (vDiff !== 0) return vDiff;
+          return (state.itemRefinement[b] ?? 0) - (state.itemRefinement[a] ?? 0);
+        });
+        bestId = setMatches[0];
+      }
+    }
+    if (!bestId) {
+      const curId = eq[slot];
+      const curItem = curId ? ITEMS[curId] : null;
+      let bestScore = scoreItemPower(
+        curId,
+        'skilling',
+        curId ? state.itemRefinement[curId] ?? 0 : 0,
+        'active_skill',
+        skillId,
+      );
+      for (const id of pool) {
+        const it = ITEMS[id];
+        if (!it || it.slot !== slot || it.kind === 'potion') continue;
+        if (!canWearItem(state, it) || !isItemAllowedInSet(it, 4)) continue;
+        if ((curItem?.isEternal || curItem?.isPinnacle) && !it.isEternal && !it.isPinnacle) continue;
+        const sc = scoreItemPower(id, 'skilling', state.itemRefinement[id] ?? 0, 'active_skill', skillId);
+        if (sc > bestScore + 0.5) {
+          bestScore = sc;
+          bestId = id;
+        }
+      }
+    }
+    if (bestId && eq[slot] !== bestId) {
+      eq[slot] = bestId;
+      swappedSlots.push(slot);
+    }
+  }
+
+  // Step B: Cape, Amulet, Rings, Weapon pick best active-skill utility gear allowed in Set #5
+  const utilitySlots: EquipmentSlot[] = ['cape', 'amulet', 'ring', 'ring2', 'weapon'];
+  for (const slot of utilitySlots) {
+    if (excluded.has(slot)) continue;
+    const curId = eq[slot];
+    const curItem = curId ? ITEMS[curId] : null;
+    const curScore = scoreItemPower(
+      curId,
+      'skilling',
+      curId ? state.itemRefinement[curId] ?? 0 : 0,
+      'active_skill',
+      skillId,
+    );
+    let bestId: string | null = null;
+    let bestScore = curScore;
+    for (const id of pool) {
+      if (id === curId) continue;
+      const it = ITEMS[id];
+      if (!it || !it.slot || it.kind === 'potion') continue;
+      const slotMatch = it.slot === slot || (slot === 'ring2' && it.slot === 'ring');
+      if (!slotMatch) continue;
+      if (slot === 'ring2' && id === eq.ring && getTotalCopies(id) < 2) continue;
+      if (slot === 'ring' && id === eq.ring2 && getTotalCopies(id) < 2) continue;
+      if (!canWearItem(state, it) || !isItemAllowedInSet(it, 4)) continue;
+      if ((curItem?.isEternal || curItem?.isPinnacle) && !it.isEternal && !it.isPinnacle) continue;
+      const sc = scoreItemPower(id, 'skilling', state.itemRefinement[id] ?? 0, 'active_skill', skillId);
+      if (sc <= 0) continue;
+      if (!curId || sc > bestScore + 0.5) {
+        bestScore = sc;
+        bestId = id;
+      }
+    }
+    if (bestId && eq[slot] !== bestId) {
+      eq[slot] = bestId;
+      swappedSlots.push(slot);
+    }
+  }
+
+  const setPiecesEquipped = targetSetId ? (getEquippedSetCounts(eq)[targetSetId] ?? 0) : 0;
+  return {
+    swappedSlots,
+    setId: targetSetId,
+    setName: targetSetId ? ARMOR_SETS[targetSetId].name : null,
+    setPiecesEquipped,
+  };
 }
 
 export type CombatSuccessTier = 'impossible' | 'very_hard' | 'risky' | 'even' | 'safe' | 'guaranteed';

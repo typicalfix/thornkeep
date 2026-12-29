@@ -38,7 +38,7 @@ import {
 import { ITEMS, MAX_INVENTORY_SLOTS, toShinyId } from '../data/items';
 import { sortItemEntries, sortRecordByMode } from '../data/itemSort';
 import { SKILLS } from '../data/skills';
-import { AGILITY_OBSTACLES, PRAYERS_BY_ID, SLAYER_SHOP, SOVEREIGN_SHOP } from '../data/supportSystems';
+import { AGILITY_OBSTACLES, getMaxActivePrayers, PRAYERS_BY_ID, SLAYER_SHOP, SOVEREIGN_SHOP } from '../data/supportSystems';
 import type {
   AdventureLogEntry,
   AgilityStance,
@@ -86,7 +86,7 @@ import {
   triggerCombatSpecial,
 } from './combatEngine';
 import { computeModifiers, formatFrenzySummary } from './modifiers';
-import { getLoadoutUpgrades, getSlotEmpowerCost, scoreItemPower } from './itemHelpers';
+import { autoEquipSkillingSetForSkill, getLoadoutUpgrades, getSlotEmpowerCost, scoreItemPower } from './itemHelpers';
 import { simulateOfflineProgress } from './offlineEngine';
 import { canRebirth, executeRebirth } from './rebirthEngine';
 import { isSalvageableItem, previewAutoRulesOnBank } from './salvageEngine';
@@ -159,12 +159,14 @@ export interface GameStore {
   showCharacterEditor: boolean;
   showAutoLootModal: boolean;
   showCreditsModal: boolean;
+  showWelcomeGuideModal: boolean;
 
   setView: (view: ViewId) => void;
   setShowSaveModal: (open: boolean) => void;
   setShowCharacterEditor: (open: boolean) => void;
   setShowAutoLootModal: (open: boolean) => void;
   setShowCreditsModal: (open: boolean) => void;
+  setShowWelcomeGuideModal: (open: boolean) => void;
   dismissOfflineReport: () => void;
   dismissChestResult: () => void;
   dismissToast: (id: number) => void;
@@ -195,6 +197,9 @@ export interface GameStore {
   harvestAllPlots: () => void;
   unlockPlot: (plotId: string) => void;
   toggleAutoReplant: () => void;
+  toggleAutoPlantEmpty: () => void;
+  toggleAutoCompost: () => void;
+  setFarmPreferredSeed: (plotType: 'allotment' | 'herb' | 'spirit', pref: string) => void;
 
   // Combat
   startZoneCombat: (zoneId: string, monsterId: string) => void;
@@ -242,6 +247,8 @@ export interface GameStore {
   empowerEquipmentSlot: (slot: EquipmentSlot) => void;
   equipBestForLoadout: (setIdx?: EquipmentSetIndex) => void;
   toggleAutoEquipBestGear: () => void;
+  toggleAutoEquipSkillingGear: () => void;
+  equipSkillingSetForSkill: (skillId: NonCombatSkillId) => void;
   toggleAutoQuickDash: () => void;
   toggleAutoRestockPotion: () => void;
   undoLastSale: () => void;
@@ -323,6 +330,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   showCharacterEditor: false,
   showAutoLootModal: false,
   showCreditsModal: false,
+  showWelcomeGuideModal: false,
 
   setView: (view) => set({ view }),
   setShowSaveModal: (open) => {
@@ -334,6 +342,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   setShowCharacterEditor: (open) => set({ showCharacterEditor: open }),
   setShowAutoLootModal: (open) => set({ showAutoLootModal: open }),
   setShowCreditsModal: (open) => set({ showCreditsModal: open }),
+  setShowWelcomeGuideModal: (open) => set({ showWelcomeGuideModal: open }),
   dismissOfflineReport: () => set({ offlineReport: null }),
   dismissChestResult: () => set({ chestResult: null }),
   dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
@@ -426,7 +435,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
     soundEngine.unlockAudio();
     soundEngine.play('levelup');
-    set({ state, showCharacterEditor: false });
+    set({ state, showCharacterEditor: false, showWelcomeGuideModal: applyStarterKit ? true : get().showWelcomeGuideModal });
     void saveGameState(state);
     get().pushToast(`Welcome, ${trimmed}!`, 'Your journey across Thornkeep begins. Open Gameplay Guide anytime!', 'gold');
   },
@@ -612,10 +621,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
               });
             } else {
               state.activeRandomEvent = evObj;
-              ev.sounds.push('pet');
+              if (state.settings.eventChimeEnabled !== false) ev.sounds.push('pet');
               ev.notifications.push({
                 title: `🎲 Event: ${evObj.title}!`,
-                body: `Click the glowing banner at the bottom to claim ${evObj.rewardLabel}!`,
+                body: `Click the glowing banner at the top of the screen to claim ${evObj.rewardLabel}!`,
                 tone: evObj.tone,
                 spriteKey: evObj.spriteKey,
               });
@@ -643,6 +652,34 @@ export const useGameStore = create<GameStore>((set, get) => ({
           }
         }
 
+        // Auto-equip matching skilling outfit in Set #5 when Artisan's Wardrobe is active
+        const unlockedSetsForSkill = 1 + (state.qolUpgrades.qol_equip_sets ?? 0);
+        const hasWardrobe =
+          (state.qolUpgrades.qol_auto_skilling_gear ?? 0) >= 1 &&
+          state.autoEquipSkillingGearEnabled !== false &&
+          unlockedSetsForSkill >= 5;
+        if (
+          hasWardrobe &&
+          state.activeTask &&
+          (ev.levelsGained.length > 0 ||
+            Object.keys(ev.itemsGained).some((id) => {
+              const it = ITEMS[id];
+              return Boolean(it?.slot && it.kind !== 'potion' && !it.slot.startsWith('tool'));
+            }))
+        ) {
+          const res = autoEquipSkillingSetForSkill(state, state.activeTask.skillId);
+          if (res.swappedSlots.length > 0) {
+            ev.logEntries.push({
+              category: 'event',
+              title: '🧰 Auto-Equipped Skilling Gear',
+              body: res.setName && res.setPiecesEquipped > 0
+                ? `${res.setName} (${res.setPiecesEquipped}/4)`
+                : res.swappedSlots.join(', '),
+              tone: 'emerald',
+            });
+          }
+        }
+
         // Auto-equip best style-matched gear into Sets #1–#3 (never downgrading Eternal/Pinnacle or touching Flex/Skilling)
         if (
           (state.qolUpgrades.qol_auto_equip_best ?? 0) >= 1 &&
@@ -656,7 +693,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
           const upgradesApplied: string[] = [];
           const unlockedSets = 1 + (state.qolUpgrades.qol_equip_sets ?? 0);
           const candidateSets: EquipmentSetIndex[] =
-            state.activeTask && unlockedSets >= 5 ? [0, 1, 2, 4] : [0, 1, 2];
+            state.activeTask && unlockedSets >= 5 && !hasWardrobe ? [0, 1, 2, 4] : [0, 1, 2];
           for (const sIdx of candidateSets) {
             if (sIdx >= unlockedSets) continue;
             const eq = state.equipmentSets[sIdx];
@@ -880,8 +917,28 @@ export const useGameStore = create<GameStore>((set, get) => ({
       itemsGainedSession: 0,
     };
     let switchedToSkilling = false;
+    let wardrobeToast: { title: string; body: string } | null = null;
     const unlockedSets = 1 + (state.qolUpgrades.qol_equip_sets ?? 0);
-    if (
+    const autoSkillGearActive =
+      (state.qolUpgrades.qol_auto_skilling_gear ?? 0) >= 1 &&
+      state.autoEquipSkillingGearEnabled !== false;
+    if (autoSkillGearActive && unlockedSets >= 5) {
+      const res = autoEquipSkillingSetForSkill(state, skillId);
+      const switched = state.activeEquipmentSet !== 4;
+      state.activeEquipmentSet = 4;
+      if (switched || res.swappedSlots.length > 0) {
+        wardrobeToast = {
+          title:
+            res.setName && res.setPiecesEquipped > 0
+              ? `Artisan's Wardrobe: ${res.setName}`
+              : 'Switched to Set #5 (Skilling)',
+          body:
+            res.setName && res.setPiecesEquipped > 0
+              ? `Equipped ${res.setPiecesEquipped}/4 pieces for ${SKILLS[skillId].name} (Set #5 active).`
+              : `Ready for ${SKILLS[skillId].name}.`,
+        };
+      }
+    } else if (
       hasAutoSwitchLoadout(state) &&
       state.autoSwitchLoadoutEnabled !== false &&
       unlockedSets >= 5 &&
@@ -895,7 +952,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const switchedFaction = autoSwitchMatchingFaction(state, { skillId });
     syncMusicMood(state);
     set({ state });
-    if (switchedToSkilling) get().pushToast('Switched to Set #5 (Skilling)', `Ready for ${SKILLS[skillId].name}.`, 'emerald');
+    if (wardrobeToast) get().pushToast(wardrobeToast.title, wardrobeToast.body, 'emerald');
+    else if (switchedToSkilling) get().pushToast('Switched to Set #5 (Skilling)', `Ready for ${SKILLS[skillId].name}.`, 'emerald');
     if (petName) get().pushToast(`Auto-Equipped: ${petName}`, `Matched ${SKILLS[skillId].name}.`, 'violet');
     if (switchedFaction) get().pushToast(`Oath Switched: ${FACTIONS[switchedFaction].name}`, `Matched ${SKILLS[skillId].name}.`, 'gold', 'sys_factions');
   },
@@ -994,10 +1052,39 @@ export const useGameStore = create<GameStore>((set, get) => ({
   toggleAutoReplant: () => {
     const state = structuredClone(get().state);
     if ((state.qolUpgrades.qol_auto_replant ?? 0) < 1) {
-      get().pushToast('Sprinkler Rune Required', 'Unlock in the QoL Shop first.', 'gold');
+      get().pushToast('Sprinkler Rune Required', 'Unlock in the Upgrade Shop first.', 'gold');
       return;
     }
     state.autoReplantEnabled = !state.autoReplantEnabled;
+    set({ state });
+  },
+
+  toggleAutoPlantEmpty: () => {
+    const state = structuredClone(get().state);
+    if ((state.qolUpgrades.qol_auto_replant ?? 0) < 2) {
+      get().pushToast('Sprinkler Rune Rank 2 Required', 'Upgrade Sprinkler Rune in the Shop to auto-plant empty plots.', 'gold');
+      return;
+    }
+    state.autoPlantEmptyEnabled = state.autoPlantEmptyEnabled === false;
+    set({ state });
+  },
+
+  toggleAutoCompost: () => {
+    const state = structuredClone(get().state);
+    if ((state.qolUpgrades.qol_auto_replant ?? 0) < 3) {
+      get().pushToast('Sprinkler Rune Rank 3 Required', 'Upgrade Sprinkler Rune to Rank 3 in the Shop to auto-apply Compost.', 'gold');
+      return;
+    }
+    state.autoCompostEnabled = state.autoCompostEnabled === false;
+    set({ state });
+  },
+
+  setFarmPreferredSeed: (plotType, pref) => {
+    const state = structuredClone(get().state);
+    state.settings.farmPreferredSeeds = {
+      ...(state.settings.farmPreferredSeeds ?? {}),
+      [plotType]: pref,
+    };
     set({ state });
   },
 
@@ -1012,6 +1099,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
     const mods = computeModifiers(state);
     autoSwitchEquipmentSetForEnemy(state, mon.style);
+    state.settings.lastCombatZoneId = zoneId;
+    state.settings.lastCombatTab = 'zones';
     const wt = getWorldTierDef(state.worldTier, state.rebirthCount);
     let variant = rollMonsterVariant(mods, Math.random, false);
     if ((state.emberbornLureCharges ?? 0) > 0) {
@@ -1124,6 +1213,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const mon = MONSTERS[wb.monsterId];
     const mods = computeModifiers(state);
     autoSwitchEquipmentSetForEnemy(state, mon.style);
+    state.settings.lastCombatTab = 'bosses';
     const wt = getWorldTierDef(state.worldTier, state.rebirthCount);
     const awkMult = (state.awakenedBossCharges ?? 0) > 0 ? 1.5 : 1;
     const variant = rollMonsterVariant(mods, Math.random, true);
@@ -1282,7 +1372,20 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (state.activePrayers.includes(prayerId)) {
       state.activePrayers = state.activePrayers.filter((id) => id !== prayerId);
     } else {
-      state.activePrayers = [...state.activePrayers, prayerId];
+      const maxSlots = getMaxActivePrayers(state);
+      if (state.activePrayers.length >= maxSlots) {
+        const keep = Math.max(0, maxSlots - 1);
+        const replacedId = state.activePrayers[0];
+        state.activePrayers = [...state.activePrayers.slice(state.activePrayers.length - keep), prayerId];
+        get().pushToast(
+          'Swapped Blessing',
+          `Replaced ${PRAYERS_BY_ID[replacedId]?.name ?? replacedId} (${state.activePrayers.length}/${maxSlots} slots)`,
+          'info',
+          'skill_prayer',
+        );
+      } else {
+        state.activePrayers = [...state.activePrayers, prayerId];
+      }
     }
     set({ state });
   },
@@ -2013,6 +2116,42 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set({ state });
   },
 
+  toggleAutoEquipSkillingGear: () => {
+    const state = structuredClone(get().state);
+    if ((state.qolUpgrades.qol_auto_skilling_gear ?? 0) < 1) {
+      get().pushToast("Artisan's Wardrobe Required", "Unlock Artisan's Wardrobe in the Upgrade Shop first.", 'gold');
+      return;
+    }
+    state.autoEquipSkillingGearEnabled = !(state.autoEquipSkillingGearEnabled !== false);
+    set({ state });
+  },
+
+  equipSkillingSetForSkill: (skillId) => {
+    const state = structuredClone(get().state);
+    const unlockedSets = 1 + (state.qolUpgrades.qol_equip_sets ?? 0);
+    if (unlockedSets < 5) {
+      get().pushToast(
+        'Loadout #5 Required',
+        'Unlock all 4 ranks of Armory Loadouts in the Upgrade Shop to use Set #5 (Skilling).',
+        'gold',
+      );
+      return;
+    }
+    const res = autoEquipSkillingSetForSkill(state, skillId);
+    state.activeEquipmentSet = 4;
+    set({ state });
+    void saveGameState(state);
+    get().pushToast(
+      res.setName && res.setPiecesEquipped > 0
+        ? `Equipped ${res.setName} (${res.setPiecesEquipped}/4)`
+        : `Set #5 Ready for ${SKILLS[skillId].name}`,
+      res.swappedSlots.length > 0
+        ? `Updated ${res.swappedSlots.length} slot${res.swappedSlots.length === 1 ? '' : 's'} in Loadout #5.`
+        : `Loadout #5 already optimal for ${SKILLS[skillId].name}.`,
+      'emerald',
+    );
+  },
+
   toggleAutoQuickDash: () => {
     const state = structuredClone(get().state);
     if ((state.qolUpgrades.qol_auto_quick_dash ?? 0) < 1) {
@@ -2668,7 +2807,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
     bucket[upgradeId] = cur + 1;
     if (upgradeId === 'qol_bank_slots') state.maxBankSlots += 40;
-    if (upgradeId === 'qol_auto_replant') state.autoReplantEnabled = true;
+    if (upgradeId === 'qol_auto_replant') {
+      const nextLvl = cur + 1;
+      state.autoReplantEnabled = true;
+      if (nextLvl >= 2) state.autoPlantEmptyEnabled = true;
+      if (nextLvl >= 3) state.autoCompostEnabled = true;
+    }
     if (upgradeId === 'qol_auto_loot') {
       const nextLvl = cur + 1;
       state.lootRouteMode = nextLvl >= 2 ? 'bank' : 'inventory';
@@ -2718,6 +2862,19 @@ export const useGameStore = create<GameStore>((set, get) => ({
         if (sIdx === state.activeEquipmentSet) state.combatStyle = getLoadoutCombatStyle(eq, sIdx);
       }
       get().pushToast('Armory Attendant Active', 'Auto-equipping strongest wearable gear for Sets #1–#3.', 'emerald');
+    }
+    if (upgradeId === 'qol_auto_skilling_gear') {
+      state.autoEquipSkillingGearEnabled = true;
+      const unlockedSets = 1 + (state.qolUpgrades.qol_equip_sets ?? 0);
+      if (unlockedSets >= 5 && state.activeTask) {
+        autoEquipSkillingSetForSkill(state, state.activeTask.skillId);
+        state.activeEquipmentSet = 4;
+        get().pushToast("Artisan's Wardrobe Active", `Equipped matching skilling set for ${SKILLS[state.activeTask.skillId].name}.`, 'emerald');
+      } else if (unlockedSets < 5) {
+        get().pushToast("Artisan's Wardrobe Unlocked", 'Unlock Loadout #5 (Skilling) via Armory Loadouts to enable automatic outfit swapping.', 'gold');
+      } else {
+        get().pushToast("Artisan's Wardrobe Active", 'Auto-equips matching Skilling Sets into Loadout #5 whenever you train a skill.', 'emerald');
+      }
     }
     if (upgradeId === 'qol_auto_quick_dash') {
       state.autoQuickDashEnabled = true;

@@ -1,4 +1,5 @@
 import type {
+  GameState,
   ObstacleDef,
   PrayerDef,
   SlayerShopItemDef,
@@ -72,6 +73,34 @@ export const PRAYERS: PrayerDef[] = [
 ];
 
 export const PRAYERS_BY_ID: Record<string, PrayerDef> = Object.fromEntries(PRAYERS.map((p) => [p.id, p]));
+
+export function getMaxActivePrayers(
+  state: Pick<GameState, 'qolUpgrades' | 'rebirthCount' | 'skills'>,
+): number {
+  let max = 1;
+  if ((state.qolUpgrades?.qol_blessing_slot ?? 0) >= 1) max += 1;
+  if ((state.rebirthCount ?? 0) >= 1) max += 1;
+  if ((state.skills?.prayer?.level ?? 1) >= 100 || (state.rebirthCount ?? 0) >= 5) max += 1;
+  return Math.min(4, max);
+}
+
+export function getBlessingSlotBreakdown(
+  state: Pick<GameState, 'qolUpgrades' | 'rebirthCount' | 'skills'>,
+): {
+  max: number;
+  slots: Array<{ label: string; unlocked: boolean; requirement: string }>;
+} {
+  const shopOk = (state.qolUpgrades?.qol_blessing_slot ?? 0) >= 1;
+  const r1Ok = (state.rebirthCount ?? 0) >= 1;
+  const masteryOk = (state.skills?.prayer?.level ?? 1) >= 100 || (state.rebirthCount ?? 0) >= 5;
+  const slots = [
+    { label: 'Slot 1 (Base)', unlocked: true, requirement: 'Always unlocked' },
+    { label: 'Slot 2 (Shop)', unlocked: shopOk, requirement: 'Buy Sanctified Altar in Upgrade Shop' },
+    { label: 'Slot 3 (Rebirth)', unlocked: r1Ok, requirement: 'Reach Rebirth 1 (R1)' },
+    { label: 'Slot 4 (Mastery)', unlocked: masteryOk, requirement: 'Reach Blessings Lv 100 or Rebirth 5' },
+  ];
+  return { max: slots.filter((s) => s.unlocked).length, slots };
+}
 
 // ============ SLAYER TIERS & SHOP (Rebalanced: -40% Marks, ~2.2× Shop Prices + Boss Contracts & Bounty Gear!) ============
 export const SLAYER_TIERS: SlayerTierDef[] = [

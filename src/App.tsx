@@ -18,6 +18,7 @@ import type { NonCombatSkillId } from './types/game';
 const AdventureLogView = lazy(() => import('./components/AdventureLogView').then((m) => ({ default: m.AdventureLogView })));
 const AgilityView = lazy(() => import('./components/AgilityView').then((m) => ({ default: m.AgilityView })));
 const BankView = lazy(() => import('./components/BankView').then((m) => ({ default: m.BankView })));
+const BlessingsView = lazy(() => import('./components/BlessingsView').then((m) => ({ default: m.BlessingsView })));
 const CollectionLogView = lazy(() => import('./components/CollectionLogView').then((m) => ({ default: m.CollectionLogView })));
 const CombatView = lazy(() => import('./components/CombatView').then((m) => ({ default: m.CombatView })));
 const CultivatingView = lazy(() => import('./components/CultivatingView').then((m) => ({ default: m.CultivatingView })));
@@ -72,7 +73,6 @@ export const App: React.FC = () => {
   const compactMode = useGameStore((s) => s.state.settings.compactMode);
   const highReadability = useGameStore((s) => s.state.settings.highReadability);
   const uiScale = useGameStore((s) => s.state.settings.uiScale);
-  const hasActiveRandomEvent = useGameStore((s) => Boolean(s.state.activeRandomEvent));
   const lastDailyClaimDay = useGameStore((s) => s.state.lastDailyClaimDay);
   const setView = useGameStore((s) => s.setView);
   const initGame = useGameStore((s) => s.initGame);
@@ -149,6 +149,7 @@ export const App: React.FC = () => {
         case 'f': setView('forge'); break;
         case 'm': setView('mining'); break;
         case 's': setView('smithing'); break;
+        case 'p': setView('prayer'); break;
         case 't': setView('stats'); break;
       }
     };
@@ -199,13 +200,13 @@ export const App: React.FC = () => {
       case 'rebirth': return <RebirthView />;
       case 'cultivating': return <CultivatingView />;
       case 'agility': return <AgilityView />;
+      case 'prayer': return <BlessingsView />;
       case 'attack':
       case 'strength':
       case 'defence':
       case 'ranged':
       case 'magic':
       case 'hitpoints':
-      case 'prayer':
       case 'slayer':
         return <CombatView key="combat-skill" initialTab="zones" />;
       default:
@@ -216,7 +217,7 @@ export const App: React.FC = () => {
   const today = new Date().toISOString().slice(0, 10);
   const hasBottomBanner =
     characterCreated &&
-    (hasActiveRandomEvent || lastDailyClaimDay !== today);
+    lastDailyClaimDay !== today;
 
   return (
     <div className="app-shell" data-has-bottom-banner={hasBottomBanner ? 'true' : 'false'}>

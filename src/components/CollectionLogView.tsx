@@ -333,7 +333,7 @@ export const CollectionLogView: React.FC = () => {
                     accent="#f6d37f"
                     lines={[
                       ...(uniq.uniqueEffect ? [uniq.uniqueEffect.description] : []),
-                      'Wildcard Set Piece — counts toward your primary armor set.',
+                      'Standalone ★ Unique relic (does not count toward armor set bonuses — pair with 2-pc/3-pc sets!).',
                     ]}
                     footer={uniqFound ? 'Collected ✓' : 'Not yet discovered'}
                   >
@@ -436,7 +436,7 @@ export const CollectionLogView: React.FC = () => {
                     title={`⚡ ${item.uniqueEffect.name}`}
                     subtitle={`Passive / Proc Effect on ${item.name}`}
                     accent="#c4a4fa"
-                    lines={[item.uniqueEffect.description, 'Also acts as a Wildcard Set piece (never breaks set bonuses).']}
+                    lines={[item.uniqueEffect.description, 'Standalone ★ Unique relic — pair with 2-pc or 3-pc armor sets.']}
                   >
                     <div style={{ fontSize: 13, color: '#d4b8ff', marginTop: 8, cursor: 'help' }}>
                       ⚡ <strong>{item.uniqueEffect.name}:</strong> {item.uniqueEffect.description}
@@ -699,7 +699,7 @@ export const CollectionLogView: React.FC = () => {
                         </span>
                       </div>
                       <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 3 }}>
-                        {def.twoPieceLabel} · {def.fourPieceLabel}
+                        2-pc: {def.twoPieceLabel} · 3-pc: {def.threePieceLabel} · 4-pc: {def.fourPieceLabel}
                       </div>
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 5, marginTop: 8 }}>
                         {def.pieces.map((pid) => {

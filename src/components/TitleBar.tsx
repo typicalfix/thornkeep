@@ -48,6 +48,8 @@ export const TitleBar: React.FC = React.memo(() => {
   const updateSettings = useGameStore((s) => s.updateSettings);
   const setShowSaveModal = useGameStore((s) => s.setShowSaveModal);
   const setShowCreditsModal = useGameStore((s) => s.setShowCreditsModal);
+  const activeRandomEvent = useGameStore((s) => s.state.activeRandomEvent);
+  const claimRandomEvent = useGameStore((s) => s.claimRandomEvent);
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -117,6 +119,17 @@ export const TitleBar: React.FC = React.memo(() => {
             </span>
           </div>
         </Tooltip>
+        {activeRandomEvent && activeRandomEvent.expiresAtMs > now && (
+          <button
+            type="button"
+            className="titlebar-event-pill"
+            onClick={claimRandomEvent}
+            title={`Claim Event: ${activeRandomEvent.title} (${activeRandomEvent.rewardLabel})`}
+          >
+            <Sparkles size={12} />
+            <span>Event!</span>
+          </button>
+        )}
         {rebirthCount >= 4 && (
           <select
             value={attunedWorldEventId ?? ''}

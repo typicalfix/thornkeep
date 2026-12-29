@@ -412,6 +412,8 @@ export interface ArmorSetDef {
   pieces: string[];
   twoPieceLabel: string;
   twoPieceMods: ModifierBundle;
+  threePieceLabel: string;
+  threePieceMods: ModifierBundle;
   fourPieceLabel: string;
   fourPieceMods: ModifierBundle;
 }
@@ -999,6 +1001,10 @@ export interface GameSettings {
   loadoutPriorities?: Partial<Record<EquipmentSetIndex, LoadoutStatPriority>>;
   autoEquipExcludedSlots?: EquipmentSlot[];
   shopWishlist?: string[];
+  lastCombatZoneId?: string;
+  lastCombatTab?: 'zones' | 'dungeons' | 'bosses' | 'slayer';
+  eventChimeEnabled?: boolean;
+  farmPreferredSeeds?: Partial<Record<'allotment' | 'herb' | 'spirit', string>>;
 }
 
 export interface EquipmentLoadout {
@@ -1128,6 +1134,9 @@ export interface GameState {
   activePotionCharges: Record<string, number>;
   equippedFoodId: string | null;
   autoEquipBestGearEnabled?: boolean;
+  autoEquipSkillingGearEnabled?: boolean;
+  autoPlantEmptyEnabled?: boolean;
+  autoCompostEnabled?: boolean;
   autoQuickDashEnabled?: boolean;
   autoRestockPotionEnabled?: boolean;
   emberforgedPityCounter?: number;

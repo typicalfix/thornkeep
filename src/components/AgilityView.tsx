@@ -19,6 +19,7 @@ export const AgilityView: React.FC = () => {
     setAgilityStance,
     agilityQuickDash,
     toggleAutoQuickDash,
+    toggleAutoEquipSkillingGear,
     startSkillAction,
     stopActivity,
     toggleAutoEat,
@@ -32,6 +33,7 @@ export const AgilityView: React.FC = () => {
       setAgilityStance: s.setAgilityStance,
       agilityQuickDash: s.agilityQuickDash,
       toggleAutoQuickDash: s.toggleAutoQuickDash,
+      toggleAutoEquipSkillingGear: s.toggleAutoEquipSkillingGear,
       startSkillAction: s.startSkillAction,
       stopActivity: s.stopActivity,
       toggleAutoEat: s.toggleAutoEat,
@@ -83,6 +85,25 @@ export const AgilityView: React.FC = () => {
         </div>
 
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          {(state.qolUpgrades.qol_auto_skilling_gear ?? 0) >= 1 && (
+            <Tooltip
+              title="Artisan's Wardrobe"
+              subtitle={1 + (state.qolUpgrades.qol_equip_sets ?? 0) >= 5 ? 'Loadout #5 Ready' : 'Requires Loadout #5'}
+              lines={[
+                1 + (state.qolUpgrades.qol_equip_sets ?? 0) >= 5
+                  ? 'Automatically equips Trailstrider & utility gear into Loadout #5 when starting Shadow Trials.'
+                  : 'Unlock all 4 ranks of Armory Loadouts in the Upgrade Shop to enable Loadout #5 auto-equipping.',
+              ]}
+            >
+              <button
+                type="button"
+                className={`btn ${state.autoEquipSkillingGearEnabled !== false ? 'btn-emerald' : ''}`}
+                onClick={toggleAutoEquipSkillingGear}
+              >
+                Auto-Outfit: {state.autoEquipSkillingGearEnabled !== false ? 'ON' : 'OFF'}
+              </button>
+            </Tooltip>
+          )}
           {(state.qolUpgrades.qol_auto_quick_dash ?? 0) >= 1 && (
             <button
               type="button"

@@ -48,7 +48,7 @@ export const SKILLS: Record<SkillId, SkillDef> = {
     category: 'combat',
     description: 'Precision with blades, axes, and spears. Unlocks higher-tier melee weapons.',
     accentColor: '#d9534f',
-    masterPerk: '+8% Melee Accuracy & direct XP overflow conversion to Gold.',
+    masterPerk: '+8% Accuracy across all combat styles.',
     skillcapeId: 'cape_attack',
   },
   strength: {
@@ -57,7 +57,7 @@ export const SKILLS: Record<SkillId, SkillDef> = {
     category: 'combat',
     description: 'Raw force behind melee blows, boosting maximum hit.',
     accentColor: '#e07a3d',
-    masterPerk: '+8% Melee Max Hit & +5% Crit Damage.',
+    masterPerk: '+8% Melee Damage & +5% Crit Damage.',
     skillcapeId: 'cape_strength',
   },
   defence: {
@@ -91,7 +91,7 @@ export const SKILLS: Record<SkillId, SkillDef> = {
     id: 'hitpoints',
     name: 'Health',
     category: 'combat',
-    description: 'Your maximum HP pool in Combat, Heisting, and Acrobatics. Each level adds +10 Max HP.',
+    description: 'Your maximum HP pool in Combat, Heisting, and Acrobatics. Each level adds +8 Max HP.',
     accentColor: '#c93b4b',
     masterPerk: '+200 Max HP & +10% Food Healing.',
     skillcapeId: 'cape_hitpoints',
@@ -102,7 +102,7 @@ export const SKILLS: Record<SkillId, SkillDef> = {
     category: 'combat',
     description: 'Active combat buffs fueled by bones. Level by offering bones or fighting with Blessings turned ON.',
     accentColor: '#e8d089',
-    masterPerk: '-20% Blessing drain & +15% Blessing Pool.',
+    masterPerk: '-20% Blessing drain & +135 Max Blessing Points.',
     skillcapeId: 'cape_prayer',
   },
   slayer: {
@@ -111,7 +111,7 @@ export const SKILLS: Record<SkillId, SkillDef> = {
     category: 'combat',
     description: 'Monster hunting contracts for Bounty Marks, upgrades, and unlocking higher combat zones.',
     accentColor: '#a64d79',
-    masterPerk: '+25% Bounty Marks & +10% Damage vs Bounty Targets.',
+    masterPerk: '+25% Bounty Marks from all contracts.',
     skillcapeId: 'cape_slayer',
   },
 
@@ -122,7 +122,7 @@ export const SKILLS: Record<SkillId, SkillDef> = {
     category: 'gathering',
     description: 'Chop timber for Bonfire XP buffs, Bowcraft bows, and Farming seeds.',
     accentColor: '#5c9f52',
-    masterPerk: 'Direct-to-bank timber routing & +10% Logging speed.',
+    masterPerk: '+10% Logging speed.',
     skillcapeId: 'cape_woodcutting',
   },
   mining: {
@@ -131,7 +131,7 @@ export const SKILLS: Record<SkillId, SkillDef> = {
     category: 'gathering',
     description: 'Extract ores, gems, and volcanic minerals from shattered veins.',
     accentColor: '#7f8fa6',
-    masterPerk: 'Infinite-flow vein mastery & +10% Double Ore.',
+    masterPerk: 'Veins never deplete & +10% Double Ore.',
     skillcapeId: 'cape_mining',
   },
   fishing: {
@@ -140,7 +140,7 @@ export const SKILLS: Record<SkillId, SkillDef> = {
     category: 'gathering',
     description: 'Haul deepwater catches to sustain endless dungeon expeditions.',
     accentColor: '#3f9ec4',
-    masterPerk: 'Auto-fillet bonus & +12% Double Catch.',
+    masterPerk: '+12% Double Catch.',
     skillcapeId: 'cape_fishing',
   },
   hunting: {
@@ -187,7 +187,7 @@ export const SKILLS: Record<SkillId, SkillDef> = {
     category: 'artisan',
     description: 'Smelt bars and forge melee armor, blades, and upgradable tools.',
     accentColor: '#b0b8c9',
-    masterPerk: '+10% Resource Preservation & +5% Refinement power.',
+    masterPerk: '+10% Smithing Preservation.',
     skillcapeId: 'cape_smithing',
   },
   cooking: {
@@ -212,7 +212,7 @@ export const SKILLS: Record<SkillId, SkillDef> = {
     id: 'crafting',
     name: 'Crafting',
     category: 'artisan',
-    description: 'Shape leather armor, runic jewelry, arcane staves, and elemental runes.',
+    description: 'Shape leather armor, arcane robes, runic jewelry, and staves.',
     accentColor: '#9c7ce6',
     masterPerk: '+12% Preservation & +5% Drop Rate.',
     skillcapeId: 'cape_crafting',
@@ -223,7 +223,7 @@ export const SKILLS: Record<SkillId, SkillDef> = {
     category: 'artisan',
     description: 'Brew charged combat and skilling potions from cultivated herbs.',
     accentColor: '#45c7a3',
-    masterPerk: '+15% Preservation & +15% Potion efficiency.',
+    masterPerk: '+15% Alchemy Preservation.',
     skillcapeId: 'cape_alchemy',
   },
 

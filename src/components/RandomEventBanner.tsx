@@ -15,7 +15,7 @@ export const RandomEventBanner: React.FC = React.memo(() => {
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 1000);
+    const id = setInterval(() => setNow(Date.now()), 500);
     return () => clearInterval(id);
   }, []);
 
@@ -23,53 +23,69 @@ export const RandomEventBanner: React.FC = React.memo(() => {
   const dailyReady = characterCreated && lastDailyClaimDay !== today;
   const re = activeRandomEvent;
   const remainingMs = re ? Math.max(0, re.expiresAtMs - now) : 0;
+  const totalMs = Math.max(90_000, remainingMs);
+  const pct = re ? Math.max(0, Math.min(100, (remainingMs / totalMs) * 100)) : 0;
 
   if ((!re || remainingMs <= 0) && !dailyReady) return null;
 
   return (
-    <div className="bottom-event-dock">
+    <>
       {re && remainingMs > 0 && (
-        <div className={`random-event-banner tone-${re.tone}`}>
-          <Sprite spriteKey={re.spriteKey} size={34} />
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <span style={{ fontWeight: 800, color: 'var(--gold-bright)', fontSize: 13 }}>
-                <Sparkles size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-                {re.title}
-              </span>
-              <span className="badge badge-gold tabular" style={{ fontSize: 12 }}>{formatDuration(remainingMs)}</span>
+        <div className="top-event-float" role="alert" aria-live="polite">
+          <div className={`random-event-banner top-event-card tone-${re.tone}`}>
+            <Sprite spriteKey={re.spriteKey} size={40} />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <span style={{ fontWeight: 900, color: 'var(--gold-bright)', fontSize: 14, letterSpacing: '0.02em' }}>
+                  <Sparkles size={13} style={{ verticalAlign: -2, marginRight: 4 }} />
+                  {re.title}
+                </span>
+                <span className="badge badge-gold tabular" style={{ fontSize: 11.5 }}>{formatDuration(remainingMs)}</span>
+              </div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-main)', marginTop: 2 }}>
+                {re.description} <strong style={{ color: '#ffe484' }}>Reward: {re.rewardLabel}</strong>
+              </div>
+              <div className="bar-track" style={{ height: 4, marginTop: 6 }}>
+                <div
+                  className="bar-fill"
+                  style={{
+                    width: `${pct}%`,
+                    background: 'linear-gradient(90deg, #f07c2e, #ffe484)',
+                    transition: 'width 0.45s linear',
+                  }}
+                />
+              </div>
             </div>
-            <div style={{ fontSize: 13, color: 'var(--text-dim)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              {re.description} <strong style={{ color: 'var(--text-main)' }}>Reward: {re.rewardLabel}</strong>
+            <div style={{ display: 'flex', gap: 6, flexShrink: 0, alignItems: 'center' }}>
+              <button type="button" className="btn btn-gold" onClick={claimRandomEvent}>
+                Claim Reward
+              </button>
+              <button type="button" className="btn btn-sm" onClick={dismissRandomEvent} title="Dismiss event" aria-label="Dismiss event">
+                <X size={13} />
+              </button>
             </div>
-          </div>
-          <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
-            <button type="button" className="btn btn-sm btn-gold" onClick={claimRandomEvent}>
-              Claim
-            </button>
-            <button type="button" className="btn btn-sm" onClick={dismissRandomEvent} title="Dismiss event">
-              <X size={13} />
-            </button>
           </div>
         </div>
       )}
 
       {dailyReady && (
-        <div className="random-event-banner tone-emerald">
-          <Gift size={24} color="var(--emerald)" style={{ flexShrink: 0 }} />
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontWeight: 800, color: 'var(--emerald)', fontSize: 13 }}>
-              Daily Tribute Ready (Day {(loginStreak ?? 0) + 1})
+        <div className="bottom-event-dock">
+          <div className="random-event-banner tone-emerald">
+            <Gift size={24} color="var(--emerald)" style={{ flexShrink: 0 }} />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 800, color: 'var(--emerald)', fontSize: 13 }}>
+                Daily Tribute Ready (Day {(loginStreak ?? 0) + 1})
+              </div>
+              <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>
+                Gold, chest, Refinement Stones &amp; +50% Frenzy charge.
+              </div>
             </div>
-            <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>
-              Gold, chest, Refinement Stones &amp; +50% Frenzy charge.
-            </div>
+            <button type="button" className="btn btn-sm btn-emerald" onClick={claimDailyTribute}>
+              Claim Daily
+            </button>
           </div>
-          <button type="button" className="btn btn-sm btn-emerald" onClick={claimDailyTribute}>
-            Claim Daily
-          </button>
         </div>
       )}
-    </div>
+    </>
   );
 });

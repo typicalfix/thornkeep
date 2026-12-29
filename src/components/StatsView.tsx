@@ -11,7 +11,13 @@ import {
 } from '../engine/combatEngine';
 import { useGameStore } from '../engine/gameStore';
 import { getRareVariantOdds } from '../engine/itemHelpers';
-import { computeStatBreakdown, getCachedUiModifiers } from '../engine/modifiers';
+import {
+  ARTISAN_DOUBLING_CAP,
+  computeStatBreakdown,
+  GATHERING_DOUBLING_CAP,
+  getCachedUiModifiers,
+  PRESERVATION_CAP,
+} from '../engine/modifiers';
 import { Sprite } from './Sprite';
 
 function fmtPct(v: number): string {
@@ -39,7 +45,11 @@ export const StatsView: React.FC = () => {
   const sampleHitChance = calculateHitChance(acc, sampleEnemyDef);
   const estDps = Math.round(((0.675 * maxHit * sampleHitChance) / Math.max(0.5, mods.attackIntervalMs / 1000)) * 10) / 10;
   const doublePct = Math.round(mods.doublingChance('mining') * 100);
+  const artisanDoublePct = Math.round(mods.doublingChance('smithing') * 100);
   const preservePct = Math.round(mods.preservationChance('smithing') * 100);
+  const gatherCapPct = Math.round(GATHERING_DOUBLING_CAP * 100);
+  const artisanCapPct = Math.round(ARTISAN_DOUBLING_CAP * 100);
+  const presCapPct = Math.round(PRESERVATION_CAP * 100);
   const rareOdds = useMemo(() => getRareVariantOdds(state, mods), [state, mods]);
 
   return (
@@ -144,8 +154,9 @@ export const StatsView: React.FC = () => {
             { label: 'Global XP Multiplier', raw: `+${mods.rawStatSummary.xpRawPct}%`, eff: `${mods.rawStatSummary.xpEffectiveMult}×`, note: 'Sqrt soft-cap > +150%', pct: Math.min(100, (mods.rawStatSummary.xpEffectiveMult / 5) * 100), color: '#7cc2f5' },
             { label: 'Gold Multiplier', raw: `+${mods.rawStatSummary.goldRawPct}%`, eff: `${mods.rawStatSummary.goldEffectiveMult}×`, note: 'Sqrt soft-cap > +150%', pct: Math.min(100, (mods.rawStatSummary.goldEffectiveMult / 5) * 100), color: '#f2cc76' },
             { label: 'Drop Rate Multiplier', raw: `+${mods.rawStatSummary.dropRawPct}%`, eff: `${mods.rawStatSummary.dropEffectiveMult}×`, note: 'Sqrt soft-cap > +100%', pct: Math.min(100, (mods.rawStatSummary.dropEffectiveMult / 3.5) * 100), color: '#c4a4fa' },
-            { label: 'Double / Triple Loot (Mining)', raw: `${doublePct}%`, eff: doublePct > 100 ? `2× + ${doublePct - 100}% 3×` : `${doublePct}% 2×`, note: 'Overflow >100% rolls 3× (cap 200%)', pct: Math.min(100, (doublePct / 200) * 100), color: '#5ce09d' },
-            { label: 'Preservation (Smithing)', raw: `${preservePct}%`, eff: `${preservePct}%`, note: 'Hard cap 80%', pct: Math.min(100, (preservePct / 80) * 100), color: '#a882ff' },
+            { label: 'Double / Triple Loot (Gathering)', raw: `${doublePct}%`, eff: doublePct > 100 ? `2× + ${doublePct - 100}% 3×` : `${doublePct}% 2×`, note: `Overflow >100% rolls 3× (cap ${gatherCapPct}%)`, pct: Math.min(100, (doublePct / gatherCapPct) * 100), color: '#5ce09d' },
+            { label: 'Double Yield (Artisan)', raw: `${artisanDoublePct}%`, eff: `${artisanDoublePct}% 2×`, note: `Hard cap ${artisanCapPct}% (no 3× craft)`, pct: Math.min(100, (artisanDoublePct / artisanCapPct) * 100), color: '#5ce09d' },
+            { label: 'Preservation (Smithing)', raw: `${preservePct}%`, eff: `${preservePct}%`, note: `Hard cap ${presCapPct}%`, pct: Math.min(100, (preservePct / presCapPct) * 100), color: '#a882ff' },
           ].map((m) => (
             <div key={m.label} className="card" style={{ padding: '8px 10px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, fontWeight: 700 }}>

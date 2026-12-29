@@ -1,25 +1,30 @@
-import { ARMOR_SETS, EQUIPMENT_TAG_META, getEquipmentStyleTag, getItemTags, ITEM_TAG_META } from './items';
+import { ARMOR_SETS, EQUIPMENT_TAG_META, getEquippedSetCounts, getEquipmentStyleTag, getItemTags, ITEM_TAG_META } from './items';
 import { SKILLS } from './skills';
 import { formatNumber } from './xp';
-import type { ItemDef } from '../types/game';
+import type { EquipmentLoadout, ItemDef } from '../types/game';
 
 export function buildItemStatBadges(item: ItemDef, refineLevel = 0): string[] {
-  const mult = 1 + refineLevel * 0.05;
-  const r = (v: number) => Math.round(v * mult);
+  const offMult = 1 + refineLevel * 0.025;
+  const defMult = 1 + refineLevel * 0.04;
+  const off = (v: number) => Math.floor(v * offMult);
+  const def = (v: number) => Math.floor(v * defMult);
   const badges: string[] = [];
 
   const s = item.stats;
   if (s) {
-    if (s.attackBonus) badges.push(`+${r(s.attackBonus)} ATK`);
-    if (s.strengthBonus) badges.push(`+${r(s.strengthBonus)} STR`);
-    if (s.rangedAttack) badges.push(`+${r(s.rangedAttack)} R.ATK`);
-    if (s.rangedStrength) badges.push(`+${r(s.rangedStrength)} R.STR`);
-    if (s.magicAttack) badges.push(`+${r(s.magicAttack)} M.ATK`);
-    if (s.magicDamagePct) badges.push(`+${s.magicDamagePct}% M.DMG`);
+    if (s.attackBonus) badges.push(`+${off(s.attackBonus)} ATK`);
+    if (s.strengthBonus) badges.push(`+${off(s.strengthBonus)} STR`);
+    if (s.rangedAttack) badges.push(`+${off(s.rangedAttack)} R.ATK`);
+    if (s.rangedStrength) badges.push(`+${off(s.rangedStrength)} R.STR`);
+    if (s.magicAttack) badges.push(`+${off(s.magicAttack)} M.ATK`);
+    if (s.magicDamagePct) badges.push(`+${off(s.magicDamagePct)}% M.DMG`);
     if (s.attackIntervalMs) badges.push(`${(s.attackIntervalMs / 1000).toFixed(2)}s Spd`);
-    if (s.defenceBonus) badges.push(`+${r(s.defenceBonus)} DEF`);
-    if (s.damageReduction) badges.push(`+${r(s.damageReduction)}% DR`);
-    if (s.maxHpBonus) badges.push(`+${r(s.maxHpBonus)} Max HP`);
+    if (s.defenceBonus) badges.push(`+${def(s.defenceBonus)} DEF`);
+    if (s.damageReduction) {
+      const dr = Math.round((s.damageReduction + refineLevel * 0.12) * 10) / 10;
+      badges.push(`+${dr}% DR`);
+    }
+    if (s.maxHpBonus) badges.push(`+${def(s.maxHpBonus)} Max HP`);
     if (s.hazardResist) badges.push(`+${s.hazardResist}% HazRes`);
     if (s.prayerBonus) badges.push(`+${s.prayerBonus} Blessings`);
     if (s.toolSpeedPct && s.toolSkill) badges.push(`+${s.toolSpeedPct}% ${SKILLS[s.toolSkill].name} Spd`);
@@ -62,8 +67,13 @@ export function buildItemModifierBadges(item: ItemDef): string[] {
   return badges;
 }
 
-export function buildItemTooltipLines(item: ItemDef, qty?: number, refineLevel = 0): string[] {
-  const lines: string[] = [];
+export function buildItemTooltipLines(
+  item: ItemDef,
+  qty?: number,
+  refineLevel = 0,
+  equippedLoadout?: EquipmentLoadout,
+): Array<string | { text: string; color?: string }> {
+  const lines: Array<string | { text: string; color?: string }> = [];
   const styleTag = getEquipmentStyleTag(item);
   const allTags = getItemTags(item);
   if (styleTag) {
@@ -92,8 +102,23 @@ export function buildItemTooltipLines(item: ItemDef, qty?: number, refineLevel =
   if (item.isShiny) lines.push('✨ Emberforged Variant: +20% stats & matches normal set bonuses.');
   if (item.setId && ARMOR_SETS[item.setId]) {
     const set = ARMOR_SETS[item.setId];
-    lines.push(`Set: ${set.name} (2-pc: ${set.twoPieceLabel})`);
-    lines.push(`  4-pc: ${set.fourPieceLabel}`);
+    const wornCount = equippedLoadout ? (getEquippedSetCounts(equippedLoadout)[item.setId] ?? 0) : null;
+    lines.push({
+      text: `Set: ${set.name}${wornCount !== null ? ` [${wornCount}/4]` : ''}`,
+      color: '#f2cc76',
+    });
+    const tiers: Array<[number, string]> = [
+      [2, set.twoPieceLabel],
+      [3, set.threePieceLabel],
+      [4, set.fourPieceLabel],
+    ];
+    for (const [req, label] of tiers) {
+      const active = wornCount !== null && wornCount >= req;
+      lines.push({
+        text: `  ${active ? '✓ ' : wornCount !== null ? '○ ' : ''}${req}-pc: ${label}`,
+        color: active ? '#5ce09d' : wornCount !== null ? '#8c98ad' : '#c5cedd',
+      });
+    }
   }
   if (item.uniqueEffect) lines.push(`⚡ ${item.uniqueEffect.name}: ${item.uniqueEffect.description}`);
   if (item.uniqueDropFrom) lines.push(`★ Unique Drop from: ${item.uniqueDropFrom}`);
@@ -101,7 +126,9 @@ export function buildItemTooltipLines(item: ItemDef, qty?: number, refineLevel =
     const sk = item.skillReq ? SKILLS[item.skillReq].name : 'Any';
     lines.push(`Requires: ${sk} Lv ${item.levelReq}`);
   }
-  if (refineLevel > 0) lines.push(`Refined: +${refineLevel} (+${refineLevel * 5}% base stats)`);
+  if (refineLevel > 0) {
+    lines.push(`Refined: +${refineLevel} (+${(refineLevel * 2.5).toFixed(1)}% Off · +${refineLevel * 4}% Def/HP · +${(refineLevel * 0.12).toFixed(2)}% DR)`);
+  }
   lines.push(
     `Value: ${formatNumber(item.value)}g each${qty && qty > 1 ? ` (${formatNumber(item.value * qty)}g stack)` : ''}`,
   );

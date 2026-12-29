@@ -23,7 +23,7 @@ import { EQUIPMENT_TAG_META, ITEMS } from '../data/items';
 import { PETS_BY_ID } from '../data/realmSystems';
 import { getSkillPassiveSummary } from '../data/skillPassives';
 import { SKILLS, SKILLS_BY_CATEGORY } from '../data/skills';
-import { PRAYERS, SLAYER_SHOP, SLAYER_TIERS, SOVEREIGN_SHOP } from '../data/supportSystems';
+import { getMaxActivePrayers, PRAYERS, SLAYER_SHOP, SLAYER_TIERS, SOVEREIGN_SHOP } from '../data/supportSystems';
 import { formatDuration, formatNumber, xpForLevel } from '../data/xp';
 import {
   calculateCombatSafety,
@@ -101,7 +101,6 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
     manualEat,
     equipFood,
     togglePrayer,
-    buryBones,
     setDungeonAutoExit,
     toggleDungeonHardcore,
     takeSlayerTask,
@@ -159,8 +158,17 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
     })),
   );
 
-  const [tab, setTab] = useState<'zones' | 'dungeons' | 'bosses' | 'slayer' | 'prayer'>(initialTab);
-  const [selectedZoneId, setSelectedZoneId] = useState(COMBAT_ZONES[0].id);
+  const [tab, setTabState] = useState<'zones' | 'dungeons' | 'bosses' | 'slayer'>(() =>
+    initialTab === 'zones' ? (state.settings.lastCombatTab ?? 'zones') : initialTab,
+  );
+  const setTab = (next: 'zones' | 'dungeons' | 'bosses' | 'slayer') => {
+    setTabState(next);
+    updateSettings({ lastCombatTab: next });
+  };
+  const [selectedZoneId, setSelectedZoneId] = useState<string>(() => {
+    const candidate = state.activeCombat?.zoneId ?? state.settings.lastCombatZoneId;
+    return candidate && COMBAT_ZONES.some((z) => z.id === candidate) ? candidate : COMBAT_ZONES[0].id;
+  });
   const [dropModalMonster, setDropModalMonster] = useState<MonsterDef | null>(null);
   const [showCombatPassives, setShowCombatPassives] = useState(false);
   const [showRouteRules, setShowRouteRules] = useState(false);
@@ -210,7 +218,6 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
   const allOwnedIds = Array.from(new Set([...Object.keys(state.bank), ...Object.keys(state.inventory ?? {})]));
   const ownedQtyOf = (id: string) => (state.bank[id] ?? 0) + (state.inventory?.[id] ?? 0);
   const ownedFoods = allOwnedIds.filter((id) => ITEMS[id]?.kind === 'food' && ownedQtyOf(id) > 0);
-  const ownedBones = allOwnedIds.filter((id) => ITEMS[id]?.kind === 'bone' && ownedQtyOf(id) > 0);
 
   const arenaToggleBtn = (
     <button
@@ -1332,6 +1339,38 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
         );
       })()}
 
+      {/* Compact Active Blessings Quick Bar */}
+      <div className="panel" style={{ padding: '7px 12px', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+        <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--gold-bright)', marginRight: 2 }}>
+          Blessings ({state.activePrayers.length}/{getMaxActivePrayers(state)} · {Math.floor(state.prayerPoints)}/{mods.maxPrayer} pts):
+        </span>
+        {PRAYERS.filter((p) => p.category !== 'skilling' && (state.activePrayers.includes(p.id) || state.skills.prayer.level >= p.levelReq))
+          .slice(0, 6)
+          .map((pr) => {
+            const active = state.activePrayers.includes(pr.id);
+            return (
+              <Tooltip key={pr.id} title={pr.name} subtitle={`Blessings Lv ${pr.levelReq}`} lines={[pr.description]}>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${active ? 'btn-gold' : ''}`}
+                  style={{ fontSize: 11, padding: '2px 7px' }}
+                  onClick={() => togglePrayer(pr.id)}
+                >
+                  {active ? '◆ ' : ''}{pr.name.replace('Vow of ', '')}
+                </button>
+              </Tooltip>
+            );
+          })}
+        <button
+          type="button"
+          className="btn btn-sm"
+          style={{ fontSize: 11, padding: '2px 8px', marginLeft: 'auto' }}
+          onClick={() => setView('prayer')}
+        >
+          Manage Blessings →
+        </button>
+      </div>
+
       {/* Sub-navigation Tabs */}
       <div className="tabs-row">
         <button type="button" className={`tab-btn ${tab === 'zones' ? 'active' : ''}`} onClick={() => setTab('zones')}>Combat Zones</button>
@@ -1340,8 +1379,8 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
         <button type="button" className={`tab-btn ${tab === 'slayer' ? 'active' : ''}`} onClick={() => setTab('slayer')}>
           Bounties {state.slayerTask ? `(${state.slayerTask.progress}/${state.slayerTask.required})` : ''}
         </button>
-        <button type="button" className={`tab-btn ${tab === 'prayer' ? 'active' : ''}`} onClick={() => setTab('prayer')}>
-          Blessings ({state.prayerPoints}/{mods.maxPrayer})
+        <button type="button" className="tab-btn" onClick={() => setView('prayer')}>
+          Blessings ({state.activePrayers.length}/{getMaxActivePrayers(state)}) →
         </button>
       </div>
 
@@ -1353,7 +1392,10 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                 key={z.id}
                 type="button"
                 className={`btn btn-sm ${selectedZoneId === z.id ? 'btn-gold' : ''}`}
-                onClick={() => setSelectedZoneId(z.id)}
+                onClick={() => {
+                  setSelectedZoneId(z.id);
+                  updateSettings({ lastCombatZoneId: z.id });
+                }}
               >
                 {z.name} (Lv {z.recommendedLevel})
               </button>
@@ -1811,134 +1853,6 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
             })}
           </div>
         </div>
-        </div>
-        );
-      })()}
-
-      {tab === 'prayer' && (() => {
-        const activeCombatDrainPerAttack = state.activePrayers.reduce((sum, pid) => {
-          const pr = PRAYERS.find((p) => p.id === pid);
-          return sum + (pr && pr.category !== 'skilling' ? pr.costPerAttack * mods.prayerCostMult : 0);
-        }, 0);
-        const ptsPerSec = activeCombatDrainPerAttack / Math.max(0.5, mods.attackIntervalMs / 1000);
-        const estRemainingMs = ptsPerSec > 0 ? (state.prayerPoints / ptsPerSec) * 1000 : 0;
-        const bestBoneId = [...ownedBones].sort(
-          (a, b) => (ITEMS[b]?.prayerRestore ?? 0) - (ITEMS[a]?.prayerRestore ?? 0),
-        )[0];
-        return (
-        <div className="grid-2">
-          <div className="panel">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8, padding: '6px 10px', borderRadius: 8, background: 'rgba(212,168,79,0.08)', border: '1px solid var(--border-gold)' }}>
-              <span className="tabular" style={{ fontSize: 12.5, color: 'var(--gold-bright)' }}>
-                Active Drain: <strong>{ptsPerSec.toFixed(2)} pts/sec</strong>
-                {ptsPerSec > 0 && <> · Est. <strong>~{formatDuration(estRemainingMs)}</strong> remaining</>}
-              </span>
-              <span className="tabular" style={{ fontSize: 12, color: 'var(--text-dim)' }}>
-                Pool: {Math.floor(state.prayerPoints)}/{mods.maxPrayer}
-              </span>
-            </div>
-            <h3 style={{ margin: '0 0 6px', color: 'var(--gold-bright)' }}>Combat Vows (15)</h3>
-            <div style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 10 }}>
-              Toggle Blessings ON during battle for strong buffs — fighting with active Blessings also earns steady Blessings XP!
-            </div>
-            <div className="grid-actions">
-              {PRAYERS.filter((p) => p.category !== 'skilling').map((pr) => {
-                const active = state.activePrayers.includes(pr.id);
-                const locked = state.skills.prayer.level < pr.levelReq;
-                return (
-                  <button
-                    key={pr.id}
-                    type="button"
-                    className={`card ${active ? 'active-card' : ''}`}
-                    style={{ textAlign: 'left', cursor: locked ? 'not-allowed' : 'pointer', opacity: locked ? 0.5 : 1 }}
-                    disabled={locked}
-                    onClick={() => togglePrayer(pr.id)}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700 }}>
-                      <span>{pr.name}</span>
-                      <span className="tabular" style={{ fontSize: 13, color: 'var(--gold)' }}>Lv {pr.levelReq}</span>
-                    </div>
-                    <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 4 }}>{pr.description}</div>
-                  </button>
-                );
-              })}
-            </div>
-            <h3 style={{ margin: '14px 0 6px', color: '#5ce09d' }}>Skilling Blessings (6)</h3>
-            <div style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 10 }}>
-              Drain Blessing Points gently per skilling action while granting speed, double loot, preservation, XP, and Blessings XP!
-            </div>
-            <div className="grid-actions">
-              {PRAYERS.filter((p) => p.category === 'skilling').map((pr) => {
-                const active = state.activePrayers.includes(pr.id);
-                const locked = state.skills.prayer.level < pr.levelReq;
-                return (
-                  <button
-                    key={pr.id}
-                    type="button"
-                    className={`card ${active ? 'active-card' : ''}`}
-                    style={{ textAlign: 'left', cursor: locked ? 'not-allowed' : 'pointer', opacity: locked ? 0.5 : 1 }}
-                    disabled={locked}
-                    onClick={() => togglePrayer(pr.id)}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700 }}>
-                      <span>{pr.name}</span>
-                      <span className="tabular" style={{ fontSize: 13, color: '#5ce09d' }}>Lv {pr.levelReq}</span>
-                    </div>
-                    <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 4 }}>{pr.description}</div>
-                    <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>Drain: {pr.costPerSkillAction} pts/action</div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="panel">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
-              <h3 style={{ margin: 0, color: 'var(--gold-bright)' }}>Offer Bones ({Math.floor(state.prayerPoints)}/{mods.maxPrayer} Pts)</h3>
-              {bestBoneId && (
-                <button
-                  type="button"
-                  className="btn btn-sm btn-gold"
-                  onClick={() => buryBones(bestBoneId, Math.min(10, ownedQtyOf(bestBoneId)))}
-                  title={`Offers up to 10× ${ITEMS[bestBoneId]?.name}`}
-                >
-                  Offer Best Bones ({ITEMS[bestBoneId]?.name})
-                </button>
-              )}
-            </div>
-            {ownedBones.length === 0 ? (
-              <p style={{ color: 'var(--text-dim)', fontSize: 13 }}>Defeat monsters or hunt beasts to collect bones.</p>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {[...ownedBones]
-                  .sort((a, b) => (ITEMS[b]?.prayerRestore ?? 0) - (ITEMS[a]?.prayerRestore ?? 0))
-                  .map((bid) => {
-                    const item = ITEMS[bid];
-                    const qty = ownedQtyOf(bid);
-                    const ptsEach = Math.ceil((item.prayerRestore ?? 0) * 1.3);
-                    const xpEach = Math.floor((item.prayerRestore ?? 0) * 6.5 * mods.skillXpMult('prayer'));
-                    return (
-                      <div key={bid} className="card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <Sprite spriteKey={item.spriteKey} filter={item.spriteFilter} size={28} />
-                          <div>
-                            <div style={{ fontWeight: 700 }}>{item.name} ×{formatNumber(qty)}</div>
-                            <div className="tabular" style={{ fontSize: 12.5, color: 'var(--text-dim)' }}>
-                              +{ptsEach} Blessing Pts · +{formatNumber(xpEach)} XP each
-                            </div>
-                          </div>
-                        </div>
-                        <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                          <button type="button" className="btn btn-sm btn-gold" onClick={() => buryBones(bid, 1)}>Offer 1</button>
-                          <button type="button" className="btn btn-sm btn-emerald" onClick={() => buryBones(bid, 10)}>Offer 10</button>
-                          <button type="button" className="btn btn-sm btn-violet" onClick={() => buryBones(bid, qty)}>Offer All</button>
-                        </div>
-                      </div>
-                    );
-                  })}
-              </div>
-            )}
-          </div>
         </div>
         );
       })()}

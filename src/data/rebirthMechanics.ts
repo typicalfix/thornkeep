@@ -63,7 +63,7 @@ export const EMBER_ECHOES: EmberEchoDef[] = [
     name: 'Chrono Surge',
     rebirthReq: 1,
     badgeLabel: '+35% Surge/Frenzy · -1.5s Spec CD',
-    description: 'Charges Golden Frenzy & Battle Surge 35% faster, cuts Style Special cooldown by 1.5s, and grants +20% ASPD during Battle Overdrive.',
+    description: 'Charges Golden Frenzy & Battle Surge 35% faster, cuts Style Special cooldown by 1.5s, and grants +12% ASPD during Battle Overdrive.',
     modifiers: { intervalReductionPct: 5 },
   },
   {

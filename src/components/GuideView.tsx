@@ -215,7 +215,7 @@ export const GuideView: React.FC = () => {
               <li><strong>Monster Loot Box:</strong> Drops land in the glowing box beneath the enemy. Click to loot, or buy <em>Auto-Loot Magnet</em> (Lv 1 → Inv, Lv 2 → Bank).</li>
               <li><strong>Custom Bank Tabs + Auto-Tags:</strong> Click <strong>+</strong> (or drag any item onto <strong>+</strong>) to create a Bank Tab. Click <strong>+ Add Tags</strong> on any custom tab to auto-collect Metals, Melee, Ranged, Magic, Food, Bones, Chests, Emberforged, Eternal, and more!</li>
               <li><strong>Placeholders &amp; Sorting:</strong> Toggle <em>Placeholders</em> so withdrawn items keep their slot, and sort any tab by Rarity, Tag/Style, Req Level, or Slot.</li>
-              <li><strong>Upgrade Forge:</strong> Spend Refinement Stones &amp; Gold to temper any gear up to <strong>+20 (+100% base stats &amp; +4% DR)</strong>.</li>
+              <li><strong>Upgrade Forge:</strong> Spend Refinement Stones &amp; Gold to temper gear up to <strong>+20 (+25 at R2 / +30 at R10; +2.5% Off, +4% Def/HP &amp; +0.12% DR per rank)</strong>.</li>
               <li><strong>Salvage vs Sell:</strong> Choose to sell unwanted gear for instant Gold or <strong>Salvage</strong> it for crafting materials plus a chance at <strong>Refinement Stones</strong> and <strong>Void Crystals</strong>! Unlock <em>Merchant&apos;s Ledger</em> (Auto-Sell) and <em>Runesmith&apos;s Crucible</em> (Auto-Salvage) in the Upgrade Shop, then customize exact rarity and per-item rules via <strong>Auto-Rules</strong>.</li>
             </ul>
           </div>
@@ -226,7 +226,7 @@ export const GuideView: React.FC = () => {
             </h3>
             <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.65 }}>
               <li><strong>✦ Emberborn Monsters:</strong> Rare glowing foes with higher HP &amp; damage that award <strong>3× Gold, 2.25× XP, 2.5× Drop Rate, 3× Emberforged/Eternal gear chance &amp; +2 Bonus Loot rolls!</strong></li>
-              <li><strong>★ Unique Monster Drops:</strong> Every monster &amp; boss drops an exclusive relic with a special combat effect. Uniques act as <strong>Wildcard Set Pieces</strong> — equipping them NEVER breaks your armor set bonus!</li>
+              <li><strong>★ Unique Monster Drops:</strong> Every monster &amp; boss drops an exclusive relic with a special combat effect. Uniques do <strong>NOT</strong> count toward armor set bonuses — trade off a 4-pc capstone for a Unique, or pair Uniques with <strong>2-pc / 3-pc set bonuses!</strong></li>
               <li><strong>✨ Emberforged Gear:</strong> Rare roll on drops, crafts, and chests with <strong>+20% stats</strong> and full armor-set compatibility with normal pieces.</li>
               <li><strong style={{ color: '#7cf6ff' }}>∞ Eternal Artifacts:</strong> Ultra-rare prismatic tier with <strong>+40% stats, faster weapons, 6× value</strong>, full set compatibility, AND <strong style={{ color: 'var(--gold-bright)' }}>permanently carries over Rebirth along with its Forge refinement!</strong></li>
             </ul>
@@ -276,6 +276,7 @@ export const GuideView: React.FC = () => {
           <div><strong style={{ color: 'var(--text-main)' }}>F</strong> — Upgrade Forge</div>
           <div><strong style={{ color: 'var(--text-main)' }}>M</strong> — Mining</div>
           <div><strong style={{ color: 'var(--text-main)' }}>S</strong> — Smithing</div>
+          <div><strong style={{ color: 'var(--text-main)' }}>P</strong> — Blessings</div>
           <div><strong style={{ color: 'var(--text-main)' }}>T</strong> — Stats Breakdown</div>
           <div><strong style={{ color: 'var(--text-main)' }}>?</strong> — Credits &amp; Hotkeys</div>
           <div><strong style={{ color: 'var(--text-main)' }}>Esc</strong> — Close dialogs</div>

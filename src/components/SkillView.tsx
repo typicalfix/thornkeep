@@ -4,7 +4,7 @@ import { findSourceSkillForItem, getActionsForSkill } from '../data/actions';
 import { ALL_ITEMS, canBeShiny, getPrimaryItemTag, ITEM_TAG_META, ITEMS } from '../data/items';
 import { getSkillPassiveSummary } from '../data/skillPassives';
 import { SKILLS } from '../data/skills';
-import { PRAYERS } from '../data/supportSystems';
+import { getMaxActivePrayers, PRAYERS } from '../data/supportSystems';
 import {
   formatDuration,
   formatNumber,
@@ -14,9 +14,17 @@ import {
 import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../engine/gameStore';
 import { getLoadoutUpgrades, getRareVariantOdds } from '../engine/itemHelpers';
-import { formatFrenzySummary, getCachedUiModifiers } from '../engine/modifiers';
+import {
+  ARTISAN_SKILL_IDS,
+  BONFIRE_MAX_DURATION_MS,
+  formatFrenzySummary,
+  getCachedUiModifiers,
+  getDoublingCapForSkill,
+  PRESERVATION_CAP,
+} from '../engine/modifiers';
 import {
   calculateSkillingSafety,
+  getEffectiveActionStats,
   getOwnedQty,
   getThievingFailDamage,
   getThievingSuccessChance,
@@ -37,6 +45,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
     equipFood,
     manualEat,
     togglePrayer,
+    toggleAutoEquipSkillingGear,
   } = useGameStore(
     useShallow((s) => ({
       state: s.state,
@@ -48,6 +57,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
       equipFood: s.equipFood,
       manualEat: s.manualEat,
       togglePrayer: s.togglePrayer,
+      toggleAutoEquipSkillingGear: s.toggleAutoEquipSkillingGear,
     })),
   );
   const [category, setCategory] = useState<string>('All');
@@ -65,6 +75,10 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
 
   const presPct = Math.round(mods.preservationChance(skillId) * 100);
   const dblPct = Math.round(mods.doublingChance(skillId) * 100);
+  const dblCapPct = Math.round(getDoublingCapForSkill(skillId) * 100);
+  const presCapPct = Math.round(PRESERVATION_CAP * 100);
+  const isArtisanSkill = ARTISAN_SKILL_IDS.has(skillId);
+  const bonfireCapHours = BONFIRE_MAX_DURATION_MS / 3600_000;
   const intMult = mods.intervalMult(skillId);
   const dualWcUnlocked = skillId === 'woodcutting' && (state.qolUpgrades.qol_dual_wc ?? 0) >= 1;
   const rareOdds = useMemo(() => getRareVariantOdds(state, mods), [state, mods]);
@@ -97,7 +111,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
       }
       return true;
     });
-  }, [actions, activeCat, hideLocked, craftableOnly, s.level, state.bank]);
+  }, [actions, activeCat, hideLocked, craftableOnly, s.level, state.bank, state.inventory]);
 
   return (
     <div>
@@ -151,9 +165,11 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
               <Tooltip
                 title={dblPct > 100 ? 'Double & Triple Loot Chance' : 'Double Loot Chance'}
                 lines={[
-                  dblPct > 100
-                    ? `Guaranteed 2× outputs + ${dblPct - 100}% chance for 3× Triple Loot (cap 200%)!`
-                    : `${dblPct}% chance to gain 2× outputs on every action (overflow >100% rolls Triple Loot!).`,
+                  isArtisanSkill
+                    ? `${dblPct}% chance to gain 2× outputs on every action (Artisan cap ${dblCapPct}% — 3% critical craft also caps at 2×).`
+                    : dblPct > 100
+                      ? `Guaranteed 2× outputs + ${dblPct - 100}% chance for 3× Triple Loot (Gathering cap ${dblCapPct}%)!`
+                      : `${dblPct}% chance to gain 2× outputs on every action (overflow >100% rolls Triple Loot, cap ${dblCapPct}%).`,
                 ]}
                 accent="#5ce09d"
               >
@@ -161,7 +177,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
                   {dblPct > 100 ? `Double: 100% · Triple: ${dblPct - 100}%` : `Double: ${dblPct}%`}
                 </span>
               </Tooltip>
-              <Tooltip title="Resource Preservation" lines={[`${presPct}% chance to keep your input ingredients when crafting.`]} accent="#c4a4fa">
+              <Tooltip title="Resource Preservation" lines={[`${presPct}% chance to keep your input ingredients when crafting (cap ${presCapPct}%).`]} accent="#c4a4fa">
                 <span className="badge badge-violet tabular" style={{ cursor: 'help' }}>Preserve: {presPct}%</span>
               </Tooltip>
               <Tooltip title="Action Speed" lines={[`Actions complete at ${Math.round((1 / intMult) * 100)}% speed (shorter interval = faster XP & loot).`]} accent="#7cc2f5">
@@ -171,6 +187,26 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
               </Tooltip>
               {potionItem && potionCharges > 0 && (
                 <span className="badge badge-safe">Potion: {potionItem.name} ({potionCharges})</span>
+              )}
+              {(state.qolUpgrades.qol_auto_skilling_gear ?? 0) >= 1 && (
+                <Tooltip
+                  title="Artisan's Wardrobe"
+                  subtitle={1 + (state.qolUpgrades.qol_equip_sets ?? 0) >= 5 ? 'Loadout #5 Ready' : 'Requires Loadout #5'}
+                  lines={[
+                    1 + (state.qolUpgrades.qol_equip_sets ?? 0) >= 5
+                      ? 'Automatically equips the matching Skilling Outfit & best utility gear into Loadout #5 and activates it when you start a skill.'
+                      : 'Unlock all 4 ranks of Armory Loadouts in the Upgrade Shop to enable Loadout #5 auto-equipping.',
+                  ]}
+                >
+                  <button
+                    type="button"
+                    className={`badge ${state.autoEquipSkillingGearEnabled !== false ? 'badge-safe' : 'badge-risky'}`}
+                    style={{ cursor: 'pointer' }}
+                    onClick={toggleAutoEquipSkillingGear}
+                  >
+                    Auto-Outfit: {state.autoEquipSkillingGearEnabled !== false ? 'ON' : 'OFF'}
+                  </button>
+                </Tooltip>
               )}
               {skillingSetUpgrades.count > 0 && (
                 <button
@@ -264,7 +300,15 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
                 );
               })()}
               {skillId === 'firemaking' && state.bonfireRemainingMs > 0 && (
-                <Tooltip title="Active Global XP Bonfire" lines={[`Grants +${state.bonfireBonusPct}% XP across ALL skills and combat.`]} accent="var(--gold-bright)">
+                <Tooltip
+                  title="Active Global XP Bonfire"
+                  lines={[
+                    `Grants +${state.bonfireBonusPct}% XP across ALL skills and combat.`,
+                    `Stacks up to ${bonfireCapHours}h max from burned logs.`,
+                    ...(s.level >= 100 ? ['Includes +5% XP from Bonfires Lv 100 Master Perk.'] : []),
+                  ]}
+                  accent="var(--gold-bright)"
+                >
                   <span className="badge badge-gold" style={{ cursor: 'help' }}>
                     <Flame size={10} /> Bonfire +{state.bonfireBonusPct}% XP ({formatDuration(state.bonfireRemainingMs)})
                   </span>
@@ -290,7 +334,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
       {/* Inline Skilling Blessings Strip */}
       <div className="panel" style={{ padding: '8px 12px', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
         <span style={{ fontSize: 12, fontWeight: 700, color: '#5ce09d', marginRight: 4 }}>
-          Skilling Blessings ({Math.floor(state.prayerPoints)}/{mods.maxPrayer} pts):
+          Skilling Blessings ({state.activePrayers.length}/{getMaxActivePrayers(state)} active · {Math.floor(state.prayerPoints)}/{mods.maxPrayer} pts):
         </span>
         {PRAYERS.filter((p) => p.category === 'skilling').map((pr) => {
           const active = state.activePrayers.includes(pr.id);
@@ -309,6 +353,14 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
             </Tooltip>
           );
         })}
+        <button
+          type="button"
+          className="btn btn-sm"
+          style={{ fontSize: 11, padding: '2px 8px', marginLeft: 'auto' }}
+          onClick={() => setView('prayer')}
+        >
+          All Blessings →
+        </button>
       </div>
 
       {/* Level Passives & Lv 100 Mastery Strip */}
@@ -559,9 +611,18 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
             const unlocked = s.level >= act.levelReq;
             const isActive = state.activeTask?.skillId === skillId && state.activeTask.actionId === act.id;
             const isSecondary = state.activeTask?.skillId === 'woodcutting' && state.activeTask.secondaryActionId === act.id;
-            const intervalMs = Math.max(450, Math.floor(act.baseIntervalMs * intMult));
-            const xpPerAction = Math.floor(act.xp * mods.skillXpMult(skillId));
-            const xpPerHour = Math.round((xpPerAction / intervalMs) * 3_600_000);
+            const eff = getEffectiveActionStats(state, act, mods);
+            const intervalMs = eff.intervalMs;
+            const xpPerAction = eff.xpPerAction;
+            const xpPerHour = eff.xpPerHour;
+            const displayDescription =
+              skillId === 'firemaking' && eff.bonfireBonusPct > 0
+                ? `Kindles a +${eff.bonfireBonusPct}% Global XP Bonfire (+${eff.bonfireAddMinutes}m/log, stacks up to ${eff.bonfireMaxHours}h).`
+                : act.description;
+            const heistChance =
+              skillId === 'thieving'
+                ? getThievingSuccessChance(state, act.levelReq, mods.thievingSuccessBonus)
+                : 0;
             const progressPct = isActive
               ? Math.min(100, ((state.activeTask?.progressMs ?? 0) / intervalMs) * 100)
               : isSecondary
@@ -585,7 +646,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
                         Lv {act.levelReq}
                       </span>
                     </div>
-                    <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>{act.description}</div>
+                    <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>{displayDescription}</div>
                     {(() => {
                       const outItem = act.outputs[0] ? ITEMS[act.outputs[0].itemId] : null;
                       if (!outItem) return null;
@@ -636,6 +697,32 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
                   <span className="tabular">{(intervalMs / 1000).toFixed(2)}s</span>
                 </div>
 
+                {/* Live Artisan Material Efficiency & Expected Yield */}
+                {eff.isArtisan && act.inputs && act.inputs.length > 0 && (
+                  <Tooltip
+                    title="Effective Crafting Efficiency"
+                    lines={[
+                      `Preservation: ${presPct}% (cap ${presCapPct}%) → avg ${Math.round(eff.effectiveInputMult * 100)}% input cost.`,
+                      ...(act.outputs.length > 0
+                        ? [
+                            `Double Yield: ${dblPct}% (Artisan cap ${dblCapPct}%) + 3% crit (2× max).`,
+                            `Average output per action: ${eff.expectedOutputMult.toFixed(2)}×.`,
+                          ]
+                        : ['Each burned log still grants full Bonfire time even if preserved!']),
+                    ]}
+                  >
+                    <div
+                      className="tabular"
+                      style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 3, cursor: 'help' }}
+                    >
+                      Eff. Cost: <span style={{ color: '#c4a4fa' }}>{Math.round(eff.effectiveInputMult * 100)}% {skillId === 'firemaking' ? 'logs' : 'mats'}</span>
+                      {act.outputs.length > 0 && (
+                        <> · Avg Yield: <span style={{ color: '#5ce09d' }}>{eff.expectedOutputMult.toFixed(2)}×</span></>
+                      )}
+                    </div>
+                  </Tooltip>
+                )}
+
                 {/* Thieving Gold & Stealth Success Badges */}
                 {skillId === 'thieving' && act.goldMin !== undefined && act.goldMax !== undefined && (
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginTop: 7 }}>
@@ -643,11 +730,11 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
                       {formatNumber(Math.floor(act.goldMin * mods.goldMult))}–{formatNumber(Math.floor(act.goldMax * mods.goldMult))}g
                     </span>
                     <span
-                      className={`badge tabular ${getThievingSuccessChance(state, act.levelReq) >= 0.85 ? 'badge-safe' : 'badge-risky'}`}
+                      className={`badge tabular ${heistChance >= 0.85 ? 'badge-safe' : 'badge-risky'}`}
                       style={{ fontSize: 12 }}
-                      title={`Boosted by +${(state.skills.agility.level * 0.35).toFixed(1)}% stealth from Acrobatics Lv ${state.skills.agility.level}`}
+                      title={`Includes +${(state.skills.agility.level * 0.35).toFixed(1)}% from Acrobatics Lv ${state.skills.agility.level}${mods.thievingSuccessBonus > 0 ? ` and +${(mods.thievingSuccessBonus * 100).toFixed(1)}% from gear/sets` : ''}`}
                     >
-                      {Math.round(getThievingSuccessChance(state, act.levelReq) * 100)}% Success
+                      {Math.round(heistChance * 100)}% Success
                     </span>
                   </div>
                 )}

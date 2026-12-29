@@ -1,16 +1,34 @@
 import React from 'react';
 import { Award, Check, Lock, Sprout } from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
 import { ALL_ITEMS, ITEMS } from '../data/items';
 import { getSkillPassiveSummary } from '../data/skillPassives';
 import { formatDuration, formatNumber } from '../data/xp';
-import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../engine/gameStore';
 import { findSeedSources } from '../engine/itemHelpers';
 import { computeModifiers } from '../engine/modifiers';
 import { Sprite } from './Sprite';
 
+const PLOT_TYPES: Array<{ type: 'allotment' | 'herb' | 'spirit'; label: string }> = [
+  { type: 'allotment', label: 'Allotment' },
+  { type: 'herb', label: 'Herb' },
+  { type: 'spirit', label: 'Spirit' },
+];
+
 export const CultivatingView: React.FC = () => {
-  const { state, setView, plantSeed, harvestPlot, harvestAllPlots, unlockPlot, toggleAutoReplant } = useGameStore(
+  const {
+    state,
+    setView,
+    plantSeed,
+    harvestPlot,
+    harvestAllPlots,
+    unlockPlot,
+    toggleAutoReplant,
+    toggleAutoPlantEmpty,
+    toggleAutoCompost,
+    setFarmPreferredSeed,
+    equipSkillingSetForSkill,
+  } = useGameStore(
     useShallow((s) => ({
       state: s.state,
       setView: s.setView,
@@ -19,12 +37,17 @@ export const CultivatingView: React.FC = () => {
       harvestAllPlots: s.harvestAllPlots,
       unlockPlot: s.unlockPlot,
       toggleAutoReplant: s.toggleAutoReplant,
+      toggleAutoPlantEmpty: s.toggleAutoPlantEmpty,
+      toggleAutoCompost: s.toggleAutoCompost,
+      setFarmPreferredSeed: s.setFarmPreferredSeed,
+      equipSkillingSetForSkill: s.equipSkillingSetForSkill,
     })),
   );
   const mods = computeModifiers(state);
   const s = state.skills.cultivating;
   const seeds = ALL_ITEMS.filter((i) => i.kind === 'seed');
   const anyReady = state.cultivatingPlots.some((p) => p.ready);
+  const sprinklerRank = state.qolUpgrades.qol_auto_replant ?? 0;
 
   return (
     <div>
@@ -40,22 +63,27 @@ export const CultivatingView: React.FC = () => {
               <strong>Allotment</strong> = Healing Food · <strong>Herb</strong> = Alchemy Herbs · <strong>Spirit</strong> = Endgame Fruit.
               Seeds drop from Logging, Hunting, Heisting, Chests &amp; Monsters.
             </div>
-            <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
+            <div style={{ display: 'flex', gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
               <span className="badge badge-gold tabular">Lv {s.level}/100</span>
               <span className="badge badge-safe tabular">Yield: {Math.round(mods.farmYieldMult * 100)}%</span>
               <span className="badge badge-violet tabular">Growth Speed: {Math.round(mods.farmSpeedMult * 100)}%</span>
+              <span className={`badge tabular ${sprinklerRank >= 3 ? 'badge-safe' : 'badge-gold'}`}>
+                Sprinkler Rune: Rank {sprinklerRank}/3
+              </span>
             </div>
           </div>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={toggleAutoReplant}
-            title="Automatically replant the same seed after harvesting when unlocked"
-          >
-            Auto-Replant: {state.autoReplantEnabled ? 'ON' : 'OFF'}
-          </button>
+          {1 + (state.qolUpgrades.qol_equip_sets ?? 0) >= 5 && (
+            <button
+              type="button"
+              className="btn btn-violet"
+              onClick={() => equipSkillingSetForSkill('cultivating')}
+              title="Equips your best owned Verdant Keeper pieces & skilling accessories into Loadout #5 and activates Set #5"
+            >
+              Equip Farming Set
+            </button>
+          )}
           <button
             type="button"
             className="btn btn-gold"
@@ -97,6 +125,83 @@ export const CultivatingView: React.FC = () => {
         </div>
       </div>
 
+      {/* Full Auto-Farming Controls Bar */}
+      <div className="panel" style={{ marginBottom: 14, padding: '10px 14px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            <strong style={{ fontSize: 13, color: 'var(--gold-bright)', marginRight: 4 }}>Auto-Farming:</strong>
+            <button
+              type="button"
+              className={`btn btn-sm ${sprinklerRank >= 1 && state.autoReplantEnabled ? 'btn-emerald' : sprinklerRank < 1 ? 'btn-gold' : ''}`}
+              onClick={() => (sprinklerRank < 1 ? setView('shop') : toggleAutoReplant())}
+              title="Rank 1: Auto-harvests ready plots and replants from Bank or Inventory (online & offline)"
+            >
+              {sprinklerRank >= 1
+                ? `Auto-Harvest/Replant: ${state.autoReplantEnabled ? 'ON' : 'OFF'}`
+                : 'Auto-Harvest: Locked (Buy in Shop →)'}
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${sprinklerRank >= 2 && state.autoPlantEmptyEnabled !== false ? 'btn-emerald' : ''}`}
+              onClick={() => (sprinklerRank < 2 ? setView('shop') : toggleAutoPlantEmpty())}
+              title="Rank 2: Automatically plants empty unlocked plots using your Preferred Seed settings"
+            >
+              {sprinklerRank >= 2
+                ? `Auto-Plant Empty: ${state.autoPlantEmptyEnabled !== false ? 'ON' : 'OFF'}`
+                : 'Auto-Plant: Rank 2 Required →'}
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${sprinklerRank >= 3 && state.autoCompostEnabled !== false ? 'btn-emerald' : ''}`}
+              onClick={() => (sprinklerRank < 3 ? setView('shop') : toggleAutoCompost())}
+              title="Rank 3: Automatically spends 75g per planted/replanted seed for +50% yield & +40% XP"
+            >
+              {sprinklerRank >= 3
+                ? `Auto-Compost (75g): ${state.autoCompostEnabled !== false ? 'ON' : 'OFF'}`
+                : 'Auto-Compost: Rank 3 Required →'}
+            </button>
+          </div>
+          {sprinklerRank < 3 && (
+            <button type="button" className="btn btn-sm" onClick={() => setView('shop')}>
+              Upgrade Sprinkler Rune →
+            </button>
+          )}
+        </div>
+
+        {sprinklerRank >= 2 && (
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', paddingTop: 6, borderTop: '1px solid var(--border-muted)' }}>
+            <span style={{ fontSize: 12, color: 'var(--text-dim)', fontWeight: 600 }}>Auto-Plant Preferred Seeds:</span>
+            {PLOT_TYPES.map(({ type, label }) => {
+              const opts = seeds.filter((sd) => sd.cropType === type);
+              const val = state.settings.farmPreferredSeeds?.[type] ?? 'highest_xp';
+              return (
+                <label key={type} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
+                  <span style={{ color: 'var(--text-muted)' }}>{label}:</span>
+                  <select
+                    value={val}
+                    onChange={(e) => setFarmPreferredSeed(type, e.target.value)}
+                    style={{
+                      padding: '3px 7px',
+                      fontSize: 12,
+                      borderRadius: 6,
+                      background: 'var(--bg-deep)',
+                      color: 'var(--text-main)',
+                      border: '1px solid var(--border-subtle)',
+                    }}
+                  >
+                    <option value="highest_xp">Highest XP (Auto)</option>
+                    {opts.map((sd) => (
+                      <option key={sd.id} value={sd.id}>{sd.name}</option>
+                    ))}
+                    <option value="none">Don&apos;t Auto-Plant</option>
+                  </select>
+                </label>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
       {(() => {
         const pInfo = getSkillPassiveSummary(state, 'cultivating');
         return (
@@ -125,7 +230,7 @@ export const CultivatingView: React.FC = () => {
           const matchingSeeds = seeds.filter((sd) => sd.cropType === plot.plotType);
 
           return (
-            <div key={plot.id} className={`card ${plot.ready ? 'active-card' : ''}`}>
+            <div key={plot.id} className={`card ${plot.ready ? 'active-card' : ''}`} style={{ minWidth: 0, overflow: 'hidden' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                 <span style={{ fontWeight: 700, textTransform: 'capitalize', color: 'var(--gold-bright)' }}>
                   <Sprout size={14} style={{ verticalAlign: 'middle', marginRight: 5 }} />
@@ -181,7 +286,7 @@ export const CultivatingView: React.FC = () => {
                   </button>
                 </div>
               ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {matchingSeeds.map((sd) => {
                     const qty = (state.bank[sd.id] ?? 0) + (state.inventory?.[sd.id] ?? 0);
                     const sources = findSeedSources(sd.id);
@@ -191,32 +296,51 @@ export const CultivatingView: React.FC = () => {
                         style={{
                           display: 'flex',
                           flexDirection: 'column',
-                          gap: 5,
-                          padding: '6px 8px',
+                          gap: 7,
+                          padding: '8px 10px',
                           background: 'rgba(0,0,0,0.28)',
-                          borderRadius: 6,
+                          borderRadius: 8,
                           border: '1px solid var(--border-muted)',
+                          minWidth: 0,
                         }}
                       >
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <Sprite spriteKey={sd.spriteKey} filter={sd.spriteFilter} size={24} />
-                            <div>
-                              <div style={{ fontSize: 13, fontWeight: 600 }}>{sd.name}</div>
-                              <div className="tabular" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                                Own {qty} · {formatDuration(sd.growTimeMs ?? 60_000)} · +{Math.floor((sd.farmXp ?? 0) * mods.skillXpMult('cultivating'))} XP
-                              </div>
+                        {/* Row 1: Icon, seed name & compact stats */}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
+                          <Sprite spriteKey={sd.spriteKey} filter={sd.spriteFilter} size={26} />
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div style={{ fontSize: 13.5, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                              {sd.name}
+                            </div>
+                            <div className="tabular" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                              Own {formatNumber(qty)} · {formatDuration(sd.growTimeMs ?? 60_000)} · +{Math.floor((sd.farmXp ?? 0) * mods.skillXpMult('cultivating'))} XP
                             </div>
                           </div>
-                          <div style={{ display: 'flex', gap: 4 }}>
-                            <button type="button" className="btn btn-sm btn-emerald" disabled={qty <= 0} onClick={() => plantSeed(plot.id, sd.id, false)}>
-                              Plant
-                            </button>
-                            <button type="button" className="btn btn-sm btn-gold" disabled={qty <= 0 || state.gold < 75} onClick={() => plantSeed(plot.id, sd.id, true)} title="Compost costs 75g and boosts this plot's harvest yield by +50%">
-                              +Compost (75g)
-                            </button>
-                          </div>
                         </div>
+
+                        {/* Row 2: Full-width stacked action buttons (never overflows!) */}
+                        <div style={{ display: 'flex', gap: 6, width: '100%' }}>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-emerald"
+                            style={{ flex: 1, whiteSpace: 'nowrap', justifyContent: 'center' }}
+                            disabled={qty <= 0}
+                            onClick={() => plantSeed(plot.id, sd.id, false)}
+                          >
+                            Plant
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-gold"
+                            style={{ flex: 1, whiteSpace: 'nowrap', justifyContent: 'center' }}
+                            disabled={qty <= 0 || state.gold < 75}
+                            onClick={() => plantSeed(plot.id, sd.id, true)}
+                            title="Compost costs 75g and boosts this plot's harvest yield by +50% and XP by +40%"
+                          >
+                            +Compost (75g)
+                          </button>
+                        </div>
+
+                        {/* Row 3: Dynamic Seed Source Chips */}
                         {sources.length > 0 && (
                           <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'center', fontSize: 10.5 }}>
                             <span style={{ color: 'var(--text-muted)' }}>Find:</span>
@@ -244,8 +368,8 @@ export const CultivatingView: React.FC = () => {
                       </div>
                     );
                   })}
-                  <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
-                    Compost costs 75g and increases that harvest&apos;s crop/herb yield by <strong>+50%</strong>.
+                  <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>
+                    Compost costs 75g and increases that harvest&apos;s crop/herb yield by <strong>+50%</strong> (+40% XP).
                   </div>
                 </div>
               )}

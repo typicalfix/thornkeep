@@ -4,6 +4,32 @@ All notable changes to **Thornkeep: Age of Embers** are documented here. Release
 
 ---
 
+## [2.6.0-beta] — 2026-12-29
+
+> **Dedicated Blessings Tab, 2/3/4-Piece Set Overhaul, Artisan's Wardrobe, Full Auto-Farming & Economy/Tooltip Audit:** Splits Blessings into its own skill tab with a shared active-slot cap (`1→2→3→4`), removes `★ Unique` wildcard set bonuses in favor of balanced **2/3/4-pc** tiers across all **37** sets, adds *Artisan's Wardrobe* automatic skilling-set swapping into Loadout `#5`, upgrades *Sprinkler Rune* to a 3-rank fully automatic farming loop, closes the infinite Smithing/Salvage material loop, caps Bonfires at `2h`, and audits & syncs every mismatched tooltip to live engine math.
+
+### Added — Blessings Tab, Artisan's Wardrobe & Auto-Farming
+- **Dedicated Blessings Skill Tab (`P`) & Active Slot Cap:** New `BlessingsView` with sidebar routing and `X/Max` active badge, plus compact quick-toggle strips in Combat & Skill views. Shared simultaneous Active Blessing cap scales **`1` base → `2` (*Sanctified Altar* in Shop) → `3` (Rebirth 1) → `4` (Blessings Lv 100 / R5)** and auto-replaces the oldest active blessing on click.
+- **Artisan's Wardrobe (`qol_auto_skilling_gear`):** New Upgrade Shop automation that automatically equips the active skill's matching Skilling Outfit (`Eternal > Emberforged > Normal`), Skillcape, and best utility accessories into **Loadout `#5` (Skilling)** and switches to it on skill start (`Auto-Outfit: ON/OFF` toggles in Bank `#5`, SkillView, and AgilityView + 1-click **Equip Farming Set** in Cultivating).
+- **Full 3-Rank Auto-Farming Loop (*Sprinkler Rune*):** R1 Auto-Harvest & Replant (from Bank + Inventory), R2 Auto-Plant empty plots using per-type preferred seed, R3 Auto-Compost (`75g` for `+50%` yield / `+40%` XP) — online and offline. Also fixes the Cultivating Compost button overlap.
+- **Random Events Visibility, Welcome Guide & Combat Persistence:** Upgraded Random Events to a pulsing top-center banner with countdown bar, TitleBar `✨ Event!` pill, and audio chime toggle; added an automatic Welcome Quick-Start Guide modal after creating a new hero; persisted last visited Combat Zone & Sub-Tab across sessions.
+
+### Changed — 2/3/4-Piece Set Bonus Overhaul & Removal of Unique Wildcards
+- **Balanced 2/3/4-pc Across All 37 Sets:** Removed `★ Unique` wildcard set compatibility across both `computeModifiers` and `computeStatBreakdown`, and redistributed all **37** sets (30 combat sets + 7 skilling outfits; 5-pc Mythic Boss sets remain 2/3/4-pc) across `2-pc (~20%) / 3-pc (~30%) / 4-pc (~50%)` with zero total power inflation. Deduplicated ring set counting by base item ID while keeping Normal, `✨ Emberforged`, and `∞ Eternal` variants compatible.
+- **Live Color-Coded Set Tooltips & Set-Break Warnings:** Tooltips, Bank's Active Set Bonuses card, and Bank/Inventory inspectors display live `Set: <Name> [X/4]` with green `✓` active tiers and muted `○` inactive tiers. Loadout comparison tooltips emit amber **`⚠ Breaks <Set> X-pc bonus!`** and emerald **`✦ Activates <Set> X-pc bonus!`** lines.
+
+### Balance — Economy Caps, Salvage Anti-Exploit, XP Pacing & Bonfires
+- **Shared Economy Caps:** Lowered **Preservation cap** (`80% → 50%`), split **Doubling caps** (**`150%`** Gathering with `×3` overflow / **`50%`** Artisan), and capped the `3%` Artisan crit jackpot at **`×2`** (Gathering keeps `×3`).
+- **Guaranteed Non-Exploitable Salvage:** Lowered base salvage return (`35% → 20%`, hard-capped at `30%` before variant bonuses) so crafting + salvaging is mathematically guaranteed to be a net material sink across every recipe, even with maxed buffs.
+- **Artisan XP & Speed Pacing:** Trimmed **Lv 40+ Smithing (smelting/forging/tools), Crafting, and Bowcraft** recipe XP by ~25% and *Artisan's Furnace* (`qol_multi_craft`) from `+12% → +8%`/lv.
+- **Bonfire 2h Stack Cap:** Lowered max Bonfire duration from `4h → 2h` (clamping legacy saves on load) and dynamically displays live bonus (including Lv 100 `+5%`) + `(+Ym/log, stacks up to 2h)` across all cards and header tooltips.
+
+### Fixed — Full Tooltip & Formula Sync Audit
+- **Shared `getEffectiveActionStats()` Helper:** Unifies action cards, Wiki (`Base → Live` XP & Time), Header progress, and engine execution on the exact `350ms` interval floor; adds live **`Eff. Cost`** / **`Avg Yield`** readouts on Artisan cards.
+- **Refinement & Stat Copy Sync:** Synced Item Refinement badges, Bank comparisons, Forge sorting, Sidebar, and Guide to exact engine scaling (`+2.5%` Off, `+4%` Def/HP, `+0.12%` DR per rank; `+20/+25/+30` cap); fixed Heisting `% Success` badge to include gear/set stealth; fixed `SkillView` `Craftable Only` inventory refresh; corrected Health (`+8` Base Max HP/lv), Emberglass Loupe (`+0.4%/lv`), Chrono Surge (`+12% ASPD`), Sovereign Mantle (`21 skills`), Crafting copy (removed "runes"), Lv 100 Master Perk descriptions, and `StatsView` caps matrix.
+
+---
+
 ## [2.5.0-beta] — 2026-12-28
 
 > **Native Scaling, Auto-Updater, Loadout Priorities, 6-Tier Bones & Balance Pass:** Switches Electron UI scaling to crisp native `webFrame.setZoomFactor` (`85%–180%`) with High-Readability mode and zero tooltip/context-menu drift, adds opt-in in-app **Download & Auto-Update** with SHA-256 verification, introduces **per-loadout Stat Priorities** & `Auto-Slots` opt-outs, expands **Bones to 6 tiers**, adds **`+24` Quests & `+14` Challenges**, adds **Credits & Support (`?`)**, and rebalances chests, logs, Lucky Drops, and `★ Unique` drop rates.

@@ -27,6 +27,7 @@ import {
   ARMOR_SETS,
   EQUIPMENT_TAG_META,
   getBaseItemId,
+  getEquippedSetCounts,
   getEquipmentStyleTag,
   getItemTags,
   getItemTierKey,
@@ -44,7 +45,7 @@ import { useGameStore } from '../engine/gameStore';
 import { buildChestPreviewLines, buildItemComparisonLines, getLoadoutUpgrades } from '../engine/itemHelpers';
 import { computeModifiers, getCachedUiModifiers } from '../engine/modifiers';
 import { formatSalvagePreviewLines, isSalvageableItem, ownsEternalVariant, ownsShinyOrEternalVariant } from '../engine/salvageEngine';
-import type { AutoFilterMode, BankTabRule, EquipmentSetIndex, EquipmentSlot, EquipmentTag, ItemDef, LoadoutStatPriority, SortMode } from '../types/game';
+import type { ArmorSetId, AutoFilterMode, BankTabRule, EquipmentSetIndex, EquipmentSlot, EquipmentTag, ItemDef, LoadoutStatPriority, SortMode } from '../types/game';
 import { getGearOutfitStyle } from '../data/paintedHero';
 import { useComposedHero } from '../engine/heroCompositor';
 import { getMaterialChipMeta, ItemContextMenu, type ItemContextMenuState } from './ItemContextMenu';
@@ -95,11 +96,25 @@ function buildStatComparison(
   equippedItem: ItemDef | null,
   equippedRefine: number,
 ) {
-  const sMult = 1 + itemRefine * 0.05;
-  const eMult = 1 + equippedRefine * 0.05;
-  const getStat = (it: ItemDef | null, key: keyof NonNullable<ItemDef['stats']>, mult: number): number => {
+  const offA = 1 + itemRefine * 0.025;
+  const offB = 1 + equippedRefine * 0.025;
+  const defA = 1 + itemRefine * 0.04;
+  const defB = 1 + equippedRefine * 0.04;
+  const getStat = (
+    it: ItemDef | null,
+    key: keyof NonNullable<ItemDef['stats']>,
+    ref: number,
+    offMult: number,
+    defMult: number,
+  ): number => {
     const raw = it?.stats?.[key];
-    return typeof raw === 'number' ? Math.round(raw * mult) : 0;
+    if (typeof raw !== 'number') return 0;
+    if (key === 'damageReduction') {
+      return Math.round((raw + ref * 0.12) * 10) / 10;
+    }
+    if (key === 'hazardResist') return raw;
+    if (key === 'defenceBonus' || key === 'maxHpBonus') return Math.floor(raw * defMult);
+    return Math.floor(raw * offMult);
   };
   const keys: Array<{ key: keyof NonNullable<ItemDef['stats']>; label: string; suffix?: string }> = [
     { key: 'attackBonus', label: 'ATK' },
@@ -115,13 +130,14 @@ function buildStatComparison(
   ];
   const rows: Array<{ label: string; val: number; delta: number | null; suffix?: string }> = [];
   for (const k of keys) {
-    const v = getStat(item, k.key, sMult);
-    const e = equippedItem ? getStat(equippedItem, k.key, eMult) : 0;
+    const v = getStat(item, k.key, itemRefine, offA, defA);
+    const e = equippedItem ? getStat(equippedItem, k.key, equippedRefine, offB, defB) : 0;
     if (v === 0 && e === 0) continue;
+    const delta = equippedItem && equippedItem.id !== item.id ? Math.round((v - e) * 10) / 10 : null;
     rows.push({
       label: k.label,
       val: v,
-      delta: equippedItem && equippedItem.id !== item.id ? v - e : null,
+      delta,
       suffix: k.suffix,
     });
   }
@@ -148,6 +164,7 @@ export const BankView: React.FC = () => {
     toggleAutoOpenChests,
     equipBestForLoadout,
     toggleAutoEquipBestGear,
+    toggleAutoEquipSkillingGear,
     undoLastSale,
     equipFood,
     moveBankToInventory,
@@ -182,6 +199,7 @@ export const BankView: React.FC = () => {
       toggleAutoOpenChests: s.toggleAutoOpenChests,
       equipBestForLoadout: s.equipBestForLoadout,
       toggleAutoEquipBestGear: s.toggleAutoEquipBestGear,
+      toggleAutoEquipSkillingGear: s.toggleAutoEquipSkillingGear,
       undoLastSale: s.undoLastSale,
       equipFood: s.equipFood,
       moveBankToInventory: s.moveBankToInventory,
@@ -546,6 +564,17 @@ export const BankView: React.FC = () => {
             >
               ▲ Equip Best{editingUpgrades.count > 0 ? ` (${editingUpgrades.count})` : ''}
             </button>
+            {safeEditingIdx === 4 && (state.qolUpgrades.qol_auto_skilling_gear ?? 0) >= 1 && (
+              <button
+                type="button"
+                className={`btn btn-sm ${state.autoEquipSkillingGearEnabled !== false ? 'btn-emerald' : ''}`}
+                style={{ padding: '2px 8px', fontSize: 11.5 }}
+                onClick={toggleAutoEquipSkillingGear}
+                title="Automatically equip matching Skilling Outfit & utility gear into Loadout #5 whenever you start training a skill"
+              >
+                Auto-Outfit: {state.autoEquipSkillingGearEnabled !== false ? 'ON' : 'OFF'}
+              </button>
+            )}
             {(state.qolUpgrades.qol_auto_equip_best ?? 0) >= 1 && (
               <>
                 <button
@@ -651,7 +680,7 @@ export const BankView: React.FC = () => {
                 key={key}
                 title={item ? `${item.name}${ref > 0 ? ` +${ref}` : ''}` : `${label} (Empty)`}
                 lines={[
-                  ...(item ? buildItemTooltipLines(item, 1, ref) : ['Click to browse available gear for this slot.']),
+                  ...(item ? buildItemTooltipLines(item, 1, ref, loadout) : ['Click to browse available gear for this slot.']),
                   ...(upgradeItem ? [{ text: `▲ Upgrade owned: ${upgradeItem.name}`, color: '#6ef0b4' }] : []),
                 ]}
                 footer="Click to choose equipment · Right-click to unequip."
@@ -736,7 +765,7 @@ export const BankView: React.FC = () => {
                 <Tooltip
                   key={key}
                   title={item ? `${item.name}${ref > 0 ? ` +${ref}` : ''}` : `${label} (Empty)`}
-                  lines={item ? buildItemTooltipLines(item, 1, ref) : [`Click to equip a ${label}.`]}
+                  lines={item ? buildItemTooltipLines(item, 1, ref, loadout) : [`Click to equip a ${label}.`]}
                   footer="Click to choose tool · Right-click to unequip."
                 >
                   <button
@@ -900,7 +929,7 @@ export const BankView: React.FC = () => {
                       subtitle={`${it.rarity.toUpperCase()} · ×${qty}`}
                       accent={it.isEternal ? '#7cf6ff' : `var(--rarity-${it.rarity})`}
                       lines={[
-                        ...buildItemTooltipLines(it, qty, ref),
+                        ...buildItemTooltipLines(it, qty, ref, loadout),
                         ...buildItemComparisonLines(cid, state, safeEditingIdx),
                       ]}
                       footer="Right-click for Sell / Salvage / Lock menu"
@@ -985,16 +1014,43 @@ export const BankView: React.FC = () => {
           </div>
         )}
 
-        {mods.activeSetBonuses.length > 0 && (
-          <div className="card" style={{ marginTop: 12, borderColor: 'var(--border-gold)' }}>
-            <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--gold-bright)', marginBottom: 4 }}>Active Set Bonuses</div>
-            {mods.activeSetBonuses.map((sb, i) => (
-              <div key={i} style={{ fontSize: 13, color: 'var(--emerald)', marginTop: 2 }}>
-                <strong>{sb.name}</strong> ({sb.count}-pc): {sb.label}
-              </div>
-            ))}
-          </div>
-        )}
+        {(() => {
+          const activeSets = (Object.entries(getEquippedSetCounts(loadout)) as Array<[ArmorSetId, number]>)
+            .filter(([sid, cnt]) => cnt >= 2 && Boolean(ARMOR_SETS[sid]))
+            .sort((a, b) => b[1] - a[1]);
+          if (activeSets.length === 0) return null;
+          return (
+            <div className="card" style={{ marginTop: 12, borderColor: 'var(--border-gold)', display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--gold-bright)' }}>Active Set Bonuses</div>
+              {activeSets.map(([sid, cnt]) => {
+                const def = ARMOR_SETS[sid];
+                const tiers: Array<[number, string]> = [
+                  [2, def.twoPieceLabel],
+                  [3, def.threePieceLabel],
+                  [4, def.fourPieceLabel],
+                ];
+                return (
+                  <div key={sid} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                      <strong style={{ fontSize: 13, color: 'var(--text-main)' }}>{def.name}</strong>
+                      <span className={`badge tabular ${cnt >= 4 ? 'badge-safe' : 'badge-gold'}`} style={{ fontSize: 11 }}>
+                        [{cnt}/4]
+                      </span>
+                    </div>
+                    {tiers.map(([req, label]) => {
+                      const on = cnt >= req;
+                      return (
+                        <div key={req} style={{ fontSize: 12, color: on ? '#5ce09d' : 'var(--text-muted)', paddingLeft: 6 }}>
+                          {on ? '✓' : '○'} {req}-pc: {label}
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })()}
       </div>
 
       {/* Right Panel: Traditional Drag-and-Drop Bank (Main + Custom Tabs + Sorting + Placeholders) */}
@@ -1424,7 +1480,7 @@ export const BankView: React.FC = () => {
               const ref = state.itemRefinement[id] ?? 0;
               const cannotWear = Boolean(item.slot && !reqMet(item));
               const tipLines = [
-                ...buildItemTooltipLines(item, qty, ref),
+                ...buildItemTooltipLines(item, qty, ref, loadout),
                 ...(cannotWear && item.skillReq && item.levelReq
                   ? [{ text: `🔴 Cannot equip yet: Requires ${SKILLS[item.skillReq].name} Lv ${item.levelReq}`, color: '#ff7c8a' }]
                   : []),
@@ -1566,11 +1622,30 @@ export const BankView: React.FC = () => {
                   )}
                 </div>
 
-                {selectedItem.setId && ARMOR_SETS[selectedItem.setId] && (
-                  <div style={{ fontSize: 13, color: 'var(--gold)', marginTop: 5 }}>
-                    <strong>Set: {ARMOR_SETS[selectedItem.setId].name}</strong> — 2-pc: {ARMOR_SETS[selectedItem.setId].twoPieceLabel} · 4-pc: {ARMOR_SETS[selectedItem.setId].fourPieceLabel}
-                  </div>
-                )}
+                {selectedItem.setId && ARMOR_SETS[selectedItem.setId] && (() => {
+                  const def = ARMOR_SETS[selectedItem.setId];
+                  const worn = getEquippedSetCounts(loadout)[selectedItem.setId] ?? 0;
+                  const tiers: Array<[number, string]> = [
+                    [2, def.twoPieceLabel],
+                    [3, def.threePieceLabel],
+                    [4, def.fourPieceLabel],
+                  ];
+                  return (
+                    <div style={{ fontSize: 12.5, marginTop: 5, display: 'flex', flexDirection: 'column', gap: 1 }}>
+                      <div style={{ color: 'var(--gold-bright)' }}>
+                        <strong>Set: {def.name}</strong> <span className="tabular">[{worn}/4]</span>
+                      </div>
+                      {tiers.map(([req, label]) => {
+                        const on = worn >= req;
+                        return (
+                          <div key={req} style={{ color: on ? '#5ce09d' : 'var(--text-dim)', paddingLeft: 8 }}>
+                            {on ? '✓' : '○'} {req}-pc: {label}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
                 {selectedItem.uniqueEffect && (
                   <div style={{ fontSize: 13, color: '#c4a4fa', marginTop: 3 }}>
                     ⚡ <strong>{selectedItem.uniqueEffect.name}:</strong> {selectedItem.uniqueEffect.description}

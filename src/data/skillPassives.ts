@@ -43,8 +43,8 @@ export function getSkillPassiveSummary(state: GameState, skillId: SkillId): Skil
       scalingNote = 'Each level grants +2.5 Magic Accuracy, +1.55 Magic Max Hit & unlocks staves/robes.';
       break;
     case 'hitpoints':
-      liveBadges.push(`+${(lv - 1) * 10} Base Max HP`);
-      scalingNote = 'Every level permanently adds +10 Base Max HP (amplified by % Max HP bonuses).';
+      liveBadges.push(`+${(lv - 1) * 8} Base Max HP`);
+      scalingNote = 'Every level permanently adds +8 Base Max HP (amplified by % Max HP bonuses).';
       break;
     case 'prayer': {
       liveBadges.push(`+${lv * 15} Max Blessing Pool`);

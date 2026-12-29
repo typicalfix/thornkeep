@@ -7,7 +7,8 @@ import { SKILLS } from '../data/skills';
 import { PRAYERS } from '../data/supportSystems';
 import { formatNumber } from '../data/xp';
 import { useGameStore } from '../engine/gameStore';
-import { getOwnedQty } from '../engine/skillEngine';
+import { getCachedUiModifiers } from '../engine/modifiers';
+import { getEffectiveActionStats, getOwnedQty } from '../engine/skillEngine';
 import type { NonCombatSkillId, SkillId } from '../types/game';
 import { Sprite } from './Sprite';
 
@@ -18,6 +19,7 @@ interface SkillWikiModalProps {
 
 export const SkillWikiModal: React.FC<SkillWikiModalProps> = ({ skillId, onClose }) => {
   const state = useGameStore((s) => s.state);
+  const mods = getCachedUiModifiers(state);
   const meta = SKILLS[skillId];
   const progress = state.skills[skillId];
   const isNonCombat = meta.category !== 'combat';
@@ -88,20 +90,21 @@ export const SkillWikiModal: React.FC<SkillWikiModalProps> = ({ skillId, onClose
                   <tr style={{ background: 'rgba(255,255,255,0.04)', textAlign: 'left', color: 'var(--text-muted)' }}>
                     <th style={{ padding: '6px 8px' }}>Action</th>
                     <th style={{ padding: '6px 8px' }}>Req</th>
-                    <th style={{ padding: '6px 8px' }}>Base XP</th>
-                    <th style={{ padding: '6px 8px' }}>Time</th>
+                    <th style={{ padding: '6px 8px' }}>XP (Base → Live)</th>
+                    <th style={{ padding: '6px 8px' }}>Time (Base → Live)</th>
                     <th style={{ padding: '6px 8px' }}>Inputs → Output</th>
                   </tr>
                 </thead>
                 <tbody>
                   {actions.map((a) => {
                     const locked = progress.level < a.levelReq;
+                    const eff = getEffectiveActionStats(state, a, mods);
                     return (
                       <tr key={a.id} style={{ borderTop: '1px solid rgba(255,255,255,0.05)', opacity: locked ? 0.62 : 1 }}>
                         <td style={{ padding: '5px 8px', fontWeight: 700, color: locked ? 'var(--text-muted)' : 'var(--text-main)' }}>{a.name}</td>
                         <td className="tabular" style={{ padding: '5px 8px', color: locked ? '#ff7c8a' : '#6ef0b4' }}>Lv {a.levelReq}</td>
-                        <td className="tabular" style={{ padding: '5px 8px' }}>+{a.xp}</td>
-                        <td className="tabular" style={{ padding: '5px 8px' }}>{(a.baseIntervalMs / 1000).toFixed(1)}s</td>
+                        <td className="tabular" style={{ padding: '5px 8px' }}>+{a.xp} → <span style={{ color: '#7cc2f5' }}>+{eff.xpPerAction}</span></td>
+                        <td className="tabular" style={{ padding: '5px 8px' }}>{(a.baseIntervalMs / 1000).toFixed(1)}s → <span style={{ color: '#5ce09d' }}>{(eff.intervalMs / 1000).toFixed(2)}s</span></td>
                         <td style={{ padding: '5px 8px', color: 'var(--text-dim)' }}>
                           {(a.inputs ?? []).length > 0 ? (a.inputs ?? []).map((inp) => `${inp.qty}× ${ITEMS[inp.itemId]?.name ?? inp.itemId}`).join(', ') + ' → ' : ''}
                           {a.outputs.map((o) => `${o.qty}× ${ITEMS[o.itemId]?.name ?? o.itemId}`).join(', ')}
