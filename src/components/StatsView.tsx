@@ -1,7 +1,10 @@
-import React, { useMemo } from 'react';
-import { BarChart3, Shield, Sparkles, Swords, Zap } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Award, BarChart3, Shield, Sparkles, Swords, Trophy, Zap } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
-import { getWorldTierDef } from '../data/combat';
+import { getWorldTierDef, WORLD_BOSSES } from '../data/combat';
+import { getGameModeBadge } from '../data/gameModes';
+import { getEquippedTitle, getUnlockedTitles, HERO_TITLES } from '../data/titles';
+import { formatDuration, formatNumber } from '../data/xp';
 import {
   calculateHitChance,
   computePlayerAccuracy,
@@ -28,12 +31,29 @@ function fmtPct(v: number): string {
 }
 
 export const StatsView: React.FC = () => {
-  const { state, setView } = useGameStore(
+  const { state, setView, setShowTitlesModal } = useGameStore(
     useShallow((s) => ({
       state: s.state,
       setView: s.setView,
+      setShowTitlesModal: s.setShowTitlesModal,
     })),
   );
+  const [tab, setTab] = useState<'stats' | 'records'>('stats');
+  const unlockedTitles = useMemo(() => getUnlockedTitles(state), [state]);
+  const equippedTitle = useMemo(() => getEquippedTitle(state), [state]);
+  const modeBadge = getGameModeBadge(state.gameMode, state.hardcoreFallen);
+  const records = state.personalRecords;
+  const bestFloorAll = Math.max(
+    records?.highestDungeonFloor ?? 0,
+    ...Object.values(state.dungeonBestFloors ?? {}),
+    0,
+  );
+  const fmtBossMs = (ms: number) => {
+    const totalSec = ms / 1000;
+    const mins = Math.floor(totalSec / 60);
+    const secs = totalSec % 60;
+    return mins > 0 ? `${mins}m ${secs.toFixed(1)}s` : `${secs.toFixed(1)}s`;
+  };
 
   const mods = getCachedUiModifiers(state);
   const breakdown = useMemo(() => computeStatBreakdown(state), [state]);
@@ -92,10 +112,153 @@ export const StatsView: React.FC = () => {
             </div>
           </div>
         </div>
-        <button type="button" className="btn btn-sm" onClick={() => setView('bank')}>
-          Open Bank &amp; Gear
-        </button>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+          <button
+            type="button"
+            className={`btn btn-sm ${tab === 'stats' ? 'btn-gold' : ''}`}
+            onClick={() => setTab('stats')}
+          >
+            <BarChart3 size={13} /> Stats &amp; Caps
+          </button>
+          <button
+            type="button"
+            className={`btn btn-sm ${tab === 'records' ? 'btn-gold' : ''}`}
+            onClick={() => setTab('records')}
+          >
+            <Trophy size={13} /> Personal Records
+          </button>
+          <button type="button" className="btn btn-sm" onClick={() => setView('bank')}>
+            Open Bank &amp; Gear
+          </button>
+        </div>
       </div>
+
+      {tab === 'records' ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {/* Personal Records */}
+          <div className="panel">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <Trophy size={18} color="var(--gold-bright)" />
+                <h2 style={{ margin: 0, fontSize: 16, color: 'var(--gold-bright)' }}>Personal Records</h2>
+                {equippedTitle && (
+                  <span
+                    className="badge"
+                    style={{ fontSize: 11, color: equippedTitle.color, borderColor: `${equippedTitle.color}88`, background: `${equippedTitle.color}1e` }}
+                  >
+                    «{equippedTitle.label}»
+                  </span>
+                )}
+              </div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-gold"
+                  onClick={() => setShowTitlesModal(true)}
+                >
+                  <Award size={13} /> Change Title ({unlockedTitles.length}/{HERO_TITLES.length})
+                </button>
+                <span
+                  className="badge"
+                  style={{ fontSize: 11.5, color: modeBadge.color, borderColor: modeBadge.border, background: modeBadge.bg }}
+                >
+                  {modeBadge.icon} {modeBadge.label}
+                  {state.hardcoreFallen && state.hardcoreFallenBy ? ` (Slain by ${state.hardcoreFallenBy})` : ''}
+                </span>
+              </div>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 10 }}>
+              <div className="card">
+                <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Biggest Hit</div>
+                <div className="tabular" style={{ fontSize: 20, fontWeight: 800, color: 'var(--gold-bright)' }}>
+                  {formatNumber(records?.biggestHit ?? 0)}
+                </div>
+                <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>
+                  {records?.biggestHitTarget ? `vs ${records.biggestHitTarget}` : 'No hits logged yet'}
+                </div>
+              </div>
+              <div className="card">
+                <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Highest Est. DPS</div>
+                <div className="tabular" style={{ fontSize: 20, fontWeight: 800, color: '#7cc2f5' }}>
+                  {formatNumber(Math.round(records?.highestDps ?? 0))}
+                </div>
+                <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>Peak combat output</div>
+              </div>
+              <div className="card">
+                <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Longest Kill Streak</div>
+                <div className="tabular" style={{ fontSize: 20, fontWeight: 800, color: '#5ce09d' }}>
+                  {formatNumber(Math.max(state.bestKillStreak ?? 0, records?.longestKillStreak ?? 0))}
+                </div>
+                <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>Current: {formatNumber(state.killStreak ?? 0)}</div>
+              </div>
+              <div className="card">
+                <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Best Dungeon Floor</div>
+                <div className="tabular" style={{ fontSize: 20, fontWeight: 800, color: '#c4a4fa' }}>
+                  Floor {bestFloorAll}
+                </div>
+                <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>Endless Spires peak</div>
+              </div>
+              <div className="card">
+                <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Best Single Gold Drop</div>
+                <div className="tabular" style={{ fontSize: 20, fontWeight: 800, color: '#ffd966' }}>
+                  {formatNumber(records?.bestSingleGoldDrop ?? 0)}g
+                </div>
+                <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>Single monster kill</div>
+              </div>
+              <div className="card">
+                <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Rarest Drop Found</div>
+                <div style={{ fontSize: 14, fontWeight: 800, color: '#ff9ec2', marginTop: 3 }}>
+                  {records?.rarestDropLabel ?? '—'}
+                </div>
+                <div className="tabular" style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>
+                  {records?.rarestDropChancePct != null ? `${records.rarestDropChancePct}% chance` : 'Uniques, Pinnacles & Pets'}
+                </div>
+              </div>
+              <div className="card">
+                <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Total Playtime</div>
+                <div className="tabular" style={{ fontSize: 20, fontWeight: 800, color: 'var(--text-main)' }}>
+                  {formatDuration(Math.max(state.totalPlaytimeMs ?? 0, records?.totalPlaytimeMs ?? 0))}
+                </div>
+                <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>Across all Rebirths</div>
+              </div>
+              <div className="card">
+                <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Total Deaths</div>
+                <div className="tabular" style={{ fontSize: 20, fontWeight: 800, color: (state.totalDeaths ?? 0) > 0 ? '#f06a6a' : '#5ce09d' }}>
+                  {state.totalDeaths ?? 0}
+                </div>
+                <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>
+                  {state.totalDeaths === 0 ? 'Undefeated!' : 'Combat knockouts'}
+                </div>
+              </div>
+            </div>
+
+            {/* Fastest World Boss Kills */}
+            <div style={{ marginTop: 12 }}>
+              <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--gold)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 6 }}>
+                Fastest World Boss Kills
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))', gap: 6 }}>
+                {WORLD_BOSSES.map((boss) => {
+                  const bestMs = records?.fastestBossKillMs?.[boss.id];
+                  const kills = state.bossKills?.[boss.id] ?? 0;
+                  return (
+                    <div key={boss.id} className="card" style={{ padding: '7px 10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, opacity: kills > 0 ? 1 : 0.6 }}>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{boss.name}</div>
+                        <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{kills} kill{kills === 1 ? '' : 's'}</div>
+                      </div>
+                      <span className={`badge tabular ${bestMs ? 'badge-gold' : ''}`} style={{ fontSize: 11, flexShrink: 0 }}>
+                        {bestMs ? fmtBossMs(bestMs) : '—'}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <>
 
       {/* Top KPI Cards */}
       <div className="grid-4" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 10 }}>
@@ -277,6 +440,8 @@ export const StatsView: React.FC = () => {
           </tbody>
         </table>
       </div>
+        </>
+      )}
     </div>
   );
 };

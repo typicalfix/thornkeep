@@ -11,6 +11,7 @@ import {
   randomizePaintedHero,
   resolvePaintedHero,
 } from '../data/paintedHero';
+import { GAME_MODES, GAME_MODES_BY_ID } from '../data/gameModes';
 import { RANDOM_HERO_NAMES } from '../data/realmSystems';
 import { composePaintedHero, getCachedHeroComposite, useComposedHero } from '../engine/heroCompositor';
 import type {
@@ -18,6 +19,7 @@ import type {
   AutoOutfitMode,
   CharacterAppearance,
   CombatStyle,
+  GameModeId,
   HeroPortraitId,
   PaintedHeadId,
   PaintedHeroConfig,
@@ -169,7 +171,10 @@ interface CharacterCreatorProps {
   mode: 'create' | 'edit';
   initialName: string;
   initialAppearance: CharacterAppearance;
-  onConfirm: (name: string, appearance: CharacterAppearance) => void;
+  initialGameMode?: GameModeId;
+  hasOtherSaves?: boolean;
+  onOpenSaves?: () => void;
+  onConfirm: (name: string, appearance: CharacterAppearance, gameMode?: GameModeId) => void;
   onCancel?: () => void;
 }
 
@@ -177,10 +182,16 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
   mode,
   initialName,
   initialAppearance,
+  initialGameMode = 'standard',
+  hasOtherSaves = false,
+  onOpenSaves,
   onConfirm,
   onCancel,
 }) => {
   const [name, setName] = useState(initialName);
+  const [selectedMode, setSelectedMode] = useState<GameModeId>(initialGameMode);
+  const [step, setStep] = useState<'setup' | 'customize'>(mode === 'create' ? 'setup' : 'customize');
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
   const [draft, setDraft] = useState<CharacterAppearance>(() => {
     const resolved = resolvePaintedHero(initialAppearance);
     return {
@@ -195,7 +206,7 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
     };
   });
 
-  const [tab, setTab] = useState<StudioTab>('presets');
+  const [tab, setTab] = useState<StudioTab>(mode === 'edit' ? 'presets' : 'heads');
   const [groupFilter, setGroupFilter] = useState<'all' | 'warriors' | 'artisans'>('all');
   const [previewGearStyle, setPreviewGearStyle] = useState<CombatStyle>('melee');
 
@@ -211,21 +222,27 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
   const isCustomMode = draft.portraitMode === 'custom';
   const autoOutfitMode: AutoOutfitMode = cfg.autoOutfitMode ?? 'both';
   const previewGear = autoOutfitMode === 'off' ? undefined : previewGearStyle;
+  const activeModeDef = GAME_MODES_BY_ID[selectedMode] ?? GAME_MODES[0];
 
   const { portraitSrc, fighterSrc } = useComposedHero(draft, previewGearStyle, previewGear);
   const paintedPreviewOnly = portraitSrc;
 
   useEffect(() => {
-    if (mode !== 'edit' || !onCancel) return;
+    if (mode === 'create') nameInputRef.current?.focus();
+  }, [mode]);
+
+  useEffect(() => {
+    if (!onCancel) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (document.querySelector('dialog[open]')) return;
         e.stopPropagation();
         onCancel();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [mode, onCancel]);
+  }, [onCancel]);
 
   const patchCfg = (partial: Partial<PaintedHeroConfig>) => {
     setDraft((prev) => ({
@@ -298,7 +315,17 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
       portraitMode: isCustomMode && draft.customPortraitDataUrl ? 'custom' : 'modular',
       paintedHero: { ...(draft.paintedHero ?? DEFAULT_PAINTED_HERO_CONFIG) },
     };
-    onConfirm(name.trim() || 'Wanderer', finalAppearance);
+    onConfirm(name.trim() || 'Wanderer', finalAppearance, mode === 'create' ? selectedMode : undefined);
+  };
+
+  const handleQuickStart = () => {
+    const randName = RANDOM_HERO_NAMES[Math.floor(Math.random() * RANDOM_HERO_NAMES.length)];
+    const randAppearance = randomizePaintedHero({
+      ...draft,
+      portraitMode: 'modular',
+      paintedHero: { ...(draft.paintedHero ?? DEFAULT_PAINTED_HERO_CONFIG) },
+    });
+    onConfirm(randName, randAppearance, selectedMode);
   };
 
   return (
@@ -331,20 +358,49 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
         }}
       >
         {/* Header */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
           <div>
-            <h1 style={{ margin: 0, fontFamily: 'var(--font-display)', fontSize: 23, color: 'var(--gold-bright)' }}>
-              {mode === 'create' ? 'Hero Portrait & Fighter Studio' : 'Customize Hero Portrait & Fighter'}
+            <h1 style={{ margin: 0, fontFamily: 'var(--font-display)', fontSize: 22, color: 'var(--gold-bright)' }}>
+              {mode === 'create' ? 'Create Your Hero' : 'Customize Hero Look'}
             </h1>
-            <p style={{ margin: '3px 0 0', fontSize: 13, color: 'var(--text-dim)' }}>
-              Hand-painted in the exact style of Thornkeep&apos;s monsters. Your fighting sprite matches your customized hero and wields your equipped weapon!
-            </p>
+            {mode === 'create' ? (
+              <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${step === 'setup' ? 'btn-gold' : ''}`}
+                  onClick={() => setStep('setup')}
+                >
+                  1. Name, Mode &amp; Preset
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${step === 'customize' ? 'btn-gold' : ''}`}
+                  onClick={() => {
+                    setStep('customize');
+                    if (tab === 'presets') setTab('heads');
+                  }}
+                >
+                  2. Fine-Tune Look (Optional)
+                </button>
+              </div>
+            ) : (
+              <p style={{ margin: '3px 0 0', fontSize: 13, color: 'var(--text-dim)' }}>
+                Hand-painted in Thornkeep&apos;s style. Your fighting sprite updates live with your equipped gear.
+              </p>
+            )}
           </div>
-          {mode === 'edit' && onCancel && (
-            <button type="button" className="btn btn-sm" onClick={onCancel} aria-label="Close">
-              <X size={15} />
-            </button>
-          )}
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            {mode === 'create' && hasOtherSaves && onOpenSaves && (
+              <button type="button" className="btn btn-sm" onClick={onOpenSaves}>
+                Switch Save
+              </button>
+            )}
+            {onCancel && (
+              <button type="button" className="btn btn-sm" onClick={onCancel} aria-label="Cancel">
+                <X size={14} /> Cancel
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Two-column Studio */}
@@ -407,6 +463,7 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
             {/* Name */}
             <div style={{ display: 'flex', gap: 6 }}>
               <input
+                ref={nameInputRef}
                 id="hero-name-input"
                 type="text"
                 maxLength={24}
@@ -458,52 +515,6 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
               </div>
             </div>
 
-            {autoOutfitMode !== 'off' && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--gold)', textTransform: 'uppercase', letterSpacing: '0.05em', textAlign: 'center' }}>
-                  Preview Gear Style
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 5 }}>
-                  {([
-                    ['melee', 'Melee'],
-                    ['ranged', 'Ranged'],
-                    ['magic', 'Magic'],
-                  ] as const).map(([stKey, stLabel]) => (
-                    <button
-                      key={stKey}
-                      type="button"
-                      className={`btn btn-sm ${previewGearStyle === stKey ? 'btn-gold' : ''}`}
-                      style={{ fontSize: 11.5 }}
-                      onClick={() => setPreviewGearStyle(stKey)}
-                    >
-                      {stLabel}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Portrait source mode */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
-              <button
-                type="button"
-                className={`btn btn-sm ${!isCustomMode ? 'btn-violet' : ''}`}
-                onClick={() => setDraft((prev) => ({ ...prev, portraitMode: 'modular' }))}
-              >
-                <Layers size={13} /> Painted
-              </button>
-              <button
-                type="button"
-                className={`btn btn-sm ${isCustomMode ? 'btn-violet' : ''}`}
-                onClick={() => {
-                  setDraft((prev) => ({ ...prev, portraitMode: 'custom' }));
-                  setTab('backdrop');
-                }}
-              >
-                <ImageIcon size={13} /> Upload
-              </button>
-            </div>
-
             <button
               type="button"
               className="btn btn-sm"
@@ -513,15 +524,115 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
             </button>
           </div>
 
-          {/* RIGHT: Editor Tabs */}
+          {/* RIGHT: 2-Step Setup or Customize */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0 }}>
+            {mode === 'create' && step === 'setup' ? (
+              <>
+                <div className="card" style={{ padding: 12 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 6 }}>
+                    <span style={{ fontWeight: 800, fontSize: 12, color: 'var(--gold-bright)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                      Game Mode
+                    </span>
+                    <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                      Locked to this save slot after creation
+                    </span>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 8 }}>
+                    {GAME_MODES.map((gm) => {
+                      const active = selectedMode === gm.id;
+                      return (
+                        <button
+                          key={gm.id}
+                          type="button"
+                          className={`card ${active ? 'active-card' : ''}`}
+                          onClick={() => setSelectedMode(gm.id)}
+                          style={{
+                            textAlign: 'left',
+                            cursor: 'pointer',
+                            padding: '9px 10px',
+                            borderColor: active ? gm.color : undefined,
+                            borderWidth: active ? 2 : 1,
+                            background: active ? gm.bg : undefined,
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 3,
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
+                            <strong style={{ fontSize: 13, color: active ? gm.color : 'var(--text-main)' }}>
+                              {gm.icon} {gm.name}
+                            </strong>
+                            {active && (
+                              <span className="badge" style={{ fontSize: 9.5, padding: '0 5px', color: gm.color, borderColor: gm.border, background: gm.bg }}>
+                                ✓
+                              </span>
+                            )}
+                          </div>
+                          <div style={{ fontSize: 11, color: 'var(--text-dim)', lineHeight: 1.3 }}>
+                            {gm.tagline}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 8, fontSize: 11.5, color: 'var(--text-muted)' }}>
+                    {activeModeDef.bullets.map((b) => (
+                      <span key={b}>• {b}</span>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 12 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <span style={{ fontWeight: 800, fontSize: 12, color: 'var(--gold-bright)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                      Quick Hero Presets
+                    </span>
+                    <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                      {([
+                        ['all', `All (${PAINTED_HERO_PRESETS.length})`],
+                        ['warriors', `Warriors (${PAINTED_HERO_PRESETS.filter((p) => p.group === 'warriors').length})`],
+                        ['artisans', `Artisans (${PAINTED_HERO_PRESETS.filter((p) => p.group === 'artisans').length})`],
+                      ] as const).map(([key, label]) => (
+                        <button
+                          key={key}
+                          type="button"
+                          className={`btn btn-sm ${groupFilter === key ? 'btn-violet' : ''}`}
+                          onClick={() => setGroupFilter(key)}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))', gap: 7, maxHeight: 300, overflowY: 'auto', paddingRight: 2 }}>
+                    {visiblePresets.map((p) => (
+                      <PresetCardThumb
+                        key={p.id}
+                        preset={p}
+                        active={draft.heroPortraitId === p.id && !isCustomMode}
+                        onClick={() => setDraft((prev) => applyPaintedPreset(prev, p))}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </>
+            ) : (
+              <>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              {([
-                ['presets', `1. Quick Presets (${PAINTED_HERO_PRESETS.length})`],
-                ['heads', `2. Head & Helm (${PAINTED_HEADS.length})`],
-                ['armor', '3. Armor & Color'],
-                ['backdrop', '4. Backdrop & Upload'],
-              ] as const).map(([id, label]) => (
+              {(mode === 'edit'
+                ? ([
+                    ['presets', `Presets (${PAINTED_HERO_PRESETS.length})`],
+                    ['heads', `Head & Helm (${PAINTED_HEADS.length})`],
+                    ['armor', 'Armor & Tint'],
+                    ['backdrop', 'Backdrop & Upload'],
+                  ] as const)
+                : ([
+                    ['heads', `Head & Helm (${PAINTED_HEADS.length})`],
+                    ['armor', 'Armor & Tint'],
+                    ['backdrop', 'Backdrop & Upload'],
+                  ] as const)
+              ).map(([id, label]) => (
                 <button
                   key={id}
                   type="button"
@@ -650,6 +761,28 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
                       </button>
                     ))}
                   </div>
+                  {autoOutfitMode !== 'off' && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
+                      <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+                        Preview Style:
+                      </span>
+                      {([
+                        ['melee', 'Melee'],
+                        ['ranged', 'Ranged'],
+                        ['magic', 'Magic'],
+                      ] as const).map(([stKey, stLabel]) => (
+                        <button
+                          key={stKey}
+                          type="button"
+                          className={`btn btn-sm ${previewGearStyle === stKey ? 'btn-violet' : ''}`}
+                          style={{ fontSize: 11, padding: '2px 8px' }}
+                          onClick={() => setPreviewGearStyle(stKey)}
+                        >
+                          {stLabel}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 <div>
@@ -718,6 +851,25 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
 
             {tab === 'backdrop' && (
               <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: 14 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--gold)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                    Portrait Source:
+                  </span>
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${!isCustomMode ? 'btn-violet' : ''}`}
+                    onClick={() => setDraft((prev) => ({ ...prev, portraitMode: 'modular' }))}
+                  >
+                    <Layers size={13} /> Painted Studio
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${isCustomMode ? 'btn-violet' : ''}`}
+                    onClick={() => setDraft((prev) => ({ ...prev, portraitMode: 'custom' }))}
+                  >
+                    <ImageIcon size={13} /> Custom Upload
+                  </button>
+                </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                   <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--gold)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                     Portrait Backdrop Motif
@@ -857,24 +1009,60 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
                 </div>
               </div>
             )}
+              </>
+            )}
           </div>
         </div>
 
         {/* Footer */}
-        <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 14, flexWrap: 'wrap', borderColor: accentColor }}>
-          {mode === 'create' && (
-            <div style={{ fontSize: 12.5, color: 'var(--text-dim)' }}>
-              Starts with Copper Broadsword, Alder Shortbow, Apprentice Staff, 20 Trout &amp; 300g — customize anytime from Overview or Bank.
-            </div>
-          )}
-          <div style={{ display: 'flex', gap: 8 }}>
-            {mode === 'edit' && onCancel && (
+        <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', borderColor: accentColor }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            {mode === 'create' && (
+              <span
+                className="badge"
+                style={{
+                  fontSize: 12,
+                  padding: '3px 9px',
+                  color: activeModeDef.color,
+                  borderColor: activeModeDef.border,
+                  background: activeModeDef.bg,
+                }}
+              >
+                {activeModeDef.icon} {activeModeDef.name} — {activeModeDef.tagline}
+              </span>
+            )}
+          </div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            {onCancel && (
               <button type="button" className="btn" onClick={onCancel}>Cancel</button>
+            )}
+            {mode === 'create' && (
+              <>
+                <button type="button" className="btn" onClick={handleQuickStart}>
+                  <Shuffle size={14} /> Quick Start (Random)
+                </button>
+                {step === 'setup' ? (
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => {
+                      setStep('customize');
+                      if (tab === 'presets') setTab('heads');
+                    }}
+                  >
+                    Fine-Tune Look →
+                  </button>
+                ) : (
+                  <button type="button" className="btn" onClick={() => setStep('setup')}>
+                    ← Back to Mode
+                  </button>
+                )}
+              </>
             )}
             <button
               type="button"
               className="btn btn-gold"
-              style={{ padding: '10px 26px', fontSize: 14.5 }}
+              style={{ padding: '10px 24px', fontSize: 14.5 }}
               onClick={handleConfirm}
             >
               {mode === 'create' ? 'Enter Thornkeep' : 'Save Hero'}

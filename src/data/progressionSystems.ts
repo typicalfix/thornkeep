@@ -93,6 +93,63 @@ export function getPetBondInfo(rawXp = 0): PetBondInfo {
   };
 }
 
+export type CompanionSkillKind = 'strike' | 'hex' | 'mend' | 'aegis';
+
+export interface CompanionSkillInfo {
+  label: string;
+  short: string;
+  color: string;
+  description: string;
+}
+
+export const COMPANION_SKILL_INFO: Record<CompanionSkillKind, CompanionSkillInfo> = {
+  strike: {
+    label: 'Strike',
+    short: 'Direct Damage',
+    color: '#f2cc76',
+    description: 'Deals direct companion damage to the enemy (reduced by enemy DR).',
+  },
+  hex: {
+    label: 'Hex',
+    short: 'Armor-Piercing',
+    color: '#c4a4fa',
+    description: 'Deals armor-piercing damage that completely ignores enemy Damage Reduction.',
+  },
+  mend: {
+    label: 'Mend',
+    short: 'Direct Heal',
+    color: '#5ce09d',
+    description: 'Restores your HP directly during combat.',
+  },
+  aegis: {
+    label: 'Aegis',
+    short: 'Heal + 20% Ward',
+    color: '#7cc2f5',
+    description: 'Restores your HP and raises a ward that reduces the enemy’s next hit by 20%.',
+  },
+};
+
+export function getCompanionSkillPower(
+  state: GameState,
+  pet: { id: string; companionSkillPower: number },
+): number {
+  const scale = 1 + (state.metaCombatLevel ?? 3) * 0.02 + Math.min(2.5, (state.rebirthCount ?? 0) * 0.15);
+  const bondMult = getPetBondInfo(state.petBondXp?.[pet.id] ?? 0).bonusMult;
+  return Math.max(1, Math.floor(pet.companionSkillPower * scale * bondMult));
+}
+
+export function formatCompanionSkillEffect(
+  kind: CompanionSkillKind,
+  power: number,
+  intervalMs: number,
+): string {
+  const sec = (intervalMs / 1000).toFixed(1);
+  if (kind === 'strike') return `Deals ~${power} dmg every ${sec}s`;
+  if (kind === 'hex') return `Deals ${power} armor-piercing dmg every ${sec}s (ignores DR)`;
+  if (kind === 'mend') return `Heals +${power} HP every ${sec}s`;
+  return `Heals +${power} HP & -20% next enemy hit every ${sec}s`;
+}
+
 // ============ ENDLESS SPIRE FLOOR AFFIXES (F20+) ============
 export interface SpireAffixDef {
   id: 'spire_vampiric' | 'spire_gilded' | 'spire_ember' | 'spire_fortified' | 'spire_twin';

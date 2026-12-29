@@ -9,7 +9,7 @@ import { getUnlockedCollectionMilestones } from '../data/collectionMilestones';
 import { advanceContracts } from '../data/contracts';
 import { getEquipmentStyleTag, isPinnacleItemId, ITEMS } from '../data/items';
 import { getMonsterLuckyTriggerChance, rollLuckyDropTable } from '../data/luckyDropTable';
-import { getBestiaryBonuses, getDungeonFloorAffix, getPetBondInfo } from '../data/progressionSystems';
+import { getBestiaryBonuses, getCompanionSkillPower, getDungeonFloorAffix, getPetBondInfo } from '../data/progressionSystems';
 import { PETS_BY_ID } from '../data/realmSystems';
 import { getMaxActivePrayers, PRAYERS_BY_ID, SLAYER_TIERS } from '../data/supportSystems';
 import type {
@@ -583,6 +583,7 @@ function grantSlayerProgress(
           state.activeCombat.enemyTelegraph = null;
           state.activeCombat.drownedGraceUsed = false;
           state.activeCombat.nextEnemyChilled = false;
+          state.activeCombat.aegisWardActive = false;
           autoSwitchEquipmentSetForEnemy(state, nextMon.style, ev);
           pushLog(state, `⚔ Auto-Slayer engaged ${vStats.label ? `${vStats.label} ` : ''}${nextMon.name} (${nextTask.required} kills)!`);
           ev.notifications.push({
@@ -637,6 +638,34 @@ function deliverCombatDrop(
   addItemOrAutoOpenChest(state, itemId, qty, mods, rng, ev, mode);
 }
 
+function ensureRecords(state: GameState) {
+  if (!state.personalRecords) {
+    state.personalRecords = {
+      biggestHit: 0,
+      biggestHitTarget: null,
+      highestDps: 0,
+      longestKillStreak: state.bestKillStreak ?? 0,
+      fastestBossKillMs: {},
+      highestDungeonFloor: 0,
+      bestSingleGoldDrop: 0,
+      totalPlaytimeMs: state.totalPlaytimeMs ?? 0,
+      rarestDropLabel: null,
+      rarestDropChancePct: null,
+    };
+  }
+  return state.personalRecords;
+}
+
+function recordRarestDrop(state: GameState, label: string, chance: number): void {
+  const rec = ensureRecords(state);
+  const pct = Math.round(chance * 100000) / 1000;
+  if (pct <= 0) return;
+  if (rec.rarestDropChancePct == null || pct < rec.rarestDropChancePct) {
+    rec.rarestDropChancePct = pct;
+    rec.rarestDropLabel = label;
+  }
+}
+
 function handleEnemyDefeat(
   state: GameState,
   enemy: MonsterDef,
@@ -656,6 +685,8 @@ function handleEnemyDefeat(
   c.killsThisSession += 1;
   state.killStreak = (state.killStreak ?? 0) + 1;
   if (state.killStreak > (state.bestKillStreak ?? 0)) state.bestKillStreak = state.killStreak;
+  const recStreak = ensureRecords(state);
+  if (state.bestKillStreak > recStreak.longestKillStreak) recStreak.longestKillStreak = state.bestKillStreak;
   advanceContracts(state, 'kill', 1);
 
   // Track post-Rebirth Ascended Trial challenge progress
@@ -716,6 +747,8 @@ function handleEnemyDefeat(
   state.totalGoldEarned += gold;
   ev.goldGained += gold;
   c.goldThisSession += gold;
+  const recGold = ensureRecords(state);
+  if (gold > recGold.bestSingleGoldDrop) recGold.bestSingleGoldDrop = gold;
 
   // Bonus kill XP for Emberborn monster variants, Spire Affixes & World Tiers
   const affixXpMult = spireAffix?.xpMult ?? 1;
@@ -821,6 +854,7 @@ function handleEnemyDefeat(
           state.lockedItems[drop.itemId] = true;
           deliverCombatDrop(state, drop.itemId, 1, mods, rng, ev);
           recordRareHighlight(ev, drop.itemId);
+          recordRarestDrop(state, `❖ ${baseItem?.name ?? drop.itemId}`, chance);
           droppedSummary.push(`❖ 1× ${baseItem?.name ?? drop.itemId}`);
           ev.sounds.push('pinnacle');
           ev.notifications.push({
@@ -841,6 +875,7 @@ function handleEnemyDefeat(
           if (baseItem) droppedSummary.push(`${qty}× ${baseItem.name}`);
         }
         if (!isPin && baseItem?.uniqueDropFrom) {
+          recordRarestDrop(state, `★ ${baseItem.name}`, chance);
           ev.sounds.push('chest');
           ev.notifications.push({
             title: '★ UNIQUE DROP!',
@@ -1025,6 +1060,8 @@ function handleEnemyDefeat(
     }
 
     const nextFloor = clearedFloor + 1;
+    const recFloor = ensureRecords(state);
+    if (clearedFloor > recFloor.highestDungeonFloor) recFloor.highestDungeonFloor = clearedFloor;
     const nextEnemy = buildScaledDungeonEnemy(dg, nextFloor);
     const nextAffix = getDungeonFloorAffix(dg.id, nextFloor);
     const nextMods = nextAffix && nextAffix.shinyMonsterMult > 1
@@ -1043,6 +1080,8 @@ function handleEnemyDefeat(
     c.drownedGraceUsed = false;
     c.emberReviveUsed = false;
     c.nextEnemyChilled = false;
+    c.aegisWardActive = false;
+    c.fightElapsedMs = 0;
     c.respawnTimerMs = 800;
     autoSwitchEquipmentSetForEnemy(state, nextEnemy.style, ev);
     if (nextVariant === 'shiny') {
@@ -1060,6 +1099,12 @@ function handleEnemyDefeat(
     const prevMsBoss = getUnlockedCollectionMilestones(state).length;
     const firstBossKill = (state.bossKills[c.bossId] ?? 0) === 0;
     state.bossKills[c.bossId] = (state.bossKills[c.bossId] ?? 0) + 1;
+    if ((c.fightElapsedMs ?? 0) > 0) {
+      const recBoss = ensureRecords(state);
+      const prevBest = recBoss.fastestBossKillMs[c.bossId];
+      const elapsed = Math.max(100, Math.round(c.fightElapsedMs ?? 0));
+      if (!prevBest || elapsed < prevBest) recBoss.fastestBossKillMs[c.bossId] = elapsed;
+    }
     if (firstBossKill) {
       ev.logEntries.push({
         category: 'drop',
@@ -1096,6 +1141,8 @@ function handleEnemyDefeat(
     c.drownedGraceUsed = false;
     c.emberReviveUsed = false;
     c.nextEnemyChilled = false;
+    c.aegisWardActive = false;
+    c.fightElapsedMs = 0;
     c.respawnTimerMs = 2200;
     autoSwitchEquipmentSetForEnemy(state, enemy.style, ev);
     if (nextVariant === 'shiny') {
@@ -1129,6 +1176,8 @@ function handleEnemyDefeat(
     c.drownedGraceUsed = false;
     c.emberReviveUsed = false;
     c.nextEnemyChilled = false;
+    c.aegisWardActive = false;
+    c.fightElapsedMs = 0;
     c.respawnTimerMs = 1100;
     autoSwitchEquipmentSetForEnemy(state, respawnEnemy.style, ev);
     if (nextVariant === 'shiny') {
@@ -1300,6 +1349,9 @@ export function tickCombat(
     c.respawnTimerMs = 0;
   }
 
+  // Tick fight elapsed timer (for Fastest World Boss Kill records)
+  c.fightElapsedMs = (c.fightElapsedMs ?? 0) + dtMs;
+
   // Tick Battle Overdrive & Special Attack cooldown
   if ((c.combatOverdriveMs ?? 0) > 0) {
     c.combatOverdriveMs = Math.max(0, (c.combatOverdriveMs ?? 0) - dtMs);
@@ -1417,6 +1469,11 @@ export function tickCombat(
       c.lastDamageDealt = dmg;
       c.lastHitCrit = isCrit;
       c.lastHitSeq += 1;
+      const recHit = ensureRecords(state);
+      if (dmg > recHit.biggestHit) {
+        recHit.biggestHit = dmg;
+        recHit.biggestHitTarget = enemy.name;
+      }
       ev.sounds.push(isCrit ? 'crit' : 'hit');
 
       if (mods.lifestealPct > 0) {
@@ -1479,10 +1536,8 @@ export function tickCombat(
       for (const pid of petsToFire) {
         const pet = pid ? PETS_BY_ID[pid] : null;
         if (!pet || !state.ownedPets.includes(pet.id)) continue;
-        const scale = 1 + state.metaCombatLevel * 0.02 + Math.min(2.5, state.rebirthCount * 0.15);
-        const bondMult = getPetBondInfo(state.petBondXp?.[pet.id] ?? 0).bonusMult;
-        const power = Math.floor(pet.companionSkillPower * scale * bondMult);
-        if (pet.companionSkillKind === 'strike' || pet.companionSkillKind === 'hex') {
+        const power = getCompanionSkillPower(state, pet);
+        if (pet.companionSkillKind === 'strike') {
           const petDmg = Math.max(1, Math.floor(power * (1 - enemy.damageReduction / 100)));
           c.enemyHp = Math.max(0, c.enemyHp - petDmg);
           c.lastPetEvent = `${pet.name} (${pet.companionSkillName}): ${petDmg}`;
@@ -1491,11 +1546,27 @@ export function tickCombat(
             handleEnemyDefeat(state, enemy, mods, ev, rng);
             return false;
           }
-        } else if (pet.companionSkillKind === 'mend' || pet.companionSkillKind === 'aegis') {
+        } else if (pet.companionSkillKind === 'hex') {
+          const petDmg = Math.max(1, power);
+          c.enemyHp = Math.max(0, c.enemyHp - petDmg);
+          c.lastPetEvent = `${pet.name} (${pet.companionSkillName}): ${petDmg} (Pierce)`;
+          c.lastPetEventSeq += 1;
+          if (c.enemyHp <= 0) {
+            handleEnemyDefeat(state, enemy, mods, ev, rng);
+            return false;
+          }
+        } else if (pet.companionSkillKind === 'mend') {
           state.currentHp = Math.min(mods.maxHp, state.currentHp + power);
           c.lastHealAmount = power;
           c.lastHealSeq += 1;
           c.lastPetEvent = `${pet.name} (${pet.companionSkillName}): +${power} HP`;
+          c.lastPetEventSeq += 1;
+        } else if (pet.companionSkillKind === 'aegis') {
+          state.currentHp = Math.min(mods.maxHp, state.currentHp + power);
+          c.aegisWardActive = true;
+          c.lastHealAmount = power;
+          c.lastHealSeq += 1;
+          c.lastPetEvent = `${pet.name} (${pet.companionSkillName}): +${power} HP & Aegis (-20% next hit)`;
           c.lastPetEventSeq += 1;
         }
       }
@@ -1564,6 +1635,10 @@ export function tickCombat(
       if (c.nextEnemyChilled) {
         raw *= 0.5;
         c.nextEnemyChilled = false;
+      }
+      if (c.aegisWardActive) {
+        raw *= 0.8;
+        c.aegisWardActive = false;
       }
       if (mods.protectStyles.has(enemy.style)) raw *= 0.55;
       let dmg = Math.max(1, Math.floor(raw * (1 - drAfterBypass / 100)));
@@ -1662,6 +1737,24 @@ export function tickCombat(
       if (state.currentHp <= 0) {
         state.totalDeaths += 1;
         state.killStreak = 0;
+        if (state.gameMode === 'hardcore' && !state.hardcoreFallen) {
+          state.hardcoreFallen = true;
+          state.hardcoreFallenAt = Date.now();
+          state.hardcoreFallenBy = enemy.name;
+          state.gameMode = 'standard';
+          ev.notifications.push({
+            title: '🪦 HARDCORE FALLEN',
+            body: `Slain by ${enemy.name}. Your hero now continues as a Fallen Hardcore (Standard) save — all progress is kept.`,
+            tone: 'crimson',
+          });
+          ev.logEntries.push({
+            category: 'event',
+            title: `🪦 Hardcore Fallen — Slain by ${enemy.name}`,
+            body: 'Converted to Fallen Hardcore (Standard rules). All progress preserved.',
+            tone: 'crimson',
+            spriteKey: enemy.spriteKey,
+          });
+        }
         state.currentHp = Math.max(25, Math.floor(mods.maxHp * 0.4));
         ev.sounds.push('death');
         if (c.mode === 'dungeon' && c.dungeonId) {
@@ -1682,6 +1775,7 @@ export function tickCombat(
             c.drownedGraceUsed = false;
             c.emberReviveUsed = false;
             c.nextEnemyChilled = false;
+            c.aegisWardActive = false;
             c.respawnTimerMs = 2000;
             autoSwitchEquipmentSetForEnemy(state, enemyNext.style, ev);
             pushLog(state, `Fallen! Hardcore Repeat restarted at Checkpoint F${cp}.`);

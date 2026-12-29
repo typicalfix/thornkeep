@@ -418,6 +418,9 @@ function registerIpcHandlers(): void {
       combatLevel?: number;
       rebirthCount?: number;
       gold?: number;
+      gameMode?: string;
+      hardcoreFallen?: boolean;
+      activeTitleId?: string | null;
       characterAppearance?: unknown;
     }> = [];
 
@@ -450,6 +453,12 @@ function registerIpcHandlers(): void {
           combatLevel: parsed.metaCombatLevel ?? 3,
           rebirthCount: parsed.rebirthCount ?? 0,
           gold: parsed.gold ?? 0,
+          gameMode:
+            parsed.gameMode === 'hardcore' || parsed.gameMode === 'ironman' || parsed.gameMode === 'turbo'
+              ? parsed.gameMode
+              : 'standard',
+          hardcoreFallen: Boolean(parsed.hardcoreFallen),
+          activeTitleId: typeof parsed.activeTitleId === 'string' ? parsed.activeTitleId : null,
           characterAppearance: parsed.characterAppearance ?? null,
         });
       } catch {

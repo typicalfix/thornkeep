@@ -995,25 +995,59 @@ export function autoEquipMatchingPet(
   return null;
 }
 
+export function getFarmingPetBaseChance(growTimeMs: number): number {
+  const minMs = 45_000;
+  const maxMs = 600_000;
+  const t = Math.max(0, Math.min(1, (growTimeMs - minMs) / (maxMs - minMs)));
+  return 0.012 + t * (0.06 - 0.012);
+}
+
+export function getEffectivePetChance(
+  baseRate: number,
+  petChanceMult: number,
+  dryCount = 0,
+  isBossPet = false,
+): { baseEffective: number; pityMult: number; finalChance: number; expected: number } {
+  const baseEffective = Math.min(0.35, baseRate * petChanceMult);
+  const expected = Math.max(1, Math.round(1 / Math.max(0.0001, baseEffective)));
+  const threshold = Math.floor(expected * 0.5);
+  const maxPityBonus = isBossPet ? 1.5 : 2.5;
+  const finalCap = isBossPet ? 0.35 : 0.5;
+  const pityMult = dryCount >= threshold ? 1 + Math.min(maxPityBonus, ((dryCount - threshold) / expected) * 1.5) : 1;
+  const finalChance = Math.min(finalCap, baseEffective * pityMult);
+  return { baseEffective, pityMult, finalChance, expected };
+}
+
 export function rollPetDrop(
   state: GameState,
   sourceType: 'skill' | 'combat' | 'boss',
   mods: ComputedModifiers,
   ev: TickEvents,
   rng: () => number,
-  opts?: { skillId?: SkillId; zoneId?: string; bossId?: string },
+  opts?: { skillId?: SkillId; zoneId?: string; bossId?: string; baseChanceOverride?: number },
 ): void {
+  if (!state.petDryCounts) state.petDryCounts = {};
   for (const pet of PETS) {
     if (state.ownedPets.includes(pet.id)) continue;
     if (pet.sourceType !== sourceType) continue;
     if (sourceType === 'skill' && pet.sourceSkill !== opts?.skillId) continue;
     if (sourceType === 'combat' && pet.sourceZoneId && pet.sourceZoneId !== opts?.zoneId) continue;
     if (sourceType === 'boss' && pet.sourceBossId && pet.sourceBossId !== opts?.bossId) continue;
-    const chance = Math.min(0.35, pet.dropChance * mods.petChanceMult);
-    if (rng() < chance) {
+    const baseRate = opts?.baseChanceOverride ?? pet.dropChance;
+    const dry = state.petDryCounts[pet.id] ?? 0;
+    const { finalChance } = getEffectivePetChance(baseRate, mods.petChanceMult, dry, pet.sourceType === 'boss');
+    if (rng() < finalChance) {
       const prevMs = getUnlockedCollectionMilestones(state).length;
       state.ownedPets.push(pet.id);
+      delete state.petDryCounts[pet.id];
       if (!state.activePetId) state.activePetId = pet.id;
+      if (state.personalRecords) {
+        const pct = finalChance * 100;
+        if (state.personalRecords.rarestDropChancePct == null || pct < state.personalRecords.rarestDropChancePct) {
+          state.personalRecords.rarestDropChancePct = Math.round(pct * 1000) / 1000;
+          state.personalRecords.rarestDropLabel = `Pet: ${pet.name}`;
+        }
+      }
       ev.petsFound.push(pet.id);
       ev.sounds.push('pet');
       ev.notifications.push({
@@ -1030,6 +1064,8 @@ export function rollPetDrop(
         spriteKey: pet.spriteKey,
       });
       checkCollectionMilestoneUnlock(state, prevMs, ev);
+    } else {
+      state.petDryCounts[pet.id] = dry + 1;
     }
   }
 }
@@ -1163,6 +1199,10 @@ export function harvestPlotInternal(
   state.totalFarmHarvests += 1;
   state.totalActionsCompleted += 1;
   advanceContracts(state, 'harvest', 1);
+  rollPetDrop(state, 'skill', mods, ev, rng, {
+    skillId: 'cultivating',
+    baseChanceOverride: getFarmingPetBaseChance(seed.growTimeMs ?? 60_000),
+  });
   ev.farmHarvests += 1;
   ev.sounds.push('loot');
 

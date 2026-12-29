@@ -83,14 +83,6 @@ export const Sidebar: React.FC = React.memo(() => {
       badge: refineStones > 0 ? `${refineStones}` : undefined,
       badgeClass: 'badge-gold',
     },
-    {
-      id: 'log',
-      label: 'Adventure Log',
-      sprite: 'item_rune',
-      tip: 'Full searchable history of kills, drops, events, and level-ups',
-      badge: (state.adventureLog?.length ?? 0) > 0 ? `${state.adventureLog.length}` : undefined,
-      badgeClass: 'badge-gold',
-    },
     { id: 'shop', label: 'Upgrade Shop', sprite: 'item_gold', tip: 'Buy permanent Gold QoL upgrades and Hunting Trophy relics' },
     { id: 'factions', label: 'Factions', sprite: 'sys_factions', tip: 'Swear an Oath to 1 of 4 Great Houses and earn permanent Rank passives' },
     { id: 'pets', label: 'Pets', sprite: 'pet_ember_fox', tip: 'Owned pets grant permanent passive buffs & fight beside you', badge: `${state.ownedPets.length}/${PETS.length}`, badgeClass: 'badge-gold' },
@@ -102,7 +94,7 @@ export const Sidebar: React.FC = React.memo(() => {
       badge: claimableQuests > 0 ? `${claimableQuests}` : undefined,
       badgeClass: 'badge-safe',
     },
-    { id: 'stats', label: 'Stats & Caps', sprite: 'skill_attack', tip: 'Full stat source breakdown, diminishing returns, caps & combat DPS (T)' },
+    { id: 'stats', label: 'Stats & Caps', sprite: 'skill_attack', tip: 'Full stat source breakdown, diminishing returns, caps & combat DPS (K)' },
   ];
 
   const filterLabel = (label: string) => !q || label.toLowerCase().includes(q);

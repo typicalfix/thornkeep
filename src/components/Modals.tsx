@@ -1,7 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Compass, Copy, Download, ExternalLink, FolderOpen, HelpCircle, Keyboard, Music, ShieldCheck, SkipForward, User, UserCog, Volume2, X } from 'lucide-react';
+import { Award, Compass, Copy, Download, ExternalLink, FolderOpen, HelpCircle, Keyboard, Music, Search, ShieldCheck, SkipForward, User, UserCog, Volume2, X } from 'lucide-react';
 import { CREATOR_INFO, GITHUB_REPO_URL, TECH_CREDITS } from '../data/credits';
 import { EARLY_GAME_STEPS } from '../data/guideSteps';
+import { getGameModeBadge } from '../data/gameModes';
+import {
+  getEquippedTitle,
+  getUnlockedTitles,
+  HERO_TITLES,
+  HERO_TITLES_BY_ID,
+  isTitleUnlocked,
+  TITLE_CATEGORIES,
+  type TitleCategory,
+} from '../data/titles';
 import { ITEMS } from '../data/items';
 import { SKILLS } from '../data/skills';
 import { THEMES } from '../data/themes';
@@ -377,12 +387,30 @@ const SaveSettingsDialogContent: React.FC = () => {
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
                       <SaveSlotPortrait appearance={portraitAppearance} exists={Boolean(info?.exists || isCurrent)} />
                       <div style={{ minWidth: 0 }}>
-                        <div style={{ fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                          Slot {slot} {isCurrent ? '(Active)' : ''}
+                        <div style={{ fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <span>Slot {slot} {isCurrent ? '(Active)' : ''}</span>
+                          {(info?.exists || isCurrent) && (() => {
+                            const gm = isCurrent ? state.gameMode : info?.gameMode;
+                            const fallen = isCurrent ? state.hardcoreFallen : info?.hardcoreFallen;
+                            if ((!gm || gm === 'standard') && !fallen) return null;
+                            const mb = getGameModeBadge(gm, fallen);
+                            return (
+                              <span
+                                className="badge"
+                                style={{ fontSize: 10, padding: '0 5px', color: mb.color, borderColor: mb.border, background: mb.bg }}
+                              >
+                                {mb.icon} {mb.shortLabel}
+                              </span>
+                            );
+                          })()}
                         </div>
                         <div style={{ fontSize: 13, color: 'var(--text-dim)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                           {info?.exists
-                            ? `${info.characterName} · Total Lv ${info.totalLevel} · R${info.rebirthCount ?? 0} · ${formatNumber(info.gold ?? 0)}g`
+                            ? (() => {
+                                const tId = isCurrent ? state.activeTitleId : info.activeTitleId;
+                                const tLabel = tId && HERO_TITLES_BY_ID[tId] ? ` «${HERO_TITLES_BY_ID[tId].label}»` : '';
+                                return `${info.characterName}${tLabel} · Total Lv ${info.totalLevel} · R${info.rebirthCount ?? 0} · ${formatNumber(info.gold ?? 0)}g`;
+                              })()
                             : 'Empty Slot'}
                         </div>
                       </div>
@@ -1041,7 +1069,8 @@ const CreditsDialogContent: React.FC = () => {
             <div><strong style={{ color: 'var(--text-main)' }}>M</strong> — Mining</div>
             <div><strong style={{ color: 'var(--text-main)' }}>S</strong> — Smithing</div>
             <div><strong style={{ color: 'var(--text-main)' }}>P</strong> — Blessings</div>
-            <div><strong style={{ color: 'var(--text-main)' }}>T</strong> — Stats Breakdown</div>
+            <div><strong style={{ color: 'var(--text-main)' }}>T</strong> — Hero Titles</div>
+            <div><strong style={{ color: 'var(--text-main)' }}>K</strong> — Stats &amp; Records</div>
             <div><strong style={{ color: 'var(--text-main)' }}>?</strong> — About &amp; Hotkeys</div>
             <div><strong style={{ color: 'var(--text-main)' }}>Esc</strong> — Close dialogs</div>
           </div>
@@ -1145,6 +1174,174 @@ const ToastStack: React.FC = React.memo(() => {
   );
 });
 
+const TitlesDialogContent: React.FC = () => {
+  const state = useGameStore((s) => s.state);
+  const setActiveTitle = useGameStore((s) => s.setActiveTitle);
+  const setOpen = useGameStore((s) => s.setShowTitlesModal);
+  const [cat, setCat] = useState<'all' | TitleCategory>('all');
+  const [search, setSearch] = useState('');
+  const [unlockedOnly, setUnlockedOnly] = useState(false);
+
+  const unlockedTitles = getUnlockedTitles(state);
+  const equippedTitle = getEquippedTitle(state);
+  const q = search.trim().toLowerCase();
+
+  const visibleTitles = HERO_TITLES.filter((t) => {
+    if (cat !== 'all' && t.category !== cat) return false;
+    const unlocked = isTitleUnlocked(state, t);
+    if (unlockedOnly && !unlocked) return false;
+    if (q && !t.label.toLowerCase().includes(q) && !t.requirement.toLowerCase().includes(q)) return false;
+    return true;
+  });
+
+  return (
+    <DialogShell open onClose={() => setOpen(false)}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <Award size={20} color="var(--gold-bright)" />
+            <h2 style={{ margin: 0, fontFamily: 'var(--font-display)', color: 'var(--gold-bright)' }}>
+              Hero Titles ({unlockedTitles.length}/{HERO_TITLES.length})
+            </h2>
+            {equippedTitle && (
+              <span
+                className="badge"
+                style={{
+                  color: equippedTitle.color,
+                  borderColor: `${equippedTitle.color}88`,
+                  background: `${equippedTitle.color}1e`,
+                  fontWeight: 700,
+                }}
+              >
+                Active: «{equippedTitle.label}»
+              </span>
+            )}
+          </div>
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            {equippedTitle && (
+              <button type="button" className="btn btn-sm" onClick={() => setActiveTitle(null)}>
+                Unequip Title
+              </button>
+            )}
+            <button type="button" className="btn btn-sm" onClick={() => setOpen(false)} aria-label="Close">
+              <X size={14} />
+            </button>
+          </div>
+        </div>
+
+        <p style={{ margin: 0, fontSize: 12.5, color: 'var(--text-dim)' }}>
+          Purely cosmetic prestige titles displayed in the top bar, Overview, Combat Arena, and Save Slot cards. Press <strong>T</strong> anytime to open or close.
+        </p>
+
+        {/* Search & Unlocked Only Filter */}
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <div style={{ position: 'relative', flex: '1 1 210px', minWidth: 180 }}>
+            <Search
+              size={14}
+              color="var(--text-muted)"
+              style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }}
+            />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search titles or requirements..."
+              style={{
+                width: '100%',
+                padding: '7px 10px 7px 30px',
+                borderRadius: 7,
+                background: 'var(--bg-deep)',
+                border: '1px solid var(--border-subtle)',
+                color: 'var(--text-main)',
+                fontSize: 12.5,
+              }}
+            />
+          </div>
+          <button
+            type="button"
+            className={`btn btn-sm ${unlockedOnly ? 'btn-gold' : ''}`}
+            onClick={() => setUnlockedOnly((v) => !v)}
+          >
+            {unlockedOnly ? '✓ Unlocked Only' : 'Unlocked Only'}
+          </button>
+        </div>
+
+        {/* Category Filter Pills */}
+        <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+          {TITLE_CATEGORIES.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              className={`btn btn-sm ${cat === c.id ? 'btn-gold' : ''}`}
+              onClick={() => setCat(c.id)}
+            >
+              {c.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Scrollable Grid */}
+        <div style={{ maxHeight: '54vh', overflowY: 'auto', paddingRight: 2 }}>
+          {visibleTitles.length === 0 ? (
+            <div className="card" style={{ textAlign: 'center', padding: 20, color: 'var(--text-muted)', fontSize: 13 }}>
+              No titles match your current filter.
+            </div>
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 8 }}>
+              {visibleTitles.map((t) => {
+                const unlocked = isTitleUnlocked(state, t);
+                const equipped = state.activeTitleId === t.id && unlocked;
+                return (
+                  <div
+                    key={t.id}
+                    className={`card ${equipped ? 'active-card' : ''}`}
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      justifyContent: 'space-between',
+                      gap: 6,
+                      opacity: unlocked ? 1 : 0.62,
+                      borderColor: equipped ? t.color : undefined,
+                    }}
+                  >
+                    <div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                        <strong style={{ fontSize: 13.5, color: unlocked ? t.color : 'var(--text-muted)' }}>
+                          «{t.label}»
+                        </strong>
+                        <span className={`badge ${unlocked ? 'badge-safe' : ''}`} style={{ fontSize: 10, padding: '1px 6px' }}>
+                          {equipped ? 'Equipped' : unlocked ? 'Unlocked' : 'Locked'}
+                        </span>
+                      </div>
+                      <div style={{ fontSize: 11.5, color: 'var(--text-dim)', marginTop: 3 }}>
+                        {t.requirement}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${equipped ? 'btn-emerald' : unlocked ? 'btn-gold' : ''}`}
+                      disabled={!unlocked}
+                      onClick={() => setActiveTitle(equipped ? null : t.id)}
+                    >
+                      {equipped ? 'Equipped ✓' : unlocked ? 'Equip Title' : 'Locked'}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+    </DialogShell>
+  );
+};
+
+const TitlesDialog: React.FC = React.memo(() => {
+  const open = useGameStore((s) => s.showTitlesModal);
+  if (!open) return null;
+  return <TitlesDialogContent />;
+});
+
 export const ModalsAndToasts: React.FC = React.memo(() => (
   <>
     <OfflineReportDialog />
@@ -1152,6 +1349,7 @@ export const ModalsAndToasts: React.FC = React.memo(() => (
     <SaveSettingsDialog />
     <CreditsDialog />
     <WelcomeGuideDialog />
+    <TitlesDialog />
     <ToastStack />
   </>
 ));

@@ -18,9 +18,12 @@ import {
   Zap,
 } from 'lucide-react';
 import { COMBAT_ZONES, DUNGEONS, DUNGEONS_BY_ID, getWorldTierDef, MONSTERS, WORLD_BOSSES, WORLD_BOSSES_BY_ID, WORLD_TIERS } from '../data/combat';
-import { getBestiaryBonuses, getDungeonFloorAffix } from '../data/progressionSystems';
+import { getGameModeBadge } from '../data/gameModes';
+import { getEquippedTitle } from '../data/titles';
+import { COMPANION_SKILL_INFO, formatCompanionSkillEffect, getBestiaryBonuses, getCompanionSkillPower, getDungeonFloorAffix } from '../data/progressionSystems';
 import { EQUIPMENT_TAG_META, ITEMS } from '../data/items';
-import { PETS_BY_ID } from '../data/realmSystems';
+import { PETS, PETS_BY_ID } from '../data/realmSystems';
+import { getEffectivePetChance } from '../engine/skillEngine';
 import { getSkillPassiveSummary } from '../data/skillPassives';
 import { SKILLS, SKILLS_BY_CATEGORY } from '../data/skills';
 import { getMaxActivePrayers, PRAYERS, SLAYER_SHOP, SLAYER_TIERS, SOVEREIGN_SHOP } from '../data/supportSystems';
@@ -381,7 +384,15 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
           <div className="battle-3d-hud-bottom">
             <div className="battle-3d-hud-card">
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 700, gap: 6 }}>
-                <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{state.characterName}</span>
+                <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'flex', alignItems: 'center', gap: 5 }}>
+                  <span>{state.characterName}</span>
+                  {(() => {
+                    const eqTitle = getEquippedTitle(state);
+                    return eqTitle ? (
+                      <span style={{ fontSize: 10.5, fontWeight: 700, color: eqTitle.color }}>«{eqTitle.label}»</span>
+                    ) : null;
+                  })()}
+                </span>
                 <span className="tabular" style={{ color: '#f28b97', flexShrink: 0 }}>{state.currentHp}/{mods.maxHp} HP</span>
               </div>
               <div className="bar-track" style={{ height: 9, marginTop: 4 }}>
@@ -420,11 +431,31 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{activeWeaponItem.name}</span>
                 </div>
               )}
-              {activePet && (
-                <div style={{ fontSize: 11, color: '#c4a4fa', fontWeight: 700, marginTop: 3 }}>
-                  🐾 {activePet.name}{secondaryPet ? ` · ${secondaryPet.name}` : ''}
-                </div>
-              )}
+              {activePet && (() => {
+                const pInfo = COMPANION_SKILL_INFO[activePet.companionSkillKind];
+                const pEff = formatCompanionSkillEffect(activePet.companionSkillKind, getCompanionSkillPower(state, activePet), activePet.companionSkillIntervalMs);
+                const sLines = secondaryPet
+                  ? [
+                      `2nd: ${secondaryPet.name} — ${secondaryPet.companionSkillName} (${COMPANION_SKILL_INFO[secondaryPet.companionSkillKind].label})`,
+                      formatCompanionSkillEffect(secondaryPet.companionSkillKind, getCompanionSkillPower(state, secondaryPet), secondaryPet.companionSkillIntervalMs),
+                    ]
+                  : [];
+                return (
+                  <Tooltip
+                    title={`🐾 ${activePet.name}`}
+                    accent={pInfo.color}
+                    lines={[
+                      `${activePet.companionSkillName} (${pInfo.label} · ${pInfo.short}): ${pEff}`,
+                      pInfo.description,
+                      ...sLines,
+                    ]}
+                  >
+                    <div style={{ fontSize: 11, color: '#c4a4fa', fontWeight: 700, marginTop: 3, cursor: 'help' }}>
+                      🐾 {activePet.name}{secondaryPet ? ` · ${secondaryPet.name}` : ''}
+                    </div>
+                  </Tooltip>
+                );
+              })()}
             </div>
 
             <div className="battle-3d-hud-card">
@@ -537,24 +568,60 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                 )}
               </div>
             )}
-            {activePet && (
-              <div style={{ textAlign: 'center' }} title={`Companion: ${activePet.name} (${activePet.companionSkillName})`}>
-                <Sprite spriteKey={activePet.spriteKey} filter={activePet.spriteFilter} size={54} style={{ filter: activePet.spriteFilter ? `${activePet.spriteFilter} drop-shadow(0 4px 12px rgba(149,100,237,0.75))` : 'drop-shadow(0 4px 12px rgba(149,100,237,0.75))' }} />
-                <div style={{ fontSize: 12, color: '#c4a4fa', fontWeight: 700 }}>{activePet.name}</div>
-              </div>
-            )}
-            {secondaryPet && (
-              <div style={{ textAlign: 'center' }} title={`2nd Companion (R3+): ${secondaryPet.name} (${secondaryPet.companionSkillName})`}>
-                <Sprite spriteKey={secondaryPet.spriteKey} filter={secondaryPet.spriteFilter} size={46} style={{ filter: secondaryPet.spriteFilter ? `${secondaryPet.spriteFilter} drop-shadow(0 4px 10px rgba(124,246,255,0.65))` : 'drop-shadow(0 4px 10px rgba(124,246,255,0.65))' }} />
-                <div style={{ fontSize: 11, color: '#7cf6ff', fontWeight: 700 }}>{secondaryPet.name}</div>
-              </div>
-            )}
+            {activePet && (() => {
+              const pInfo = COMPANION_SKILL_INFO[activePet.companionSkillKind];
+              const pEff = formatCompanionSkillEffect(activePet.companionSkillKind, getCompanionSkillPower(state, activePet), activePet.companionSkillIntervalMs);
+              return (
+                <Tooltip
+                  title={`Companion: ${activePet.name}`}
+                  accent={pInfo.color}
+                  lines={[
+                    `${activePet.companionSkillName} (${pInfo.label} · ${pInfo.short})`,
+                    pEff,
+                    pInfo.description,
+                  ]}
+                >
+                  <div style={{ textAlign: 'center', cursor: 'help' }}>
+                    <Sprite spriteKey={activePet.spriteKey} filter={activePet.spriteFilter} size={54} style={{ filter: activePet.spriteFilter ? `${activePet.spriteFilter} drop-shadow(0 4px 12px rgba(149,100,237,0.75))` : 'drop-shadow(0 4px 12px rgba(149,100,237,0.75))' }} />
+                    <div style={{ fontSize: 12, color: '#c4a4fa', fontWeight: 700 }}>{activePet.name}</div>
+                  </div>
+                </Tooltip>
+              );
+            })()}
+            {secondaryPet && (() => {
+              const sInfo = COMPANION_SKILL_INFO[secondaryPet.companionSkillKind];
+              const sEff = formatCompanionSkillEffect(secondaryPet.companionSkillKind, getCompanionSkillPower(state, secondaryPet), secondaryPet.companionSkillIntervalMs);
+              return (
+                <Tooltip
+                  title={`2nd Companion (R3+): ${secondaryPet.name}`}
+                  accent={sInfo.color}
+                  lines={[
+                    `${secondaryPet.companionSkillName} (${sInfo.label} · ${sInfo.short})`,
+                    sEff,
+                    sInfo.description,
+                  ]}
+                >
+                  <div style={{ textAlign: 'center', cursor: 'help' }}>
+                    <Sprite spriteKey={secondaryPet.spriteKey} filter={secondaryPet.spriteFilter} size={46} style={{ filter: secondaryPet.spriteFilter ? `${secondaryPet.spriteFilter} drop-shadow(0 4px 10px rgba(124,246,255,0.65))` : 'drop-shadow(0 4px 10px rgba(124,246,255,0.65))' }} />
+                    <div style={{ fontSize: 11, color: '#7cf6ff', fontWeight: 700 }}>{secondaryPet.name}</div>
+                  </div>
+                </Tooltip>
+              );
+            })()}
           </div>
 
           <div style={{ width: 224 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 700 }}>
-              <span>{state.characterName}</span>
-              <span className="tabular" style={{ color: '#f28b97' }}>{state.currentHp}/{mods.maxHp} HP</span>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 700, gap: 6 }}>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0, overflow: 'hidden' }}>
+                <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{state.characterName}</span>
+                {(() => {
+                  const eqTitle = getEquippedTitle(state);
+                  return eqTitle ? (
+                    <span style={{ fontSize: 10.5, fontWeight: 700, color: eqTitle.color, whiteSpace: 'nowrap' }}>«{eqTitle.label}»</span>
+                  ) : null;
+                })()}
+              </span>
+              <span className="tabular" style={{ color: '#f28b97', flexShrink: 0 }}>{state.currentHp}/{mods.maxHp} HP</span>
             </div>
             <div className="bar-track" style={{ height: 10, marginTop: 3 }}>
               <div className="bar-fill" style={{ width: `${(state.currentHp / Math.max(1, mods.maxHp)) * 100}%`, background: 'linear-gradient(90deg, #b83244, #e65c6c)' }} />
@@ -1568,6 +1635,10 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
             const bossEst = estimateCombatSuccess(state, mon, true);
             const uniqDrop = mon.drops.map((d) => ITEMS[d.itemId]).find((it) => it?.uniqueDropFrom);
             const uniqFound = uniqDrop ? state.discoveredItems.includes(uniqDrop.id) : false;
+            const bossPet = PETS.find((p) => p.sourceBossId === wb.monsterId);
+            const bossPetOwned = bossPet ? state.ownedPets.includes(bossPet.id) : false;
+            const bossPetDry = bossPet ? state.petDryCounts?.[bossPet.id] ?? 0 : 0;
+            const bossPetEff = bossPet ? getEffectivePetChance(bossPet.dropChance, mods.petChanceMult, bossPetDry, true) : null;
             return (
               <div key={wb.id} className="card rarity-mythic">
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -1600,6 +1671,31 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                       {uniqDrop.isPinnacle && <span className="badge-pinnacle" style={{ fontSize: 10 }}>PINNACLE &lt;1%</span>}
                       {uniqFound && <span style={{ color: '#5ce09d' }}>Collected ✓</span>}
                     </div>
+                  </div>
+                )}
+                {bossPet && bossPetEff && (
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 6,
+                      fontSize: 12,
+                      padding: '4px 8px',
+                      borderRadius: 7,
+                      marginBottom: 8,
+                      background: bossPetOwned ? 'rgba(92,224,157,0.1)' : 'rgba(196,164,250,0.08)',
+                      border: `1px solid ${bossPetOwned ? 'rgba(92,224,157,0.38)' : 'rgba(196,164,250,0.3)'}`,
+                    }}
+                  >
+                    <span style={{ color: bossPetOwned ? '#5ce09d' : '#d6baff', fontWeight: 600 }}>
+                      🐾 {bossPet.name}
+                    </span>
+                    <span className="tabular" style={{ color: bossPetOwned ? '#5ce09d' : 'var(--text-dim)', fontSize: 11.5 }}>
+                      {bossPetOwned
+                        ? 'Owned ✓'
+                        : `${(bossPetEff.finalChance * 100).toFixed(2)}%${bossPetDry > 0 ? ` · Dry ${bossPetDry}${bossPetEff.pityMult > 1 ? ` (${bossPetEff.pityMult.toFixed(2)}×)` : ''}` : ''}`}
+                    </span>
                   </div>
                 )}
                 <div style={{ fontSize: 13, color: '#c4a4fa', marginBottom: 10 }}>
@@ -1733,13 +1829,19 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
               {SLAYER_SHOP.map((it) => {
                 const bought = state.slayerUpgrades[it.id] ?? 0;
                 const maxed = bought >= it.maxPurchases;
+                const ironmanBlocked = state.gameMode === 'ironman' && Boolean(it.itemRewardId);
                 const isMulti = it.maxPurchases > 1 && it.maxPurchases < 50;
                 const isRepeatable = it.maxPurchases >= 50;
                 return (
-                  <div key={it.id} className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                  <div key={it.id} className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, opacity: ironmanBlocked ? 0.65 : 1 }}>
                     <div style={{ minWidth: 0 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                         <span style={{ fontWeight: 700, fontSize: 12.5 }}>{it.name}</span>
+                        {ironmanBlocked && (
+                          <span className="badge" style={{ fontSize: 10, padding: '1px 5px', color: '#9fb4c8', borderColor: 'rgba(159,180,200,0.45)' }}>
+                            🛡️ Ironman
+                          </span>
+                        )}
                         {isMulti && (
                           <span className={`badge tabular ${maxed ? 'badge-safe' : 'badge-violet'}`} style={{ fontSize: 11 }}>
                             {bought}/{it.maxPurchases}
@@ -1752,12 +1854,12 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                       <button
                         type="button"
                         className="btn btn-sm btn-gold"
-                        disabled={maxed || state.slayerCoins < it.cost}
+                        disabled={ironmanBlocked || maxed || state.slayerCoins < it.cost}
                         onClick={() => buySlayerItem(it.id, 1)}
                       >
-                        {maxed ? 'Maxed' : `${formatNumber(it.cost)} BM`}
+                        {ironmanBlocked ? 'Locked' : maxed ? 'Maxed' : `${formatNumber(it.cost)} BM`}
                       </button>
-                      {isRepeatable && !maxed && (
+                      {isRepeatable && !maxed && !ironmanBlocked && (
                         <>
                           <button
                             type="button"

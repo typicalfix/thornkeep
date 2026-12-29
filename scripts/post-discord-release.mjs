@@ -57,6 +57,12 @@ function formatMarkdownForDiscord(rawBody) {
       continue;
     }
 
+    // Format markdown list items as crisp Discord bullets with gentle spacing
+    if (/^-\s+/.test(trimmed)) {
+      out.push(`• ${trimmed.replace(/^-\s+/, '')}`);
+      continue;
+    }
+
     out.push(line);
   }
 

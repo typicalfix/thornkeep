@@ -688,10 +688,15 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     : 1.0;
   const pinnacleLuckMult = worldTierPinnacleLuck * (sovAttune ? 1.35 : 1.0);
 
-  const globalXpMult = Math.max(0.25, softCapXp(acc.globalXpPct) * GLOBAL_XP_PACE);
+  const isTurbo = state.gameMode === 'turbo';
+  const turboXpMult = isTurbo ? 2 : 1;
+  const turboSpeedDiv = isTurbo ? 1.5 : 1;
+  const turboLuckMult = isTurbo ? 1.5 : 1;
+
+  const globalXpMult = Math.max(0.25, softCapXp(acc.globalXpPct) * GLOBAL_XP_PACE * turboXpMult);
   const combatXpMult = globalXpMult * (1 + Math.min(120, acc.combatXpPct) / 100);
   const goldMult = softCapGold(acc.goldPct);
-  const dropRateMult = softCapDrop(acc.dropRatePct);
+  const dropRateMult = softCapDrop(acc.dropRatePct) * turboLuckMult;
   const drRawPct = Math.round((damageReduction + acc.damageReductionPct) * 10) / 10;
   const totalDr = Math.max(0, Math.min(70, drRawPct));
   const lifestealRawPct = Math.max(0, Math.round(acc.lifestealPct * 10) / 10);
@@ -750,7 +755,7 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
         acc.intervalReductionPct + (acc.skillIntervalReductionPct[skillId] ?? 0) + (toolSpeed[skillId] ?? 0),
       );
       const baseMult = Math.max(0.35, 1 - pct / 100);
-      return baseMult * (frenzyActive ? 0.5 : 1);
+      return (baseMult * (frenzyActive ? 0.5 : 1)) / turboSpeedDiv;
     },
     masterworkChance: (skillId) => {
       const basePct = ARTISAN_SKILL_IDS.has(skillId) ? BASE_ARTISAN_MASTERWORK_PCT : 0;
@@ -763,7 +768,7 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
       Math.max(0, Math.min(getDoublingCapForSkill(skillId), (acc.doublingPct + (acc.skillDoublingPct[skillId] ?? 0) + (toolYield[skillId] ?? 0)) / 100)),
     goldMult,
     dropRateMult,
-    petChanceMult: Math.max(0.5, 1 + acc.petChancePct / 100),
+    petChanceMult: Math.max(0.5, (1 + acc.petChancePct / 100) * turboLuckMult),
     attackBonus,
     strengthBonus,
     defenceBonus,
@@ -786,8 +791,9 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     attackIntervalMs: (() => {
       const effAspdPct =
         acc.attackSpeedPct <= 80 ? acc.attackSpeedPct : 80 + Math.sqrt((acc.attackSpeedPct - 80) * 20);
-      const relFloorMs = Math.max(950, Math.floor(weaponIntervalMs * 0.48));
-      return Math.max(relFloorMs, Math.floor(weaponIntervalMs / (1 + Math.max(-0.5, effAspdPct / 100))));
+      const relFloorMs = Math.max(isTurbo ? 633 : 950, Math.floor((weaponIntervalMs * 0.48) / turboSpeedDiv));
+      const baseInterval = Math.floor(weaponIntervalMs / (1 + Math.max(-0.5, effAspdPct / 100)));
+      return Math.max(relFloorMs, Math.floor(baseInterval / turboSpeedDiv));
     })(),
     critChance: Math.max(0.02, Math.min(0.75, 0.05 + acc.critChancePct / 100)),
     critDamageMult: 1.4 + Math.min(0.85, acc.critDamagePct / 140),
@@ -799,7 +805,7 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     slayerCoinsMult: Math.max(0.5, 1 + acc.slayerCoinsPct / 100),
     hazardResist: Math.min(100, hazardResist + acc.hazardResistPct),
     farmYieldMult: Math.max(0.5, 1 + acc.farmYieldPct / 100),
-    farmSpeedMult: Math.max(0.5, 1.25 * (1 + acc.farmSpeedPct / 100)),
+    farmSpeedMult: Math.max(0.5, 1.25 * (1 + acc.farmSpeedPct / 100) * turboSpeedDiv),
     chestLuckPct: acc.chestLuckPct,
     thievingSuccessBonus: acc.thievingSuccessPct / 100,
     huntingTrophyMult: Math.max(0.5, 1 + acc.huntingTrophyPct / 100),
@@ -1065,6 +1071,13 @@ export function computeStatBreakdown(state: GameState, nowMs = Date.now()): Stat
   }
 
   const rows = [rEquip, rSets, rPets, rHouses, rRebirth, rEchoes, rShop, rTemp];
+  if (state.gameMode === 'turbo') {
+    const rTurbo = emptySourceRow('⚡ Turbo Mode (2× XP, 1.5× Spd, +50% Luck)');
+    rTurbo.globalXpPct = 100;
+    rTurbo.attackSpeedPct = 50;
+    rTurbo.dropRatePct = 50;
+    rows.push(rTurbo);
+  }
   const totals = emptySourceRow('Total Raw Stacked');
   for (const r of rows) {
     totals.damagePct += r.damagePct;

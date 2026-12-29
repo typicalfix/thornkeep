@@ -36,21 +36,91 @@ const StatsView = lazy(() => import('./components/StatsView').then((m) => ({ def
 
 const CharacterCreatorHost: React.FC = React.memo(() => {
   const characterCreated = useGameStore((s) => s.state.characterCreated);
+  const activeSlot = useGameStore((s) => s.state.saveSlot);
+  const saveSlots = useGameStore((s) => s.saveSlots);
+  const showEmptySlotLanding = useGameStore((s) => s.showEmptySlotLanding);
   const showCharacterEditor = useGameStore((s) => s.showCharacterEditor);
   const characterName = useGameStore((s) => s.state.characterName);
   const characterAppearance = useGameStore((s) => s.state.characterAppearance);
   const completeCharacterCreation = useGameStore((s) => s.completeCharacterCreation);
   const updateCharacterAppearance = useGameStore((s) => s.updateCharacterAppearance);
   const setShowCharacterEditor = useGameStore((s) => s.setShowCharacterEditor);
+  const cancelCharacterCreation = useGameStore((s) => s.cancelCharacterCreation);
+  const resumeCharacterCreation = useGameStore((s) => s.resumeCharacterCreation);
+  const setShowSaveModal = useGameStore((s) => s.setShowSaveModal);
+
+  const hasOtherSaves = saveSlots.some((s) => s.exists && s.slot !== activeSlot);
 
   if (!characterCreated) {
+    if (showEmptySlotLanding) {
+      return (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 95,
+            background:
+              'radial-gradient(ellipse at 30% 20%, rgba(149,100,237,0.14), transparent 50%), radial-gradient(ellipse at 75% 15%, rgba(212,168,79,0.12), transparent 50%), var(--bg-deep)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 20,
+          }}
+        >
+          <div
+            className="panel"
+            style={{
+              maxWidth: 480,
+              width: '100%',
+              padding: '32px 28px',
+              textAlign: 'center',
+              border: '1px solid var(--border-gold)',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 14,
+            }}
+          >
+            <img src="./assets/sprites/branding/app_icon.png" alt="Thornkeep" width={84} height={84} />
+            <h1 style={{ margin: 0, fontFamily: 'var(--font-display)', fontSize: 24, color: 'var(--gold-bright)' }}>
+              Thornkeep: Age of Embers
+            </h1>
+            <p style={{ margin: 0, fontSize: 13.5, color: 'var(--text-dim)', lineHeight: 1.5 }}>
+              No active hero loaded. Create a new hero, switch save slots, or import a backup save to continue.
+            </p>
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center', marginTop: 6 }}>
+              <button
+                type="button"
+                className="btn btn-gold"
+                style={{ padding: '10px 22px', fontSize: 14 }}
+                onClick={resumeCharacterCreation}
+              >
+                Create New Hero
+              </button>
+              <button
+                type="button"
+                className="btn"
+                style={{ padding: '10px 18px', fontSize: 14 }}
+                onClick={() => setShowSaveModal(true)}
+              >
+                Saves / Import Save
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <Suspense fallback={null}>
         <CharacterCreator
           mode="create"
           initialName={characterName}
           initialAppearance={characterAppearance}
-          onConfirm={(name, appearance) => completeCharacterCreation(name, appearance, true)}
+          hasOtherSaves={hasOtherSaves}
+          onOpenSaves={() => setShowSaveModal(true)}
+          onCancel={() => void cancelCharacterCreation()}
+          onConfirm={(name, appearance, gameMode) => completeCharacterCreation(name, appearance, true, gameMode)}
         />
       </Suspense>
     );
@@ -143,11 +213,16 @@ export const App: React.FC = () => {
         return;
       }
       const gs = useGameStore.getState();
+      if (e.key.toLowerCase() === 't' && gs.showTitlesModal) {
+        gs.setShowTitlesModal(false);
+        return;
+      }
       if (
         gs.showSaveModal ||
         gs.showAutoLootModal ||
         gs.showCreditsModal ||
         gs.showWelcomeGuideModal ||
+        gs.showTitlesModal ||
         gs.showCharacterEditor ||
         document.querySelector('dialog[open]') ||
         document.querySelector('.modal-backdrop')
@@ -168,7 +243,8 @@ export const App: React.FC = () => {
         case 'm': setView('mining'); break;
         case 's': setView('smithing'); break;
         case 'p': setView('prayer'); break;
-        case 't': setView('stats'); break;
+        case 't': gs.setShowTitlesModal(true); break;
+        case 'k': setView('stats'); break;
       }
     };
     window.addEventListener('keydown', onKeyDown);

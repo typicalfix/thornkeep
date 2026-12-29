@@ -37,6 +37,7 @@ import {
   type BankTabPreset,
 } from '../data/bankTabRules';
 import { ITEMS, MAX_INVENTORY_SLOTS, toShinyId } from '../data/items';
+import { detectNewTitleUnlocks, HERO_TITLES_BY_ID, isTitleUnlocked } from '../data/titles';
 import { sortItemEntries, sortRecordByMode } from '../data/itemSort';
 import { SKILLS } from '../data/skills';
 import { AGILITY_OBSTACLES, getMaxActivePrayers, PRAYERS_BY_ID, SLAYER_SHOP, SOVEREIGN_SHOP } from '../data/supportSystems';
@@ -56,6 +57,7 @@ import type {
   EquipmentSetIndex,
   EquipmentSlot,
   FactionId,
+  GameModeId,
   GameSettings,
   GameState,
   LootRouteMode,
@@ -75,6 +77,7 @@ import {
   assignSlayerTask,
   autoSwitchEquipmentSetForEnemy,
   COMBAT_XP_OPTIONS_BY_STYLE,
+  computePlayerMaxHit,
   eatFood,
   EQUIPMENT_SET_META,
   getLoadoutCombatStyle,
@@ -102,10 +105,12 @@ import {
   createInitialState,
   deleteSaveSlot,
   duplicateSaveSlot as duplicateSaveSlotFile,
+  getLastActiveSaveSlot,
   importSaveString,
   listSaveSlots,
   loadGameState,
   saveGameState,
+  setLastActiveSaveSlot,
   type SaveSlotSummary,
 } from './saveManager';
 import {
@@ -169,6 +174,9 @@ export interface GameStore {
   showAutoLootModal: boolean;
   showCreditsModal: boolean;
   showWelcomeGuideModal: boolean;
+  showTitlesModal: boolean;
+  previousSaveSlot: number | null;
+  showEmptySlotLanding: boolean;
 
   setView: (view: ViewId) => void;
   setShowSaveModal: (open: boolean) => void;
@@ -176,6 +184,9 @@ export interface GameStore {
   setShowAutoLootModal: (open: boolean) => void;
   setShowCreditsModal: (open: boolean) => void;
   setShowWelcomeGuideModal: (open: boolean) => void;
+  setShowTitlesModal: (open: boolean) => void;
+  cancelCharacterCreation: () => Promise<void>;
+  resumeCharacterCreation: () => void;
   dismissOfflineReport: () => void;
   dismissChestResult: () => void;
   dismissToast: (id: number) => void;
@@ -183,8 +194,9 @@ export interface GameStore {
   clearAdventureLog: () => void;
 
   // Character Creator
-  completeCharacterCreation: (name: string, appearance: CharacterAppearance, applyStarterKit: boolean) => void;
+  completeCharacterCreation: (name: string, appearance: CharacterAppearance, applyStarterKit: boolean, gameMode?: GameModeId) => void;
   updateCharacterAppearance: (name: string, appearance: CharacterAppearance) => void;
+  setActiveTitle: (titleId: string | null) => void;
 
   initGame: () => Promise<void>;
   startLoop: () => void;
@@ -344,6 +356,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
   showAutoLootModal: false,
   showCreditsModal: false,
   showWelcomeGuideModal: false,
+  showTitlesModal: false,
+  previousSaveSlot: null,
+  showEmptySlotLanding: false,
 
   setView: (view) => set({ view }),
   setShowSaveModal: (open) => {
@@ -356,6 +371,15 @@ export const useGameStore = create<GameStore>((set, get) => ({
   setShowAutoLootModal: (open) => set({ showAutoLootModal: open }),
   setShowCreditsModal: (open) => set({ showCreditsModal: open }),
   setShowWelcomeGuideModal: (open) => set({ showWelcomeGuideModal: open }),
+  setShowTitlesModal: (open) => {
+    if (open && (get().state.unseenTitleIds?.length ?? 0) > 0) {
+      const state = structuredClone(get().state);
+      state.unseenTitleIds = [];
+      set({ state, showTitlesModal: true });
+      return;
+    }
+    set({ showTitlesModal: open });
+  },
   dismissOfflineReport: () => set({ offlineReport: null }),
   dismissChestResult: () => set({ chestResult: null }),
   dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
@@ -418,12 +442,18 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 
   // ============ CHARACTER CREATOR ============
-  completeCharacterCreation: (name, appearance, applyStarterKit) => {
+  completeCharacterCreation: (name, appearance, applyStarterKit, gameMode) => {
     const state = structuredClone(get().state);
     const trimmed = name.trim().slice(0, 24) || 'Wanderer';
     state.characterName = trimmed;
     state.characterAppearance = { ...appearance };
     state.characterCreated = true;
+    if (applyStarterKit && gameMode) {
+      state.gameMode = gameMode;
+      state.hardcoreFallen = false;
+      state.hardcoreFallenAt = null;
+      state.hardcoreFallenBy = null;
+    }
 
     if (applyStarterKit) {
       state.gold = DEFAULT_STARTER_KIT.gold;
@@ -448,7 +478,14 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
     soundEngine.unlockAudio();
     soundEngine.play('levelup');
-    set({ state, showCharacterEditor: false, showWelcomeGuideModal: applyStarterKit ? true : get().showWelcomeGuideModal });
+    setLastActiveSaveSlot(state.saveSlot);
+    set({
+      state,
+      showCharacterEditor: false,
+      previousSaveSlot: null,
+      showEmptySlotLanding: false,
+      showWelcomeGuideModal: applyStarterKit ? true : get().showWelcomeGuideModal,
+    });
     void saveGameState(state);
     get().pushToast(`Welcome, ${trimmed}!`, 'Your journey across Thornkeep begins. Open Gameplay Guide anytime!', 'gold');
   },
@@ -467,9 +504,42 @@ export const useGameStore = create<GameStore>((set, get) => ({
     get().pushToast('Appearance Updated', state.characterName, 'emerald');
   },
 
+  setActiveTitle: (titleId) => {
+    const state = structuredClone(get().state);
+    if (titleId === null) {
+      state.activeTitleId = null;
+      set({ state });
+      void saveGameState(state);
+      get().pushToast('Title Unequipped', undefined, 'info');
+      return;
+    }
+    const def = HERO_TITLES_BY_ID[titleId];
+    if (!def || !isTitleUnlocked(state, def)) {
+      get().pushToast('Title Locked', 'Complete its requirement to equip this title.', 'crimson');
+      return;
+    }
+    state.activeTitleId = titleId;
+    soundEngine.play('loot');
+    set({ state });
+    void saveGameState(state);
+    get().pushToast(`Title Equipped: ${def.label}`, undefined, 'gold');
+  },
+
   initGame: async () => {
-    const loaded = await loadGameState(1);
-    const state = loaded ?? createInitialState(1, 'Kaelen');
+    const slots = await listSaveSlots();
+    const lastSlot = getLastActiveSaveSlot();
+    let targetSlot = 1;
+    if (lastSlot && slots.some((s) => s.slot === lastSlot && s.exists)) {
+      targetSlot = lastSlot;
+    } else {
+      const existing = slots
+        .filter((s) => s.exists)
+        .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
+      if (existing.length > 0) targetSlot = existing[0].slot;
+    }
+    const loaded = await loadGameState(targetSlot);
+    const state = loaded ?? createInitialState(targetSlot, targetSlot === 1 ? 'Kaelen' : `Warden #${targetSlot}`);
+    if (loaded?.characterCreated) setLastActiveSaveSlot(targetSlot);
     refreshMetaLevels(state);
     soundEngine.setTrackChangeListener((trackId) => {
       const cur = get().state;
@@ -497,8 +567,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       refreshMetaLevels(state);
     }
 
-    const slots = await listSaveSlots();
-    set({ state, hydrated: true, offlineReport, saveSlots: slots, lastSavedAtUi: Date.now() });
+    set({ state, hydrated: true, offlineReport, saveSlots: slots, lastSavedAtUi: Date.now(), showEmptySlotLanding: false });
     get().startLoop();
 
     if (window.thornkeepNative) {
@@ -560,6 +629,28 @@ export const useGameStore = create<GameStore>((set, get) => ({
           }
           state.totalPlaytimeMs += dtPerStep;
           state.totalTimePlayedRebirthMs += dtPerStep;
+          if (!state.personalRecords) {
+            state.personalRecords = {
+              biggestHit: 0,
+              biggestHitTarget: null,
+              highestDps: 0,
+              longestKillStreak: state.bestKillStreak ?? 0,
+              fastestBossKillMs: {},
+              highestDungeonFloor: 0,
+              bestSingleGoldDrop: 0,
+              totalPlaytimeMs: state.totalPlaytimeMs,
+              rarestDropLabel: null,
+              rarestDropChancePct: null,
+            };
+          }
+          state.personalRecords.totalPlaytimeMs += dtPerStep;
+        }
+        if (state.activeCombat && state.personalRecords) {
+          const liveMaxHit = computePlayerMaxHit(state, mods);
+          const liveDps = Math.round(((0.675 * liveMaxHit * 0.85) / Math.max(0.5, mods.attackIntervalMs / 1000)) * 10) / 10;
+          if (liveDps > state.personalRecords.highestDps) {
+            state.personalRecords.highestDps = liveDps;
+          }
         }
 
         // Expire 10s Undo Last Sale window
@@ -583,6 +674,15 @@ export const useGameStore = create<GameStore>((set, get) => ({
         }
 
         checkAchievements(state, ev);
+        const newTitles = detectNewTitleUnlocks(state);
+        for (const t of newTitles) {
+          ev.sounds.push('loot');
+          ev.notifications.push({
+            title: `🏆 Title Unlocked: «${t.label}»`,
+            body: 'Click Titles in the top bar (or press T) to equip.',
+            tone: 'gold',
+          });
+        }
         refreshMetaLevels(state);
         syncMusicMood(state);
         const liveTrack = soundEngine.getTrackId();
@@ -873,9 +973,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 
   switchSaveSlot: async (slot) => {
-    await get().saveNow();
+    const curState = get().state;
+    const prevSlot = curState.characterCreated ? curState.saveSlot : get().previousSaveSlot;
+    if (curState.characterCreated) await get().saveNow();
     const loaded = await loadGameState(slot);
     const state = loaded ?? createInitialState(slot, `Warden #${slot}`);
+    if (loaded?.characterCreated) setLastActiveSaveSlot(slot);
     refreshMetaLevels(state);
     soundEngine.setConfig(
       state.settings.soundEnabled,
@@ -893,9 +996,40 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const offlineReport =
       loaded && loaded.characterCreated ? simulateOfflineProgress(state, Date.now() - loaded.lastSavedAt, Date.now()) : null;
     const slots = await listSaveSlots();
-    set({ state, offlineReport, saveSlots: slots, showSaveModal: false });
-    get().pushToast(`Loaded Slot ${slot}`, state.characterName, 'emerald');
+    set({
+      state,
+      offlineReport,
+      saveSlots: slots,
+      showSaveModal: false,
+      previousSaveSlot: prevSlot,
+      showEmptySlotLanding: false,
+    });
+    if (loaded?.characterCreated) {
+      get().pushToast(`Loaded Slot ${slot}`, state.characterName, 'emerald');
+    }
   },
+
+  cancelCharacterCreation: async () => {
+    const curSlot = get().state.saveSlot;
+    const slots = await listSaveSlots();
+    const prev = get().previousSaveSlot;
+    let fallbackSlot: number | null = null;
+    if (prev && prev !== curSlot && slots.some((s) => s.slot === prev && s.exists)) {
+      fallbackSlot = prev;
+    } else {
+      const others = slots
+        .filter((s) => s.exists && s.slot !== curSlot)
+        .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
+      if (others.length > 0) fallbackSlot = others[0].slot;
+    }
+    if (fallbackSlot !== null) {
+      await get().switchSaveSlot(fallbackSlot);
+    } else {
+      set({ saveSlots: slots, showEmptySlotLanding: true });
+    }
+  },
+
+  resumeCharacterCreation: () => set({ showEmptySlotLanding: false }),
 
   duplicateSaveSlot: async (fromSlot, toSlot) => {
     const isActive = get().state.saveSlot === fromSlot;
@@ -920,9 +1054,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   resetSlot: async (slot) => {
     await deleteSaveSlot(slot);
+    const slots = await listSaveSlots();
     if (get().state.saveSlot === slot) {
-      const fresh = createInitialState(slot, 'Kaelen');
-      await saveGameState(fresh);
+      const otherExisting = slots
+        .filter((s) => s.exists && s.slot !== slot)
+        .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
+      const fresh = createInitialState(slot, slot === 1 ? 'Kaelen' : `Warden #${slot}`);
       soundEngine.setConfig(
         fresh.settings.soundEnabled,
         fresh.settings.soundVolume,
@@ -935,10 +1072,17 @@ export const useGameStore = create<GameStore>((set, get) => ({
       );
       syncMusicMood(fresh);
       window.thornkeepNative?.setMinimizeToTray(fresh.settings.minimizeToTray);
-      set({ state: fresh, offlineReport: null, showSaveModal: false });
+      set({
+        state: fresh,
+        offlineReport: null,
+        saveSlots: slots,
+        showSaveModal: false,
+        previousSaveSlot: otherExisting[0]?.slot ?? null,
+        showEmptySlotLanding: false,
+      });
+    } else {
+      set({ saveSlots: slots });
     }
-    const slots = await listSaveSlots();
-    set({ saveSlots: slots });
     get().pushToast(`Slot ${slot} Reset`, 'Create your new hero.', 'info');
   },
 
@@ -947,6 +1091,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       const curSlot = get().state.saveSlot;
       const imported = importSaveString(b64, curSlot);
       await saveGameState(imported);
+      setLastActiveSaveSlot(curSlot);
       refreshMetaLevels(imported);
       soundEngine.setConfig(
         imported.settings.soundEnabled,
@@ -961,7 +1106,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       syncMusicMood(imported);
       imported.settings.musicTrackId = soundEngine.getTrackId();
       window.thornkeepNative?.setMinimizeToTray(imported.settings.minimizeToTray);
-      set({ state: imported, showSaveModal: false });
+      set({ state: imported, showSaveModal: false, showEmptySlotLanding: false, previousSaveSlot: null });
       get().pushToast('Save Imported', imported.characterName, 'emerald');
       return true;
     } catch {
@@ -1559,6 +1704,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const state = structuredClone(get().state);
     const def = SLAYER_SHOP.find((s) => s.id === shopId);
     if (!def) return;
+    if (state.gameMode === 'ironman' && def.itemRewardId) {
+      get().pushToast('🛡️ Ironman Self-Found', 'Direct gear & supply purchases from the Bounty Shop are locked in Ironman mode.', 'crimson');
+      return;
+    }
     const bought = state.slayerUpgrades[shopId] ?? 0;
     const remaining = def.maxPurchases - bought;
     const count = Math.max(1, Math.min(remaining, Math.floor(qty)));
@@ -3100,6 +3249,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   buyTreasuryOffer: (offerId, qty = 1) => {
     const state = structuredClone(get().state);
+    if (state.gameMode === 'ironman') {
+      get().pushToast('🛡️ Ironman Self-Found', 'Royal Treasury tributes are locked in Ironman mode.', 'crimson');
+      return;
+    }
     const offer = ROYAL_TREASURY_OFFERS.find((o) => o.id === offerId);
     if (!offer) return;
     if (offer.rebirthReq && state.rebirthCount < offer.rebirthReq) {
@@ -3428,6 +3581,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   claimSkillingPieceWithThreads: (itemId) => {
     const state = structuredClone(get().state);
+    if (state.gameMode === 'ironman') {
+      get().pushToast('🛡️ Ironman Self-Found', 'Artisan Thread Exchange is locked in Ironman mode. Loot skilling gear directly!', 'crimson');
+      return;
+    }
     const item = ITEMS[itemId];
     if (!item || !item.isSkillingGear || item.isShiny || item.isEternal || item.isPinnacle) return;
     const cost = 4;

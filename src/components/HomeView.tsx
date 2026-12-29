@@ -16,6 +16,8 @@ import { CHALLENGES, getChallengeProgress } from '../data/rebirthMechanics';
 import { ACTIONS_BY_ID } from '../data/actions';
 import { getWorldTierDef, MONSTERS } from '../data/combat';
 import { ITEMS, UNIQUE_DROP_ITEMS } from '../data/items';
+import { getGameModeBadge } from '../data/gameModes';
+import { getEquippedTitle, getUnlockedTitles, HERO_TITLES } from '../data/titles';
 import { getQuestProgress, QUESTS } from '../data/realmSystems';
 import { SKILLS } from '../data/skills';
 import { formatNumber } from '../data/xp';
@@ -39,11 +41,12 @@ const QUICK_SKILLS: NonCombatSkillId[] = [
 ];
 
 export const HomeView: React.FC = () => {
-  const { state, setView, setShowCharacterEditor, stopActivity, harvestAllPlots, startZoneCombat, startWorldBoss, claimContract, collectAllReady, updateSettings } = useGameStore(
+  const { state, setView, setShowCharacterEditor, setShowTitlesModal, stopActivity, harvestAllPlots, startZoneCombat, startWorldBoss, claimContract, collectAllReady, updateSettings } = useGameStore(
     useShallow((s) => ({
       state: s.state,
       setView: s.setView,
       setShowCharacterEditor: s.setShowCharacterEditor,
+      setShowTitlesModal: s.setShowTitlesModal,
       stopActivity: s.stopActivity,
       harvestAllPlots: s.harvestAllPlots,
       startZoneCombat: s.startZoneCombat,
@@ -134,10 +137,35 @@ export const HomeView: React.FC = () => {
             <img src={heroPortrait} alt={state.characterName} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
           </button>
           <div>
-            <div style={{ fontSize: 13, color: 'var(--gold)', textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: 700 }}>
-              Thornkeep Overview
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <span style={{ fontSize: 13, color: 'var(--gold)', textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: 700 }}>
+                Thornkeep Overview
+              </span>
+              {(() => {
+                const modeBadge = getGameModeBadge(state.gameMode, state.hardcoreFallen);
+                if (state.gameMode === 'standard' && !state.hardcoreFallen) return null;
+                return (
+                  <span
+                    className="badge"
+                    style={{ fontSize: 10.5, padding: '1px 7px', color: modeBadge.color, borderColor: modeBadge.border, background: modeBadge.bg }}
+                  >
+                    {modeBadge.icon} {modeBadge.label}
+                  </span>
+                );
+              })()}
             </div>
-            <h1 className="page-title" style={{ marginTop: 1 }}>{state.characterName}</h1>
+            <h1 className="page-title" style={{ marginTop: 1, display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
+              <span>{state.characterName}</span>
+              {(() => {
+                const eqTitle = getEquippedTitle(state);
+                if (!eqTitle) return null;
+                return (
+                  <span style={{ fontSize: 13.5, fontWeight: 700, color: eqTitle.color, fontFamily: 'var(--font-sans)' }}>
+                    «{eqTitle.label}»
+                  </span>
+                );
+              })()}
+            </h1>
             <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
               <span className="badge badge-gold tabular">Total Lv {state.metaTotalLevel}</span>
               <span className="badge badge-violet tabular">Combat Lv {state.metaCombatLevel}</span>
@@ -466,6 +494,36 @@ export const HomeView: React.FC = () => {
             <button type="button" className="btn btn-sm" onClick={() => setView('shop')}>QoL Shop</button>
             <button type="button" className="btn btn-sm" onClick={() => setView('guide')}>Gameplay Guide</button>
           </div>
+        </div>
+      </div>
+
+      {/* Personal Records & Titles Summary Card */}
+      <div className="panel" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14, flexWrap: 'wrap', padding: '12px 16px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <Trophy size={16} color="var(--gold-bright)" />
+            <strong style={{ fontSize: 13, color: 'var(--gold-bright)' }}>Titles &amp; Records</strong>
+          </div>
+          <span className="badge badge-gold tabular">
+            Titles {getUnlockedTitles(state).length}/{HERO_TITLES.length}
+          </span>
+          <span className="badge tabular">
+            Max Hit: {formatNumber(state.personalRecords?.biggestHit ?? 0)}
+          </span>
+          <span className="badge badge-safe tabular">
+            Best Streak: {formatNumber(Math.max(state.bestKillStreak ?? 0, state.personalRecords?.longestKillStreak ?? 0))}
+          </span>
+          <span className="badge badge-violet tabular">
+            Best Floor: {Math.max(state.personalRecords?.highestDungeonFloor ?? 0, ...Object.values(state.dungeonBestFloors ?? {}), 0)}
+          </span>
+        </div>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <button type="button" className="btn btn-sm btn-gold" onClick={() => setShowTitlesModal(true)}>
+            Titles ({getUnlockedTitles(state).length}/{HERO_TITLES.length})
+          </button>
+          <button type="button" className="btn btn-sm" onClick={() => setView('stats')}>
+            Personal Records <ArrowRight size={12} />
+          </button>
         </div>
       </div>
 

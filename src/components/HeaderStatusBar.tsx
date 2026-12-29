@@ -1,6 +1,8 @@
 import React from 'react';
 import { Flame, Heart, Home, Shield, Sparkles, Square, Zap } from 'lucide-react';
 import { ACTIONS_BY_ID } from '../data/actions';
+import { getGameModeBadge } from '../data/gameModes';
+import { getEquippedTitle } from '../data/titles';
 import { AGILITY_TRIALS_BY_ID } from '../data/agilityTrials';
 import { MONSTERS } from '../data/combat';
 import { ITEMS } from '../data/items';
@@ -284,6 +286,36 @@ export const HeaderStatusBar: React.FC = React.memo(() => {
             <span className="tabular">{formatNumber(state.gold)}</span>
           </div>
         </Tooltip>
+
+        {(state.gameMode && state.gameMode !== 'standard') || state.hardcoreFallen ? (() => {
+          const mb = getGameModeBadge(state.gameMode, state.hardcoreFallen);
+          const eqTitle = getEquippedTitle(state);
+          return (
+            <Tooltip
+              title={`${mb.icon} ${mb.label} Mode`}
+              accent={mb.color}
+              lines={[
+                eqTitle ? `Active Title: «${eqTitle.label}»` : 'Click to view Titles & Personal Records.',
+                state.hardcoreFallen && state.hardcoreFallenBy
+                  ? `Fallen in battle against ${state.hardcoreFallenBy} (continues as Standard).`
+                  : state.gameMode === 'turbo'
+                    ? '2× XP · 1.5× Speed · +50% Drop & Pet Chance'
+                    : state.gameMode === 'ironman'
+                      ? 'Self-found: Treasury, Bounty Gear & Thread Exchange locked.'
+                      : 'High-stakes: combat death converts to Fallen Hardcore.',
+              ]}
+            >
+              <div
+                className="status-chip"
+                style={{ color: mb.color, borderColor: mb.border, background: mb.bg, cursor: 'pointer' }}
+                onClick={() => setView('stats')}
+              >
+                <span>{mb.icon}</span>
+                <span>{mb.shortLabel}</span>
+              </div>
+            </Tooltip>
+          );
+        })() : null}
 
         {(state.sovereignSeals ?? 0) > 0 && (
           <Tooltip

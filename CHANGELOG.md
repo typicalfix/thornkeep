@@ -4,6 +4,28 @@ All notable changes to **Thornkeep: Age of Embers** are documented here. Release
 
 ---
 
+## [2.7.2-beta] — 2026-12-29
+
+> **Game Modes, Hero Titles, Personal Records, Pet Overhaul & Streamlined Creator:** Adds 4 new-save game modes, 24 cosmetic Hero Titles with a top-bar title banner, Personal Records & Fastest Boss Kills, a cleaner 2-step Character Creator with smart cancel, differentiated Pet Companion Skills, a fix for the unobtainable Farming pet, and automatic silent Discord patch notes.
+
+### Highlights
+- **New-Save Game Modes:** Choose **Standard**, **Hardcore** (falling in combat converts cleanly to a *Fallen Hardcore* Standard save with all progress kept), **Ironman** (self-found — Royal Treasury, Bounty Gear & Thread Exchange locked while QoL & Bank Slots stay open), or **Turbo** (2× XP, 1.5× speed, +50% drop & pet chance). Mode badges appear on Save Slots, Header, Overview, and Records.
+- **24 Hero Titles & Top-Bar Banner:** Earn purely cosmetic prestige titles across Combat, Skilling, Rebirths, Collection/Pets, Wealth, and Game Modes. The new top-bar **Titles** banner switches to your equipped `«Title»` in its prestige color, glows **NEW** on fresh unlocks, fires one-time unlock toasts, and opens a searchable picker modal with **`T`**.
+- **Personal Records (`K`):** Track Biggest Hit (+ target), Highest Est. DPS, Longest Kill Streak, Best Dungeon Floor, Best Single Gold Drop, Rarest Drop Found, Total Playtime, Total Deaths, and Fastest World Boss Kills inside **Stats & Caps → Personal Records**.
+- **Streamlined 2-Step Character Creator:** Clean Step 1 (Name, Game Mode & Quick Presets with immediate *Enter Thornkeep*) and optional Step 2 (Fine-Tune Look), decluttered preview, **Quick Start (Random)**, **Switch Save**, and **Cancel / `Esc`** (returns to your previous save or a clean welcome screen instead of trapping you). Reopening the game now returns to your last active save slot.
+- **Differentiated Pet Companion Skills:** **Strike** deals direct damage (reduced by enemy DR), **Hex** deals armor-piercing damage (ignores enemy DR), **Mend** heals HP directly, and **Aegis** heals HP plus reduces the enemy's next hit by 20%. Added a Companion Skill legend, live scaled numbers (scaling with Combat Level, Rebirths & Pet Bond), and Combat HUD tooltips.
+
+### Balance
+- **Farming Pet (`Frost Owl`) Fixed:** Fixed a bug where harvesting plots never rolled for Frost Owl. It now rolls on every online and offline harvest, scaling smoothly by crop grow time (`1.2%` on fast 45s crops up to `6.0%` on 10m+ spirit trees).
+- **Pet Rates & Soft Bad-Luck Protection:** Buffed Skilling & Zone pet base rates by **+25%**. Tightened Boss Pets to feel more prestigious (`1.0%–2.5%`, Mini Phoenix `1.5%`, Pinnacle `1.0%`). Added soft bad-luck protection that ramps up after 50% of expected dry attempts (capped at **2.5×** for Boss Pets and **3.5×** for non-boss pets), with live odds & dry counts on `Pets` and World Boss cards.
+
+### Fixes & Improvements
+- **Cleaner Sidebar & Hotkeys:** Removed the redundant left-side **Adventure Log** link (the right-hand Live Adventure Feed dock and its **Full** history button remain), cleaned legacy pinned log links, and updated the Stats & Caps hotkey tooltip to **`K`**.
+- **Silent Discord Release Notes:** Added automatic GitHub-to-Discord release note syncing with clean bullet formatting and silent delivery (no ping notifications).
+- **Verification:** `128/128` unit & regression tests passing, `0` TypeScript errors, clean Windows Portable `.exe` & Linux `x86_64 AppImage` builds.
+
+---
+
 ## [2.7.1-beta] — 2026-12-29
 
 > **Fun & Pacing Tune-Up — Punchier Early/Mid Drops, Rewarding Artisan Masterwork & 4h Bonfires:** Brings back the exciting early/mid-game loot momentum of `v2.3` while keeping endgame/Pinnacle/Eternal rarities tight and preserving every anti-exploit safeguard.

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BookOpen, Compass, HelpCircle, Minus, Music, Palette, Plus, Save, Settings, SkipForward, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import { Award, BookOpen, Compass, HelpCircle, Minus, Music, Palette, Plus, Save, Settings, SkipForward, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import { ALL_ITEMS, ITEMS } from '../data/items';
+import { getEquippedTitle, getUnlockedTitles, HERO_TITLES } from '../data/titles';
 import { getActiveWorldEvent, WORLD_EVENTS } from '../data/realmSystems';
 import { THEMES, THEMES_BY_ID } from '../data/themes';
 import { APP_VERSION } from '../data/version';
@@ -54,6 +55,36 @@ export const TitleBar: React.FC = React.memo(() => {
   const updateSettings = useGameStore((s) => s.updateSettings);
   const setShowSaveModal = useGameStore((s) => s.setShowSaveModal);
   const setShowCreditsModal = useGameStore((s) => s.setShowCreditsModal);
+  const showTitlesModal = useGameStore((s) => s.showTitlesModal);
+  const setShowTitlesModal = useGameStore((s) => s.setShowTitlesModal);
+  const gameState = useGameStore((s) => s.state);
+  const unseenTitlesCount = gameState.unseenTitleIds?.length ?? 0;
+  const unlockedTitlesCount = useMemo(
+    () => getUnlockedTitles(gameState).length,
+    [
+      gameState.totalKills,
+      gameState.bossKills,
+      gameState.bestKillStreak,
+      gameState.personalRecords?.longestKillStreak,
+      gameState.personalRecords?.highestDungeonFloor,
+      gameState.dungeonBestFloors,
+      gameState.rebirthCount,
+      gameState.ownedPets.length,
+      gameState.discoveredItems.length,
+      gameState.shinyFound,
+      gameState.eternalFound,
+      gameState.gold,
+      gameState.totalFarmHarvests,
+      gameState.agilityTrialsCompleted,
+      gameState.metaTotalLevel,
+      gameState.gameMode,
+      gameState.hardcoreFallen,
+    ],
+  );
+  const equippedTitle = useMemo(
+    () => getEquippedTitle(gameState),
+    [gameState.activeTitleId, unlockedTitlesCount],
+  );
   const activeRandomEvent = useGameStore((s) => s.state.activeRandomEvent);
   const claimRandomEvent = useGameStore((s) => s.claimRandomEvent);
   const [now, setNow] = useState(() => Date.now());
@@ -160,6 +191,64 @@ export const TitleBar: React.FC = React.memo(() => {
       </div>
 
       <div className="titlebar-right">
+        <Tooltip
+          title={equippedTitle ? `Title: «${equippedTitle.label}»` : 'Hero Titles (T)'}
+          subtitle={`Unlocked ${unlockedTitlesCount} / ${HERO_TITLES.length} prestige titles`}
+          accent={equippedTitle?.color ?? '#f2cc76'}
+          lines={[
+            equippedTitle ? equippedTitle.requirement : 'Unlock purely cosmetic titles through combat, skilling, rebirths & game modes.',
+            unseenTitlesCount > 0 ? `★ ${unseenTitlesCount} new title${unseenTitlesCount === 1 ? '' : 's'} unlocked!` : 'Click or press T to browse & equip.',
+          ]}
+        >
+          <button
+            type="button"
+            className="titlebar-btn"
+            onClick={() => setShowTitlesModal(true)}
+            style={{
+              borderColor: showTitlesModal
+                ? 'var(--gold-bright)'
+                : equippedTitle
+                  ? `${equippedTitle.color}66`
+                  : 'rgba(212,168,79,0.4)',
+              background: showTitlesModal
+                ? 'rgba(212,168,79,0.22)'
+                : equippedTitle
+                  ? `${equippedTitle.color}1e`
+                  : 'rgba(212,168,79,0.08)',
+              color: equippedTitle ? equippedTitle.color : 'var(--text-main)',
+              fontWeight: equippedTitle ? 700 : 600,
+              position: 'relative',
+              maxWidth: 195,
+            }}
+            aria-label="Open Hero Titles"
+          >
+            <Award size={14} style={{ flexShrink: 0 }} />
+            <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {equippedTitle ? `«${equippedTitle.label}»` : 'Titles'}
+            </span>
+            {!equippedTitle && (
+              <span className="badge tabular badge-gold" style={{ fontSize: 10.5, padding: '1px 5px', flexShrink: 0 }}>
+                {unlockedTitlesCount}/{HERO_TITLES.length}
+              </span>
+            )}
+            {unseenTitlesCount > 0 && (
+              <span
+                className="badge"
+                style={{
+                  fontSize: 9.5,
+                  padding: '0 4px',
+                  background: '#d4a84f',
+                  color: '#0e0c12',
+                  fontWeight: 800,
+                  flexShrink: 0,
+                  boxShadow: '0 0 8px rgba(242,204,118,0.8)',
+                }}
+              >
+                NEW
+              </span>
+            )}
+          </button>
+        </Tooltip>
         <Tooltip
           title="Gameplay Guide (G)"
           subtitle="10-step roadmap & mechanics reference"

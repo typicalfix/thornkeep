@@ -36,6 +36,7 @@ export const ShopView: React.FC = () => {
   };
   const filteredQol = qolCat === 'all' ? qol : qol.filter((u) => getQolCategory(u.id) === qolCat);
   const threads = state.artisanThreads ?? 0;
+  const isIronman = state.gameMode === 'ironman';
   const skillingSorted = [...SKILLING_PIECE_IDS].sort((a, b) => {
     const aFound = state.discoveredItems.includes(a) ? 1 : 0;
     const bFound = state.discoveredItems.includes(b) ? 1 : 0;
@@ -229,16 +230,18 @@ export const ShopView: React.FC = () => {
       </div>
 
       {/* Royal Treasury (Endgame Gold Sink) */}
-      <div className="panel" style={{ marginTop: 14, borderColor: 'rgba(242,204,118,0.45)' }}>
+      <div className="panel" style={{ marginTop: 14, borderColor: 'rgba(242,204,118,0.45)', opacity: isIronman ? 0.72 : 1 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
           <div>
             <h3 style={{ margin: 0, color: 'var(--gold-bright)' }}>Royal Treasury (Endgame Gold Sink)</h3>
             <p style={{ fontSize: 13, color: 'var(--text-dim)', margin: '2px 0 0' }}>
-              Invest surplus Gold into Refinement Stones, Void Crystals, caches, instant Golden Frenzy, or scaling Rebirth Shard tributes.
+              {isIronman
+                ? '🛡️ Locked in Ironman Mode — gather and craft all materials & caches yourself.'
+                : 'Invest surplus Gold into Refinement Stones, Void Crystals, caches, instant Golden Frenzy, or scaling Rebirth Shard tributes.'}
             </p>
           </div>
           <span className="badge badge-gold tabular" style={{ fontSize: 13 }}>
-            {formatNumber(state.gold)}g
+            {isIronman ? '🛡️ Ironman Locked' : `${formatNumber(state.gold)}g`}
           </span>
         </div>
         <div className="grid-3">
@@ -271,12 +274,12 @@ export const ShopView: React.FC = () => {
                     type="button"
                     className="btn btn-sm btn-gold"
                     style={{ flex: 1 }}
-                    disabled={locked || state.gold < unitCost}
+                    disabled={isIronman || locked || state.gold < unitCost}
                     onClick={() => buyTreasuryOffer(offer.id, 1)}
                   >
-                    {locked ? `Requires R${offer.rebirthReq}` : `Buy (${formatNumber(unitCost)}g)`}
+                    {isIronman ? 'Ironman Locked' : locked ? `Requires R${offer.rebirthReq}` : `Buy (${formatNumber(unitCost)}g)`}
                   </button>
-                  {offer.allowBulk && !locked && (
+                  {offer.allowBulk && !locked && !isIronman && (
                     <>
                       <button
                         type="button"
@@ -306,16 +309,18 @@ export const ShopView: React.FC = () => {
       </div>
 
       {/* Artisan Thread Exchange (Duplicate Skilling Gear Pity) */}
-      <div className="panel" style={{ marginTop: 14, borderColor: 'rgba(92,224,157,0.4)' }}>
+      <div className="panel" style={{ marginTop: 14, borderColor: 'rgba(92,224,157,0.4)', opacity: isIronman ? 0.72 : 1 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
           <div>
             <h3 style={{ margin: 0, color: '#5ce09d' }}>Artisan Thread Exchange (Skilling Outfit Pity)</h3>
             <p style={{ fontSize: 13, color: 'var(--text-dim)', margin: '2px 0 0' }}>
-              Salvaging any duplicate skilling outfit piece yields <strong>+1 Artisan Thread</strong>. Spend <strong>{ARTISAN_THREAD_EXCHANGE_COST} Threads</strong> to claim any missing piece directly (Rebirth-safe).
+              {isIronman
+                ? '🛡️ Locked in Ironman Mode — loot skilling outfit pieces directly from chests & Lucky Drops.'
+                : <>Salvaging any duplicate skilling outfit piece yields <strong>+1 Artisan Thread</strong>. Spend <strong>{ARTISAN_THREAD_EXCHANGE_COST} Threads</strong> to claim any missing piece directly (Rebirth-safe).</>}
             </p>
           </div>
           <span className="badge badge-safe tabular" style={{ fontSize: 13 }}>
-            {threads} Artisan Threads
+            {isIronman ? '🛡️ Ironman Locked' : `${threads} Artisan Threads`}
           </span>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: 8 }}>
@@ -350,11 +355,11 @@ export const ShopView: React.FC = () => {
                 <button
                   type="button"
                   className="btn btn-sm btn-emerald"
-                  disabled={threads < ARTISAN_THREAD_EXCHANGE_COST}
+                  disabled={isIronman || threads < ARTISAN_THREAD_EXCHANGE_COST}
                   onClick={() => claimSkillingPieceWithThreads(id)}
                   style={{ flexShrink: 0 }}
                 >
-                  {ARTISAN_THREAD_EXCHANGE_COST} 🧵
+                  {isIronman ? 'Locked' : `${ARTISAN_THREAD_EXCHANGE_COST} 🧵`}
                 </button>
               </div>
             );

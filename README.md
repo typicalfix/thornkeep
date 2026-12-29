@@ -1,6 +1,6 @@
 # Thornkeep: Age of Embers
 
-> **Beta Status (`v2.7.1-beta`):** *Thornkeep: Age of Embers* is currently in active **Beta**. Gameplay systems, tier balance, and drop rates are actively being tuned based on feedback, and existing saves remain compatible across updates.
+> **Beta Status (`v2.7.2-beta`):** *Thornkeep: Age of Embers* is currently in active **Beta**. Gameplay systems, tier balance, and drop rates are actively being tuned based on feedback, and existing saves remain compatible across updates.
 
 **Thornkeep: Age of Embers** is a **100% offline** dark-fantasy native Windows & Linux desktop idle RPG **inspired by RuneScape**, built with **Electron 35**, **Three.js (WebGL2)**, **React 18**, **Vite 6**, **Zustand 5**, and **TypeScript**.
 
@@ -44,17 +44,17 @@ When you download and run **`Thornkeep-Age-of-Embers-Portable.exe`**, Windows De
 ### Why this download is safe
 - **100% open source:** Every single line of game code, Electron shell logic, and packaging configuration is publicly auditable right here in this repository.
 - **Fully offline:** The game has **zero telemetry, zero ads, zero analytics, and zero external network requests**. All save data stays locally on your machine in `%APPDATA%\thornkeep-age-of-embers\saves\`.
-- **Verify the file hash (v2.7.1-beta):** Run this in PowerShell to confirm your download matches the official release asset:
+- **Verify the file hash (v2.7.2-beta):** Run this in PowerShell to confirm your download matches the official release asset:
   ```powershell
   Get-FileHash .\Thornkeep-Age-of-Embers-Portable.exe -Algorithm SHA256
   ```
   Expected SHA-256 (Windows `.exe`):
   ```text
-  64bb3ca8293bb90056a13a0326fd3453d3641ab54da9580245c1f68a05aa66fd
+  2ae450c1e238e81e2e901dc634b0e9c1791d08a702e7bff1a38007ed143a1428
   ```
   Expected SHA-256 (Linux `.AppImage`):
   ```text
-  e7d5dfcaeb87862736f61202a2b452a89b4f0989eb91a3cffb9af33a8f555bb1
+  Pending Linux CI build (updated automatically after workflow completes)
   ```
 - **Or build it yourself:** You can inspect the code and run directly from source using `npm install && npm start`, or build your own executable with `npm run package:portable`.
 - **Patch Notes:** See [CHANGELOG.md](CHANGELOG.md) or browse every version on the [GitHub Releases](https://github.com/typicalfix/thornkeep/releases) page.
@@ -107,7 +107,7 @@ When you download and run **`Thornkeep-Age-of-Embers-Portable.exe`**, Windows De
 ### Combat Triangle & Top Early Upgrades
 - **Combat Triangle:** `Melee > Ranged > Magic > Melee` (`+15%` Accuracy, `+20%` Damage, `+8%` DR advantage). Always aim for **`SAFE`** on the live calculator before idling.
 - **Priority Unlocks:** **Auto-Heal T1** → **Armory Loadouts (5 sets)** → **Auto-Loot Magnet** → **Skeleton Key & Bonekeeper's Urn** → **Tactical Loadout Codex & Auto-Bounty Writ**.
-- **Hotkeys:** `H` Overview · `G` Guide · `L` Collection Log · `T` Stats & Caps · `C` Combat · `B` Bank · `F` Forge · `M` Upgrade Shop · `S` Saves & Settings.
+- **Hotkeys:** `H` Overview · `G` Guide · `L` Collection Log · `T` Hero Titles · `K` Stats & Records · `C` Combat · `B` Bank · `F` Forge · `M` Mining · `S` Smithing · `P` Blessings · `?` About & Hotkeys.
 
 ---
 

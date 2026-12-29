@@ -3,7 +3,10 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ACTIONS, ACTIONS_BY_ID, findSourceSkillForItem, getActionsForSkill } from '../src/data/actions';
 import { EARLY_GAME_STEPS } from '../src/data/guideSteps';
-import { getBestiaryBonuses, getDungeonFloorAffix, getPetBondInfo } from '../src/data/progressionSystems';
+import { GAME_MODES, getGameModeBadge } from '../src/data/gameModes';
+import { detectNewTitleUnlocks, getEquippedTitle, getUnlockedTitles, HERO_TITLES } from '../src/data/titles';
+import { getEffectivePetChance, getFarmingPetBaseChance, harvestPlotInternal, rollPetDrop } from '../src/engine/skillEngine';
+import { COMPANION_SKILL_INFO, formatCompanionSkillEffect, getBestiaryBonuses, getCompanionSkillPower, getDungeonFloorAffix, getPetBondInfo } from '../src/data/progressionSystems';
 import { HERO_PORTRAITS, resolveCombatHeroSprite, resolveHeroPortraitSrc } from '../src/components/CharacterCreator';
 import {
   applyPaintedPreset,
@@ -261,10 +264,11 @@ describe('Skilling, Agility & Parallel Cultivating', () => {
     expect(rolledEternal).toBe('eternal_bronze_sword');
   });
 
-  it('nerfed pet drop rates slightly across skill and combat pets', () => {
+  it('balances pet drop rates across skill, farming, zone, and boss pets', () => {
     const nonBoss = PETS.filter((p) => p.sourceType !== 'boss');
     for (const p of nonBoss) {
-      expect(p.dropChance).toBeLessThan(0.004);
+      if (p.id === 'pet_frost_owl') expect(p.dropChance).toBeCloseTo(0.012, 5);
+      else expect(p.dropChance).toBeLessThan(0.004);
     }
   });
 
@@ -2310,8 +2314,9 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     expect(uniqueCount).toBeGreaterThanOrEqual(40);
 
     for (const pet of PETS) {
-      if (pet.sourceType === 'boss') expect(pet.dropChance).toBeLessThanOrEqual(0.05);
-      else expect(pet.dropChance).toBeLessThanOrEqual(0.003);
+      if (pet.sourceType === 'boss') expect(pet.dropChance).toBeLessThanOrEqual(0.025);
+      else if (pet.id === 'pet_frost_owl') expect(pet.dropChance).toBeLessThanOrEqual(0.015);
+      else expect(pet.dropChance).toBeLessThanOrEqual(0.004);
     }
 
     // Eternal odds remain 0% at R0 and turn active at R1+
@@ -2365,9 +2370,9 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     expect(affix20!.name.length).toBeGreaterThan(0);
   });
 
-  it('keeps APP_VERSION in sync with package.json (2.7.1-beta)', () => {
+  it('keeps APP_VERSION in sync with package.json (2.7.2-beta)', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8')) as { version: string };
-    expect(APP_VERSION).toBe('2.7.1-beta');
+    expect(APP_VERSION).toBe('2.7.2-beta');
     expect(pkg.version).toBe(APP_VERSION);
   });
 
@@ -4754,5 +4759,289 @@ describe('Audit Wave 1-3 Regression Suite', () => {
     expect(ITEMS.pinnacle_chrono_scepter.stats!.magicAttack!).toBeGreaterThan(ITEMS.eternity_staff.stats!.magicAttack!);
     expect(ITEMS.pinnacle_chrono_scepter.stats!.magicDamagePct!).toBeGreaterThan(ITEMS.eternity_staff.stats!.magicDamagePct!);
     expect(ITEMS.pinnacle_worldeater_greataxe.stats!.strengthBonus!).toBeGreaterThan(ITEMS.doomblade_sword.stats!.strengthBonus!);
+  });
+
+  it('fixes Frost Owl farming harvest roll, scales by crop time, buffs pet rates, and applies soft pity', () => {
+    // Base chance scaling for Farming pet
+    expect(getFarmingPetBaseChance(45_000)).toBeCloseTo(0.012, 5);
+    expect(getFarmingPetBaseChance(600_000)).toBeCloseTo(0.06, 5);
+    expect(getFarmingPetBaseChance(1_200_000)).toBeCloseTo(0.06, 5);
+    expect(getFarmingPetBaseChance(322_500)).toBeCloseTo(0.036, 3);
+
+    // Buffed base rates verified
+    expect(PETS.find((p) => p.id === 'pet_moss_stag')!.dropChance).toBeCloseTo(0.002, 5);
+    expect(PETS.find((p) => p.id === 'pet_ember_fox')!.dropChance).toBeCloseTo(0.00225, 5);
+    expect(PETS.find((p) => p.id === 'pet_bone_pup')!.dropChance).toBeCloseTo(0.0031, 5);
+    expect(PETS.find((p) => p.id === 'pet_frost_owl')!.dropChance).toBeCloseTo(0.012, 5);
+
+    // harvestPlotInternal actually rolls Frost Owl & clears dry count on success
+    const st = createInitialState(1);
+    const plot = st.cultivatingPlots[0];
+    plot.unlocked = true;
+    plot.ready = true;
+    plot.seedId = 'seed_turnip';
+    plot.growTimeMs = 45_000;
+    const ev = createEmptyTickEvents();
+    const ok = harvestPlotInternal(st, plot, computeModifiers(st, 0), ev, fixedRng(0.001), false);
+    expect(ok).toBe(true);
+    expect(st.ownedPets).toContain('pet_frost_owl');
+    expect(st.petDryCounts?.pet_frost_owl).toBeUndefined();
+
+    // Soft bad-luck protection increments dry count on miss and boosts chance past 50% of expected
+    const missSt = createInitialState(1);
+    const missEv = createEmptyTickEvents();
+    rollPetDrop(missSt, 'skill', computeModifiers(missSt, 0), missEv, fixedRng(0.999), { skillId: 'mining' });
+    expect(missSt.petDryCounts?.pet_iron_golemling).toBe(1);
+    const baseEff = getEffectivePetChance(0.01, 1, 0);
+    const pityEff = getEffectivePetChance(0.01, 1, 100);
+    expect(pityEff.pityMult).toBeGreaterThan(baseEff.pityMult);
+    expect(pityEff.finalChance).toBeGreaterThan(baseEff.finalChance);
+  });
+
+  it('supports Turbo multipliers, Hardcore Fallen death rule, and Ironman shop locks', () => {
+    expect(GAME_MODES).toHaveLength(4);
+
+    // Turbo: 2x XP, 1.5x speed, 1.5x drop & pet chance
+    const std = createInitialState(1, 'Std', 'standard');
+    const turbo = createInitialState(2, 'Turb', 'turbo');
+    const stdM = computeModifiers(std, 0);
+    const turboM = computeModifiers(turbo, 0);
+    expect(turboM.globalXpMult / stdM.globalXpMult).toBeCloseTo(2, 4);
+    expect(turboM.combatXpMult / stdM.combatXpMult).toBeCloseTo(2, 4);
+    expect(stdM.intervalMult('mining') / turboM.intervalMult('mining')).toBeCloseTo(1.5, 4);
+    expect(turboM.dropRateMult / stdM.dropRateMult).toBeCloseTo(1.5, 4);
+    expect(turboM.petChanceMult / stdM.petChanceMult).toBeCloseTo(1.5, 4);
+
+    // Hardcore death converts to Fallen Hardcore Standard save while preserving progress
+    const hc = createInitialState(3, 'Brav', 'hardcore');
+    hc.gold = 12345;
+    hc.skills.attack.level = 1;
+    hc.currentHp = 1;
+    hc.activeCombat = {
+      mode: 'zone',
+      zoneId: 'zone_woods',
+      monsterId: 'boss_kaelith',
+      enemyHp: 100000,
+      enemyMaxHp: 100000,
+      enemyPhase: 1,
+      enemyAttackProgressMs: 50000,
+      enemyAttackCount: 0,
+      enemyTelegraph: null,
+      playerAttackProgressMs: 0,
+      petCooldownProgressMs: 0,
+      respawnTimerMs: 0,
+      killsThisSession: 0,
+      goldThisSession: 0,
+      xpThisSession: 0,
+      lastDamageDealt: 0,
+      lastDamageTaken: 0,
+      lastHitSeq: 0,
+      lastHitCrit: false,
+      lastPlayerHitSeq: 0,
+      lastHealSeq: 0,
+      lastHealAmount: 0,
+      lastPetEvent: null,
+      lastPetEventSeq: 0,
+      recentLogs: [],
+    };
+    const ev = createEmptyTickEvents();
+    hc.autoEatEnabled = false;
+    tickCombat(hc, 5000, computeModifiers(hc, 0), ev, fixedRng(0));
+    expect(hc.hardcoreFallen).toBe(true);
+    expect(hc.gameMode).toBe('standard');
+    expect(hc.hardcoreFallenBy).toBe(MONSTERS.boss_kaelith.name);
+    expect(hc.gold).toBe(12345);
+    expect(getGameModeBadge(hc.gameMode, hc.hardcoreFallen).label).toBe('Fallen Hardcore');
+
+    // Ironman blocks Royal Treasury, Thread Exchange & Bounty gear while allowing QoL
+    const im = createInitialState(4, 'Solo', 'ironman');
+    im.gold = 1_000_000;
+    im.artisanThreads = 10;
+    im.slayerCoins = 50_000;
+    useGameStore.setState({ state: im, toasts: [] });
+    useGameStore.getState().buyTreasuryOffer('rt_refine_pack', 1);
+    expect(useGameStore.getState().state.gold).toBe(1_000_000);
+    useGameStore.getState().claimSkillingPieceWithThreads('sk_cook_helm');
+    expect(useGameStore.getState().state.artisanThreads).toBe(10);
+    useGameStore.getState().buySlayerItem('sl_bounty_helm', 1);
+    expect(useGameStore.getState().state.slayerCoins).toBe(50_000);
+    useGameStore.getState().buyShopUpgrade('qol_autoeat');
+    expect(useGameStore.getState().state.qolUpgrades.qol_autoeat).toBe(1);
+  });
+
+  it('tracks 24 curated Hero Titles, Personal Records, and persists them through Rebirth', () => {
+    expect(HERO_TITLES).toHaveLength(24);
+    const st = createInitialState(1, 'Hero', 'standard');
+    expect(getUnlockedTitles(st)).toHaveLength(0);
+
+    st.totalKills = 150;
+    st.gold = 1_500_000;
+    st.rebirthCount = 1;
+    st.bestKillStreak = 510;
+    st.personalRecords!.biggestHit = 9420;
+    st.personalRecords!.biggestHitTarget = 'Kaelith, Plague Sovereign';
+    st.personalRecords!.fastestBossKillMs.wb_kaelith = 18_400;
+
+    const unlockedIds = getUnlockedTitles(st).map((t) => t.id);
+    expect(unlockedIds).toContain('bane_of_woods');
+    expect(unlockedIds).toContain('gilded_sovereign');
+    expect(unlockedIds).toContain('emberborn');
+    expect(unlockedIds).toContain('unstoppable');
+
+    useGameStore.setState({ state: st });
+    useGameStore.getState().setActiveTitle('kingslayer'); // locked
+    expect(useGameStore.getState().state.activeTitleId).toBeNull();
+    useGameStore.getState().setActiveTitle('emberborn');
+    expect(getEquippedTitle(useGameStore.getState().state)?.label).toBe('Emberborn');
+
+    // Rebirth preserves gameMode, activeTitleId, personalRecords, petDryCounts
+    const rbState = useGameStore.getState().state;
+    rbState.petDryCounts = { pet_moss_stag: 42 };
+    executeRebirth(rbState);
+    expect(rbState.activeTitleId).toBe('emberborn');
+    expect(rbState.personalRecords?.biggestHit).toBe(9420);
+    expect(rbState.personalRecords?.fastestBossKillMs.wb_kaelith).toBe(18_400);
+    expect(rbState.petDryCounts?.pet_moss_stag).toBe(42);
+  });
+
+  it('detects newly unlocked titles once, clears unseen badge on modal open, and seeds legacy saves silently', () => {
+    const st = createInitialState(1, 'BannerHero', 'standard');
+    expect(detectNewTitleUnlocks(st)).toHaveLength(0);
+
+    st.totalKills = 120;
+    const first = detectNewTitleUnlocks(st);
+    expect(first.map((t) => t.id)).toContain('bane_of_woods');
+    expect(st.notifiedTitleIds).toContain('bane_of_woods');
+    expect(st.unseenTitleIds).toContain('bane_of_woods');
+
+    // Second call must not re-fire the same toast
+    const second = detectNewTitleUnlocks(st);
+    expect(second).toHaveLength(0);
+
+    // Opening the Titles Modal clears the unseen NEW badge
+    useGameStore.setState({ state: st, showTitlesModal: false });
+    useGameStore.getState().setShowTitlesModal(true);
+    expect(useGameStore.getState().showTitlesModal).toBe(true);
+    expect(useGameStore.getState().state.unseenTitleIds).toHaveLength(0);
+
+    // Legacy save without notifiedTitleIds seeds already-unlocked titles silently
+    const legacy = JSON.parse(JSON.stringify(createInitialState(1, 'OldHero', 'standard'))) as Record<string, unknown>;
+    legacy.totalKills = 200;
+    delete legacy.notifiedTitleIds;
+    delete legacy.unseenTitleIds;
+    const restored = importSaveString(Buffer.from(JSON.stringify(legacy), 'utf8').toString('base64'), 1);
+    expect(restored.notifiedTitleIds).toContain('bane_of_woods');
+    expect(restored.unseenTitleIds).toHaveLength(0);
+    expect(detectNewTitleUnlocks(restored)).toHaveLength(0);
+  });
+
+  it('tightens boss pet rates & pity cap, strips legacy log pin, and handles empty-slot cancel cleanly', async () => {
+    // All boss pets are rarer (<=2.5%, Pinnacle 1.0%, Mini Phoenix 1.5%)
+    expect(PETS.find((p) => p.id === 'pet_mini_phoenix')!.dropChance).toBe(0.015);
+    expect(PETS.find((p) => p.id === 'pet_kaelith')!.dropChance).toBe(0.025);
+    expect(PETS.find((p) => p.id === 'pet_malakor')!.dropChance).toBe(0.01);
+    expect(PETS.find((p) => p.id === 'pet_nyxara')!.dropChance).toBe(0.01);
+    expect(PETS.find((p) => p.id === 'pet_aurelion')!.dropChance).toBe(0.01);
+
+    // Boss pet soft pity caps at 2.5x while non-boss pets can ramp up to 3.5x
+    expect(getEffectivePetChance(0.01, 1, 1000, true).pityMult).toBeCloseTo(2.5, 5);
+    expect(getEffectivePetChance(0.01, 1, 1000, false).pityMult).toBeCloseTo(3.5, 5);
+
+    // Legacy pinnedViews referencing removed left-sidebar 'log' gets stripped cleanly on hydrate
+    const legacy = JSON.parse(JSON.stringify(createInitialState(1, 'PinHero', 'standard'))) as Record<string, unknown>;
+    legacy.pinnedViews = ['log', 'bank', 'forge'];
+    const restored = importSaveString(Buffer.from(JSON.stringify(legacy), 'utf8').toString('base64'), 1);
+    expect(restored.pinnedViews).toEqual(['bank', 'forge']);
+
+    // Cancelling character creation with no existing save slots opens the landing screen instead of closing/trapping
+    const empty = createInitialState(1, 'NewHero', 'standard');
+    empty.characterCreated = false;
+    useGameStore.setState({ state: empty, previousSaveSlot: null, showEmptySlotLanding: false });
+    await useGameStore.getState().cancelCharacterCreation();
+    expect(useGameStore.getState().showEmptySlotLanding).toBe(true);
+    useGameStore.getState().resumeCharacterCreation();
+    expect(useGameStore.getState().showEmptySlotLanding).toBe(false);
+  });
+
+  it('differentiates Strike, Hex (ignores DR), Mend, and Aegis (-20% next hit) companion skills with live scaling', () => {
+    expect(Object.keys(COMPANION_SKILL_INFO)).toEqual(['strike', 'hex', 'mend', 'aegis']);
+
+    const base = createInitialState(1, 'PetScale', 'standard');
+    base.metaCombatLevel = 10;
+    base.rebirthCount = 0;
+    const hexPet = PETS.find((p) => p.companionSkillKind === 'hex')!;
+    const strikePet = PETS.find((p) => p.companionSkillKind === 'strike')!;
+    const aegisPet = PETS.find((p) => p.companionSkillKind === 'aegis')!;
+
+    const lowPower = getCompanionSkillPower(base, hexPet);
+    base.metaCombatLevel = 80;
+    base.rebirthCount = 3;
+    base.petBondXp = { [hexPet.id]: 13000 };
+    const highPower = getCompanionSkillPower(base, hexPet);
+    expect(highPower).toBeGreaterThan(lowPower);
+    expect(formatCompanionSkillEffect('hex', highPower, hexPet.companionSkillIntervalMs)).toContain('ignores DR');
+
+    // Hex ignores enemy DR while Strike is reduced by enemy DR
+    const mkFight = (petId: string) => {
+      const s = createInitialState(1, 'Test', 'standard');
+      s.ownedPets = [petId];
+      s.activePetId = petId;
+      s.autoSpecialEnabled = false;
+      s.currentHp = 50;
+      s.activeCombat = {
+        mode: 'boss',
+        bossId: 'wb_thalor',
+        monsterId: 'boss_thalor',
+        enemyHp: 500000,
+        enemyMaxHp: 500000,
+        enemyPhase: 1,
+        enemyAttackProgressMs: 0,
+        enemyAttackCount: 0,
+        enemyTelegraph: null,
+        playerAttackProgressMs: 0,
+        petCooldownProgressMs: PETS.find((p) => p.id === petId)!.companionSkillIntervalMs,
+        respawnTimerMs: 0,
+        killsThisSession: 0,
+        goldThisSession: 0,
+        xpThisSession: 0,
+        lastDamageDealt: 0,
+        lastDamageTaken: 0,
+        lastHitSeq: 0,
+        lastHitCrit: false,
+        lastPlayerHitSeq: 0,
+        lastHealSeq: 0,
+        lastHealAmount: 0,
+        lastPetEvent: null,
+        lastPetEventSeq: 0,
+        recentLogs: [],
+      };
+      return s;
+    };
+
+    const hexSt = mkFight(hexPet.id);
+    const hexExp = getCompanionSkillPower(hexSt, hexPet);
+    tickCombat(hexSt, 100, computeModifiers(hexSt, 0), createEmptyTickEvents(), fixedRng(0.99));
+    expect(500000 - hexSt.activeCombat!.enemyHp).toBe(hexExp);
+
+    const strSt = mkFight(strikePet.id);
+    const strExp = getCompanionSkillPower(strSt, strikePet);
+    const dr = MONSTERS.boss_thalor.damageReduction;
+    tickCombat(strSt, 100, computeModifiers(strSt, 0), createEmptyTickEvents(), fixedRng(0.99));
+    const strDealt = 500000 - strSt.activeCombat!.enemyHp;
+    expect(strDealt).toBe(Math.max(1, Math.floor(strExp * (1 - dr / 100))));
+
+    // Aegis heals HP and raises aegisWardActive, reducing next enemy hit by 20% and clearing ward
+    const aegSt = mkFight(aegisPet.id);
+    aegSt.skills.hitpoints.level = 100;
+    tickCombat(aegSt, 100, computeModifiers(aegSt, 0), createEmptyTickEvents(), fixedRng(0.99));
+    expect(aegSt.currentHp).toBeGreaterThan(50);
+    expect(aegSt.activeCombat!.aegisWardActive).toBe(true);
+    aegSt.currentHp = 10000;
+    aegSt.activeCombat!.petCooldownProgressMs = 0;
+    aegSt.activeCombat!.enemyAttackProgressMs = MONSTERS.boss_thalor.attackIntervalMs;
+    aegSt.autoEatEnabled = false;
+    tickCombat(aegSt, 100, computeModifiers(aegSt, 0), createEmptyTickEvents(), fixedRng(0.01));
+    expect(aegSt.activeCombat).not.toBeNull();
+    expect(aegSt.activeCombat!.aegisWardActive).toBe(false);
   });
 });

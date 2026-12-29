@@ -1,12 +1,28 @@
 import { ITEMS } from '../data/items';
 import { createInitialContracts } from '../data/contracts';
+import { getUnlockedTitles } from '../data/titles';
 import { DEFAULT_PAINTED_HERO_CONFIG } from '../data/paintedHero';
 import { ALL_SKILL_IDS } from '../data/skills';
 import { getMaxActivePrayers } from '../data/supportSystems';
 import { createDefaultCombatXpTargets, sanitizeCombatXpTargets } from './combatEngine';
 import { BONFIRE_MAX_DURATION_MS } from './modifiers';
 import { createDefaultAutoLootRules } from './salvageEngine';
-import type { CharacterAppearance, EquipmentLoadout, GameState, ModularPortraitConfig, WorldTier } from '../types/game';
+import type { CharacterAppearance, EquipmentLoadout, GameModeId, GameState, ModularPortraitConfig, PersonalRecords, WorldTier } from '../types/game';
+
+export function createDefaultPersonalRecords(): PersonalRecords {
+  return {
+    biggestHit: 0,
+    biggestHitTarget: null,
+    highestDps: 0,
+    longestKillStreak: 0,
+    fastestBossKillMs: {},
+    highestDungeonFloor: 0,
+    bestSingleGoldDrop: 0,
+    totalPlaytimeMs: 0,
+    rarestDropLabel: null,
+    rarestDropChancePct: null,
+  };
+}
 
 const DEFAULT_MODULAR_PORTRAIT_CONFIG: ModularPortraitConfig = {
   faceShape: 'sharp',
@@ -35,6 +51,9 @@ export interface SaveSlotSummary {
   combatLevel?: number;
   rebirthCount?: number;
   gold?: number;
+  gameMode?: GameModeId;
+  hardcoreFallen?: boolean;
+  activeTitleId?: string | null;
   characterAppearance?: CharacterAppearance | null;
 }
 
@@ -112,7 +131,7 @@ function emptyLoadout(): EquipmentLoadout {
   };
 }
 
-export function createInitialState(slot = 1, characterName = 'Wanderer'): GameState {
+export function createInitialState(slot = 1, characterName = 'Wanderer', gameMode: GameModeId = 'standard'): GameState {
   const skills = Object.fromEntries(ALL_SKILL_IDS.map((id) => [id, { xp: 0, level: 1 }])) as GameState['skills'];
   const now = Date.now();
   return {
@@ -120,6 +139,15 @@ export function createInitialState(slot = 1, characterName = 'Wanderer'): GameSt
     characterName,
     characterCreated: false,
     characterAppearance: defaultAppearance(),
+    gameMode,
+    hardcoreFallen: false,
+    hardcoreFallenAt: null,
+    hardcoreFallenBy: null,
+    activeTitleId: null,
+    notifiedTitleIds: [],
+    unseenTitleIds: [],
+    personalRecords: createDefaultPersonalRecords(),
+    petDryCounts: {},
     saveSlot: slot,
     createdAt: now,
     lastSavedAt: now,
@@ -518,6 +546,33 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
     awakenedBossCharges: Math.max(0, Number(parsed.awakenedBossCharges) || 0),
     emberbornLureCharges: Math.max(0, Number(parsed.emberbornLureCharges) || 0),
     worldTier: Math.max(1, Math.min(5, Math.floor(Number(parsed.worldTier) || 1))) as WorldTier,
+    gameMode:
+      parsed.gameMode === 'hardcore' || parsed.gameMode === 'ironman' || parsed.gameMode === 'turbo'
+        ? parsed.gameMode
+        : 'standard',
+    hardcoreFallen: Boolean(parsed.hardcoreFallen),
+    hardcoreFallenAt: typeof parsed.hardcoreFallenAt === 'number' ? parsed.hardcoreFallenAt : null,
+    hardcoreFallenBy: typeof parsed.hardcoreFallenBy === 'string' ? parsed.hardcoreFallenBy : null,
+    activeTitleId: typeof parsed.activeTitleId === 'string' ? parsed.activeTitleId : null,
+    unseenTitleIds: Array.isArray(parsed.unseenTitleIds) ? [...parsed.unseenTitleIds] : [],
+    petDryCounts: parsed.petDryCounts && typeof parsed.petDryCounts === 'object' ? { ...parsed.petDryCounts } : {},
+    personalRecords: (() => {
+      const def = createDefaultPersonalRecords();
+      const pr = parsed.personalRecords;
+      const bestDgFloor = Object.values(parsed.dungeonBestFloors ?? {}).reduce((m, f) => Math.max(m, Number(f) || 0), 0);
+      return {
+        biggestHit: Math.max(0, Number(pr?.biggestHit) || 0),
+        biggestHitTarget: typeof pr?.biggestHitTarget === 'string' ? pr.biggestHitTarget : null,
+        highestDps: Math.max(0, Number(pr?.highestDps) || 0),
+        longestKillStreak: Math.max(0, Number(pr?.longestKillStreak) || 0, Number(parsed.bestKillStreak) || 0),
+        fastestBossKillMs: pr?.fastestBossKillMs && typeof pr.fastestBossKillMs === 'object' ? { ...pr.fastestBossKillMs } : {},
+        highestDungeonFloor: Math.max(0, Number(pr?.highestDungeonFloor) || 0, bestDgFloor),
+        bestSingleGoldDrop: Math.max(0, Number(pr?.bestSingleGoldDrop) || 0),
+        totalPlaytimeMs: Math.max(0, Number(pr?.totalPlaytimeMs) || 0, Number(parsed.totalPlaytimeMs) || 0),
+        rarestDropLabel: typeof pr?.rarestDropLabel === 'string' ? pr.rarestDropLabel : null,
+        rarestDropChancePct: typeof pr?.rarestDropChancePct === 'number' && Number.isFinite(pr.rarestDropChancePct) ? pr.rarestDropChancePct : null,
+      };
+    })(),
     lootCategoryRoutingEnabled: Boolean(parsed.lootCategoryRoutingEnabled),
     lootCategoryRoutes: { ...base.lootCategoryRoutes, ...(parsed.lootCategoryRoutes ?? {}) },
     dungeonCheckpoints: { ...base.dungeonCheckpoints, ...(parsed.dungeonCheckpoints ?? {}) },
@@ -532,6 +587,18 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
 
   if (merged.contracts.length === 0) {
     merged.contracts = createInitialContracts(merged);
+  }
+  // Remove redundant legacy left-sidebar 'log' view from pinned views
+  if (Array.isArray(merged.pinnedViews)) {
+    merged.pinnedViews = merged.pinnedViews.filter((v) => v !== 'log');
+  }
+
+  // Seed notifiedTitleIds for legacy saves so existing unlocked titles don't spam toasts on load
+  if (Array.isArray(parsed.notifiedTitleIds)) {
+    merged.notifiedTitleIds = [...parsed.notifiedTitleIds];
+  } else {
+    merged.notifiedTitleIds = getUnlockedTitles(merged).map((t) => t.id);
+    merged.unseenTitleIds = [];
   }
 
   // Clear any legacy active task referencing removed skills
@@ -658,6 +725,31 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
 }
 
 export const MAX_SAVE_SLOTS = 5;
+export const LAST_ACTIVE_SLOT_KEY = 'thornkeep_last_active_slot';
+
+export function getLastActiveSaveSlot(): number | null {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    const raw = localStorage.getItem(LAST_ACTIVE_SLOT_KEY);
+    if (!raw) return null;
+    const num = Number(raw);
+    if (Number.isInteger(num) && num >= 1 && num <= MAX_SAVE_SLOTS) return num;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function setLastActiveSaveSlot(slot: number): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    if (Number.isInteger(slot) && slot >= 1 && slot <= MAX_SAVE_SLOTS) {
+      localStorage.setItem(LAST_ACTIVE_SLOT_KEY, String(slot));
+    }
+  } catch {
+    // Ignore storage errors in restricted environments
+  }
+}
 
 const lsKey = (slot: number) => `thornkeep_save_slot_${slot}`;
 
@@ -698,6 +790,10 @@ export async function listSaveSlots(): Promise<SaveSlotSummary[]> {
     return window.thornkeepNative.listSlots();
   }
   const out: SaveSlotSummary[] = [];
+  if (typeof localStorage === 'undefined') {
+    for (let slot = 1; slot <= MAX_SAVE_SLOTS; slot++) out.push({ slot, exists: false });
+    return out;
+  }
   for (let slot = 1; slot <= MAX_SAVE_SLOTS; slot++) {
     const raw = localStorage.getItem(lsKey(slot));
     if (!raw) {
@@ -716,6 +812,12 @@ export async function listSaveSlots(): Promise<SaveSlotSummary[]> {
         combatLevel: p.metaCombatLevel ?? 3,
         rebirthCount: p.rebirthCount ?? 0,
         gold: p.gold ?? 0,
+        gameMode:
+          p.gameMode === 'hardcore' || p.gameMode === 'ironman' || p.gameMode === 'turbo'
+            ? p.gameMode
+            : 'standard',
+        hardcoreFallen: Boolean(p.hardcoreFallen),
+        activeTitleId: typeof p.activeTitleId === 'string' ? p.activeTitleId : null,
         characterAppearance: p.characterAppearance ?? null,
       });
     } catch {

@@ -592,6 +592,20 @@ export interface SovereignShopItemDef {
 }
 
 export type WorldTier = 1 | 2 | 3 | 4 | 5;
+export type GameModeId = 'standard' | 'hardcore' | 'ironman' | 'turbo';
+
+export interface PersonalRecords {
+  biggestHit: number;
+  biggestHitTarget?: string | null;
+  highestDps: number;
+  longestKillStreak: number;
+  fastestBossKillMs: Record<string, number>;
+  highestDungeonFloor: number;
+  bestSingleGoldDrop: number;
+  totalPlaytimeMs: number;
+  rarestDropLabel?: string | null;
+  rarestDropChancePct?: number | null;
+}
 
 export interface WorldTierDef {
   tier: WorldTier;
@@ -881,6 +895,7 @@ export interface ActiveCombatState {
   playerAttackProgressMs: number;
   petCooldownProgressMs: number;
   startedAt?: number;
+  fightElapsedMs?: number;
   respawnTimerMs: number;
   killsThisSession: number;
   goldThisSession: number;
@@ -898,6 +913,7 @@ export interface ActiveCombatState {
   drownedGraceUsed?: boolean;
   emberReviveUsed?: boolean;
   nextEnemyChilled?: boolean;
+  aegisWardActive?: boolean;
   combatSurgeCharge?: number;
   combatOverdriveMs?: number;
   specialCooldownMs?: number;
@@ -1102,6 +1118,15 @@ export interface GameState {
   characterName: string;
   characterCreated: boolean;
   characterAppearance: CharacterAppearance;
+  gameMode?: GameModeId;
+  hardcoreFallen?: boolean;
+  hardcoreFallenAt?: number | null;
+  hardcoreFallenBy?: string | null;
+  activeTitleId?: string | null;
+  notifiedTitleIds?: string[];
+  unseenTitleIds?: string[];
+  personalRecords?: PersonalRecords;
+  petDryCounts?: Record<string, number>;
   saveSlot: number;
   createdAt: number;
   lastSavedAt: number;
