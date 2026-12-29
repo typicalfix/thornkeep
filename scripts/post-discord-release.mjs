@@ -175,7 +175,6 @@ function buildWebhookPayload(release) {
   return {
     username: 'Thornkeep Herald',
     avatar_url: ICON_URL,
-    flags: 4096, // SUPPRESS_NOTIFICATIONS (silent Discord message — no push/desktop sound)
     allowed_mentions: { parse: [] },
     embeds,
   };

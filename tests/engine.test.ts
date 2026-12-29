@@ -3,9 +3,10 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ACTIONS, ACTIONS_BY_ID, findSourceSkillForItem, getActionsForSkill } from '../src/data/actions';
 import { EARLY_GAME_STEPS } from '../src/data/guideSteps';
+import { canAwakenPet, MYSTERY_EGGS } from '../src/data/petSystems';
 import { GAME_MODES, getGameModeBadge } from '../src/data/gameModes';
 import { detectNewTitleUnlocks, getEquippedTitle, getUnlockedTitles, HERO_TITLES } from '../src/data/titles';
-import { getEffectivePetChance, getFarmingPetBaseChance, harvestPlotInternal, rollPetDrop } from '../src/engine/skillEngine';
+import { getEffectivePetChance, getFarmingPetBaseChance, harvestPlotInternal, rollPetDrop, tickIncubatorSlots } from '../src/engine/skillEngine';
 import { COMPANION_SKILL_INFO, formatCompanionSkillEffect, getBestiaryBonuses, getCompanionSkillPower, getDungeonFloorAffix, getPetBondInfo } from '../src/data/progressionSystems';
 import { HERO_PORTRAITS, resolveCombatHeroSprite, resolveHeroPortraitSrc } from '../src/components/CharacterCreator';
 import {
@@ -32,7 +33,7 @@ import { rollRandomEvent } from '../src/data/randomEvents';
 import * as creditsModule from '../src/data/credits';
 import { CREATOR_INFO, TECH_CREDITS } from '../src/data/credits';
 import { SKILL_WIKI_GUIDES } from '../src/data/skillWikiData';
-import { FACTION_MILESTONES, factionRankFromRep, getQuestProgress, getTreasuryOfferCost, MAX_FACTION_RANK, PETS, QUESTS, REBIRTH_MILESTONES, REBIRTH_TALENTS, rebirthTalentCost, ROYAL_TREASURY_OFFERS, SHOP_UPGRADES, SHOP_UPGRADES_BY_ID, upgradeCost } from '../src/data/realmSystems';
+import { FACTION_MILESTONES, factionRankFromRep, getQuestProgress, getTreasuryOfferCost, isQuestAvailableForRebirth, MAX_FACTION_RANK, PETS, QUESTS, REBIRTH_MILESTONES, REBIRTH_TALENTS, rebirthTalentCost, ROYAL_TREASURY_OFFERS, SHOP_UPGRADES, SHOP_UPGRADES_BY_ID, upgradeCost } from '../src/data/realmSystems';
 import { getMaxActivePrayers, PRAYERS, SLAYER_SHOP, SLAYER_TIERS, SOVEREIGN_SHOP } from '../src/data/supportSystems';
 import { THEMES } from '../src/data/themes';
 import { getActiveWorldEvent, WORLD_EVENTS } from '../src/data/realmSystems';
@@ -2370,9 +2371,9 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     expect(affix20!.name.length).toBeGreaterThan(0);
   });
 
-  it('keeps APP_VERSION in sync with package.json (2.7.2-beta)', () => {
+  it('keeps APP_VERSION in sync with package.json (2.7.3-beta)', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8')) as { version: string };
-    expect(APP_VERSION).toBe('2.7.2-beta');
+    expect(APP_VERSION).toBe('2.7.3-beta');
     expect(pkg.version).toBe(APP_VERSION);
   });
 
@@ -4869,8 +4870,8 @@ describe('Audit Wave 1-3 Regression Suite', () => {
     expect(useGameStore.getState().state.qolUpgrades.qol_autoeat).toBe(1);
   });
 
-  it('tracks 24 curated Hero Titles, Personal Records, and persists them through Rebirth', () => {
-    expect(HERO_TITLES).toHaveLength(24);
+  it('tracks 26 curated Hero Titles, Personal Records, and persists them through Rebirth', () => {
+    expect(HERO_TITLES).toHaveLength(26);
     const st = createInitialState(1, 'Hero', 'standard');
     expect(getUnlockedTitles(st)).toHaveLength(0);
 
@@ -5043,5 +5044,101 @@ describe('Audit Wave 1-3 Regression Suite', () => {
     tickCombat(aegSt, 100, computeModifiers(aegSt, 0), createEmptyTickEvents(), fixedRng(0.01));
     expect(aegSt.activeCombat).not.toBeNull();
     expect(aegSt.activeCombat!.aegisWardActive).toBe(false);
+  });
+
+  it('implements Mystery Pet Eggs, 3-slot Incubator (with Warm & offline hatch), Pet Awakening & hides Rebirth-locked quests', () => {
+    expect(MYSTERY_EGGS).toHaveLength(3);
+    for (const egg of MYSTERY_EGGS) {
+      expect(ITEMS[egg.id]).toBeDefined();
+      expect(SPRITE_PATHS[egg.spriteKey]).toBeDefined();
+      const abs = path.join(process.cwd(), 'public', SPRITE_PATHS[egg.spriteKey].replace(/^\.\//, ''));
+      expect(fs.existsSync(abs)).toBe(true);
+    }
+
+    expect(PETS).toHaveLength(36);
+    expect(PETS.filter((p) => p.sourceType === 'egg')).toHaveLength(6);
+
+    const st = createInitialState(1, 'HatchHero', 'standard');
+    st.bank.egg_verdant = 1;
+    st.bank.ess_ember_dust = 100;
+    useGameStore.setState({ state: st });
+    useGameStore.getState().placeEggInIncubator(0, 'egg_verdant');
+    expect(useGameStore.getState().state.incubatorSlots![0].eggId).toBe('egg_verdant');
+    expect(useGameStore.getState().state.incubatorSlots![0].hatchTimeMs).toBe(15 * 60_000);
+
+    useGameStore.getState().warmIncubatorSlot(0);
+    const warmedMs = useGameStore.getState().state.incubatorSlots![0].hatchTimeMs;
+    expect(warmedMs).toBeLessThan(15 * 60_000);
+    expect(useGameStore.getState().state.bank.ess_ember_dust).toBe(60);
+
+    const tickSt = structuredClone(useGameStore.getState().state);
+    const ev = createEmptyTickEvents();
+    tickIncubatorSlots(tickSt, warmedMs + 1000, ev);
+    expect(tickSt.incubatorSlots![0].ready).toBe(true);
+    expect(ev.eggsReady).toBe(1);
+
+    useGameStore.setState({ state: tickSt });
+    useGameStore.getState().hatchIncubatorSlot(0);
+    const afterHatch = useGameStore.getState().state;
+    expect(afterHatch.totalEggsHatched).toBe(1);
+    expect(afterHatch.ownedPets.length).toBeGreaterThanOrEqual(1);
+    expect(afterHatch.incubatorSlots![0].eggId).toBeNull();
+
+    const dupSt = createInitialState(1, 'DupHero', 'standard');
+    dupSt.ownedPets = PETS.filter((p) => p.sourceType === 'skill' || p.sourceLabel === 'Verdant Mystery Egg').map((p) => p.id);
+    dupSt.activePetId = dupSt.ownedPets[0];
+    dupSt.incubatorSlots![0] = { slotIndex: 0, eggId: 'egg_verdant', elapsedMs: 900_000, hatchTimeMs: 900_000, ready: true, warmed: false };
+    dupSt.totalEggsHatched = 4;
+    useGameStore.setState({ state: dupSt });
+    useGameStore.getState().hatchIncubatorSlot(0);
+    const afterDup = useGameStore.getState().state;
+    expect(afterDup.totalEggsHatched).toBe(5);
+    expect(afterDup.petBondXp?.[dupSt.activePetId!]).toBe(600);
+    expect(afterDup.bank.ess_ember_dust).toBe(60);
+    expect(getUnlockedTitles(afterDup).map((t) => t.id)).toContain('egg_whisperer');
+
+    const awkPet = PETS.find((p) => p.id === 'pet_moss_stag')!;
+    const aw = createInitialState(1, 'AwkHero', 'standard');
+    aw.ownedPets = [awkPet.id];
+    aw.activePetId = awkPet.id;
+    aw.gold = 500_000;
+    aw.huntingTrophies = 200;
+    aw.bank.ess_ember_dust = 1000;
+    expect(canAwakenPet(aw, awkPet).ok).toBe(false);
+    aw.petBondXp = { [awkPet.id]: 13_000 };
+    expect(canAwakenPet(aw, awkPet).ok).toBe(true);
+    const skillBefore = getCompanionSkillPower(aw, awkPet);
+    const xpBefore = computeModifiers(aw, 0).skillXpMult('woodcutting');
+    useGameStore.setState({ state: aw });
+    useGameStore.getState().awakenPet(awkPet.id);
+    const afterAwk = useGameStore.getState().state;
+    expect(afterAwk.awakenedPets).toContain(awkPet.id);
+    expect(getCompanionSkillPower(afterAwk, awkPet)).toBeGreaterThan(skillBefore);
+    expect(computeModifiers(afterAwk, 0).skillXpMult('woodcutting')).toBeGreaterThan(xpBefore);
+
+    const unawkGold = createInitialState(1);
+    const goldPet = PETS.find((p) => p.passiveModifiers.goldPct && p.id === 'pet_golden_scarab')!;
+    unawkGold.ownedPets = [goldPet.id];
+    unawkGold.activePetId = null;
+    const baseGoldMult = computeModifiers(unawkGold, 0).goldMult;
+    unawkGold.awakenedPets = [goldPet.id];
+    expect(computeModifiers(unawkGold, 0).goldMult).toBeGreaterThan(baseGoldMult);
+
+    executeRebirth(afterAwk);
+    expect(afterAwk.awakenedPets).toContain(awkPet.id);
+    afterAwk.awakenedPets = ['pet_moss_stag', 'pet_ember_fox', 'pet_iron_golemling'];
+    expect(getUnlockedTitles(afterAwk).map((t) => t.id)).toContain('soulbound_sovereign');
+
+    const qSolarys = QUESTS.find((q) => q.id === 'q_solarys')!;
+    const qAzhurak = QUESTS.find((q) => q.id === 'q_azhurak')!;
+    const qRebirth1 = QUESTS.find((q) => q.id === 'q_rebirth_1')!;
+    const qKills = QUESTS.find((q) => q.id === 'q_kills_15')!;
+    expect(isQuestAvailableForRebirth(qSolarys, 0)).toBe(false);
+    expect(isQuestAvailableForRebirth(qAzhurak, 0)).toBe(false);
+    expect(isQuestAvailableForRebirth(qRebirth1, 0)).toBe(false);
+    expect(isQuestAvailableForRebirth(qKills, 0)).toBe(true);
+    expect(isQuestAvailableForRebirth(qSolarys, 1)).toBe(true);
+    expect(isQuestAvailableForRebirth(qAzhurak, 1)).toBe(true);
+    expect(isQuestAvailableForRebirth(qRebirth1, 1)).toBe(true);
   });
 });

@@ -2,7 +2,8 @@ import React, { useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, Pin, Search, X } from 'lucide-react';
 import { ALL_ITEMS, ITEMS } from '../data/items';
 import { CHALLENGES, getChallengeProgress } from '../data/rebirthMechanics';
-import { getQuestProgress, PETS, QUESTS } from '../data/realmSystems';
+import { canAwakenPet } from '../data/petSystems';
+import { getQuestProgress, isQuestAvailableForRebirth, PETS, QUESTS } from '../data/realmSystems';
 import { SKILLS, SKILLS_BY_CATEGORY } from '../data/skills';
 import { getMaxActivePrayers } from '../data/supportSystems';
 import { skillProgressPct } from '../data/xp';
@@ -40,7 +41,7 @@ export const Sidebar: React.FC = React.memo(() => {
   const refineStones = getOwnedQty(state, 'mat_refine_stone');
   const claimableQuests = useMemo(
     () =>
-      QUESTS.filter((qd) => !state.claimedQuests.includes(qd.id) && (!qd.rebirthReq || state.rebirthCount >= qd.rebirthReq) && getQuestProgress(state, qd) >= qd.target).length +
+      QUESTS.filter((qd) => !state.claimedQuests.includes(qd.id) && isQuestAvailableForRebirth(qd, state.rebirthCount) && getQuestProgress(state, qd) >= qd.target).length +
       CHALLENGES.filter((ch) => !(state.claimedChallenges ?? []).includes(ch.id) && (!ch.rebirthReq || state.rebirthCount >= ch.rebirthReq) && getChallengeProgress(state, ch) >= ch.target).length,
     [
       state.claimedQuests,
@@ -61,6 +62,19 @@ export const Sidebar: React.FC = React.memo(() => {
       state.activeRebirthTrials,
     ],
   );
+
+  const readyEggsCount = (state.incubatorSlots ?? []).filter((sl) => sl.eggId && sl.ready).length;
+  const readyAwakenCount = state.ownedPets.filter((pid) => {
+    const p = PETS.find((x) => x.id === pid);
+    return p ? canAwakenPet(state, p).ok : false;
+  }).length;
+  const petsBadge =
+    readyEggsCount > 0
+      ? `🥚 ${readyEggsCount}!`
+      : readyAwakenCount > 0
+        ? `✦ ${readyAwakenCount}!`
+        : `${state.ownedPets.length}/${PETS.length}`;
+  const petsBadgeClass = readyEggsCount > 0 ? 'badge-violet' : readyAwakenCount > 0 ? 'badge-gold' : 'badge-gold';
 
   const adventureItems: Array<{ id: ViewId; label: string; sprite: string; tip: string; badge?: string; badgeClass?: string }> = [
     { id: 'home', label: 'Overview', sprite: 'app_icon', tip: 'Summary dashboard, alerts, and next recommended steps (H)' },
@@ -85,7 +99,7 @@ export const Sidebar: React.FC = React.memo(() => {
     },
     { id: 'shop', label: 'Upgrade Shop', sprite: 'item_gold', tip: 'Buy permanent Gold QoL upgrades and Hunting Trophy relics' },
     { id: 'factions', label: 'Factions', sprite: 'sys_factions', tip: 'Swear an Oath to 1 of 4 Great Houses and earn permanent Rank passives' },
-    { id: 'pets', label: 'Pets', sprite: 'pet_ember_fox', tip: 'Owned pets grant permanent passive buffs & fight beside you', badge: `${state.ownedPets.length}/${PETS.length}`, badgeClass: 'badge-gold' },
+    { id: 'pets', label: 'Pets', sprite: 'pet_ember_fox', tip: 'Hatch Mystery Eggs, Awaken Bond-10 pets & fight beside companions', badge: petsBadge, badgeClass: petsBadgeClass },
     {
       id: 'quests',
       label: 'Quests',

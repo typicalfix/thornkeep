@@ -3,7 +3,7 @@ import { Swords, Trophy } from 'lucide-react';
 import { ALL_MONSTERS, WORLD_BOSSES } from '../data/combat';
 import { ALL_ITEMS, ITEMS, UNIQUE_DROP_ITEMS } from '../data/items';
 import { CHALLENGES, getChallengeProgress } from '../data/rebirthMechanics';
-import { ACHIEVEMENTS, getQuestProgress, QUESTS } from '../data/realmSystems';
+import { ACHIEVEMENTS, getQuestProgress, isQuestAvailableForRebirth, QUESTS } from '../data/realmSystems';
 import { formatNumber } from '../data/xp';
 import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../engine/gameStore';
@@ -53,34 +53,36 @@ export const QuestsCodexView: React.FC = () => {
   const hideUnlockedAchievements = Boolean(state.settings.hideUnlockedAchievements);
 
   const uniquesFound = UNIQUE_DROP_ITEMS.filter((u) => state.discoveredItems.includes(u.id)).length;
-  const eligibleQuests = QUESTS.filter((q) => !q.rebirthReq || state.rebirthCount >= q.rebirthReq);
+  const eligibleQuests = QUESTS.filter((q) => isQuestAvailableForRebirth(q, state.rebirthCount));
+  const eligibleChallenges = CHALLENGES.filter((ch) => !ch.rebirthReq || state.rebirthCount >= ch.rebirthReq);
+  const claimedEligibleQuests = eligibleQuests.filter((q) => state.claimedQuests.includes(q.id)).length;
   const readyQuestCount = eligibleQuests.filter((q) => !state.claimedQuests.includes(q.id) && getQuestProgress(state, q) >= q.target).length;
   const claimedCh = state.claimedChallenges ?? [];
-  const readyChCount = CHALLENGES.filter(
-    (ch) => !claimedCh.includes(ch.id) && (!ch.rebirthReq || state.rebirthCount >= ch.rebirthReq) && getChallengeProgress(state, ch) >= ch.target,
+  const claimedEligibleCh = eligibleChallenges.filter((ch) => claimedCh.includes(ch.id)).length;
+  const readyChCount = eligibleChallenges.filter(
+    (ch) => !claimedCh.includes(ch.id) && getChallengeProgress(state, ch) >= ch.target,
   ).length;
 
-  const filteredChallenges = CHALLENGES.filter((ch) => {
+  const filteredChallenges = eligibleChallenges.filter((ch) => {
     const done = claimedCh.includes(ch.id);
     if (hideCompletedChallenges && done) return false;
     if (chFilter === 'all') return true;
     if (chFilter === 'ready') {
-      return !done && (!ch.rebirthReq || state.rebirthCount >= ch.rebirthReq) && getChallengeProgress(state, ch) >= ch.target;
+      return !done && getChallengeProgress(state, ch) >= ch.target;
     }
     return ch.category === chFilter;
   }).sort((a, b) => {
     const aDone = claimedCh.includes(a.id);
     const bDone = claimedCh.includes(b.id);
-    const aReady = !aDone && (!a.rebirthReq || state.rebirthCount >= a.rebirthReq) && getChallengeProgress(state, a) >= a.target;
-    const bReady = !bDone && (!b.rebirthReq || state.rebirthCount >= b.rebirthReq) && getChallengeProgress(state, b) >= b.target;
+    const aReady = !aDone && getChallengeProgress(state, a) >= a.target;
+    const bReady = !bDone && getChallengeProgress(state, b) >= b.target;
     return Number(bReady) - Number(aReady) || Number(aDone) - Number(bDone);
   });
 
-  const filteredQuests = QUESTS.filter((q) => {
+  const filteredQuests = eligibleQuests.filter((q) => {
     const claimed = state.claimedQuests.includes(q.id);
     if (hideClaimedQuests && claimed && questFilter !== 'claimed') return false;
-    const unlocked = !q.rebirthReq || state.rebirthCount >= q.rebirthReq;
-    const ready = unlocked && !claimed && getQuestProgress(state, q) >= q.target;
+    const ready = !claimed && getQuestProgress(state, q) >= q.target;
     if (questFilter === 'ready') return ready;
     if (questFilter === 'active') return !claimed && !ready;
     if (questFilter === 'claimed') return claimed;
@@ -88,13 +90,11 @@ export const QuestsCodexView: React.FC = () => {
   }).sort((a, b) => {
     const aClaimed = state.claimedQuests.includes(a.id);
     const bClaimed = state.claimedQuests.includes(b.id);
-    const aUnlocked = !a.rebirthReq || state.rebirthCount >= a.rebirthReq;
-    const bUnlocked = !b.rebirthReq || state.rebirthCount >= b.rebirthReq;
-    const aReady = aUnlocked && !aClaimed && getQuestProgress(state, a) >= a.target;
-    const bReady = bUnlocked && !bClaimed && getQuestProgress(state, b) >= b.target;
+    const aReady = !aClaimed && getQuestProgress(state, a) >= a.target;
+    const bReady = !bClaimed && getQuestProgress(state, b) >= b.target;
     const aPct = Math.min(1, getQuestProgress(state, a) / Math.max(1, a.target));
     const bPct = Math.min(1, getQuestProgress(state, b) / Math.max(1, b.target));
-    return Number(bReady) - Number(aReady) || Number(aClaimed) - Number(bClaimed) || Number(bUnlocked) - Number(aUnlocked) || bPct - aPct;
+    return Number(bReady) - Number(aReady) || Number(aClaimed) - Number(bClaimed) || bPct - aPct;
   });
 
   const handleHuntSource = (sourceName: string) => {
@@ -120,8 +120,8 @@ export const QuestsCodexView: React.FC = () => {
               Track quests, permanent challenges, achievements, and hunt all {UNIQUE_DROP_ITEMS.length} monster-exclusive unique relics!
             </p>
             <div style={{ display: 'flex', gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
-              <span className="badge badge-gold tabular">Quests: {state.claimedQuests.length}/{QUESTS.length}</span>
-              <span className="badge badge-safe tabular">Challenges: {claimedCh.length}/{CHALLENGES.length}</span>
+              <span className="badge badge-gold tabular">Quests: {claimedEligibleQuests}/{eligibleQuests.length}</span>
+              <span className="badge badge-safe tabular">Challenges: {claimedEligibleCh}/{eligibleChallenges.length}</span>
               <span className="badge badge-unique tabular">★ Uniques: {uniquesFound}/{UNIQUE_DROP_ITEMS.length}</span>
               <span className="badge badge-violet tabular">Achievements: {state.unlockedAchievements.length}/{ACHIEVEMENTS.length}</span>
               <span className="badge badge-safe tabular">
@@ -138,7 +138,7 @@ export const QuestsCodexView: React.FC = () => {
         </button>
         <button type="button" className={`tab-btn ${tab === 'challenges' ? 'active' : ''}`} onClick={() => setTab('challenges')}>
           <Trophy size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-          Challenges ({claimedCh.length}/{CHALLENGES.length}){readyChCount > 0 ? ` · ${readyChCount}!` : ''}
+          Challenges ({claimedEligibleCh}/{eligibleChallenges.length}){readyChCount > 0 ? ` · ${readyChCount}!` : ''}
         </button>
         <button type="button" className={`tab-btn ${tab === 'uniques' ? 'active' : ''}`} onClick={() => setTab('uniques')}>
           ★ Unique Drops ({uniquesFound}/{UNIQUE_DROP_ITEMS.length})
@@ -151,10 +151,10 @@ export const QuestsCodexView: React.FC = () => {
         <div>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
             {([
-              ['all', `All (${QUESTS.length})`],
+              ['all', `All (${eligibleQuests.length})`],
               ['ready', `Ready (${readyQuestCount})`],
               ['active', 'In Progress'],
-              ['claimed', `Claimed (${state.claimedQuests.length})`],
+              ['claimed', `Claimed (${claimedEligibleQuests})`],
             ] as const).map(([key, label]) => (
               <button
                 key={key}
@@ -178,7 +178,7 @@ export const QuestsCodexView: React.FC = () => {
                 className="btn btn-sm btn-emerald"
                 style={{ marginLeft: 'auto' }}
                 onClick={() => {
-                  for (const q of QUESTS) {
+                  for (const q of eligibleQuests) {
                     if (!state.claimedQuests.includes(q.id) && getQuestProgress(state, q) >= q.target) {
                       claimQuest(q.id);
                     }
@@ -252,12 +252,12 @@ export const QuestsCodexView: React.FC = () => {
         <div>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
             {([
-              ['all', `All (${CHALLENGES.length})`],
+              ['all', `All (${eligibleChallenges.length})`],
               ['ready', `Ready (${readyChCount})`],
               ['combat', 'Combat'],
               ['skilling', 'Skilling'],
               ['economy', 'Economy'],
-              ['rebirth', 'Ascended (R1+)'],
+              ...(state.rebirthCount >= 1 ? ([['rebirth', 'Ascended (R1+)']] as const) : []),
             ] as const).map(([key, label]) => (
               <button
                 key={key}

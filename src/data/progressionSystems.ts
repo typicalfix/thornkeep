@@ -135,7 +135,8 @@ export function getCompanionSkillPower(
 ): number {
   const scale = 1 + (state.metaCombatLevel ?? 3) * 0.02 + Math.min(2.5, (state.rebirthCount ?? 0) * 0.15);
   const bondMult = getPetBondInfo(state.petBondXp?.[pet.id] ?? 0).bonusMult;
-  return Math.max(1, Math.floor(pet.companionSkillPower * scale * bondMult));
+  const awakenedMult = state.awakenedPets?.includes(pet.id) ? 1.3 : 1;
+  return Math.max(1, Math.floor(pet.companionSkillPower * scale * bondMult * awakenedMult));
 }
 
 export function formatCompanionSkillEffect(

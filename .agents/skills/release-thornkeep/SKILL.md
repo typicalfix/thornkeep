@@ -62,4 +62,4 @@ Follow this runbook when preparing or publishing a new release of **Thornkeep: A
    - Find and watch the `Build Linux AppImage` run for `v<ver>` (`gh.cmd run list` → `gh.cmd run watch <run-id> --exit-status`).
    - Confirm both `Thornkeep-Age-of-Embers-Portable.exe` and `Thornkeep-Age-of-Embers-Linux-x86_64.AppImage` are attached via `gh.cmd release view v<ver> -R typicalfix/thornkeep --json tagName,url,assets`.
    - Update `README.md` and the GitHub Release notes (`gh.cmd release edit`) with the exact Linux `.AppImage` byte size and SHA-256; commit and push `README.md` (`Docs: Update v<ver> Linux AppImage SHA-256`).
-   - Confirm `Post Release Notes to Discord` (`.github/workflows/discord-release-notes.yml`) fires automatically after `Build Linux AppImage` succeeds (posts silently with `flags: 4096`).
+   - Confirm `Post Release Notes to Discord` (`.github/workflows/discord-release-notes.yml`) fires automatically after `Build Linux AppImage` succeeds (posts normally with notifications enabled; `allowed_mentions: { parse: [] }` stays on).

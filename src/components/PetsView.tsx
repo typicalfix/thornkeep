@@ -1,5 +1,13 @@
 import React from 'react';
-import { HelpCircle } from 'lucide-react';
+import { Flame, HelpCircle, Sparkles } from 'lucide-react';
+import {
+  canAwakenPet,
+  createDefaultIncubatorSlots,
+  getItemTotalOwned,
+  getUnlockedIncubatorSlotCount,
+  MYSTERY_EGGS,
+  MYSTERY_EGGS_BY_ID,
+} from '../data/petSystems';
 import {
   COMPANION_SKILL_INFO,
   formatCompanionSkillEffect,
@@ -8,6 +16,7 @@ import {
   type CompanionSkillKind,
 } from '../data/progressionSystems';
 import { PETS } from '../data/realmSystems';
+import { formatDuration, formatNumber } from '../data/xp';
 import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../engine/gameStore';
 import { getEffectivePetChance } from '../engine/skillEngine';
@@ -16,17 +25,38 @@ import { Sprite } from './Sprite';
 import { Tooltip } from './Tooltip';
 
 export const PetsView: React.FC = () => {
-  const { state, setActivePet, setSecondaryPet, toggleAutoEquipPet } = useGameStore(
+  const {
+    state,
+    setActivePet,
+    setSecondaryPet,
+    toggleAutoEquipPet,
+    placeEggInIncubator,
+    warmIncubatorSlot,
+    hatchIncubatorSlot,
+    awakenPet,
+    setView,
+  } = useGameStore(
     useShallow((s) => ({
       state: s.state,
       setActivePet: s.setActivePet,
       setSecondaryPet: s.setSecondaryPet,
       toggleAutoEquipPet: s.toggleAutoEquipPet,
+      placeEggInIncubator: s.placeEggInIncubator,
+      warmIncubatorSlot: s.warmIncubatorSlot,
+      hatchIncubatorSlot: s.hatchIncubatorSlot,
+      awakenPet: s.awakenPet,
+      setView: s.setView,
     })),
   );
   const autoUnlocked = (state.qolUpgrades.qol_auto_pet ?? 0) >= 1;
   const secondSlotUnlocked = state.rebirthCount >= 3;
   const petMods = getCachedUiModifiers(state);
+  const incubatorSlots = Array.isArray(state.incubatorSlots) && state.incubatorSlots.length === 3
+    ? state.incubatorSlots
+    : createDefaultIncubatorSlots();
+  const unlockedIncubatorCount = getUnlockedIncubatorSlotCount(state);
+  const dustOwned = getItemTotalOwned(state, 'ess_ember_dust');
+  const awakenedCount = state.awakenedPets?.length ?? 0;
 
   return (
     <div>
@@ -40,6 +70,12 @@ export const PetsView: React.FC = () => {
             </p>
             <div style={{ display: 'flex', gap: 8, marginTop: 6, flexWrap: 'wrap', alignItems: 'center' }}>
               <span className="badge badge-violet tabular">Collected: {state.ownedPets.length} / {PETS.length}</span>
+              {awakenedCount > 0 && (
+                <span className="badge badge-gold tabular">✦ Awakened: {awakenedCount}</span>
+              )}
+              {(state.totalEggsHatched ?? 0) > 0 && (
+                <span className="badge badge-safe tabular">🥚 Hatched: {state.totalEggsHatched}</span>
+              )}
               {state.activePetId && (
                 <span className="badge badge-gold">
                   Primary: {PETS.find((p) => p.id === state.activePetId)?.name}
@@ -99,15 +135,176 @@ export const PetsView: React.FC = () => {
         </div>
       </div>
 
+      {/* Mystery Egg Incubator Mini-Loop */}
+      <div className="panel" style={{ marginBottom: 14, borderColor: 'rgba(196,164,250,0.4)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 10 }}>
+          <div>
+            <h2 style={{ margin: 0, fontSize: 16, color: '#d8beff' }}>🥚 Mystery Egg Incubator</h2>
+            <div style={{ fontSize: 12.5, color: 'var(--text-dim)', marginTop: 2 }}>
+              Eggs hatch in parallel online &amp; offline into <strong>6 exclusive hatchling pets</strong> or matching unowned pets (duplicates grant Bond XP + Ember Dust + Gold).
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            {MYSTERY_EGGS.map((egg) => {
+              const qty = getItemTotalOwned(state, egg.id);
+              return (
+                <span
+                  key={egg.id}
+                  className="status-chip"
+                  style={{ fontSize: 12, borderColor: `${egg.color}55`, color: qty > 0 ? egg.color : 'var(--text-muted)' }}
+                  title={`${egg.name} · Source: ${egg.sourceHint}`}
+                >
+                  <Sprite spriteKey={egg.spriteKey} size={18} />
+                  <span className="tabular">{egg.shortLabel}: {qty}</span>
+                </span>
+              );
+            })}
+            <span className="badge badge-gold tabular" style={{ fontSize: 11.5 }}>
+              Ember Dust: {formatNumber(dustOwned)}
+            </span>
+          </div>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(245px, 1fr))', gap: 10 }}>
+          {incubatorSlots.map((slot, idx) => {
+            const unlocked = idx < unlockedIncubatorCount;
+            const eggDef = slot.eggId ? MYSTERY_EGGS_BY_ID[slot.eggId] : null;
+            const pct = eggDef ? Math.min(100, (slot.elapsedMs / Math.max(1, slot.hatchTimeMs)) * 100) : 0;
+            const remMs = eggDef ? Math.max(0, slot.hatchTimeMs - slot.elapsedMs) : 0;
+            return (
+              <div
+                key={idx}
+                className={`card ${slot.ready ? 'active-card' : ''}`}
+                style={{
+                  opacity: unlocked ? 1 : 0.62,
+                  borderColor: slot.ready ? '#ffd670' : eggDef ? `${eggDef.color}66` : undefined,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12.5 }}>
+                  <strong style={{ color: slot.ready ? '#ffd670' : 'var(--text-main)' }}>
+                    Chamber #{idx + 1}
+                  </strong>
+                  <span className={`badge ${slot.ready ? 'badge-gold' : unlocked ? '' : 'badge-violet'}`} style={{ fontSize: 10.5 }}>
+                    {!unlocked
+                      ? idx === 1 ? 'Upgrade Shop' : 'Rebirth 2'
+                      : slot.ready
+                        ? 'READY!'
+                        : eggDef
+                          ? formatDuration(remMs)
+                          : 'Empty'}
+                  </span>
+                </div>
+
+                {!unlocked ? (
+                  <div style={{ fontSize: 12, color: 'var(--text-dim)', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <span>
+                      {idx === 1
+                        ? 'Unlock Ember Incubator Chamber in the Upgrade Shop (Gold, Rebirth-safe).'
+                        : 'Automatically unlocks at Rebirth Tier 2.'}
+                    </span>
+                    {idx === 1 && (
+                      <button type="button" className="btn btn-sm btn-gold" onClick={() => setView('shop')}>
+                        Open Upgrade Shop
+                      </button>
+                    )}
+                  </div>
+                ) : eggDef ? (
+                  <>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <Sprite spriteKey={eggDef.spriteKey} size={44} />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontWeight: 700, fontSize: 13, color: eggDef.color }}>{eggDef.name}</div>
+                        <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>
+                          {slot.ready ? 'Click to hatch your companion!' : `${Math.round(pct)}% incubated${slot.warmed ? ' · Warmed' : ''}`}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="bar-track" style={{ height: 7 }}>
+                      <div
+                        className="bar-fill"
+                        style={{
+                          width: `${pct}%`,
+                          background: slot.ready
+                            ? 'linear-gradient(90deg, #ffd670, #5ce09d)'
+                            : `linear-gradient(90deg, ${eggDef.color}, #f2cc76)`,
+                        }}
+                      />
+                    </div>
+                    {slot.ready ? (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-gold"
+                        onClick={() => hatchIncubatorSlot(idx)}
+                      >
+                        🥚 Hatch Egg!
+                      </button>
+                    ) : !slot.warmed ? (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        disabled={dustOwned < eggDef.warmDustCost}
+                        onClick={() => warmIncubatorSlot(idx)}
+                        title="Spend Ember Dust once per egg to cut remaining hatch time by 35%."
+                      >
+                        <Flame size={13} color="#ff9966" /> Warm (-35% · {eggDef.warmDustCost} Dust)
+                      </button>
+                    ) : (
+                      <div style={{ fontSize: 11.5, color: '#ffbe66', textAlign: 'center' }}>
+                        🔥 Warmed (-35% hatch time applied)
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                    <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Choose an egg to incubate:</div>
+                    <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                      {MYSTERY_EGGS.map((egg) => {
+                        const qty = getItemTotalOwned(state, egg.id);
+                        return (
+                          <button
+                            key={egg.id}
+                            type="button"
+                            className={`btn btn-sm ${qty > 0 ? 'btn-violet' : ''}`}
+                            disabled={qty <= 0}
+                            onClick={() => placeEggInIncubator(idx, egg.id)}
+                            style={{ fontSize: 11, padding: '4px 7px', display: 'flex', alignItems: 'center', gap: 4 }}
+                            title={`${egg.name} (${Math.round(egg.hatchTimeMs / 60_000)}m) · ${egg.sourceHint}`}
+                          >
+                            <Sprite spriteKey={egg.spriteKey} size={16} />
+                            <span>{egg.shortLabel.split(' ')[0]} ({qty})</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
       <div className="grid-actions">
         {PETS.map((pet) => {
           const owned = state.ownedPets.includes(pet.id);
+          const isAwakened = Boolean(state.awakenedPets?.includes(pet.id));
           const active = state.activePetId === pet.id;
           const isSecond = secondSlotUnlocked && state.secondaryPetId === pet.id;
           const isFullActive = active || isSecond;
           const bond = getPetBondInfo(state.petBondXp?.[pet.id] ?? 0);
+          const awkCheck = owned ? canAwakenPet(state, pet) : null;
           return (
-            <div key={pet.id} className={`card ${isFullActive ? 'active-card' : ''} ${owned ? 'rarity-epic' : ''}`} style={{ opacity: owned ? 1 : 0.72 }}>
+            <div
+              key={pet.id}
+              className={`card ${isFullActive ? 'active-card' : ''} ${owned ? 'rarity-epic' : ''}`}
+              style={{
+                opacity: owned ? 1 : 0.72,
+                borderColor: isAwakened ? '#ffd670' : undefined,
+                boxShadow: isAwakened ? '0 0 18px rgba(255,214,112,0.22)' : undefined,
+              }}
+            >
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                 <div style={{ width: 64, height: 64, borderRadius: 10, background: 'rgba(0,0,0,0.48)', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid var(--border-subtle)', flexShrink: 0 }}>
                   {owned ? (
@@ -118,17 +315,24 @@ export const PetsView: React.FC = () => {
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                    <div style={{ fontWeight: 700, color: owned ? '#d6baff' : 'var(--text-muted)' }}>
-                      {owned ? pet.name : 'Undiscovered Pet'}
+                    <div style={{ fontWeight: 700, color: isAwakened ? '#ffd670' : owned ? '#d6baff' : 'var(--text-muted)' }}>
+                      {owned ? `${isAwakened ? '✦ ' : ''}${pet.name}` : 'Undiscovered Pet'}
                     </div>
                     {owned && (
-                      <span className={`badge ${isFullActive ? 'badge-safe' : 'badge-violet'}`} style={{ fontSize: 10.5 }}>
-                        {isFullActive ? '100% Active' : '30% Aura'}
-                      </span>
+                      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                        {isAwakened && (
+                          <span className="badge badge-gold" style={{ fontSize: 10 }}>
+                            ✦ Awakened
+                          </span>
+                        )}
+                        <span className={`badge ${isFullActive ? 'badge-safe' : 'badge-violet'}`} style={{ fontSize: 10.5 }}>
+                          {isFullActive ? '100% Active' : `${isAwakened ? '40%' : '30%'} Aura`}
+                        </span>
+                      </div>
                     )}
                   </div>
                   <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>Source: {pet.sourceLabel}</div>
-                  {!owned && (() => {
+                  {!owned && pet.sourceType !== 'egg' && (() => {
                     const dry = state.petDryCounts?.[pet.id] ?? 0;
                     const isBossPet = pet.sourceType === 'boss';
                     const eff = getEffectivePetChance(pet.dropChance, petMods.petChanceMult, dry, isBossPet);
@@ -167,15 +371,16 @@ export const PetsView: React.FC = () => {
                 {owned ? (() => {
                   const info = COMPANION_SKILL_INFO[pet.companionSkillKind];
                   const scaledPower = getCompanionSkillPower(state, pet);
-                  const effectLine = formatCompanionSkillEffect(pet.companionSkillKind, scaledPower, pet.companionSkillIntervalMs);
+                  const effInterval = Math.floor(pet.companionSkillIntervalMs * (isAwakened ? 0.85 : 1));
+                  const effectLine = formatCompanionSkillEffect(pet.companionSkillKind, scaledPower, effInterval);
                   return (
                     <Tooltip
                       title={`${pet.companionSkillName} (${info.label})`}
-                      accent={info.color}
+                      accent={isAwakened ? '#ffd670' : info.color}
                       lines={[
                         info.description,
                         `Current Effect: ${effectLine}`,
-                        `Base Power: ${pet.companionSkillPower} · Bond Lv ${bond.rank} (${bond.bonusPctLabel})`,
+                        `Base Power: ${pet.companionSkillPower} · Bond Lv ${bond.rank} (${bond.bonusPctLabel})${isAwakened ? ' · ✦ Awakened (+30% Power, -15% CD)' : ''}`,
                         'Scales with Combat Level (+2%/lv), Rebirths (+15% each, cap +250%) & Pet Bond.',
                       ]}
                     >
@@ -224,6 +429,38 @@ export const PetsView: React.FC = () => {
                   </button>
                 )}
               </div>
+              {owned && !isAwakened && awkCheck && (
+                <div style={{ marginTop: 6 }}>
+                  {bond.rank >= 10 ? (
+                    <Tooltip
+                      title={`Awaken ${pet.name}`}
+                      accent="#ffd670"
+                      lines={[
+                        'Permanent Evolution (survives Rebirth):',
+                        '• +25% Passive Bonus',
+                        '• +30% Companion Skill Power & -15% Cooldown',
+                        '• 40% Inactive Collection Aura (up from 30%)',
+                        `Cost: ${formatNumber(awkCheck.cost.gold)}g · ${awkCheck.cost.dust} Ember Dust · ${awkCheck.cost.trophies} Trophies${awkCheck.cost.crystals > 0 ? ` · ${awkCheck.cost.crystals} Void Crystals` : ''}`,
+                        awkCheck.ok ? 'Ready to Awaken!' : `Missing: ${awkCheck.missing.join(', ')}`,
+                      ]}
+                    >
+                      <button
+                        type="button"
+                        className={`btn btn-sm ${awkCheck.ok ? 'btn-gold' : ''}`}
+                        style={{ width: '100%' }}
+                        disabled={!awkCheck.ok}
+                        onClick={() => awakenPet(pet.id)}
+                      >
+                        <Sparkles size={12} /> {awkCheck.ok ? 'Awaken Pet!' : `Awaken (${formatNumber(awkCheck.cost.gold)}g)`}
+                      </button>
+                    </Tooltip>
+                  ) : (
+                    <div style={{ fontSize: 11, color: 'var(--text-muted)', textAlign: 'center' }}>
+                      Awaken at Bond Lv 10 ({bond.rank}/10)
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           );
         })}

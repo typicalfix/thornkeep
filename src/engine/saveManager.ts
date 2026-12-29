@@ -1,5 +1,6 @@
 import { ITEMS } from '../data/items';
 import { createInitialContracts } from '../data/contracts';
+import { createDefaultIncubatorSlots } from '../data/petSystems';
 import { getUnlockedTitles } from '../data/titles';
 import { DEFAULT_PAINTED_HERO_CONFIG } from '../data/paintedHero';
 import { ALL_SKILL_IDS } from '../data/skills';
@@ -273,6 +274,9 @@ export function createInitialState(slot = 1, characterName = 'Wanderer', gameMod
     ownedPets: [],
     activePetId: null,
     petBondXp: {},
+    awakenedPets: [],
+    incubatorSlots: createDefaultIncubatorSlots(),
+    totalEggsHatched: 0,
     petTrinketId: null,
     qolUpgrades: {},
     huntingUpgrades: {},
@@ -615,6 +619,20 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
   if (!Array.isArray(merged.cultivatingPlots) || merged.cultivatingPlots.length === 0) {
     merged.cultivatingPlots = base.cultivatingPlots;
   }
+  if (!Array.isArray(merged.incubatorSlots) || merged.incubatorSlots.length !== 3) {
+    merged.incubatorSlots = createDefaultIncubatorSlots();
+  } else {
+    merged.incubatorSlots = merged.incubatorSlots.map((sl, idx) => ({
+      slotIndex: idx,
+      eggId: sl?.eggId === 'egg_verdant' || sl?.eggId === 'egg_ember' || sl?.eggId === 'egg_astral' ? sl.eggId : null,
+      elapsedMs: Math.max(0, Number(sl?.elapsedMs) || 0),
+      hatchTimeMs: Math.max(0, Number(sl?.hatchTimeMs) || 0),
+      ready: Boolean(sl?.ready),
+      warmed: Boolean(sl?.warmed),
+    }));
+  }
+  merged.awakenedPets = Array.isArray(parsed.awakenedPets) ? [...parsed.awakenedPets] : [];
+  merged.totalEggsHatched = Math.max(0, Math.floor(Number(parsed.totalEggsHatched) || 0));
   // Convert removed legacy rune items into Gold seamlessly on load
   const legacyRuneIds = ['mat_rune_air', 'mat_rune_fire', 'mat_rune_water', 'mat_rune_astral'];
   for (const rid of legacyRuneIds) {

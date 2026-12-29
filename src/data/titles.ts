@@ -180,6 +180,22 @@ export const HERO_TITLES: HeroTitleDef[] = [
     requirement: 'Find 10+ Emberforged or Eternal items',
     check: (s) => ((s.shinyFound ?? 0) + (s.eternalFound ?? 0)) >= 10,
   },
+  {
+    id: 'egg_whisperer',
+    label: 'Egg Whisperer',
+    category: 'collection',
+    color: '#7ee8a8',
+    requirement: 'Hatch 5 Mystery Pet Eggs',
+    check: (s) => (s.totalEggsHatched ?? 0) >= 5,
+  },
+  {
+    id: 'soulbound_sovereign',
+    label: 'Soulbound Sovereign',
+    category: 'collection',
+    color: '#ffd670',
+    requirement: 'Awaken 3 Companion Pets',
+    check: (s) => (s.awakenedPets?.length ?? 0) >= 3,
+  },
 
   // Wealth & Feats (3)
   {

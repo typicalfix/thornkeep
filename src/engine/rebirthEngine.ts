@@ -1,7 +1,6 @@
-import { WORLD_BOSSES_BY_ID } from '../data/combat';
 import { isRebirthKeptItemId, ITEMS } from '../data/items';
 import { getRebirthHeadstartLevel, REBIRTH_TRIALS_BY_ID } from '../data/rebirthMechanics';
-import { QUESTS } from '../data/realmSystems';
+import { isQuestAvailableForRebirth, QUESTS } from '../data/realmSystems';
 import { ALL_SKILL_IDS } from '../data/skills';
 import { MAX_SKILL_LEVEL, xpForLevel } from '../data/xp';
 import type { GameState } from '../types/game';
@@ -30,15 +29,7 @@ export function canRebirth(state: GameState): {
   const totalLevel = ALL_SKILL_IDS.reduce((s, sid) => s + (state.skills[sid]?.level ?? 1), 0);
   const maxSkillsCount = ALL_SKILL_IDS.filter((sid) => (state.skills[sid]?.level ?? 1) >= MAX_SKILL_LEVEL).length;
   const totalSkillsCount = ALL_SKILL_IDS.length;
-  const eligibleQuests = QUESTS.filter((q) => {
-    if (q.rebirthReq && state.rebirthCount < q.rebirthReq) return false;
-    if (q.kind === 'rebirth_count' && state.rebirthCount < q.target) return false;
-    if (q.bossId) {
-      const req = WORLD_BOSSES_BY_ID[q.bossId]?.rebirthReq ?? 0;
-      if (state.rebirthCount < req) return false;
-    }
-    return true;
-  });
+  const eligibleQuests = QUESTS.filter((q) => isQuestAvailableForRebirth(q, state.rebirthCount));
   const questsDone = eligibleQuests.filter((q) => state.claimedQuests.includes(q.id)).length;
   const questsTotal = eligibleQuests.length;
   const morvaneCleared = Boolean(state.bossFirstCleared.wb_morvane);

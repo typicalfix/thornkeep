@@ -40,6 +40,7 @@ import {
   grantPetBondXp,
   maybeRollShrineBlessing,
   recordRareHighlight,
+  rollMysteryEggDrop,
   rollPetDrop,
   rollShinyItemId,
   tryAutoEat,
@@ -985,8 +986,14 @@ function handleEnemyDefeat(
 
   if (c.mode === 'boss') {
     rollPetDrop(state, 'boss', mods, ev, rng, { bossId: enemy.id });
+    rollMysteryEggDrop(state, 'egg_astral', 0.012, mods, ev, rng);
   } else {
     rollPetDrop(state, 'combat', mods, ev, rng, { zoneId: c.zoneId });
+    if (enemy.isGuardian) {
+      rollMysteryEggDrop(state, 'egg_astral', 0.012, mods, ev, rng);
+    } else {
+      rollMysteryEggDrop(state, 'egg_ember', 0.0022, mods, ev, rng);
+    }
   }
 
   if (c.mode === 'dungeon' && c.dungeonId && c.dungeonFloor) {
@@ -1523,7 +1530,8 @@ export function tickCombat(
   // 2. Active Companion Pet Skill
   if (state.activePetId || (state.rebirthCount >= 3 && state.secondaryPetId)) {
     const primaryPet = state.activePetId ? PETS_BY_ID[state.activePetId] : null;
-    const baseInterval = primaryPet?.companionSkillIntervalMs ?? 5000;
+    const primaryAwakened = primaryPet ? Boolean(state.awakenedPets?.includes(primaryPet.id)) : false;
+    const baseInterval = Math.floor((primaryPet?.companionSkillIntervalMs ?? 5000) * (primaryAwakened ? 0.85 : 1));
     c.petCooldownProgressMs += dtMs;
     let petFires = 0;
     while (c.petCooldownProgressMs >= baseInterval && petFires < 8) {

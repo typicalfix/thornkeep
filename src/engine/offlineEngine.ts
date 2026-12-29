@@ -7,7 +7,7 @@ import type { GameState, OfflineReport } from '../types/game';
 import { tickCombat } from './combatEngine';
 import { computeModifiers } from './modifiers';
 import { AUTO_DISASSEMBLE_SPARE_ACTION_ID, parseDisassembleActionId } from './salvageEngine';
-import { createEmptyTickEvents, resolveAgilityTrialRun, tickCultivatingPlots, tickSkillTask } from './skillEngine';
+import { createEmptyTickEvents, resolveAgilityTrialRun, tickCultivatingPlots, tickIncubatorSlots, tickSkillTask } from './skillEngine';
 
 function createFastRng(seed: number): () => number {
   let s = seed >>> 0;
@@ -122,6 +122,7 @@ export function simulateOfflineProgress(
           // Player died mid-chunk — continue decrementing shared timers & farming plots for remaining sub-time!
           tickSharedOfflineTimers(state, subDt);
           tickCultivatingPlots(state, subDt, getMods(simNow), ev, rng);
+          tickIncubatorSlots(state, subDt, ev);
           continue;
         }
         tickSharedOfflineTimers(state, subDt);
@@ -131,6 +132,7 @@ export function simulateOfflineProgress(
           died = true;
         }
         tickCultivatingPlots(state, subDt, mods, ev, rng);
+        tickIncubatorSlots(state, subDt, ev);
       }
     } else if (state.activeTask) {
       // Sub-step skilling in <=15s slices (and split exactly at frenzy boundary) so Frenzy never loops 100% uptime!
@@ -141,6 +143,7 @@ export function simulateOfflineProgress(
         if (!state.activeTask) {
           tickSharedOfflineTimers(state, rem);
           tickCultivatingPlots(state, rem, getMods(simNow), ev, rng);
+          tickIncubatorSlots(state, rem, ev);
           break;
         }
         let subDt = Math.min(rem, 15_000);
@@ -150,6 +153,7 @@ export function simulateOfflineProgress(
         const mods = getMods(simNow);
         const prevSoundsLen = ev.sounds.length;
         tickSkillTask(state, subDt, mods, ev, rng);
+        tickIncubatorSlots(state, subDt, ev);
         // Firemaking/phoenixWard cooldown still tick outside tickSkillTask
         if ((state.phoenixWardCooldownMs ?? 0) > 0) {
           state.phoenixWardCooldownMs = Math.max(0, (state.phoenixWardCooldownMs ?? 0) - subDt);
@@ -176,6 +180,7 @@ export function simulateOfflineProgress(
     } else {
       tickSharedOfflineTimers(state, stepMs);
       tickCultivatingPlots(state, stepMs, getMods(simNow), ev, rng);
+      tickIncubatorSlots(state, stepMs, ev);
     }
 
     state.totalPlaytimeMs += stepMs;
@@ -201,6 +206,7 @@ export function simulateOfflineProgress(
     petsFound: ev.petsFound,
     died,
     farmHarvests: ev.farmHarvests,
+    eggsReady: ev.eggsReady,
     sovereignSealsGained: ev.sovereignSealsGained,
     autoSoldCount: ev.autoSoldCount,
     autoSoldGold: ev.autoSoldGold,

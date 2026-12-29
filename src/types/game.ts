@@ -684,6 +684,17 @@ export interface FactionDef {
   }>;
 }
 
+export type EggTierId = 'egg_verdant' | 'egg_ember' | 'egg_astral';
+
+export interface IncubatorSlotState {
+  slotIndex: number;
+  eggId: EggTierId | null;
+  elapsedMs: number;
+  hatchTimeMs: number;
+  ready: boolean;
+  warmed?: boolean;
+}
+
 export interface PetDef {
   id: string;
   name: string;
@@ -691,7 +702,7 @@ export interface PetDef {
   sourceSkill?: SkillId;
   sourceZoneId?: string;
   sourceBossId?: string;
-  sourceType: 'skill' | 'combat' | 'dungeon' | 'boss';
+  sourceType: 'skill' | 'combat' | 'dungeon' | 'boss' | 'egg';
   dropChance: number;
   spriteKey: string;
   spriteFilter?: string;
@@ -949,6 +960,7 @@ export interface OfflineReport {
   petsFound: string[];
   died: boolean;
   farmHarvests: number;
+  eggsReady?: number;
   sovereignSealsGained: number;
   autoSoldCount: number;
   autoSoldGold: number;
@@ -1246,6 +1258,9 @@ export interface GameState {
   ownedPets: string[];
   activePetId: string | null;
   petBondXp?: Record<string, number>;
+  awakenedPets?: string[];
+  incubatorSlots?: IncubatorSlotState[];
+  totalEggsHatched?: number;
   petTrinketId: string | null;
   qolUpgrades: Record<string, number>;
   huntingUpgrades: Record<string, number>;

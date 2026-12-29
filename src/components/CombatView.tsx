@@ -433,25 +433,30 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
               )}
               {activePet && (() => {
                 const pInfo = COMPANION_SKILL_INFO[activePet.companionSkillKind];
-                const pEff = formatCompanionSkillEffect(activePet.companionSkillKind, getCompanionSkillPower(state, activePet), activePet.companionSkillIntervalMs);
+                const pAwk = Boolean(state.awakenedPets?.includes(activePet.id));
+                const pInterval = Math.floor(activePet.companionSkillIntervalMs * (pAwk ? 0.85 : 1));
+                const pEff = formatCompanionSkillEffect(activePet.companionSkillKind, getCompanionSkillPower(state, activePet), pInterval);
                 const sLines = secondaryPet
-                  ? [
-                      `2nd: ${secondaryPet.name} — ${secondaryPet.companionSkillName} (${COMPANION_SKILL_INFO[secondaryPet.companionSkillKind].label})`,
-                      formatCompanionSkillEffect(secondaryPet.companionSkillKind, getCompanionSkillPower(state, secondaryPet), secondaryPet.companionSkillIntervalMs),
-                    ]
+                  ? (() => {
+                      const sAwk = Boolean(state.awakenedPets?.includes(secondaryPet.id));
+                      return [
+                        `2nd: ${sAwk ? '✦ ' : ''}${secondaryPet.name} — ${secondaryPet.companionSkillName} (${COMPANION_SKILL_INFO[secondaryPet.companionSkillKind].label})`,
+                        formatCompanionSkillEffect(secondaryPet.companionSkillKind, getCompanionSkillPower(state, secondaryPet), pInterval),
+                      ];
+                    })()
                   : [];
                 return (
                   <Tooltip
-                    title={`🐾 ${activePet.name}`}
-                    accent={pInfo.color}
+                    title={`🐾 ${pAwk ? '✦ ' : ''}${activePet.name}${pAwk ? ' (Awakened)' : ''}`}
+                    accent={pAwk ? '#ffd670' : pInfo.color}
                     lines={[
                       `${activePet.companionSkillName} (${pInfo.label} · ${pInfo.short}): ${pEff}`,
                       pInfo.description,
                       ...sLines,
                     ]}
                   >
-                    <div style={{ fontSize: 11, color: '#c4a4fa', fontWeight: 700, marginTop: 3, cursor: 'help' }}>
-                      🐾 {activePet.name}{secondaryPet ? ` · ${secondaryPet.name}` : ''}
+                    <div style={{ fontSize: 11, color: pAwk ? '#ffd670' : '#c4a4fa', fontWeight: 700, marginTop: 3, cursor: 'help' }}>
+                      🐾 {pAwk ? '✦ ' : ''}{activePet.name}{secondaryPet ? ` · ${secondaryPet.name}` : ''}
                     </div>
                   </Tooltip>
                 );
@@ -570,11 +575,13 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
             )}
             {activePet && (() => {
               const pInfo = COMPANION_SKILL_INFO[activePet.companionSkillKind];
-              const pEff = formatCompanionSkillEffect(activePet.companionSkillKind, getCompanionSkillPower(state, activePet), activePet.companionSkillIntervalMs);
+              const pAwk = Boolean(state.awakenedPets?.includes(activePet.id));
+              const pInterval = Math.floor(activePet.companionSkillIntervalMs * (pAwk ? 0.85 : 1));
+              const pEff = formatCompanionSkillEffect(activePet.companionSkillKind, getCompanionSkillPower(state, activePet), pInterval);
               return (
                 <Tooltip
-                  title={`Companion: ${activePet.name}`}
-                  accent={pInfo.color}
+                  title={`Companion: ${pAwk ? '✦ ' : ''}${activePet.name}${pAwk ? ' (Awakened)' : ''}`}
+                  accent={pAwk ? '#ffd670' : pInfo.color}
                   lines={[
                     `${activePet.companionSkillName} (${pInfo.label} · ${pInfo.short})`,
                     pEff,
@@ -582,8 +589,8 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                   ]}
                 >
                   <div style={{ textAlign: 'center', cursor: 'help' }}>
-                    <Sprite spriteKey={activePet.spriteKey} filter={activePet.spriteFilter} size={54} style={{ filter: activePet.spriteFilter ? `${activePet.spriteFilter} drop-shadow(0 4px 12px rgba(149,100,237,0.75))` : 'drop-shadow(0 4px 12px rgba(149,100,237,0.75))' }} />
-                    <div style={{ fontSize: 12, color: '#c4a4fa', fontWeight: 700 }}>{activePet.name}</div>
+                    <Sprite spriteKey={activePet.spriteKey} filter={activePet.spriteFilter} size={54} style={{ filter: activePet.spriteFilter ? `${activePet.spriteFilter} drop-shadow(0 4px 12px ${pAwk ? 'rgba(255,214,112,0.85)' : 'rgba(149,100,237,0.75)'})` : `drop-shadow(0 4px 12px ${pAwk ? 'rgba(255,214,112,0.85)' : 'rgba(149,100,237,0.75)'})` }} />
+                    <div style={{ fontSize: 12, color: pAwk ? '#ffd670' : '#c4a4fa', fontWeight: 700 }}>{pAwk ? '✦ ' : ''}{activePet.name}</div>
                   </div>
                 </Tooltip>
               );

@@ -748,6 +748,7 @@ const ITEM_LIST: ItemDef[] = [
       { itemId: 'tool_pick_iron', min: 1, max: 1, weight: 4 },
       { itemId: 'ruby_ring', min: 1, max: 1, weight: 3 },
       { itemId: 'ring_greedy_goblin', min: 1, max: 1, weight: 3 },
+      { itemId: 'egg_verdant', min: 1, max: 1, weight: 3 },
     ],
   },
   {
@@ -793,6 +794,7 @@ const ITEM_LIST: ItemDef[] = [
       { itemId: 'emerald_ring', min: 1, max: 1, weight: 4 },
       { itemId: 'tool_pick_steel', min: 1, max: 1, weight: 3 },
       { itemId: 'shadow_ring', min: 1, max: 1, weight: 3 },
+      { itemId: 'egg_verdant', min: 1, max: 1, weight: 4 },
     ],
   },
   {
@@ -836,6 +838,7 @@ const ITEM_LIST: ItemDef[] = [
       { itemId: 'sk_hunt_legs', min: 1, max: 1, weight: 1.8 },
       { itemId: 'sk_hunt_offhand', min: 1, max: 1, weight: 1.2 },
       { itemId: 'tool_pick_runite', min: 1, max: 1, weight: 3 },
+      { itemId: 'egg_ember', min: 1, max: 1, weight: 4 },
     ],
   },
   {
@@ -861,6 +864,7 @@ const ITEM_LIST: ItemDef[] = [
       { itemId: 'obsidian_shield', min: 1, max: 1, weight: 3 },
       { itemId: 'void_helm', min: 1, max: 1, weight: 3 },
       { itemId: 'void_amulet', min: 1, max: 1, weight: 3 },
+      { itemId: 'egg_astral', min: 1, max: 1, weight: 4 },
       { itemId: 'void_greatsword', min: 1, max: 1, weight: 2 },
       { itemId: 'void_bow', min: 1, max: 1, weight: 2 },
       { itemId: 'emberwood_bow', min: 1, max: 1, weight: 2.5 },
@@ -1263,6 +1267,11 @@ const ITEM_LIST: ItemDef[] = [
   { id: 'sk_hunt_body', name: 'Trailstrider Harness', kind: 'armor', rarity: 'uncommon', value: 720, slot: 'body', setId: 'sk_strider', isSkillingGear: true, levelReq: 25, skillReq: 'agility', description: 'Skilling gear: +8% Trap Dodge, +10% Trophies & +5% XP.', spriteKey: 'item_tunic', spriteFilter: T_FILTERS.emerald, modifiers: { agilityDodgePct: 8, huntingTrophyPct: 10, skillXpPct: { hunting: 5, agility: 5 } } },
   { id: 'sk_hunt_legs', name: 'Trailstrider Striders', kind: 'armor', rarity: 'uncommon', value: 580, slot: 'legs', setId: 'sk_strider', isSkillingGear: true, levelReq: 22, skillReq: 'agility', description: 'Skilling gear: +6% Trap Dodge, +8% Trophies & -5% Interval.', spriteKey: 'item_legs', spriteFilter: T_FILTERS.emerald, modifiers: { agilityDodgePct: 6, huntingTrophyPct: 8, skillIntervalReductionPct: { hunting: 5, agility: 5 } } },
   { id: 'sk_hunt_offhand', name: "Tracker's Lantern", kind: 'armor', rarity: 'rare', value: 840, slot: 'offhand', setId: 'sk_strider', isSkillingGear: true, levelReq: 30, skillReq: 'hunting', description: 'Skilling offhand: +12% Hunting Trophies & +6% Pet Chance.', spriteKey: 'item_gem', spriteFilter: T_FILTERS.emerald, modifiers: { huntingTrophyPct: 12, petChancePct: 6 } },
+
+  // ============ MYSTERY PET EGGS (Hatchable in Pets → Incubator) ============
+  { id: 'egg_verdant', name: 'Verdant Mystery Egg', kind: 'material', rarity: 'rare', value: 1500, description: 'A moss-bound egg humming with forest vitality. Hatch in Pets (15m) for an exclusive Verdant hatchling or matching Wild Pet.', spriteKey: 'item_egg_verdant' },
+  { id: 'egg_ember', name: 'Ember Mystery Egg', kind: 'material', rarity: 'epic', value: 4500, description: 'A cracked obsidian egg radiating furnace heat. Hatch in Pets (45m) for an exclusive Ember hatchling or matching Wild Pet.', spriteKey: 'item_egg_ember' },
+  { id: 'egg_astral', name: 'Astral Mystery Egg', kind: 'material', rarity: 'mythic', value: 14000, description: 'A crystalline cosmic egg pulsing with starlight. Hatch in Pets (2h) for an exclusive Astral hatchling or matching Boss Pet.', spriteKey: 'item_egg_astral' },
 
   // ============ LUCKY-EXCLUSIVE RELICS (Shared Lucky Drop Table Only!) ============
   { id: 'lucky_clover_charm', name: 'Clover Ember Charm', kind: 'accessory', rarity: 'legendary', value: 18500, slot: 'amulet', isLuckyRelic: true, description: 'Rare Lucky Table relic. +8% Drop Rate, +10% Gold & +6% Pet Chance.', spriteKey: 'item_amulet', spriteFilter: T_FILTERS.emerald, modifiers: { dropRatePct: 8, goldPct: 10, petChancePct: 6 } },

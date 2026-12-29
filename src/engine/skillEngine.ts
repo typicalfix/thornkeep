@@ -29,12 +29,14 @@ import {
   getEffectiveChestDropChance,
   GLOBAL_XP_PACE,
 } from './modifiers';
+import { createDefaultIncubatorSlots, MYSTERY_EGGS_BY_ID } from '../data/petSystems';
 import type {
   ActionDef,
   AdventureLogEntry,
   AgilityStance,
   CombatStyle,
   ComputedModifiers,
+  EggTierId,
   EquipmentSlot,
   GameState,
   NonCombatSkillId,
@@ -56,6 +58,7 @@ export interface TickEvents {
   rareHighlights: string[];
   petsFound: string[];
   farmHarvests: number;
+  eggsReady: number;
   notifications: Array<{ title: string; body?: string; tone: 'gold' | 'emerald' | 'violet' | 'crimson' | 'info'; spriteKey?: string }>;
   logEntries: Array<{ category: AdventureLogEntry['category']; title: string; body?: string; tone: AdventureLogEntry['tone']; spriteKey?: string }>;
   sounds: Array<'tick' | 'levelup' | 'loot' | 'pet' | 'hit' | 'crit' | 'death' | 'heal' | 'chest' | 'rebirth' | 'pinnacle'>;
@@ -76,6 +79,7 @@ export function createEmptyTickEvents(): TickEvents {
     rareHighlights: [],
     petsFound: [],
     farmHarvests: 0,
+    eggsReady: 0,
     notifications: [],
     logEntries: [],
     sounds: [],
@@ -1018,6 +1022,61 @@ export function getEffectivePetChance(
   return { baseEffective, pityMult, finalChance, expected };
 }
 
+export function rollMysteryEggDrop(
+  state: GameState,
+  eggId: EggTierId,
+  baseChance: number,
+  mods: ComputedModifiers,
+  ev: TickEvents,
+  rng: () => number,
+): boolean {
+  const egg = MYSTERY_EGGS_BY_ID[eggId];
+  if (!egg) return false;
+  const eff = Math.min(0.06, baseChance * mods.petChanceMult);
+  if (rng() < eff) {
+    addItemToBank(state, eggId, 1, ev);
+    ev.sounds.push('pet');
+    ev.notifications.push({
+      title: `🥚 Mystery Egg Found: ${egg.name}!`,
+      body: 'Open Pets to place it in your Incubator.',
+      tone: 'violet',
+      spriteKey: egg.spriteKey,
+    });
+    ev.logEntries.push({
+      category: 'drop',
+      title: `🥚 Mystery Egg Found: ${egg.name}`,
+      body: `${(eff * 100).toFixed(2)}% chance · Hatch in Pets → Incubator`,
+      tone: 'violet',
+      spriteKey: egg.spriteKey,
+    });
+    return true;
+  }
+  return false;
+}
+
+export function tickIncubatorSlots(state: GameState, dtMs: number, ev: TickEvents): void {
+  if (!Array.isArray(state.incubatorSlots) || state.incubatorSlots.length === 0) {
+    state.incubatorSlots = createDefaultIncubatorSlots();
+  }
+  for (const slot of state.incubatorSlots) {
+    if (!slot.eggId || slot.ready) continue;
+    slot.elapsedMs += dtMs;
+    if (slot.elapsedMs >= slot.hatchTimeMs) {
+      slot.elapsedMs = slot.hatchTimeMs;
+      slot.ready = true;
+      ev.eggsReady += 1;
+      const egg = MYSTERY_EGGS_BY_ID[slot.eggId];
+      ev.sounds.push('pet');
+      ev.notifications.push({
+        title: '🥚 Mystery Egg Ready to Hatch!',
+        body: `Open Pets to hatch your ${egg?.name ?? 'Mystery Egg'}.`,
+        tone: 'violet',
+        spriteKey: egg?.spriteKey ?? 'item_egg_verdant',
+      });
+    }
+  }
+}
+
 export function rollPetDrop(
   state: GameState,
   sourceType: 'skill' | 'combat' | 'boss',
@@ -1203,6 +1262,7 @@ export function harvestPlotInternal(
     skillId: 'cultivating',
     baseChanceOverride: getFarmingPetBaseChance(seed.growTimeMs ?? 60_000),
   });
+  rollMysteryEggDrop(state, 'egg_verdant', 0.012, mods, ev, rng);
   ev.farmHarvests += 1;
   ev.sounds.push('loot');
 
@@ -1645,6 +1705,7 @@ function runSingleStandardAction(
 
   consumeEquippedPotionCharge(state);
   rollPetDrop(state, 'skill', mods, ev, rng, { skillId });
+  rollMysteryEggDrop(state, 'egg_verdant', 0.0018, mods, ev, rng);
   return true;
 }
 
@@ -1998,6 +2059,7 @@ export function resolveAgilityTrialRun(
     }
     consumeEquippedPotionCharge(state, ev);
     rollPetDrop(state, 'skill', mods, ev, rng, { skillId: 'agility' });
+    rollMysteryEggDrop(state, 'egg_verdant', 0.0025, mods, ev, rng);
     return true;
   }
 

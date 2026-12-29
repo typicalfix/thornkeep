@@ -1,3 +1,4 @@
+import { WORLD_BOSSES_BY_ID } from './combat';
 import type {
   AchievementDef,
   CharacterOriginDef,
@@ -260,6 +261,13 @@ export const PETS: PetDef[] = [
   { id: 'pet_malakor', name: 'Caldera Wyrmling', sourceLabel: 'Malakor, Ashen Worldeater', sourceBossId: 'boss_malakor', sourceType: 'boss', dropChance: 0.01, spriteKey: 'pet_cinder_drake', spriteFilter: 'contrast(1.3) saturate(2.1) hue-rotate(-14deg)', passiveLabel: '+12% Boss Damage, +12% Smithing Masterwork & +10% Gold', passiveModifiers: { bossDamagePct: 12, skillMasterworkPct: { smithing: 12 }, goldPct: 10 }, companionSkillName: 'Caldera Fang', companionSkillKind: 'strike', companionSkillIntervalMs: 3100, companionSkillPower: 320 },
   { id: 'pet_nyxara', name: 'Veilshade Moth', sourceLabel: 'Nyxara, Sovereign of the Veil', sourceBossId: 'boss_nyxara', sourceType: 'boss', dropChance: 0.01, spriteKey: 'pet_crystal_moth', spriteFilter: 'hue-rotate(255deg) saturate(2.4) brightness(1.15)', passiveLabel: '+12% Crit Damage, +10% Drop Rate & +12% Heisting XP', passiveModifiers: { critDamagePct: 12, dropRatePct: 10, skillXpPct: { thieving: 12 } }, companionSkillName: 'Eclipse Volley', companionSkillKind: 'hex', companionSkillIntervalMs: 3000, companionSkillPower: 315 },
   { id: 'pet_aurelion', name: 'Chrono Seraph', sourceLabel: 'Aurelion, Eternal Chronomancer', sourceBossId: 'boss_aurelion', sourceType: 'boss', dropChance: 0.01, spriteKey: 'pet_mini_phoenix', spriteFilter: 'hue-rotate(38deg) saturate(2.8) brightness(1.3)', passiveLabel: '+14% Global XP, +10% Boss Damage & +12% Alchemy Masterwork', passiveModifiers: { globalXpPct: 14, bossDamagePct: 10, skillMasterworkPct: { alchemy: 12 } }, companionSkillName: 'Aeon Pulse', companionSkillKind: 'mend', companionSkillIntervalMs: 3400, companionSkillPower: 330 },
+  // 6 Egg-Exclusive Mystery Hatchling Pets
+  { id: 'pet_bramble_sprite', name: 'Bramble Sprite', sourceLabel: 'Verdant Mystery Egg', sourceType: 'egg', dropChance: 0, spriteKey: 'pet_moss_stag', spriteFilter: 'hue-rotate(32deg) saturate(1.85) brightness(1.2)', passiveLabel: '+10% Double Loot, +10% Global XP & +8% Harvest Yield', passiveModifiers: { doublingPct: 10, globalXpPct: 10, farmYieldPct: 8 }, companionSkillName: 'Verdant Pulse', companionSkillKind: 'mend', companionSkillIntervalMs: 4400, companionSkillPower: 54 },
+  { id: 'pet_brook_otter', name: 'Brook Otter', sourceLabel: 'Verdant Mystery Egg', sourceType: 'egg', dropChance: 0, spriteKey: 'pet_abyssal_crab', spriteFilter: 'hue-rotate(140deg) saturate(1.9) brightness(1.22)', passiveLabel: '+12% Fishing & Cooking XP, +12% Food Healing & -6% Global Interval', passiveModifiers: { skillXpPct: { fishing: 12, cooking: 12 }, foodHealingPct: 12, intervalReductionPct: 6 }, companionSkillName: 'Tide Shell', companionSkillKind: 'aegis', companionSkillIntervalMs: 5200, companionSkillPower: 58 },
+  { id: 'pet_ash_hound', name: 'Ashfang Pup', sourceLabel: 'Ember Mystery Egg', sourceType: 'egg', dropChance: 0, spriteKey: 'pet_bone_pup', spriteFilter: 'sepia(0.55) hue-rotate(-28deg) saturate(2.5) brightness(1.18)', passiveLabel: '+10% Melee & Ranged DMG, +6% Crit & +12% Bounty Marks', passiveModifiers: { meleeDamagePct: 10, rangedDamagePct: 10, critChancePct: 6, slayerCoinsPct: 12 }, companionSkillName: 'Cinder Snap', companionSkillKind: 'strike', companionSkillIntervalMs: 3500, companionSkillPower: 96 },
+  { id: 'pet_pyre_beetle', name: 'Pyre Scarab', sourceLabel: 'Ember Mystery Egg', sourceType: 'egg', dropChance: 0, spriteKey: 'pet_golden_scarab', spriteFilter: 'hue-rotate(-32deg) saturate(2.4) brightness(1.18)', passiveLabel: '+12% Masterwork, +15% Gold & +2.5% DR', passiveModifiers: { masterworkPct: 12, goldPct: 15, damageReductionPct: 2.5 }, companionSkillName: 'Magma Carapace', companionSkillKind: 'aegis', companionSkillIntervalMs: 4800, companionSkillPower: 92 },
+  { id: 'pet_starlight_fox', name: 'Starlight Kitsune', sourceLabel: 'Astral Mystery Egg', sourceType: 'egg', dropChance: 0, spriteKey: 'pet_ember_fox', spriteFilter: 'hue-rotate(220deg) saturate(2.5) brightness(1.32)', passiveLabel: '+14% Magic DMG, +12% Drop Rate & +14% Global XP', passiveModifiers: { magicDamagePct: 14, dropRatePct: 12, globalXpPct: 14 }, companionSkillName: 'Starfire Lance', companionSkillKind: 'hex', companionSkillIntervalMs: 3400, companionSkillPower: 175 },
+  { id: 'pet_nebula_wyrm', name: 'Nebula Wyrmling', sourceLabel: 'Astral Mystery Egg', sourceType: 'egg', dropChance: 0, spriteKey: 'pet_cinder_drake', spriteFilter: 'hue-rotate(245deg) saturate(2.6) brightness(1.28)', passiveLabel: '+14% Boss DMG, +10% Crit DMG & +10% Pet Chance', passiveModifiers: { bossDamagePct: 14, critDamagePct: 10, petChancePct: 10 }, companionSkillName: 'Nova Fang', companionSkillKind: 'strike', companionSkillIntervalMs: 3200, companionSkillPower: 195 },
 ];
 
 export const PETS_BY_ID: Record<string, PetDef> = Object.fromEntries(PETS.map((p) => [p.id, p]));
@@ -288,6 +296,7 @@ export const SHOP_UPGRADES: ShopUpgradeDef[] = [
   { id: 'qol_auto_salvage', store: 'qol', name: "Runesmith's Crucible", description: 'Automatically salvages newly looted spare gear into universal Ember Dust, Refinement Stones/Void Crystals, small Gold, and 40% Salvaging XP using your custom rules (never salvages locked, equipped, or ∞ Eternal items).', baseCost: 5800, costScale: 1, maxLevel: 1, currency: 'gold', effectLabel: 'Unlocks Configurable Auto-Salvage' },
   { id: 'qol_salvage_mastery', store: 'qol', name: 'Master Crucible', description: 'Improves all manual and automatic Salvaging yields (+10% Ember Dust yield & +5% Upgrade Stone/Crystal odds per rank).', baseCost: 11500, costScale: 3.1, maxLevel: 3, currency: 'gold', effectLabel: '+10% Ember Dust & +5% Upgrade Odds / lv' },
   { id: 'qol_auto_equip_best', store: 'qol', name: 'Armory Attendant', description: 'Automatically equips stronger wearable style-matched gear into Sets #1–#3 when looted or crafted (never overrides locked slots, ∞ Eternal / ❖ Pinnacle downgrades, #4 Flex, or #5 Skilling).', baseCost: 18000, costScale: 1, maxLevel: 1, currency: 'gold', effectLabel: 'Auto-Equip Best Style Gear' },
+  { id: 'qol_incubator_slot', store: 'qol', name: 'Ember Incubator Chamber', description: 'Unlocks a 2nd Mystery Egg Incubator slot in the Pets screen so you can hatch two eggs simultaneously (3rd slot unlocks at Rebirth 2).', baseCost: 15000, costScale: 1, maxLevel: 1, currency: 'gold', effectLabel: '+1 Incubator Slot' },
   { id: 'qol_auto_skilling_gear', store: 'qol', name: "Artisan's Wardrobe", description: 'Automatically equips the matching Skilling Outfit, Skillcape, and best utility accessories into Loadout #5 (Skilling) and activates Set #5 whenever you train a non-combat skill (requires Loadout #5 via Armory Loadouts).', baseCost: 14000, costScale: 1, maxLevel: 1, currency: 'gold', effectLabel: 'Auto-Equip Matching Skilling Set on Skill Start' },
   { id: 'qol_auto_quick_dash', store: 'qol', name: 'Auto-Dash Reflex', description: 'Automatically triggers Acrobatics Quick Dash while running Shadow Trials. Rank 1: every 8s · Rank 2: every 6s · Rank 3: every 4s (instant off cooldown).', baseCost: 10000, costScale: 2.9, maxLevel: 3, currency: 'gold', effectLabel: 'Auto Quick Dash (8s / 6s / 4s)' },
   { id: 'qol_slot_empower', store: 'qol', name: 'Runeforged Arsenal', description: 'Unlocks permanent Equipment Slot Empowering (Lv 0 → 10) inside Upgrade Forge! Each rank grants +2% base stats to ANY item worn in that slot — survives Rebirth!', baseCost: 26000, costScale: 1, maxLevel: 1, currency: 'gold', effectLabel: 'Unlocks Slot Empowering (Rebirth-Safe)' },
@@ -451,6 +460,16 @@ export const QUESTS: QuestDef[] = [
   { id: 'q_rebirth_3', title: 'Twin Soul Awakened', description: 'Complete your 3rd Rebirth Ascension.', kind: 'rebirth_count', target: 3, rewardGold: 120000, rewardItems: [{ itemId: 'chest_void', qty: 5 }], rewardRebirthShards: 85 },
   { id: 'q_rebirth_5', title: 'Transcendent Flame', description: 'Complete your 5th Rebirth Ascension.', kind: 'rebirth_count', target: 5, rewardGold: 280000, rewardItems: [{ itemId: 'chest_void', qty: 8 }, { itemId: 'mat_void_crystal', qty: 12 }], rewardRebirthShards: 150 },
 ];
+
+export function isQuestAvailableForRebirth(q: QuestDef, rebirthCount: number): boolean {
+  if (q.rebirthReq && rebirthCount < q.rebirthReq) return false;
+  if (q.kind === 'rebirth_count' && rebirthCount < q.target) return false;
+  if (q.bossId) {
+    const req = WORLD_BOSSES_BY_ID[q.bossId]?.rebirthReq ?? 0;
+    if (rebirthCount < req) return false;
+  }
+  return true;
+}
 
 export function getQuestProgress(state: {
   skills: Record<string, { level: number }>;

@@ -228,6 +228,9 @@ export const SPRITE_PATHS: Record<string, string> = {
   item_rune: './assets/sprites/items/item_rune.webp',
   item_gem: './assets/sprites/items/item_gem.webp',
   item_chest: './assets/sprites/items/item_chest.webp',
+  item_egg_verdant: './assets/sprites/items/item_egg_verdant.webp',
+  item_egg_ember: './assets/sprites/items/item_egg_ember.webp',
+  item_egg_astral: './assets/sprites/items/item_egg_astral.webp',
   item_void_crystal: './assets/sprites/items/item_void_crystal.webp',
   item_gold: './assets/sprites/items/item_gold.webp',
 };

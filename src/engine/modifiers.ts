@@ -529,16 +529,18 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     }
   }
 
-  // 8. Owned Pets — Active Companion(s) grant 100%; inactive owned pets grant 30% Collection Aura!
+  // 8. Owned Pets — Active Companion(s) grant 100%; inactive owned pets grant 30% (40% Awakened!) Collection Aura!
   const activePetSet = new Set<string>();
   if (state.activePetId) activePetSet.add(state.activePetId);
   if (state.rebirthCount >= 3 && state.secondaryPetId) activePetSet.add(state.secondaryPetId);
   for (const petId of state.ownedPets) {
     const pet = PETS_BY_ID[petId];
     if (!pet) continue;
+    const isAwakened = Boolean(state.awakenedPets?.includes(petId));
     const bondMult = getPetBondInfo(state.petBondXp?.[petId] ?? 0).bonusMult;
-    const petAuraMult = activePetSet.has(petId) ? 1.0 : 0.3;
-    merge(acc, pet.passiveModifiers, bondMult * petAuraMult);
+    const awakenedPassiveMult = isAwakened ? 1.25 : 1.0;
+    const petAuraMult = activePetSet.has(petId) ? 1.0 : (isAwakened ? 0.4 : 0.3);
+    merge(acc, pet.passiveModifiers, bondMult * awakenedPassiveMult * petAuraMult);
   }
 
   // 9. Active Prayers / Blessings (Combat + Skilling vows, clamped to slot cap!)
@@ -968,11 +970,13 @@ export function computeStatBreakdown(state: GameState, nowMs = Date.now()): Stat
   for (const petId of state.ownedPets) {
     const pet = PETS_BY_ID[petId];
     if (!pet) continue;
+    const isAwakened = Boolean(state.awakenedPets?.includes(petId));
     const bondMult = getPetBondInfo(state.petBondXp?.[petId] ?? 0).bonusMult;
+    const awakenedPassiveMult = isAwakened ? 1.25 : 1.0;
     const isAct = activePetSet.has(petId);
     if (isAct) activePetCount += 1;
     else inactivePetCount += 1;
-    addBundleToRow(rPets, pet.passiveModifiers, bondMult * (isAct ? 1.0 : 0.3));
+    addBundleToRow(rPets, pet.passiveModifiers, bondMult * awakenedPassiveMult * (isAct ? 1.0 : (isAwakened ? 0.4 : 0.3)));
   }
 
   for (const [fid, def] of Object.entries(FACTIONS)) {

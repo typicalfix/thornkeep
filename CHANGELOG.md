@@ -4,6 +4,23 @@ All notable changes to **Thornkeep: Age of Embers** are documented here. Release
 
 ---
 
+## [2.7.3-beta] — 2026-12-29
+
+> **Mystery Pet Eggs, 3-Slot Incubator, Pet Awakening, Cleaner Pre-Rebirth Quests & Normal Discord Alerts:** Introduces **Verdant**, **Ember**, and **Astral** Mystery Pet Eggs with a real-time & offline Incubator, **6 new Egg-Exclusive Hatchling pets** (36 total), permanent **Pet Awakening** (Bond Lv 5+), **2 new Hero Titles** (26 total), hides Rebirth-locked Quests & Challenges until eligible, and unsilences Discord release notifications.
+
+### Highlights
+- **Mystery Pet Eggs & 3-Slot Incubator:** Find **Verdant** (Skilling, Farming & Acrobatics), **Ember** (Combat Zones), and **Astral** (World Bosses & Dungeon Guardians) Mystery Eggs — plus bonus chances from all 4 chest tiers. Hatch them in real time or offline inside **Pets → Mystery Egg Incubator** (1st chamber free, 2nd via *Incubator Chamber II* in Upgrade Shop, 3rd unlocked free at Rebirth 2), speed hatches by **-35%** using Ember Dust (*Warm*), and see ready-to-hatch alerts on the Pets sidebar badge and Welcome Back report.
+- **6 New Egg-Exclusive Hatchling Pets (36 Total Pets):** Discover **Bramble Sprite**, **Brook Otter**, **Ash Hound**, **Pyre Beetle**, **Starlight Fox**, and **Nebula Wyrm** — each with unique passives and Combat Companion Skills. Duplicate hatches refund Ember Dust (`300 / 900 / 2,400`) plus **+200 Pet Bond XP**.
+- **Pet Awakening (Soulbound Mastery):** Permanently awaken any owned pet once it reaches **Bond Lv 5+** (using Ember Dust, Void Crystals, and Sovereign Seals for Boss/Astral pets) for **+25% passive bonuses**, **+30% Companion Skill power**, **-15% Companion Skill cooldown**, **40% inactive collection aura** (up from 30%), and a golden `✦ Awakened` aura in the Pets view and Combat HUD. Incubator chambers, hatched counts, and awakened pets all carry over across Rebirth.
+- **2 New Hero Titles (26 Total):** Unlock **Egg Whisperer** (hatch 5 Mystery Eggs) and **Soulbound Sovereign** (awaken 3 pets).
+
+### Fixes & Improvements
+- **Cleaner Pre-Rebirth Quests & Challenges:** Quests and Challenges locked behind Rebirth (along with the *Ascended (R1+)* filter pill) stay hidden until you reach the required Rebirth tier, keeping progress counters and sidebar claim badges accurate for your current stage.
+- **Normal Discord Release Notifications:** Unsilenced automatic GitHub-to-Discord release announcements so updates notify normally again (while keeping `@everyone`/`@here` mentions disabled).
+- **Verification:** `129/129` unit & regression tests passing, `0` TypeScript errors, clean Windows Portable `.exe` & Linux `x86_64 AppImage` builds.
+
+---
+
 ## [2.7.2-beta] — 2026-12-29
 
 > **Game Modes, Hero Titles, Personal Records, Pet Overhaul & Streamlined Creator:** Adds 4 new-save game modes, 24 cosmetic Hero Titles with a top-bar title banner, Personal Records & Fastest Boss Kills, a cleaner 2-step Character Creator with smart cancel, differentiated Pet Companion Skills, a fix for the unobtainable Farming pet, and automatic silent Discord patch notes.

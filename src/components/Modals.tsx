@@ -119,6 +119,9 @@ const OfflineReportDialog: React.FC = React.memo(() => {
               {offlineReport.goldGained > 0 && <span className="badge badge-gold tabular">+{formatNumber(offlineReport.goldGained)} Gold</span>}
               {offlineReport.kills > 0 && <span className="badge badge-lethal tabular">{offlineReport.kills} Kills</span>}
               {offlineReport.farmHarvests > 0 && <span className="badge badge-safe tabular">{offlineReport.farmHarvests} Harvests</span>}
+              {(offlineReport.eggsReady ?? 0) > 0 && (
+                <span className="badge badge-violet tabular">🥚 {offlineReport.eggsReady} Egg{offlineReport.eggsReady === 1 ? '' : 's'} Ready</span>
+              )}
               {offlineReport.floorsCleared > 0 && <span className="badge badge-violet tabular">+{offlineReport.floorsCleared} Dungeon Floors</span>}
               {offlineReport.sovereignSealsGained > 0 && (
                 <span className="badge badge-gold tabular">👑 +{offlineReport.sovereignSealsGained} Sovereign Seals</span>

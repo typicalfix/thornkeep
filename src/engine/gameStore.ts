@@ -36,6 +36,14 @@ import {
   MAX_BANK_TABS,
   type BankTabPreset,
 } from '../data/bankTabRules';
+import {
+  canAwakenPet,
+  createDefaultIncubatorSlots,
+  EGG_WARM_REDUCTION_MULT,
+  getUnlockedIncubatorSlotCount,
+  MYSTERY_EGGS_BY_ID,
+} from '../data/petSystems';
+import { getUnlockedCollectionMilestones } from '../data/collectionMilestones';
 import { ITEMS, MAX_INVENTORY_SLOTS, toShinyId } from '../data/items';
 import { detectNewTitleUnlocks, HERO_TITLES_BY_ID, isTitleUnlocked } from '../data/titles';
 import { sortItemEntries, sortRecordByMode } from '../data/itemSort';
@@ -54,6 +62,7 @@ import type {
   CombatStyle,
   CombatXpSkill,
   EmberEchoId,
+  EggTierId,
   EquipmentSetIndex,
   EquipmentSlot,
   FactionId,
@@ -120,6 +129,7 @@ import {
   addSkillXp,
   autoEquipBestTools,
   autoEquipMatchingPet,
+  checkCollectionMilestoneUnlock,
   consumeItemFromBank,
   consumeOwnedItem,
   createEmptyTickEvents,
@@ -129,6 +139,7 @@ import {
   resolveAgilityTrialRun,
   rollChestLoot,
   salvageItemInState,
+  tickIncubatorSlots,
   tickSkillTask,
   type TickEvents,
 } from './skillEngine';
@@ -324,6 +335,10 @@ export interface GameStore {
   completeFactionBounty: (factionId: FactionId, bountyId: string) => void;
   setActivePet: (petId: string | null) => void;
   setSecondaryPet: (petId: string | null) => void;
+  placeEggInIncubator: (slotIndex: number, eggId: EggTierId) => void;
+  warmIncubatorSlot: (slotIndex: number) => void;
+  hatchIncubatorSlot: (slotIndex: number) => void;
+  awakenPet: (petId: string) => void;
   setAttunedWorldEvent: (eventId: string | null) => void;
   toggleAutoEquipPet: () => void;
   claimQuest: (questId: string) => void;
@@ -599,10 +614,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
         // Throttle completely idle ticks to 1 Hz to save CPU & React renders
         const cur = store.state;
         const hasGrowingPlot = cur.cultivatingPlots.some((p) => p.unlocked && p.seedId && !p.ready);
+        const hasHatchingEgg = Boolean(cur.incubatorSlots?.some((sl) => sl.eggId && !sl.ready));
         const isIdle =
           !cur.activeTask &&
           !cur.activeCombat &&
           !hasGrowingPlot &&
+          !hasHatchingEgg &&
           cur.bonfireRemainingMs <= 0 &&
           cur.frenzyRemainingMs <= 0 &&
           !cur.activeBlessing &&
@@ -621,6 +638,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
         for (let i = 0; i < steps; i++) {
           tickSkillTask(state, dtPerStep, mods, ev, Math.random);
+          tickIncubatorSlots(state, dtPerStep, ev);
           if (state.activeCombat) {
             tickCombat(state, dtPerStep, mods, ev, Math.random);
           }
@@ -3360,6 +3378,150 @@ export const useGameStore = create<GameStore>((set, get) => ({
     state.secondaryPetId = petId;
     soundEngine.play('pet');
     set({ state });
+  },
+
+  placeEggInIncubator: (slotIndex, eggId) => {
+    const state = structuredClone(get().state);
+    const unlockedCount = getUnlockedIncubatorSlotCount(state);
+    if (slotIndex < 0 || slotIndex >= unlockedCount) {
+      get().pushToast('Chamber Locked', 'Unlock more Incubator chambers in the Upgrade Shop or at Rebirth 2.', 'crimson');
+      return;
+    }
+    if (!Array.isArray(state.incubatorSlots) || state.incubatorSlots.length !== 3) {
+      state.incubatorSlots = createDefaultIncubatorSlots();
+    }
+    const slot = state.incubatorSlots[slotIndex];
+    if (!slot || slot.eggId) return;
+    const eggDef = MYSTERY_EGGS_BY_ID[eggId];
+    if (!eggDef) return;
+    if (getOwnedQty(state, eggId) < 1) {
+      get().pushToast('No Egg Owned', `Find ${eggDef.name} from ${eggDef.sourceHint}.`, 'crimson');
+      return;
+    }
+    const ev = createEmptyTickEvents();
+    consumeOwnedItem(state, eggId, 1, ev);
+    slot.eggId = eggId;
+    slot.elapsedMs = 0;
+    slot.hatchTimeMs = eggDef.hatchTimeMs;
+    slot.ready = false;
+    slot.warmed = false;
+    soundEngine.play('loot');
+    set({ state });
+    void saveGameState(state);
+    get().pushToast(`Incubating ${eggDef.name}`, `Hatches in ${Math.round(eggDef.hatchTimeMs / 60_000)}m (works offline!).`, 'violet', eggDef.spriteKey);
+  },
+
+  warmIncubatorSlot: (slotIndex) => {
+    const state = structuredClone(get().state);
+    const slot = state.incubatorSlots?.[slotIndex];
+    if (!slot || !slot.eggId || slot.ready || slot.warmed) return;
+    const eggDef = MYSTERY_EGGS_BY_ID[slot.eggId];
+    if (!eggDef) return;
+    if (getOwnedQty(state, 'ess_ember_dust') < eggDef.warmDustCost) {
+      get().pushToast('Not Enough Ember Dust', `Need ${eggDef.warmDustCost} Ember Dust to warm this egg.`, 'crimson');
+      return;
+    }
+    const ev = createEmptyTickEvents();
+    consumeOwnedItem(state, 'ess_ember_dust', eggDef.warmDustCost, ev);
+    const remaining = Math.max(0, slot.hatchTimeMs - slot.elapsedMs);
+    const reducedRemaining = Math.floor(remaining * EGG_WARM_REDUCTION_MULT);
+    slot.hatchTimeMs = slot.elapsedMs + Math.max(1000, reducedRemaining);
+    slot.warmed = true;
+    soundEngine.play('heal');
+    set({ state });
+    void saveGameState(state);
+    get().pushToast('Egg Warmed! (-35% Time)', `Spent ${eggDef.warmDustCost} Ember Dust.`, 'gold', eggDef.spriteKey);
+  },
+
+  hatchIncubatorSlot: (slotIndex) => {
+    const state = structuredClone(get().state);
+    const slot = state.incubatorSlots?.[slotIndex];
+    if (!slot || !slot.eggId || !slot.ready) return;
+    const eggDef = MYSTERY_EGGS_BY_ID[slot.eggId];
+    if (!eggDef) return;
+
+    const ev = createEmptyTickEvents();
+    const prevMs = getUnlockedCollectionMilestones(state).length;
+    const unownedExclusive = eggDef.exclusivePetIds.filter((id) => !state.ownedPets.includes(id));
+
+    let wildPool: string[] = [];
+    if (eggDef.id === 'egg_verdant') {
+      wildPool = PETS.filter((p) => p.sourceType === 'skill' && !state.ownedPets.includes(p.id)).map((p) => p.id);
+    } else if (eggDef.id === 'egg_ember') {
+      wildPool = PETS.filter((p) => p.sourceType === 'combat' && !state.ownedPets.includes(p.id)).map((p) => p.id);
+    } else {
+      wildPool = PETS.filter((p) => p.sourceType === 'boss' && !state.ownedPets.includes(p.id)).map((p) => p.id);
+    }
+
+    let hatchedPetId: string | null = null;
+    if (unownedExclusive.length > 0 && (wildPool.length === 0 || Math.random() < 0.72)) {
+      hatchedPetId = unownedExclusive[Math.floor(Math.random() * unownedExclusive.length)];
+    } else if (wildPool.length > 0) {
+      hatchedPetId = wildPool[Math.floor(Math.random() * wildPool.length)];
+    } else if (unownedExclusive.length > 0) {
+      hatchedPetId = unownedExclusive[Math.floor(Math.random() * unownedExclusive.length)];
+    }
+
+    // Clear incubator slot
+    slot.eggId = null;
+    slot.elapsedMs = 0;
+    slot.hatchTimeMs = 0;
+    slot.ready = false;
+    slot.warmed = false;
+    state.totalEggsHatched = (state.totalEggsHatched ?? 0) + 1;
+
+    if (hatchedPetId) {
+      const pet = PETS.find((p) => p.id === hatchedPetId)!;
+      state.ownedPets.push(pet.id);
+      if (!state.activePetId) state.activePetId = pet.id;
+      if (state.petDryCounts) delete state.petDryCounts[pet.id];
+      checkCollectionMilestoneUnlock(state, prevMs, ev);
+      soundEngine.play('levelup');
+      set({ state });
+      void saveGameState(state);
+      get().pushToast(`🐣 Hatched: ${pet.name}!`, `New companion unlocked from ${eggDef.name}!`, 'violet', pet.spriteKey);
+    } else {
+      // Duplicate fallback: huge Pet Bond XP burst + Ember Dust + Gold
+      if (!state.petBondXp) state.petBondXp = {};
+      const targetPetId = state.activePetId ?? state.ownedPets[0];
+      if (targetPetId) {
+        state.petBondXp[targetPetId] = (state.petBondXp[targetPetId] ?? 0) + eggDef.dupeBondXp;
+      }
+      addItemToBank(state, 'ess_ember_dust', eggDef.dupeDust, ev);
+      state.gold += eggDef.dupeGold;
+      state.totalGoldEarned += eggDef.dupeGold;
+      soundEngine.play('chest');
+      set({ state });
+      void saveGameState(state);
+      get().pushToast(
+        `Egg Hatch Bonus! (${eggDef.shortLabel})`,
+        `+${eggDef.dupeBondXp} Bond XP${targetPetId ? ` (${PETS.find((p) => p.id === targetPetId)?.name})` : ''}, +${eggDef.dupeDust} Ember Dust & +${eggDef.dupeGold.toLocaleString()}g`,
+        'gold',
+        eggDef.spriteKey,
+      );
+    }
+  },
+
+  awakenPet: (petId) => {
+    const state = structuredClone(get().state);
+    const pet = PETS.find((p) => p.id === petId);
+    if (!pet) return;
+    const check = canAwakenPet(state, pet);
+    if (!check.ok) {
+      get().pushToast('Cannot Awaken Pet', `Missing: ${check.missing.join(', ')}`, 'crimson');
+      return;
+    }
+    const ev = createEmptyTickEvents();
+    state.gold -= check.cost.gold;
+    state.huntingTrophies -= check.cost.trophies;
+    consumeOwnedItem(state, 'ess_ember_dust', check.cost.dust, ev);
+    if (check.cost.crystals > 0) consumeOwnedItem(state, 'mat_void_crystal', check.cost.crystals, ev);
+    if (!Array.isArray(state.awakenedPets)) state.awakenedPets = [];
+    state.awakenedPets.push(petId);
+    soundEngine.play('rebirth');
+    set({ state });
+    void saveGameState(state);
+    get().pushToast(`✦ ${pet.name} Awakened!`, '+25% Passive, +30% Skill Power, -15% Skill CD & 40% Inactive Aura!', 'gold', pet.spriteKey);
   },
 
   setAttunedWorldEvent: (eventId) => {
