@@ -166,15 +166,11 @@ function buildWebhookPayload(release) {
   last.footer = { text: 'Thornkeep: Age of Embers · 100% Offline Desktop RPG' };
   last.timestamp = release.published_at || new Date().toISOString();
 
-  const roleId = String(process.env.DISCORD_PING_ROLE_ID || '').trim();
-  const validRolePing = /^\d+$/.test(roleId);
-
   return {
     username: 'Thornkeep Herald',
     avatar_url: ICON_URL,
-    ...(validRolePing
-      ? { content: `<@&${roleId}>`, allowed_mentions: { roles: [roleId] } }
-      : { allowed_mentions: { parse: [] } }),
+    flags: 4096, // SUPPRESS_NOTIFICATIONS (silent Discord message — no push/desktop sound)
+    allowed_mentions: { parse: [] },
     embeds,
   };
 }

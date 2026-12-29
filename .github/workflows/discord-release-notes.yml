@@ -29,7 +29,6 @@ jobs:
       - name: Post formatted release notes to Discord
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-          DISCORD_PING_ROLE_ID: ${{ vars.DISCORD_PING_ROLE_ID }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           RELEASE_TAG: ${{ inputs.release_tag || github.event.workflow_run.head_branch }}
