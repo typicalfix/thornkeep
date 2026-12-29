@@ -6,7 +6,7 @@ import { getSkillPassiveSummary } from '../data/skillPassives';
 import { formatDuration, formatNumber } from '../data/xp';
 import { useGameStore } from '../engine/gameStore';
 import { findSeedSources } from '../engine/itemHelpers';
-import { computeModifiers } from '../engine/modifiers';
+import { getCachedUiModifiers } from '../engine/modifiers';
 import { Sprite } from './Sprite';
 
 const PLOT_TYPES: Array<{ type: 'allotment' | 'herb' | 'spirit'; label: string }> = [
@@ -43,7 +43,7 @@ export const CultivatingView: React.FC = () => {
       equipSkillingSetForSkill: s.equipSkillingSetForSkill,
     })),
   );
-  const mods = computeModifiers(state);
+  const mods = getCachedUiModifiers(state);
   const s = state.skills.cultivating;
   const seeds = ALL_ITEMS.filter((i) => i.kind === 'seed');
   const anyReady = state.cultivatingPlots.some((p) => p.ready);
@@ -312,7 +312,7 @@ export const CultivatingView: React.FC = () => {
                               {sd.name}
                             </div>
                             <div className="tabular" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                              Own {formatNumber(qty)} · {formatDuration(sd.growTimeMs ?? 60_000)} · +{Math.floor((sd.farmXp ?? 0) * mods.skillXpMult('cultivating'))} XP
+                              Own {formatNumber(qty)} · {formatDuration(Math.round((sd.growTimeMs ?? 60_000) / Math.max(0.1, mods.farmSpeedMult)))} · +{Math.floor((sd.farmXp ?? 0) * mods.skillXpMult('cultivating'))} XP
                             </div>
                           </div>
                         </div>

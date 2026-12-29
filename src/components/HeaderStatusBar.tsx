@@ -1,6 +1,7 @@
 import React from 'react';
 import { Flame, Heart, Home, Shield, Sparkles, Square, Zap } from 'lucide-react';
 import { ACTIONS_BY_ID } from '../data/actions';
+import { AGILITY_TRIALS_BY_ID } from '../data/agilityTrials';
 import { MONSTERS } from '../data/combat';
 import { ITEMS } from '../data/items';
 import { SKILLS } from '../data/skills';
@@ -16,6 +17,12 @@ import {
   GATHERING_DOUBLING_CAP,
   getCachedUiModifiers,
 } from '../engine/modifiers';
+import {
+  AUTO_DISASSEMBLE_SPARE_ACTION_ID,
+  findNextSpareGearToDisassemble,
+  getSalvagePreview,
+  parseDisassembleActionId,
+} from '../engine/salvageEngine';
 import type { ViewId } from '../types/game';
 import { Sprite } from './Sprite';
 import { Tooltip } from './Tooltip';
@@ -37,8 +44,29 @@ export const HeaderStatusBar: React.FC = React.memo(() => {
     taskSprite = `skill_${t.skillId}`;
     activeViewTarget = t.skillId;
     if (t.skillId === 'agility') {
-      taskLabel = 'Acrobatics Trials Running';
-      taskPct = 50;
+      const trial = AGILITY_TRIALS_BY_ID[state.agilityTrialId] ?? AGILITY_TRIALS_BY_ID[t.actionId];
+      taskLabel = trial ? `Acrobatics: ${trial.name}` : 'Acrobatics Trials Running';
+      const interval = trial ? Math.max(700, Math.floor(trial.baseIntervalMs * mods.intervalMult('agility'))) : 1;
+      taskPct = trial ? Math.min(100, (t.progressMs / interval) * 100) : 0;
+    } else if (t.skillId === 'salvaging' && (t.actionId === AUTO_DISASSEMBLE_SPARE_ACTION_ID || parseDisassembleActionId(t.actionId))) {
+      const disItemId = t.actionId === AUTO_DISASSEMBLE_SPARE_ACTION_ID
+        ? findNextSpareGearToDisassemble(state)
+        : parseDisassembleActionId(t.actionId);
+      const disItem = disItemId ? ITEMS[disItemId] : null;
+      const preview = disItemId
+        ? getSalvagePreview(
+            disItemId,
+            state.qolUpgrades.qol_salvage_mastery ?? 0,
+            mods.salvageMatBonusPct,
+            mods.salvageUpgradeChanceBonus,
+          )
+        : null;
+      taskLabel = t.actionId === AUTO_DISASSEMBLE_SPARE_ACTION_ID
+        ? `Salvaging: Auto (${disItem?.name ?? 'Queue'})`
+        : `Salvaging: Disassembling ${disItem?.name ?? disItemId}`;
+      taskPct = preview
+        ? (t.progressMs / Math.max(ACTION_MIN_INTERVAL_MS, preview.disassembleIntervalMs * mods.intervalMult('salvaging'))) * 100
+        : 0;
     } else {
       const act = ACTIONS_BY_ID[t.actionId];
       taskLabel = `${SKILLS[t.skillId].name}: ${act?.name ?? 'Training'}`;

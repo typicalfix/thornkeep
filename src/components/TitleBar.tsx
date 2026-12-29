@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BookOpen, Coffee, Compass, Minus, Music, Palette, Plus, Save, Settings, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import { BookOpen, Compass, HelpCircle, Minus, Music, Palette, Plus, Save, Settings, SkipForward, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import { ALL_ITEMS, ITEMS } from '../data/items';
 import { getActiveWorldEvent, WORLD_EVENTS } from '../data/realmSystems';
 import { THEMES, THEMES_BY_ID } from '../data/themes';
@@ -7,13 +7,14 @@ import { APP_VERSION } from '../data/version';
 import { formatDuration } from '../data/xp';
 import { useGameStore } from '../engine/gameStore';
 import { canRebirth } from '../engine/rebirthEngine';
+import { MUSIC_TRACKS_BY_ID } from '../engine/soundEngine';
 import { Sprite } from './Sprite';
 import { Tooltip } from './Tooltip';
 
 function formatEventEffects(mods: Record<string, number | undefined>): string[] {
   const lines: string[] = [];
   if (mods.globalXpPct) lines.push(`+${mods.globalXpPct}% Global XP for all skills & combat`);
-  if (mods.preservationPct) lines.push(`+${mods.preservationPct}% Resource Preservation (save materials when crafting)`);
+  if (mods.masterworkPct) lines.push(`+${mods.masterworkPct}% Artisan Masterwork Chance (pre-refined gear, +30% XP & 2× Frenzy)`);
   if (mods.goldPct) lines.push(`+${mods.goldPct}% Gold earned from all sources`);
   if (mods.doublingPct) lines.push(`+${mods.doublingPct}% Double Loot chance on gathering & drops`);
   if (mods.damagePct) lines.push(`+${mods.damagePct}% All Combat Damage`);
@@ -32,13 +33,18 @@ export const TitleBar: React.FC = React.memo(() => {
   const setAttunedWorldEvent = useGameStore((s) => s.setAttunedWorldEvent);
   const uiScale = useGameStore((s) => s.state.settings.uiScale);
   const musicEnabled = useGameStore((s) => s.state.settings.musicEnabled);
+  const musicTrackId = useGameStore((s) => s.state.settings.musicTrackId ?? 'hearth');
+  const musicPlayMode = useGameStore((s) => s.state.settings.musicPlayMode ?? 'auto_cycle');
   const soundEnabled = useGameStore((s) => s.state.settings.soundEnabled);
+  const cycleNextMusicTrack = useGameStore((s) => s.cycleNextMusicTrack);
   const rebirthCount = useGameStore((s) => s.state.rebirthCount);
   const rebirthShards = useGameStore((s) => s.state.rebirthShards);
   const metaTotalLevel = useGameStore((s) => s.state.metaTotalLevel);
   const claimedQuestsLen = useGameStore((s) => s.state.claimedQuests.length);
-  const discoveredBaseCount = useGameStore((s) =>
-    s.state.discoveredItems.filter((id) => Boolean(ITEMS[id] && !ITEMS[id].isShiny && !ITEMS[id].isEternal)).length,
+  const discoveredItems = useGameStore((s) => s.state.discoveredItems);
+  const discoveredBaseCount = React.useMemo(
+    () => discoveredItems.filter((id) => Boolean(ITEMS[id] && !ITEMS[id].isShiny && !ITEMS[id].isEternal)).length,
+    [discoveredItems],
   );
   const collectionPct = Math.round((discoveredBaseCount / Math.max(1, ALL_ITEMS.length)) * 100);
   const view = useGameStore((s) => s.view);
@@ -317,16 +323,37 @@ export const TitleBar: React.FC = React.memo(() => {
           <Save size={14} />
           <span className="tabular">{secsAgo < 5 ? 'Saved' : `Saved ${secsAgo}s`}</span>
         </button>
-        <button
-          type="button"
-          className="titlebar-btn"
-          onClick={() => updateSettings({ musicEnabled: !musicEnabled })}
-          title="Toggle Ambient Music"
-          style={{ color: musicEnabled ? 'var(--gold-bright)' : undefined }}
+        <Tooltip
+          title={musicEnabled ? `Now Playing: ${MUSIC_TRACKS_BY_ID[musicTrackId]?.name ?? 'Thornkeep Hearth'}` : 'Music Muted'}
+          subtitle={MUSIC_TRACKS_BY_ID[musicTrackId]?.moodLabel}
+          lines={[
+            `Mode: ${musicPlayMode === 'auto_cycle' ? 'Auto-Cycle (every 3m)' : musicPlayMode === 'auto_zone' ? 'Match Current Zone' : 'Pinned Track'}`,
+            'Click to mute/unmute, or press Next (⏭) to switch tracks.',
+          ]}
         >
-          <Music size={15} />
-          <span>{musicEnabled ? 'Music' : 'Muted'}</span>
-        </button>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+            <button
+              type="button"
+              className="titlebar-btn"
+              onClick={() => updateSettings({ musicEnabled: !musicEnabled })}
+              aria-label="Toggle Ambient Music"
+              style={{ color: musicEnabled ? 'var(--gold-bright)' : undefined }}
+            >
+              <Music size={15} />
+              <span>{musicEnabled ? MUSIC_TRACKS_BY_ID[musicTrackId]?.shortName ?? 'Music' : 'Muted'}</span>
+            </button>
+            <button
+              type="button"
+              className="titlebar-btn"
+              onClick={cycleNextMusicTrack}
+              aria-label="Next music track"
+              title="Skip to next music track"
+              style={{ padding: '5px 6px' }}
+            >
+              <SkipForward size={13} />
+            </button>
+          </div>
+        </Tooltip>
         <button
           type="button"
           className="titlebar-btn"
@@ -336,19 +363,19 @@ export const TitleBar: React.FC = React.memo(() => {
           {soundEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
         </button>
         <Tooltip
-          title="Credits & Support"
-          subtitle="Buy Me a Coffee, Supporters & Hotkeys"
+          title="About & Hotkeys"
+          subtitle="Keyboard shortcuts & credits"
           accent="#f6d37f"
-          lines={['Support offline development, view community supporters, tech credits, and keyboard shortcuts.']}
+          lines={['View keyboard shortcuts, version info, and technology credits (Hotkey: ?).']}
         >
           <button
             type="button"
             className="titlebar-btn"
             onClick={() => setShowCreditsModal(true)}
-            aria-label="Open Credits and Support"
+            aria-label="Open About and Hotkeys"
             style={{ color: '#f6d37f', padding: '5px 8px' }}
           >
-            <Coffee size={14} />
+            <HelpCircle size={15} />
           </button>
         </Tooltip>
         <button

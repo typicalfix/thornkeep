@@ -184,6 +184,7 @@ export const SPRITE_PATHS: Record<string, string> = {
   skill_fletching: './assets/sprites/skills/skill_fletching.webp',
   skill_crafting: './assets/sprites/skills/skill_crafting.webp',
   skill_alchemy: './assets/sprites/skills/skill_alchemy.webp',
+  skill_salvaging: './assets/sprites/skills/skill_smithing.webp',
   skill_agility: './assets/sprites/skills/skill_agility.webp',
   sys_factions: './assets/sprites/skills/sys_factions.webp',
   sys_rebirth: './assets/sprites/skills/sys_rebirth.webp',

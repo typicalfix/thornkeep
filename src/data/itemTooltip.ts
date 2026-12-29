@@ -59,7 +59,12 @@ export function buildItemModifierBadges(item: ItemDef): string[] {
   if (m.chestLuckPct) badges.push(`+${m.chestLuckPct}% Chest Luck`);
   if (m.foodHealingPct) badges.push(`+${m.foodHealingPct}% Food Heal`);
   if (m.prayerCostReductionPct) badges.push(`-${m.prayerCostReductionPct}% Blessing Drain`);
-  if (m.preservationPct) badges.push(`+${m.preservationPct}% Preservation`);
+  if (m.masterworkPct) badges.push(`+${m.masterworkPct}% Masterwork`);
+  if (m.skillMasterworkPct) {
+    for (const [sk, pct] of Object.entries(m.skillMasterworkPct)) {
+      if (pct) badges.push(`+${pct}% ${sk[0].toUpperCase() + sk.slice(1)} Masterwork`);
+    }
+  }
   if (m.doublingPct) badges.push(`+${m.doublingPct}% Double Loot`);
   if (m.intervalReductionPct) badges.push(`-${m.intervalReductionPct}% Interval`);
   if (m.farmYieldPct) badges.push(`+${m.farmYieldPct}% Farm Yield`);

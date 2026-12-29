@@ -1,7 +1,5 @@
-import { ACTIONS } from '../data/actions';
-import { getEquipmentStyleTag, getItemTierKey, ITEMS, toEternalId, toShinyId } from '../data/items';
+import { ITEMS, toEternalId, toShinyId } from '../data/items';
 import type {
-  ActionIngredient,
   AutoFilterMode,
   AutoLootRules,
   GameState,
@@ -11,14 +9,103 @@ import type {
 
 export const ALL_RARITIES: Rarity[] = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'];
 
+export const DISASSEMBLE_ACTION_PREFIX = 'salvage_item:';
+export const AUTO_DISASSEMBLE_SPARE_ACTION_ID = 'salvage_auto_spare';
+
+export function parseDisassembleActionId(actionId: string | undefined | null): string | null {
+  if (!actionId || !actionId.startsWith(DISASSEMBLE_ACTION_PREFIX)) return null;
+  const itemId = actionId.slice(DISASSEMBLE_ACTION_PREFIX.length);
+  return itemId.length > 0 ? itemId : null;
+}
+
+export const EMBER_DUST_ID = 'ess_ember_dust';
+export const SALVAGE_ESSENCE_IDS = [EMBER_DUST_ID] as const;
+
 export const RARITY_SALVAGE_HINT: Record<Rarity, string> = {
-  common: '5% Refine Stone',
-  uncommon: '12% Refine Stone',
-  rare: '25% Refine Stone',
-  epic: '45% Refine Stone (6% Void Crystal at Lv 80+)',
-  legendary: '75% 1–2 Refine Stones · 15% Void Crystal',
-  mythic: '100% 2–3 Refine Stones · 35% Void Crystal',
+  common: 'Ember Dust · 5% Refine Stone · small Gold',
+  uncommon: 'More Ember Dust · 12% Refine Stone · small Gold',
+  rare: 'Rich Ember Dust · 25% Refine Stone · small Gold',
+  epic: 'Dense Ember Dust · 45% Refine Stone (6% Void Crystal Lv 80+)',
+  legendary: 'High Ember Dust · 75% 1–2 Refine Stones · 15% Void Crystal',
+  mythic: 'Massive Ember Dust · 2–3 Refine Stones · 35% Void Crystal',
 };
+
+const RARITY_ORDER: Record<Rarity, number> = {
+  common: 0,
+  uncommon: 1,
+  rare: 2,
+  epic: 3,
+  legendary: 4,
+  mythic: 5,
+};
+
+export const ONE_TIME_BOUNTY_GEAR_IDS: ReadonlySet<string> = new Set([
+  'bounty_helm',
+  'bounty_helm_imbued',
+  'bounty_cloak',
+  'bounty_signet',
+  'slayer_ward_shield',
+  'miasma_amulet',
+]);
+
+function isEligibleAutoSpare(state: GameState, worn: Set<string>, itemId: string): boolean {
+  if (state.lockedItems?.[itemId] || worn.has(itemId)) return false;
+  const item = ITEMS[itemId];
+  if (!isSalvageableItem(item)) return false;
+  if (
+    item.isShiny ||
+    item.isEternal ||
+    item.isPinnacle ||
+    item.isSkillingGear ||
+    item.isLuckyRelic ||
+    item.uniqueDropFrom ||
+    ONE_TIME_BOUNTY_GEAR_IDS.has(item.id) ||
+    item.kind === 'tool' ||
+    item.rarity === 'mythic' ||
+    item.rarity === 'legendary'
+  ) {
+    return false;
+  }
+  return true;
+}
+
+export function findNextSpareGearToDisassemble(state: GameState): string | null {
+  const worn = new Set(
+    state.equipmentSets.flatMap((eq) => Object.values(eq).filter(Boolean) as string[]),
+  );
+  const candidates = new Set<string>();
+  for (const [id, q] of Object.entries(state.inventory ?? {})) {
+    if (q > 0 && isEligibleAutoSpare(state, worn, id)) candidates.add(id);
+  }
+  for (const [id, q] of Object.entries(state.bank)) {
+    if (q > 0 && isEligibleAutoSpare(state, worn, id)) candidates.add(id);
+  }
+  if (candidates.size === 0) return null;
+  const sorted = Array.from(candidates).sort((a, b) => {
+    const ia = ITEMS[a];
+    const ib = ITEMS[b];
+    return (
+      RARITY_ORDER[ia.rarity] - RARITY_ORDER[ib.rarity] ||
+      (ia.levelReq ?? 0) - (ib.levelReq ?? 0) ||
+      ia.name.localeCompare(ib.name)
+    );
+  });
+  return sorted[0];
+}
+
+export function countSpareGearToDisassemble(state: GameState): number {
+  const worn = new Set(
+    state.equipmentSets.flatMap((eq) => Object.values(eq).filter(Boolean) as string[]),
+  );
+  let total = 0;
+  for (const [id, q] of Object.entries(state.inventory ?? {})) {
+    if (q > 0 && isEligibleAutoSpare(state, worn, id)) total += q;
+  }
+  for (const [id, q] of Object.entries(state.bank)) {
+    if (q > 0 && isEligibleAutoSpare(state, worn, id)) total += q;
+  }
+  return total;
+}
 
 export interface SalvageMaterialEstimate {
   itemId: string;
@@ -32,8 +119,18 @@ export interface SalvageMaterialEstimate {
 export interface SalvagePreview {
   materials: SalvageMaterialEstimate[];
   upgradeMats: SalvageMaterialEstimate[];
+  goldExpected: number;
+  xpPerItem: number;
+  disassembleIntervalMs: number;
   fallbackItemId: string;
   artisanThreads: number;
+}
+
+export interface SalvageRollResult {
+  items: Record<string, number>;
+  gold: number;
+  xpBase: number;
+  threads: number;
 }
 
 export function createDefaultAutoLootRules(): AutoLootRules {
@@ -88,119 +185,6 @@ export function isSalvageableItem(item: ItemDef | null | undefined): boolean {
   return true;
 }
 
-// Pure recipe lookup from smithing/fletching/crafting actions (no engine imports).
-const CRAFT_RECIPE_BY_OUTPUT: Record<string, ActionIngredient[]> = (() => {
-  const map: Record<string, ActionIngredient[]> = {};
-  for (const act of ACTIONS) {
-    if (act.skillId !== 'smithing' && act.skillId !== 'fletching' && act.skillId !== 'crafting') continue;
-    if (!act.inputs || act.inputs.length === 0 || act.outputs.length !== 1) continue;
-    const out = act.outputs[0];
-    if (out.qty !== 1) continue;
-    if (!map[out.itemId]) {
-      map[out.itemId] = act.inputs;
-    }
-  }
-  return map;
-})();
-
-const TIER_TO_BAR: Record<string, string> = {
-  copper: 'bar_bronze',
-  iron: 'bar_iron',
-  silverite: 'bar_steel',
-  mithril: 'bar_mithril',
-  adamant: 'bar_adamant',
-  emerald: 'bar_emerald',
-  runite: 'bar_runite',
-  dragonite: 'bar_dragonite',
-  obsidian: 'bar_obsidian',
-  void: 'bar_void',
-  celestial: 'bar_celestial',
-};
-
-const BAR_TO_ORE: Record<string, string> = {
-  bar_bronze: 'ore_bronze',
-  bar_iron: 'ore_iron',
-  bar_steel: 'ore_steel',
-  bar_mithril: 'ore_mithril',
-  bar_adamant: 'ore_adamant',
-  bar_emerald: 'ore_emerald',
-  bar_runite: 'ore_runite',
-  bar_dragonite: 'ore_dragonite',
-  bar_obsidian: 'ore_obsidian',
-  bar_void: 'ore_void',
-  bar_celestial: 'ore_celestial',
-};
-
-function tierBarForLevel(levelReq: number): string {
-  if (levelReq >= 94) return 'bar_celestial';
-  if (levelReq >= 85) return 'bar_void';
-  if (levelReq >= 75) return 'bar_obsidian';
-  if (levelReq >= 65) return 'bar_dragonite';
-  if (levelReq >= 55) return 'bar_runite';
-  if (levelReq >= 42) return 'bar_emerald';
-  if (levelReq >= 34) return 'bar_adamant';
-  if (levelReq >= 25) return 'bar_mithril';
-  if (levelReq >= 18) return 'bar_steel';
-  if (levelReq >= 10) return 'bar_iron';
-  return 'bar_bronze';
-}
-
-function getBaseItemId(item: ItemDef): string {
-  return item.baseItemId ?? item.id.replace(/^(?:shiny|eternal)_/, '');
-}
-
-function synthesizeMaterials(item: ItemDef, baseId: string, rate: number): { inputs: ActionIngredient[]; fallback: string } {
-  const lv = item.levelReq ?? 1;
-  const tierKey = getItemTierKey(baseId);
-  const barId = (tierKey && TIER_TO_BAR[tierKey]) || tierBarForLevel(lv);
-  const style = getEquipmentStyleTag(item);
-
-  const rarityQty =
-    item.rarity === 'mythic' ? 5
-    : item.rarity === 'legendary' ? 4
-    : item.rarity === 'epic' ? 3
-    : item.rarity === 'rare' ? 2.5
-    : item.rarity === 'uncommon' ? 2
-    : 1.5;
-
-  const inputs: ActionIngredient[] = [];
-  let fallback = BAR_TO_ORE[barId] ?? 'ore_bronze';
-
-  if (item.kind === 'accessory' || item.kind === 'cape') {
-    inputs.push({ itemId: barId, qty: Math.max(1, Math.round(rarityQty * 0.8)) });
-    if (lv >= 40) {
-      inputs.push({ itemId: lv >= 65 ? 'mat_ruby' : 'mat_emerald', qty: lv >= 80 ? 2 : 1 });
-    }
-  } else if (style === 'ranged') {
-    const hideId = lv >= 65 ? 'mat_hide_dragon' : lv >= 40 ? 'mat_hide_shadow' : 'mat_hide_soft';
-    const logId = lv >= 85 ? 'log_void' : lv >= 70 ? 'log_ashen' : lv >= 35 ? 'log_yew' : 'log_oak';
-    inputs.push({ itemId: hideId, qty: Math.max(1, Math.round(rarityQty)) });
-    inputs.push({ itemId: logId, qty: Math.max(1, Math.round(rarityQty * 0.8)) });
-    fallback = hideId;
-  } else if (style === 'magic') {
-    const herbId = lv >= 75 ? 'herb_voidshade' : lv >= 55 ? 'herb_frostbloom' : lv >= 25 ? 'herb_bloodroot' : 'herb_moonleaf';
-    inputs.push({ itemId: herbId, qty: Math.max(1, Math.round(rarityQty)) });
-    inputs.push({ itemId: barId, qty: Math.max(1, Math.round(rarityQty * 0.7)) });
-    fallback = herbId;
-  } else {
-    // Melee / hybrid / tools
-    inputs.push({ itemId: barId, qty: Math.max(1.5, rarityQty * 1.15) });
-    if (item.kind === 'tool') {
-      const logId = lv >= 85 ? 'log_void' : lv >= 35 ? 'log_yew' : 'log_oak';
-      inputs.push({ itemId: logId, qty: 2 });
-    }
-  }
-
-  // Filter to valid item IDs only
-  const valid = inputs.filter((inp) => Boolean(ITEMS[inp.itemId]));
-  if (valid.length === 0) {
-    valid.push({ itemId: 'ore_bronze', qty: 1 });
-  }
-  // Ensure rate is never 0
-  void rate;
-  return { inputs: valid, fallback: ITEMS[fallback] ? fallback : 'ore_bronze' };
-}
-
 function makeMaterialEstimate(itemId: string, expected: number, isUpgradeMat = false): SalvageMaterialEstimate {
   const safeExp = Math.max(0, expected);
   const min = Math.floor(safeExp);
@@ -209,6 +193,46 @@ function makeMaterialEstimate(itemId: string, expected: number, isUpgradeMat = f
   return { itemId, min, max, chance: frac, expected: safeExp, isUpgradeMat };
 }
 
+function rarityYieldMult(rarity: Rarity): number {
+  switch (rarity) {
+    case 'mythic': return 4.8;
+    case 'legendary': return 3.2;
+    case 'epic': return 2.25;
+    case 'rare': return 1.65;
+    case 'uncommon': return 1.25;
+    default: return 1.0;
+  }
+}
+
+function rarityXpMult(rarity: Rarity): number {
+  switch (rarity) {
+    case 'mythic': return 3.8;
+    case 'legendary': return 2.8;
+    case 'epic': return 2.1;
+    case 'rare': return 1.6;
+    case 'uncommon': return 1.25;
+    default: return 1.0;
+  }
+}
+
+function rarityDisassembleMs(rarity: Rarity): number {
+  switch (rarity) {
+    case 'mythic': return 2600;
+    case 'legendary': return 2400;
+    case 'epic': return 2200;
+    case 'rare': return 2000;
+    case 'uncommon': return 1800;
+    default: return 1600;
+  }
+}
+
+/**
+ * Computes Salvaging yields for an equipment item.
+ * ANTI-EXPLOIT INVARIANT: Salvaging ONLY ever returns universal Ember Dust
+ * (`ess_ember_dust`), Upgrade Mats (`mat_refine_stone`, `mat_void_crystal`),
+ * small Gold, and Artisan Threads (for Skilling Gear).
+ * It NEVER returns raw bars, ores, hides, logs, herbs, or gems.
+ */
 export function getSalvagePreview(
   itemId: string,
   salvageMasteryRank = 0,
@@ -217,47 +241,36 @@ export function getSalvagePreview(
 ): SalvagePreview {
   const item = ITEMS[itemId];
   if (!item || !isSalvageableItem(item)) {
-    return { materials: [], upgradeMats: [], fallbackItemId: 'ore_bronze', artisanThreads: 0 };
+    return {
+      materials: [],
+      upgradeMats: [],
+      goldExpected: 0,
+      xpPerItem: 0,
+      disassembleIntervalMs: 1600,
+      fallbackItemId: EMBER_DUST_ID,
+      artisanThreads: 0,
+    };
   }
 
-  const baseId = getBaseItemId(item);
   const mastery = Math.max(0, Math.min(3, Math.floor(salvageMasteryRank)));
-  // Base 20% -> 26% at rank 3 (strictly capped at 30% before unique/variant multipliers so crafting+salvaging is always a net material sink!)
-  let rate = Math.min(0.30, 0.20 * (1 + mastery * 0.10 + Math.max(0, extraMatPct) / 100));
-  if (item.uniqueDropFrom) rate *= 1.35;
-  if (item.isShiny) rate *= 1.5;
-  if (item.isEternal) rate *= 2.0;
+  const lv = Math.max(1, item.levelReq ?? 1);
+  const variantMult =
+    (item.uniqueDropFrom ? 1.35 : 1) *
+    (item.isShiny ? 1.5 : 1) *
+    (item.isEternal ? 2.0 : 1);
+  const yieldMult = (1 + mastery * 0.1 + Math.max(0, extraMatPct) / 100) * rarityYieldMult(item.rarity) * variantMult;
 
-  const recipe = CRAFT_RECIPE_BY_OUTPUT[baseId];
-  let sourceInputs: ActionIngredient[];
-  let fallbackItemId = 'ore_bronze';
-
-  if (recipe && recipe.length > 0) {
-    sourceInputs = recipe;
-    const first = recipe[0].itemId;
-    fallbackItemId = BAR_TO_ORE[first] ?? (ITEMS[first] ? first : 'ore_bronze');
-  } else {
-    const synth = synthesizeMaterials(item, baseId, rate);
-    sourceInputs = synth.inputs;
-    fallbackItemId = synth.fallback;
-  }
-
-  const materials: SalvageMaterialEstimate[] = [];
-  for (const inp of sourceInputs) {
-    if (!ITEMS[inp.itemId]) continue;
-    const exp = inp.qty * rate;
-    if (exp > 0) {
-      materials.push(makeMaterialEstimate(inp.itemId, exp, false));
-    }
-  }
+  const dustExpected = Math.max(1, (1.4 + lv * 0.16) * yieldMult);
+  const materials: SalvageMaterialEstimate[] = [
+    makeMaterialEstimate(EMBER_DUST_ID, dustExpected, false),
+  ];
+  const fallbackItemId = EMBER_DUST_ID;
 
   // Upgrade materials (Refinement Stones & Void Crystals)
   const upgradeMats: SalvageMaterialEstimate[] = [];
   const masteryBonus = mastery * 0.05 + Math.max(0, extraUpgradeChance);
-  const lv = item.levelReq ?? 1;
 
   if (item.isEternal) {
-    // Eternal items are ultra-rare — huge upgrade material payout if intentionally salvaged
     upgradeMats.push({
       itemId: 'mat_refine_stone',
       min: 3,
@@ -279,7 +292,7 @@ export function getSalvagePreview(
       itemId: 'mat_refine_stone',
       min: 2,
       max: 3,
-      chance: 1,
+      chance: 0.5,
       expected: 2.5,
       isUpgradeMat: true,
     });
@@ -294,17 +307,28 @@ export function getSalvagePreview(
     });
   } else if (item.rarity === 'legendary') {
     const baseStoneChance = 0.75 + masteryBonus + (item.uniqueDropFrom ? 0.20 : 0) + (item.isShiny ? 0.25 : 0);
-    const minStones = baseStoneChance >= 1 ? 2 : 1;
-    const extraChance = baseStoneChance >= 1 ? Math.min(0.95, baseStoneChance - 1) : Math.min(1, baseStoneChance);
-    upgradeMats.push({
-      itemId: 'mat_refine_stone',
-      min: minStones === 2 ? 1 : 0,
-      max: 2,
-      chance: extraChance,
-      expected: Math.min(2, Math.max(0.75, baseStoneChance) + (minStones === 2 ? 0.5 : 0.25)),
-      isUpgradeMat: true,
-    });
-    const vcChance = Math.min(0.9, 0.15 + mastery * 0.03);
+    if (baseStoneChance >= 1) {
+      const extraChance = Math.min(0.95, 0.35 + (baseStoneChance - 1) * 0.6);
+      upgradeMats.push({
+        itemId: 'mat_refine_stone',
+        min: 1,
+        max: 2,
+        chance: extraChance,
+        expected: 1 + extraChance,
+        isUpgradeMat: true,
+      });
+    } else {
+      const dropChance = Math.min(0.98, Math.max(0.75, baseStoneChance));
+      upgradeMats.push({
+        itemId: 'mat_refine_stone',
+        min: 0,
+        max: 2,
+        chance: dropChance,
+        expected: dropChance * 1.35,
+        isUpgradeMat: true,
+      });
+    }
+    const vcChance = Math.min(0.9, 0.15 + mastery * 0.03 + Math.max(0, extraUpgradeChance) * 0.5);
     upgradeMats.push({
       itemId: 'mat_void_crystal',
       min: 0,
@@ -348,7 +372,7 @@ export function getSalvagePreview(
     }
 
     if (item.rarity === 'epic' && lv >= 80) {
-      const vcChance = Math.min(0.6, 0.06 + mastery * 0.02);
+      const vcChance = Math.min(0.6, 0.06 + mastery * 0.02 + Math.max(0, extraUpgradeChance) * 0.4);
       upgradeMats.push({
         itemId: 'mat_void_crystal',
         min: 0,
@@ -360,20 +384,32 @@ export function getSalvagePreview(
     }
   }
 
-  return { materials, upgradeMats, fallbackItemId, artisanThreads: item.isSkillingGear ? 1 : 0 };
+  // Small coin refund (~12% of sell value so pure selling remains best for raw Gold)
+  const goldExpected = Math.max(5, Math.floor(item.value * 0.12));
+
+  // Base Salvaging XP (100% granted by active Disassembly Queue; 40% by Instant/Auto-Salvage)
+  const xpPerItem = Math.max(
+    18,
+    Math.round((18 + lv * 3.8) * rarityXpMult(item.rarity) * (item.isShiny ? 1.5 : 1) * (item.isEternal ? 2.0 : 1)),
+  );
+
+  return {
+    materials,
+    upgradeMats,
+    goldExpected,
+    xpPerItem,
+    disassembleIntervalMs: rarityDisassembleMs(item.rarity),
+    fallbackItemId,
+    artisanThreads: item.isSkillingGear ? 1 : 0,
+  };
 }
 
 function rollEstimateOnce(est: SalvageMaterialEstimate, rng: () => number): number {
-  if (est.isUpgradeMat && est.max > est.min + 1) {
-    // Discrete uniform range e.g. 2..3 or 3..5 stones
-    return est.min + Math.floor(rng() * (est.max - est.min + 1));
-  }
   if (est.itemId === 'mat_refine_stone' && est.min === 0 && est.max === 2) {
-    // Legendary stone special case: guaranteed 1 or chance for 2
-    const r = rng();
-    if (r < est.chance) return 2;
-    if (r < Math.min(0.98, est.chance + 0.55)) return 1;
-    return 0;
+    return rng() < est.chance ? (rng() < 0.35 ? 2 : 1) : 0;
+  }
+  if (est.isUpgradeMat && est.max > est.min + 1) {
+    return est.min + Math.floor(rng() * (est.max - est.min + 1));
   }
   return est.min + (est.chance > 0 && rng() < est.chance ? 1 : 0);
 }
@@ -410,13 +446,12 @@ export function rollSalvageOutput(
         out[est.itemId] = (out[est.itemId] ?? 0) + q;
       }
     }
-    // Never leave a player empty-handed from salvaging an item
+    // Never leave empty-handed — always falls back to an Essence, NEVER a raw bar/ore/log/hide/herb!
     if (!gainedAnyMat) {
       out[preview.fallbackItemId] = (out[preview.fallbackItemId] ?? 0) + 1;
     }
   }
 
-  // Fast proportional scaling for massive stacks (>200)
   if (remainder > 0) {
     let scaledAnyMat = false;
     for (const est of preview.materials) {
@@ -439,6 +474,26 @@ export function rollSalvageOutput(
   }
 
   return out;
+}
+
+export function rollSalvageResult(
+  itemId: string,
+  qty: number,
+  salvageMasteryRank = 0,
+  rng: () => number = Math.random,
+  extraMatPct = 0,
+  extraUpgradeChance = 0,
+): SalvageRollResult {
+  const count = Math.floor(qty);
+  if (count <= 0) return { items: {}, gold: 0, xpBase: 0, threads: 0 };
+  const preview = getSalvagePreview(itemId, salvageMasteryRank, extraMatPct, extraUpgradeChance);
+  const items = rollSalvageOutput(itemId, count, salvageMasteryRank, rng, extraMatPct, extraUpgradeChance);
+  return {
+    items,
+    gold: preview.goldExpected * count,
+    xpBase: preview.xpPerItem * count,
+    threads: preview.artisanThreads * count,
+  };
 }
 
 export function formatSalvagePreviewLines(
@@ -471,6 +526,12 @@ export function formatSalvagePreviewLines(
     } else {
       lines.push(`★ ${est.min}–${est.max}× ${name} (${Math.round(est.chance * 100)}% bonus)`);
     }
+  }
+  if (preview.goldExpected > 0) {
+    lines.push(`+${preview.goldExpected.toLocaleString()} Gold`);
+  }
+  if (preview.xpPerItem > 0) {
+    lines.push(`+${preview.xpPerItem} Salvaging XP (Disassemble) · +${Math.max(1, Math.floor(preview.xpPerItem * 0.4))} XP (Instant)`);
   }
   return lines;
 }

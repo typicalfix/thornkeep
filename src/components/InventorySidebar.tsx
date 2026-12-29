@@ -21,6 +21,7 @@ import { SKILLS } from '../data/skills';
 import { formatNumber } from '../data/xp';
 import { useGameStore } from '../engine/gameStore';
 import { buildChestPreviewLines, buildItemComparisonLines } from '../engine/itemHelpers';
+import { getCachedUiModifiers } from '../engine/modifiers';
 import { formatSalvagePreviewLines, isSalvageableItem } from '../engine/salvageEngine';
 import type { SortMode } from '../types/game';
 import { getMaterialChipMeta, ItemContextMenu, type ItemContextMenuState } from './ItemContextMenu';
@@ -94,6 +95,7 @@ export const InventorySidebar: React.FC = React.memo(() => {
   const selItem = activeSel ? ITEMS[activeSel] : null;
   const selQty = activeSel ? state.inventory[activeSel] ?? 0 : 0;
   const eq = state.equipmentSets[state.activeEquipmentSet];
+  const mods = getCachedUiModifiers(state);
 
   const reqMet = (itemId: string): boolean => {
     const it = ITEMS[itemId];
@@ -293,20 +295,20 @@ export const InventorySidebar: React.FC = React.memo(() => {
               ? [{ text: '🔒 Protected from Sell/Salvage (Alt+Click or Right-Click to unlock)', color: '#f2cc76' }]
               : []),
             ...(item.slot && item.kind !== 'potion' ? buildItemComparisonLines(id, state) : []),
-            ...(item.kind === 'chest' ? buildChestPreviewLines(id, state) : []),
+            ...(item.kind === 'chest' ? buildChestPreviewLines(id, state, mods) : []),
           ];
           return (
             <Tooltip
               key={id}
-              title={`${item.isEternal ? '∞ ' : item.isShiny ? '✨ ' : item.uniqueDropFrom ? '★ ' : ''}${item.name} ×${formatNumber(qty)}`}
+              title={`${item.isPinnacle ? '❖ ' : item.isEternal ? '∞ ' : item.isShiny ? '✨ ' : item.uniqueDropFrom ? '★ ' : ''}${item.name} ×${formatNumber(qty)}`}
               subtitle={`${item.rarity.toUpperCase()}${primaryTag ? ` · ${ITEM_TAG_META[primaryTag].label.toUpperCase()}` : ''}`}
-              accent={item.isEternal ? '#7cf6ff' : `var(--rarity-${item.rarity})`}
+              accent={item.isPinnacle ? '#ff9de8' : item.isEternal ? '#7cf6ff' : `var(--rarity-${item.rarity})`}
               lines={[...baseLines, ...extraLines]}
               footer="Right-click: Actions · Alt+Click: Lock/Unlock · Double-click: Quick-use"
             >
               <button
                 type="button"
-                className={`inv-slot rarity-${item.rarity} ${tierKey ? `tier-${tierKey}` : ''} ${item.isEternal ? 'eternal-frame' : item.isShiny ? 'shiny-frame' : ''} ${isSel ? 'inv-slot-selected' : ''}`}
+                className={`inv-slot rarity-${item.rarity} ${tierKey ? `tier-${tierKey}` : ''} ${item.isPinnacle ? 'pinnacle-frame' : item.isEternal ? 'eternal-frame' : item.isShiny ? 'shiny-frame' : ''} ${isSel ? 'inv-slot-selected' : ''}`}
                 style={{ width: '100%' }}
                 onClick={(e) => {
                   if (e.altKey) {
@@ -353,12 +355,12 @@ export const InventorySidebar: React.FC = React.memo(() => {
 
       {/* Selected Slot Inspector */}
       {selItem ? (
-        <div className={`inv-inspector rarity-${selItem.rarity} ${selItem.isEternal ? 'eternal-frame' : selItem.isShiny ? 'shiny-frame' : ''}`}>
+        <div className={`inv-inspector rarity-${selItem.rarity} ${selItem.isPinnacle ? 'pinnacle-frame' : selItem.isEternal ? 'eternal-frame' : selItem.isShiny ? 'shiny-frame' : ''}`}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Sprite spriteKey={selItem.spriteKey} filter={selItem.spriteFilter} size={44} />
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 700, fontSize: 13.5, color: selItem.isEternal ? '#7cf6ff' : `var(--rarity-${selItem.rarity})`, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {selItem.isEternal ? '∞ ' : selItem.isShiny ? '✨ ' : selItem.uniqueDropFrom ? '★ ' : ''}{selItem.name}
+              <div style={{ fontWeight: 700, fontSize: 13.5, color: selItem.isPinnacle ? '#ff9de8' : selItem.isEternal ? '#7cf6ff' : `var(--rarity-${selItem.rarity})`, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {selItem.isPinnacle ? '❖ ' : selItem.isEternal ? '∞ ' : selItem.isShiny ? '✨ ' : selItem.uniqueDropFrom ? '★ ' : ''}{selItem.name}
               </div>
               <div className="tabular" style={{ fontSize: 13, color: 'var(--text-dim)' }}>
                 ×{formatNumber(selQty)} · {formatNumber(selItem.value)}g ea
@@ -543,7 +545,7 @@ export const InventorySidebar: React.FC = React.memo(() => {
                     className="btn btn-sm btn-emerald"
                     style={{ flex: 1, fontSize: 12, padding: '3px 5px' }}
                     onClick={() => salvageItem(selItem.id, 1, 'inventory')}
-                    title={`Salvage returns: ${formatSalvagePreviewLines(selItem.id, state.qolUpgrades.qol_salvage_mastery ?? 0).join(', ')}`}
+                    title={`Salvage returns: ${(() => { const m = getCachedUiModifiers(state); return formatSalvagePreviewLines(selItem.id, state.qolUpgrades.qol_salvage_mastery ?? 0, m.salvageMatBonusPct, m.salvageUpgradeChanceBonus).join(', '); })()}`}
                   >
                     <Recycle size={10} /> Salv 1
                   </button>

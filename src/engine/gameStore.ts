@@ -10,6 +10,7 @@ import {
   DEFAULT_STARTER_KIT,
   FACTIONS,
   factionRankFromRep,
+  getQuestProgress,
   getTreasuryOfferCost,
   PETS,
   QUESTS,
@@ -89,10 +90,18 @@ import { computeModifiers, formatFrenzySummary } from './modifiers';
 import { autoEquipSkillingSetForSkill, getLoadoutUpgrades, getSlotEmpowerCost, scoreItemPower } from './itemHelpers';
 import { simulateOfflineProgress } from './offlineEngine';
 import { canRebirth, executeRebirth } from './rebirthEngine';
-import { isSalvageableItem, previewAutoRulesOnBank } from './salvageEngine';
+import {
+  AUTO_DISASSEMBLE_SPARE_ACTION_ID,
+  DISASSEMBLE_ACTION_PREFIX,
+  findNextSpareGearToDisassemble,
+  isSalvageableItem,
+  ONE_TIME_BOUNTY_GEAR_IDS,
+  previewAutoRulesOnBank,
+} from './salvageEngine';
 import {
   createInitialState,
   deleteSaveSlot,
+  duplicateSaveSlot as duplicateSaveSlotFile,
   importSaveString,
   listSaveSlots,
   loadGameState,
@@ -182,12 +191,16 @@ export interface GameStore {
   stopLoop: () => void;
   saveNow: () => Promise<void>;
   switchSaveSlot: (slot: number) => Promise<void>;
+  duplicateSaveSlot: (fromSlot: number, toSlot: number) => Promise<void>;
   resetSlot: (slot: number) => Promise<void>;
   importSave: (b64: string) => Promise<boolean>;
   updateSettings: (partial: Partial<GameSettings>) => void;
+  cycleNextMusicTrack: () => void;
 
   // Skilling
   startSkillAction: (skillId: NonCombatSkillId, actionId: string) => void;
+  startDisassemblyQueue: (itemId: string) => void;
+  startAutoDisassembleSpare: () => void;
   toggleSecondaryTree: (actionId: string) => void;
   stopActivity: () => void;
 
@@ -458,12 +471,21 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const loaded = await loadGameState(1);
     const state = loaded ?? createInitialState(1, 'Kaelen');
     refreshMetaLevels(state);
+    soundEngine.setTrackChangeListener((trackId) => {
+      const cur = get().state;
+      if (cur.settings.musicTrackId !== trackId) {
+        set({ state: { ...cur, settings: { ...cur.settings, musicTrackId: trackId } } });
+      }
+    });
     soundEngine.setConfig(
       state.settings.soundEnabled,
       state.settings.soundVolume,
       state.settings.musicEnabled,
       state.settings.musicVolume,
       Boolean(state.settings.muteWhenMinimized),
+      state.settings.musicTrackId,
+      state.settings.musicPlayMode,
+      state.settings.notificationSoundPack,
     );
     syncMusicMood(state);
     window.thornkeepNative?.setMinimizeToTray(state.settings.minimizeToTray);
@@ -563,6 +585,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
         checkAchievements(state, ev);
         refreshMetaLevels(state);
         syncMusicMood(state);
+        const liveTrack = soundEngine.getTrackId();
+        if (state.settings.musicTrackId !== liveTrack) {
+          state.settings = { ...state.settings, musicTrackId: liveTrack };
+        }
 
         // Periodic interactive Random Events (~every 4-6 mins while active — much calmer cadence!)
         if (state.activeRandomEvent && now >= state.activeRandomEvent.expiresAtMs) {
@@ -598,7 +624,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
               if (evObj.itemId) {
                 addItemOrAutoOpenChest(state, evObj.itemId, evObj.itemQty ?? 1, mods, Math.random, ev, 'bank');
               }
-              if (evObj.frenzyCharge && state.frenzyRemainingMs <= 0) {
+              if (evObj.frenzyCharge && !mods.disableFrenzy && state.frenzyRemainingMs <= 0) {
                 const fc = Math.max(1, Math.round(evObj.frenzyCharge * 0.7 * bonusMult));
                 state.surgeCharge = Math.min(100, (state.surgeCharge ?? 0) + fc);
                 if (state.surgeCharge >= 100) {
@@ -711,6 +737,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
               if ((curItem?.isEternal || curItem?.isPinnacle) && !nextItem.isEternal && !nextItem.isPinnacle) {
                 continue;
               }
+              if (slot === 'ring2' && eq.ring === bestId && getOwnedQty(state, bestId) < 2) continue;
+              if (slot === 'ring' && eq.ring2 === bestId && getOwnedQty(state, bestId) < 2) continue;
               eq[slot] = bestId;
               upgradesApplied.push(`Set #${sIdx + 1} ${slot}: ${nextItem.name}`);
             }
@@ -849,7 +877,19 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const loaded = await loadGameState(slot);
     const state = loaded ?? createInitialState(slot, `Warden #${slot}`);
     refreshMetaLevels(state);
+    soundEngine.setConfig(
+      state.settings.soundEnabled,
+      state.settings.soundVolume,
+      state.settings.musicEnabled,
+      state.settings.musicVolume,
+      Boolean(state.settings.muteWhenMinimized),
+      state.settings.musicTrackId,
+      state.settings.musicPlayMode,
+      state.settings.notificationSoundPack,
+    );
     syncMusicMood(state);
+    state.settings.musicTrackId = soundEngine.getTrackId();
+    window.thornkeepNative?.setMinimizeToTray(state.settings.minimizeToTray);
     const offlineReport =
       loaded && loaded.characterCreated ? simulateOfflineProgress(state, Date.now() - loaded.lastSavedAt, Date.now()) : null;
     const slots = await listSaveSlots();
@@ -857,11 +897,44 @@ export const useGameStore = create<GameStore>((set, get) => ({
     get().pushToast(`Loaded Slot ${slot}`, state.characterName, 'emerald');
   },
 
+  duplicateSaveSlot: async (fromSlot, toSlot) => {
+    const isActive = get().state.saveSlot === fromSlot;
+    if (isActive) await get().saveNow();
+    const ok = await duplicateSaveSlotFile(fromSlot, toSlot, isActive ? get().state : undefined);
+    if (ok && toSlot === get().state.saveSlot) {
+      const reloaded = await loadGameState(toSlot);
+      if (reloaded) {
+        refreshMetaLevels(reloaded);
+        set({ state: reloaded });
+      }
+    }
+    const slots = await listSaveSlots();
+    set({ saveSlots: slots });
+    if (ok) {
+      soundEngine.play('chest');
+      get().pushToast(`Cloned Slot #${fromSlot} → Slot #${toSlot}`, 'Backup hero created.', 'emerald');
+    } else {
+      get().pushToast('Clone Failed', `Could not duplicate Slot #${fromSlot} into Slot #${toSlot}.`, 'crimson');
+    }
+  },
+
   resetSlot: async (slot) => {
     await deleteSaveSlot(slot);
     if (get().state.saveSlot === slot) {
       const fresh = createInitialState(slot, 'Kaelen');
       await saveGameState(fresh);
+      soundEngine.setConfig(
+        fresh.settings.soundEnabled,
+        fresh.settings.soundVolume,
+        fresh.settings.musicEnabled,
+        fresh.settings.musicVolume,
+        Boolean(fresh.settings.muteWhenMinimized),
+        fresh.settings.musicTrackId,
+        fresh.settings.musicPlayMode,
+        fresh.settings.notificationSoundPack,
+      );
+      syncMusicMood(fresh);
+      window.thornkeepNative?.setMinimizeToTray(fresh.settings.minimizeToTray);
       set({ state: fresh, offlineReport: null, showSaveModal: false });
     }
     const slots = await listSaveSlots();
@@ -875,6 +948,19 @@ export const useGameStore = create<GameStore>((set, get) => ({
       const imported = importSaveString(b64, curSlot);
       await saveGameState(imported);
       refreshMetaLevels(imported);
+      soundEngine.setConfig(
+        imported.settings.soundEnabled,
+        imported.settings.soundVolume,
+        imported.settings.musicEnabled,
+        imported.settings.musicVolume,
+        Boolean(imported.settings.muteWhenMinimized),
+        imported.settings.musicTrackId,
+        imported.settings.musicPlayMode,
+        imported.settings.notificationSoundPack,
+      );
+      syncMusicMood(imported);
+      imported.settings.musicTrackId = soundEngine.getTrackId();
+      window.thornkeepNative?.setMinimizeToTray(imported.settings.minimizeToTray);
       set({ state: imported, showSaveModal: false });
       get().pushToast('Save Imported', imported.characterName, 'emerald');
       return true;
@@ -887,16 +973,34 @@ export const useGameStore = create<GameStore>((set, get) => ({
   updateSettings: (partial) => {
     const state = structuredClone(get().state);
     state.settings = { ...state.settings, ...partial };
+    soundEngine.setTrackChangeListener((trackId) => {
+      const cur = get().state;
+      if (cur.settings.musicTrackId !== trackId) {
+        set({ state: { ...cur, settings: { ...cur.settings, musicTrackId: trackId } } });
+      }
+    });
     soundEngine.setConfig(
       state.settings.soundEnabled,
       state.settings.soundVolume,
       state.settings.musicEnabled,
       state.settings.musicVolume,
       Boolean(state.settings.muteWhenMinimized),
+      state.settings.musicTrackId,
+      state.settings.musicPlayMode,
+      state.settings.notificationSoundPack,
     );
+    if (partial.musicPlayMode === 'auto_zone') {
+      syncMusicMood(state);
+      state.settings.musicTrackId = soundEngine.getTrackId();
+    }
     window.thornkeepNative?.setMinimizeToTray(state.settings.minimizeToTray);
     set({ state });
     void saveGameState(state);
+  },
+
+  cycleNextMusicTrack: () => {
+    const nextId = soundEngine.nextMusicTrack();
+    get().updateSettings({ musicTrackId: nextId, musicEnabled: true });
   },
 
   // ============ SKILLING ============
@@ -958,6 +1062,30 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (switchedFaction) get().pushToast(`Oath Switched: ${FACTIONS[switchedFaction].name}`, `Matched ${SKILLS[skillId].name}.`, 'gold', 'sys_factions');
   },
 
+  startDisassemblyQueue: (itemId) => {
+    const item = ITEMS[itemId];
+    if (!item || !isSalvageableItem(item)) return;
+    const cur = get().state;
+    if (cur.lockedItems?.[itemId]) {
+      get().pushToast('Item Locked', 'Unlock this item before disassembling.', 'crimson');
+      return;
+    }
+    if (getOwnedQty(cur, itemId) <= 0) {
+      get().pushToast('None Owned', `No ${item.name} left to disassemble.`, 'info');
+      return;
+    }
+    get().startSkillAction('salvaging', `${DISASSEMBLE_ACTION_PREFIX}${itemId}`);
+  },
+
+  startAutoDisassembleSpare: () => {
+    const cur = get().state;
+    if (!findNextSpareGearToDisassemble(cur)) {
+      get().pushToast('No Spare Gear Found', 'No unlocked, unequipped Common–Epic gear to auto-disassemble.', 'info');
+      return;
+    }
+    get().startSkillAction('salvaging', AUTO_DISASSEMBLE_SPARE_ACTION_ID);
+  },
+
   toggleSecondaryTree: (actionId) => {
     const state = structuredClone(get().state);
     if ((state.qolUpgrades.qol_dual_wc ?? 0) < 1) {
@@ -965,6 +1093,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       return;
     }
     if (!state.activeTask || state.activeTask.skillId !== 'woodcutting') {
+      state.activeCombat = null;
       state.activeTask = {
         skillId: 'woodcutting',
         actionId,
@@ -1162,7 +1291,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       : mods;
     const variant = rollMonsterVariant(dgMods, Math.random, Boolean(enemy.isGuardian));
     const vStats = getMonsterVariantStats(variant);
-    const scaledHp = Math.round(enemy.maxHp * vStats.hpMult * (mods.trialEnemyHpMult ?? 1) * (floorAffix?.enemyHpMult ?? 1));
+    const wtDg = getWorldTierDef(state.worldTier, state.rebirthCount);
+    const scaledHp = Math.round(enemy.maxHp * vStats.hpMult * wtDg.enemyHpMult * (mods.trialEnemyHpMult ?? 1) * (floorAffix?.enemyHpMult ?? 1));
     state.activeTask = null;
     state.activeCombat = {
       mode: 'dungeon',
@@ -1473,6 +1603,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (remaining <= 0) return;
     const totalCost = def.cost * count;
     if ((state.sovereignSeals ?? 0) < totalCost) return;
+    if (def.chargeKind === 'pet_bond_elixir' && !state.activePetId) {
+      get().pushToast('No Active Pet', 'Equip a companion pet before buying a Pet Bond Elixir.', 'crimson');
+      return;
+    }
     state.sovereignSeals = (state.sovereignSeals ?? 0) - totalCost;
     state.sovereignUpgrades[shopId] = bought + count;
     if (def.upgradeKey) {
@@ -1540,7 +1674,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const item = ITEMS[itemId];
     const inBank = state.bank[itemId] ?? 0;
     const inInv = state.inventory?.[itemId] ?? 0;
-    if (!item || (inBank <= 0 && inInv <= 0)) return;
+    const hasActivePotionCharges = item?.kind === 'potion' && (state.activePotionCharges[itemId] ?? 0) > 0;
+    if (!item || (inBank <= 0 && inInv <= 0 && !hasActivePotionCharges)) return;
     if (item.levelReq && item.skillReq && state.skills[item.skillReq].level < item.levelReq) {
       get().pushToast(`Requires ${SKILLS[item.skillReq].name} Lv ${item.levelReq}`, undefined, 'crimson');
       return;
@@ -1650,6 +1785,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 
   sellItem: (itemId, qty) => {
+    if (!Number.isFinite(qty) || qty <= 0) return;
     const state = structuredClone(get().state);
     if (state.lockedItems[itemId]) return;
     const item = ITEMS[itemId];
@@ -1685,6 +1821,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 
   sellInventoryItem: (itemId, qty) => {
+    if (!Number.isFinite(qty) || qty <= 0) return;
     const state = structuredClone(get().state);
     if (state.lockedItems[itemId]) return;
     const item = ITEMS[itemId];
@@ -1761,16 +1898,22 @@ export const useGameStore = create<GameStore>((set, get) => ({
       return;
     }
     const ev = createEmptyTickEvents();
-    const res = salvageItemInState(state, itemId, qty, source, Math.random, ev);
+    const mods = computeModifiers(state);
+    const res = salvageItemInState(state, itemId, qty, source, Math.random, ev, mods);
     if (res.count <= 0) return;
     soundEngine.play('chest');
     const summary = Object.entries(res.items)
       .slice(0, 5)
       .map(([id, q]) => `${q}× ${ITEMS[id]?.name ?? id}`)
       .join(', ');
+    const extras = [
+      res.threadsGained > 0 ? `+${res.threadsGained} Artisan Thread` : '',
+      res.gold > 0 ? `+${res.gold.toLocaleString()}g` : '',
+      res.xpGained > 0 ? `+${res.xpGained.toLocaleString()} Salv XP` : '',
+    ].filter(Boolean).join(' · ');
     get().pushToast(
       `♻ Salvaged ${res.count}× ${item.name}`,
-      `${res.threadsGained > 0 ? `+${res.threadsGained} Artisan Thread · ` : ''}${summary || 'Materials stored.'}`,
+      `${extras}${extras && summary ? ' · ' : ''}${summary || (extras ? '' : 'Ember Dust stored.')}`,
       res.items.mat_void_crystal || res.items.mat_refine_stone ? 'gold' : 'emerald',
       item.spriteKey,
     );
@@ -1779,11 +1922,14 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   salvageAllUnlockedSpareGear: () => {
     const state = structuredClone(get().state);
+    const mods = computeModifiers(state);
     const worn = new Set(
       state.equipmentSets.flatMap((eq) => Object.values(eq).filter(Boolean) as string[]),
     );
     const ev = createEmptyTickEvents();
     let totalCount = 0;
+    let totalGold = 0;
+    let totalXp = 0;
     const totalOut: Record<string, number> = {};
     for (const [id, qty] of Object.entries({ ...state.bank })) {
       if (qty <= 0 || state.lockedItems[id] || worn.has(id)) continue;
@@ -1793,15 +1939,20 @@ export const useGameStore = create<GameStore>((set, get) => ({
         item.isShiny ||
         item.isEternal ||
         item.isPinnacle ||
+        item.isSkillingGear ||
+        item.isLuckyRelic ||
         item.uniqueDropFrom ||
+        ONE_TIME_BOUNTY_GEAR_IDS.has(item.id) ||
         item.kind === 'tool' ||
         item.rarity === 'mythic' ||
         item.rarity === 'legendary'
       ) {
         continue;
       }
-      const res = salvageItemInState(state, id, qty, 'bank', Math.random, ev);
+      const res = salvageItemInState(state, id, qty, 'bank', Math.random, ev, mods);
       totalCount += res.count;
+      totalGold += res.gold;
+      totalXp += res.xpGained;
       for (const [mid, mq] of Object.entries(res.items)) {
         totalOut[mid] = (totalOut[mid] ?? 0) + mq;
       }
@@ -1816,9 +1967,13 @@ export const useGameStore = create<GameStore>((set, get) => ({
         .slice(0, 5)
         .map(([id, q]) => `${q}× ${ITEMS[id]?.name ?? id}`)
         .join(', ');
+      const extras = [
+        totalGold > 0 ? `+${totalGold.toLocaleString()}g` : '',
+        totalXp > 0 ? `+${totalXp.toLocaleString()} Salv XP` : '',
+      ].filter(Boolean).join(' · ');
       get().pushToast(
         `♻ Salvaged ${totalCount} Spare Gear Item${totalCount === 1 ? '' : 's'}`,
-        summary || 'Materials deposited to Bank.',
+        `${extras}${extras && summary ? ' · ' : ''}${summary || 'Ember Dust deposited to Bank.'}`,
         totalOut.mat_void_crystal || totalOut.mat_refine_stone ? 'gold' : 'emerald',
       );
     } else {
@@ -1829,15 +1984,29 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   salvageLootBoxGear: () => {
     const state = structuredClone(get().state);
+    const mods = computeModifiers(state);
     const ev = createEmptyTickEvents();
     let totalCount = 0;
+    let totalGold = 0;
+    let totalXp = 0;
     const totalOut: Record<string, number> = {};
     for (const [id, qty] of Object.entries({ ...(state.lootBox ?? {}) })) {
       if (qty <= 0 || state.lockedItems[id]) continue;
       const item = ITEMS[id];
-      if (!isSalvageableItem(item) || item.isShiny || item.isEternal || item.isPinnacle || item.uniqueDropFrom) continue;
-      const res = salvageItemInState(state, id, qty, 'loot_box', Math.random, ev);
+      if (
+        !isSalvageableItem(item) ||
+        item.isShiny ||
+        item.isEternal ||
+        item.isPinnacle ||
+        item.isSkillingGear ||
+        item.isLuckyRelic ||
+        item.uniqueDropFrom ||
+        ONE_TIME_BOUNTY_GEAR_IDS.has(item.id)
+      ) continue;
+      const res = salvageItemInState(state, id, qty, 'loot_box', Math.random, ev, mods);
       totalCount += res.count;
+      totalGold += res.gold;
+      totalXp += res.xpGained;
       for (const [mid, mq] of Object.entries(res.items)) {
         totalOut[mid] = (totalOut[mid] ?? 0) + mq;
       }
@@ -1848,9 +2017,13 @@ export const useGameStore = create<GameStore>((set, get) => ({
         .slice(0, 5)
         .map(([id, q]) => `${q}× ${ITEMS[id]?.name ?? id}`)
         .join(', ');
+      const extras = [
+        totalGold > 0 ? `+${totalGold.toLocaleString()}g` : '',
+        totalXp > 0 ? `+${totalXp.toLocaleString()} Salv XP` : '',
+      ].filter(Boolean).join(' · ');
       get().pushToast(
         `♻ Salvaged ${totalCount} Loot Box Item${totalCount === 1 ? '' : 's'}`,
-        summary ? `${summary} (sent to Bank)` : 'Materials sent to Bank.',
+        `${extras}${extras && summary ? ' · ' : ''}${summary ? `${summary} (sent to Bank)` : 'Ember Dust sent to Bank.'}`,
         totalOut.mat_void_crystal || totalOut.mat_refine_stone ? 'gold' : 'emerald',
       );
     } else {
@@ -1908,11 +2081,16 @@ export const useGameStore = create<GameStore>((set, get) => ({
       state.totalGoldEarned += soldGold;
     }
     let salvagedCount = 0;
+    let salvagedGold = 0;
+    let salvagedXp = 0;
     const totalOut: Record<string, number> = {};
     const ev = createEmptyTickEvents();
+    const mods = computeModifiers(state);
     for (const [id, qty] of preview.toSalvage) {
-      const res = salvageItemInState(state, id, qty, 'bank', Math.random, ev);
+      const res = salvageItemInState(state, id, qty, 'bank', Math.random, ev, mods);
       salvagedCount += res.count;
+      salvagedGold += res.gold;
+      salvagedXp += res.xpGained;
       for (const [mid, mq] of Object.entries(res.items)) {
         totalOut[mid] = (totalOut[mid] ?? 0) + mq;
       }
@@ -1922,7 +2100,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (soldCount > 0) parts.push(`Sold ${soldCount} (+${soldGold.toLocaleString()}g)`);
     if (salvagedCount > 0) {
       const matStr = Object.entries(totalOut).slice(0, 3).map(([id, q]) => `${q}× ${ITEMS[id]?.name ?? id}`).join(', ');
-      parts.push(`Salvaged ${salvagedCount}${matStr ? ` (${matStr})` : ''}`);
+      const exStr = [
+        salvagedGold > 0 ? `+${salvagedGold.toLocaleString()}g` : '',
+        salvagedXp > 0 ? `+${salvagedXp.toLocaleString()} Salv XP` : '',
+      ].filter(Boolean).join(', ');
+      parts.push(`Salvaged ${salvagedCount}${exStr || matStr ? ` (${[exStr, matStr].filter(Boolean).join(', ')})` : ''}`);
     }
     get().pushToast('Auto-Rules Applied to Bank', parts.join(' · '), 'gold');
     set({ state });
@@ -1942,7 +2124,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
         item.isShiny ||
         item.isEternal ||
         item.isPinnacle ||
+        item.isSkillingGear ||
+        item.isLuckyRelic ||
         item.uniqueDropFrom ||
+        ONE_TIME_BOUNTY_GEAR_IDS.has(item.id) ||
         item.kind === 'chest' ||
         item.kind === 'food' ||
         item.kind === 'seed' ||
@@ -2093,6 +2278,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       return;
     }
     for (const [slot, bestId] of entries) {
+      if (slot === 'ring2' && eq.ring === bestId && getOwnedQty(state, bestId) < 2) continue;
+      if (slot === 'ring' && eq.ring2 === bestId && getOwnedQty(state, bestId) < 2) continue;
       eq[slot] = bestId;
       if ((slot === 'toolPickaxe' || slot === 'toolHatchet' || slot === 'toolRod') && state.settings.syncToolsAcrossLoadouts !== false) {
         for (const s of state.equipmentSets) s[slot] = bestId;
@@ -2263,7 +2450,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (re.itemId) {
       addItemOrAutoOpenChest(state, re.itemId, re.itemQty ?? 1, mods, Math.random, ev, 'bank');
     }
-    if (re.frenzyCharge && state.frenzyRemainingMs <= 0) {
+    if (re.frenzyCharge && !mods.disableFrenzy && state.frenzyRemainingMs <= 0) {
       const fc = Math.max(1, Math.round(re.frenzyCharge * 0.7));
       state.surgeCharge = Math.min(100, (state.surgeCharge ?? 0) + fc);
       if (state.surgeCharge >= 100) {
@@ -2307,7 +2494,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const ev = createEmptyTickEvents();
     addItemOrAutoOpenChest(state, chestId, 1, mods, Math.random, ev, 'bank');
     addItemToBank(state, 'mat_refine_stone', stones, ev);
-    if (state.frenzyRemainingMs <= 0) {
+    if (!mods.disableFrenzy && state.frenzyRemainingMs <= 0) {
       state.surgeCharge = Math.min(100, (state.surgeCharge ?? 0) + 35);
     }
 
@@ -2372,11 +2559,16 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (prevRef > (state.itemRefinement[shinyId] ?? 0)) {
       state.itemRefinement[shinyId] = prevRef;
     }
-    if (getOwnedQty(state, itemId) <= 0) {
+    const remAfterInfuse = getOwnedQty(state, itemId);
+    if (remAfterInfuse <= 0) {
       for (const eq of state.equipmentSets) {
         for (const sl of Object.keys(eq) as EquipmentSlot[]) {
           if (eq[sl] === itemId) eq[sl] = shinyId;
         }
+      }
+    } else if (remAfterInfuse === 1) {
+      for (const eq of state.equipmentSets) {
+        if (eq.ring === itemId && eq.ring2 === itemId) eq.ring2 = null;
       }
     }
     soundEngine.play('rebirth');
@@ -2915,7 +3107,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
       return;
     }
     const count = offer.allowBulk ? Math.max(1, Math.min(100, Math.floor(qty))) : 1;
-    const unitCost = getTreasuryOfferCost(offer, state.treasuryTithesThisRebirth ?? 0);
+    const unitCost = getTreasuryOfferCost(
+      offer,
+      offer.kind === 'frenzy'
+        ? state.treasuryFrenzyBuysThisRebirth ?? 0
+        : state.treasuryTithesThisRebirth ?? 0,
+    );
     const totalCost = unitCost * count;
     if (state.gold < totalCost) {
       get().pushToast('Not Enough Gold', `Need ${totalCost.toLocaleString()}g.`, 'crimson');
@@ -2932,6 +3129,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         return;
       }
       state.gold -= totalCost;
+      state.treasuryFrenzyBuysThisRebirth = (state.treasuryFrenzyBuysThisRebirth ?? 0) + 1;
       state.surgeCharge = 0;
       state.frenzyRemainingMs = mods.frenzyDurationMs;
       soundEngine.play('levelup');
@@ -3144,6 +3342,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const q = QUESTS.find((x) => x.id === questId);
     if (!q) return;
     if (q.rebirthReq && state.rebirthCount < q.rebirthReq) return;
+    if (getQuestProgress(state, q) < q.target) return;
     state.claimedQuests.push(questId);
     state.gold += q.rewardGold;
     state.totalGoldEarned += q.rewardGold;
@@ -3230,7 +3429,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   claimSkillingPieceWithThreads: (itemId) => {
     const state = structuredClone(get().state);
     const item = ITEMS[itemId];
-    if (!item || !item.isSkillingGear) return;
+    if (!item || !item.isSkillingGear || item.isShiny || item.isEternal || item.isPinnacle) return;
     const cost = 4;
     if ((state.artisanThreads ?? 0) < cost) {
       get().pushToast('Need 4 Artisan Threads', `Salvage duplicate skilling gear to earn Threads (you have ${state.artisanThreads ?? 0}).`, 'crimson');
@@ -3258,12 +3457,14 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
     if (ct.rewardSurge && state.frenzyRemainingMs <= 0) {
       const mods = computeModifiers(state);
-      const fc = Math.max(1, Math.round(ct.rewardSurge * 0.7));
-      state.surgeCharge = Math.min(100, (state.surgeCharge ?? 0) + fc);
-      if (state.surgeCharge >= 100) {
-        state.surgeCharge = 0;
-        state.frenzyRemainingMs = mods.frenzyDurationMs;
-        get().pushToast('⚡ GOLDEN FRENZY!', `${Math.round(mods.frenzyDurationMs / 1000)}s: ${formatFrenzySummary()}`, 'gold', 'skill_firemaking');
+      if (!mods.disableFrenzy) {
+        const fc = Math.max(1, Math.round(ct.rewardSurge * 0.7));
+        state.surgeCharge = Math.min(100, (state.surgeCharge ?? 0) + fc);
+        if (state.surgeCharge >= 100) {
+          state.surgeCharge = 0;
+          state.frenzyRemainingMs = mods.frenzyDurationMs;
+          get().pushToast('⚡ GOLDEN FRENZY!', `${Math.round(mods.frenzyDurationMs / 1000)}s: ${formatFrenzySummary()}`, 'gold', 'skill_firemaking');
+        }
       }
     }
 

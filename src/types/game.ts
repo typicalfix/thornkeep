@@ -17,13 +17,14 @@ export type SkillId =
   | 'hunting'
   | 'cultivating'
   | 'thieving'
-  // Artisan (6)
+  // Artisan (7)
   | 'firemaking'
   | 'smithing'
   | 'cooking'
   | 'fletching'
   | 'crafting'
   | 'alchemy'
+  | 'salvaging'
   // Support (1)
   | 'agility';
 
@@ -283,8 +284,8 @@ export interface ModifierBundle {
   skillXpPct?: Partial<Record<SkillId, number>>;
   intervalReductionPct?: number;
   skillIntervalReductionPct?: Partial<Record<SkillId, number>>;
-  preservationPct?: number;
-  skillPreservationPct?: Partial<Record<SkillId, number>>;
+  masterworkPct?: number;
+  skillMasterworkPct?: Partial<Record<SkillId, number>>;
   doublingPct?: number;
   skillDoublingPct?: Partial<Record<SkillId, number>>;
   goldPct?: number;
@@ -435,6 +436,7 @@ export interface ActionDef {
   spriteFilter?: string;
   inputs?: ActionIngredient[];
   outputs: ActionIngredient[];
+  artisanThreadsOut?: number;
   bonusOutputs?: Array<{ itemId: string; qty: number; chance: number }>;
   goldReward?: number;
   goldMin?: number;
@@ -977,6 +979,9 @@ export interface GameSettings {
   soundVolume: number;
   musicEnabled: boolean;
   musicVolume: number;
+  musicTrackId?: MusicTrackId;
+  musicPlayMode?: MusicPlayMode;
+  notificationSoundPack?: NotificationSoundPack;
   minimizeToTray: boolean;
   nativeNotifications: boolean;
   autoSaveIntervalSec: number;
@@ -1022,6 +1027,10 @@ export interface EquipmentLoadout {
   toolRod: string | null;
   potion: string | null;
 }
+
+export type MusicTrackId = 'hearth' | 'woods' | 'crypts' | 'forge' | 'frostpeak' | 'astral';
+export type MusicPlayMode = 'auto_cycle' | 'pinned' | 'auto_zone';
+export type NotificationSoundPack = 'kalimba' | 'crystal' | 'tavern' | 'woodblock' | 'arcane';
 
 export type SortMode = 'rarity' | 'style' | 'levelReq' | 'levelReqAsc' | 'slot' | 'value' | 'type' | 'qty' | 'name';
 
@@ -1217,6 +1226,7 @@ export interface GameState {
   huntingUpgrades: Record<string, number>;
   rebirthTalents: Record<string, number>;
   treasuryTithesThisRebirth?: number;
+  treasuryFrenzyBuysThisRebirth?: number;
   equippedEmberEchoes: EmberEchoId[];
   activeRebirthTrials: RebirthTrialId[];
   claimedChallenges: string[];
@@ -1266,7 +1276,7 @@ export interface ComputedModifiers {
   combatXpMult: number;
   skillXpMult: (skillId: SkillId) => number;
   intervalMult: (skillId: SkillId) => number;
-  preservationChance: (skillId: SkillId) => number;
+  masterworkChance: (skillId: SkillId) => number;
   doublingChance: (skillId: SkillId) => number;
   goldMult: number;
   dropRateMult: number;

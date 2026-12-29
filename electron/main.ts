@@ -61,8 +61,10 @@ function getSavesDir(): string {
   return dir;
 }
 
+const MAX_SAVE_SLOTS = 5;
+
 function getSlotPath(slot: number): string {
-  const safeSlot = Math.max(1, Math.min(3, Math.floor(Number(slot) || 1)));
+  const safeSlot = Math.max(1, Math.min(MAX_SAVE_SLOTS, Math.floor(Number(slot) || 1)));
   return path.join(getSavesDir(), `slot_${safeSlot}.json`);
 }
 
@@ -262,12 +264,22 @@ function createMainWindow(): void {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
       backgroundThrottling: false,
     },
   });
 
   mainWindow.setMenuBarVisibility(false);
+
+  // Security guards: deny popups and external navigations inside the app window
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  mainWindow.webContents.on('will-navigate', (event, targetUrl) => {
+    const isLocalDev = targetUrl.startsWith('http://127.0.0.1:5173') || targetUrl.startsWith('http://localhost:5173');
+    const isLocalFile = targetUrl.startsWith('file://');
+    if (!isLocalDev && !isLocalFile) {
+      event.preventDefault();
+    }
+  });
 
   mainWindow.webContents.on('render-process-gone', (_event, details) => {
     logCrash('render-process-gone', JSON.stringify(details));
@@ -339,9 +351,13 @@ function createMainWindow(): void {
 }
 
 function registerIpcHandlers(): void {
-  // Atomic JSON save IPC with NTFS-safe rename fallback
+  // Atomic JSON save IPC with NTFS-safe rename fallback + payload validation
   ipcMain.handle('thornkeep:save-slot', async (_event, slot: number, json: string) => {
     try {
+      if (typeof json !== 'string' || json.length === 0 || json.length > 15_000_000) {
+        return { ok: false, error: 'Invalid save payload size' };
+      }
+      JSON.parse(json);
       const filePath = getSlotPath(slot);
       const tmpPath = `${filePath}.tmp`;
       const bakPath = `${filePath}.bak`;
@@ -402,22 +418,27 @@ function registerIpcHandlers(): void {
       combatLevel?: number;
       rebirthCount?: number;
       gold?: number;
+      characterAppearance?: unknown;
     }> = [];
 
-    for (let slot = 1; slot <= 3; slot++) {
+    for (let slot = 1; slot <= MAX_SAVE_SLOTS; slot++) {
       const filePath = getSlotPath(slot);
-      const raw =
-        readValidSaveFile(filePath) ??
-        readValidSaveFile(`${filePath}.bak`) ??
-        readValidSaveFile(`${filePath}.bak2`) ??
-        readValidSaveFile(`${filePath}.bak3`);
-      if (!raw) {
+      let resolvedPath: string | null = null;
+      let raw: string | null = null;
+      for (const candidate of [filePath, `${filePath}.bak`, `${filePath}.bak2`, `${filePath}.bak3`]) {
+        const loaded = readValidSaveFile(candidate);
+        if (loaded !== null) {
+          raw = loaded;
+          resolvedPath = candidate;
+          break;
+        }
+      }
+      if (!raw || !resolvedPath) {
         results.push({ slot, exists: false });
         continue;
       }
       try {
-        const statPath = fs.existsSync(filePath) ? filePath : `${filePath}.bak`;
-        const stat = fs.statSync(statPath);
+        const stat = fs.statSync(resolvedPath);
         const parsed = JSON.parse(raw);
         results.push({
           slot,
@@ -429,6 +450,7 @@ function registerIpcHandlers(): void {
           combatLevel: parsed.metaCombatLevel ?? 3,
           rebirthCount: parsed.rebirthCount ?? 0,
           gold: parsed.gold ?? 0,
+          characterAppearance: parsed.characterAppearance ?? null,
         });
       } catch {
         results.push({ slot, exists: true });
@@ -609,7 +631,15 @@ function registerIpcHandlers(): void {
         sendProgress({ stage: 'verifying', receivedBytes, totalBytes: totalBytes || receivedBytes, pct: 99, message: 'Verifying SHA-256 checksum...' });
         const actualSha = hash.digest('hex').toLowerCase();
         const expected = String(payload?.expectedSha256 ?? '').trim().toLowerCase();
-        if (expected && actualSha !== expected) {
+        if (!expected) {
+          try {
+            fs.unlinkSync(tmpPath);
+          } catch {
+            // ignore cleanup failure
+          }
+          return { ok: false, error: 'Missing release SHA-256 digest — download discarded for safety.' };
+        }
+        if (actualSha !== expected) {
           try {
             fs.unlinkSync(tmpPath);
           } catch {
@@ -683,9 +713,7 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle('thornkeep:open-external', async (_event, url: string) => {
     const safeUrl = String(url ?? '');
-    const allowed =
-      safeUrl.startsWith('https://github.com/typicalfix/thornkeep') ||
-      safeUrl.startsWith('https://buymeacoffee.com/');
+    const allowed = safeUrl.startsWith('https://github.com/typicalfix/thornkeep');
     if (!allowed) {
       return { ok: false, error: 'Blocked external URL' };
     }

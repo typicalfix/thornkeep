@@ -244,8 +244,10 @@ export const ShopView: React.FC = () => {
         <div className="grid-3">
           {ROYAL_TREASURY_OFFERS.map((offer) => {
             const locked = Boolean(offer.rebirthReq && state.rebirthCount < offer.rebirthReq);
-            const tithes = state.treasuryTithesThisRebirth ?? 0;
-            const unitCost = getTreasuryOfferCost(offer, tithes);
+            const counter = offer.kind === 'frenzy'
+              ? state.treasuryFrenzyBuysThisRebirth ?? 0
+              : state.treasuryTithesThisRebirth ?? 0;
+            const unitCost = getTreasuryOfferCost(offer, counter);
             return (
               <div key={offer.id} className="card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 8 }}>
                 <div>
@@ -253,7 +255,12 @@ export const ShopView: React.FC = () => {
                     <strong style={{ fontSize: 13.5, color: 'var(--gold-bright)' }}>{offer.name}</strong>
                     {offer.kind === 'shard_tithe' && (
                       <span className="badge badge-violet tabular" style={{ fontSize: 10.5 }}>
-                        Tithes: {tithes}
+                        Tithes: {counter}
+                      </span>
+                    )}
+                    {offer.kind === 'frenzy' && counter > 0 && (
+                      <span className="badge badge-gold tabular" style={{ fontSize: 10.5 }}>
+                        Buys: {counter}
                       </span>
                     )}
                   </div>

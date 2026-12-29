@@ -4,6 +4,34 @@ All notable changes to **Thornkeep: Age of Embers** are documented here. Release
 
 ---
 
+## [2.7.0-beta] — 2026-12-29
+
+> **Salvaging Skill #22, Masterwork Overhaul, Buffed Chests, 5 Save Slots, Rich Wikis, Audio Expansion & Full Audit/Balance Pass:** Introduces **Salvaging** as skill #22 with Disassembly Queue & Ember Workbench, replaces Preservation with **Masterwork**, cuts chest drop frequency while buffing all 4 chest tiers, expands to **5 Save Slots**, adds **6 procedural music tracks**, **5 notification sound packs**, and **22 full Skill Wiki guides**, defaults High-Readability UI to ON, fixes all Wave 1–2 security/exploit/offline-parity bugs, rebalances the **Combat Triangle** to `5.3%–18.5%` DPS parity, and shrinks the main bundle from `953.5 KB` → `362.9 kB`.
+
+### Added — Salvaging Skill #22, Universal Ember Dust & 5 Save Slots
+- **Dedicated Salvaging Skill (`SalvagingView`):** Train **Salvaging** to Lv 100 via the **Disassembly Queue** (`100%` XP, online & offline), **Auto-Disassemble Spare Gear**, or the **Ember Workbench** (Refine Stones, Void Crystals, Masterwork & utility potions, Artisan Threads). Instant salvage still works (`40%` XP). Zero raw crafting materials or ores are ever returned.
+- **Universal Ember Dust:** Consolidates the legacy 4-tier Essence system (`ess_scrap`, `ess_ember`, `ess_aether`, `ess_void`) into universal **Ember Dust** (`ess_ember_dust`) with automatic save migration across Bank, Inventory, and Loot Box.
+- **5 Save Slots & Slot Cloning:** Expanded from 3 to **5** save slots with slot duplication, strict integer slot validation, and rolling `.bak`/`.bak2`/`.bak3` recovery.
+- **Rich Skill Wikis (`skillWikiData.ts`):** Complete structured guides for all **22** skills with recommended Shop upgrades, potions, mechanics breakdowns, and live action/recipe tables.
+- **Audio & Readability Upgrades:** Added **6 procedural music tracks** (with `auto_cycle`, `auto_zone`, and `pinned` playback modes plus smooth fade-out), **5 selectable notification sound packs**, **High-Readability UI** defaulting to ON (preserving explicit `false` in saves), and **`Dev Thornkeep.bat`** for quick local dev startup. Removed Buy Me a Coffee & Supporters UI.
+
+### Changed — Chest Overhaul & Masterwork (Preservation Removed)
+- **Preservation → Masterwork:** Completely removed the Preservation mechanic (eliminating infinite material loops) and replaced it with **Masterwork** (100% input cost, no gear doubling, pre-refined crafted gear, **`+1` bonus bottle** on Alchemy/Workbench brews, `+30%` XP, and `2×` Frenzy). Legacy Preservation potions/upgrades migrate seamlessly to Masterwork modifiers.
+- **Rarer, More Rewarding Chests:** Dampened chest drop-rate scaling (capped at `12%` non-boss), removed nested chests, and buffed all 4 chest tiers (`+1` roll, `+40%` gold, guaranteed high-value slot per chest, and `2.5%` Emberforged base odds).
+
+### Fixed — Security, Exploits & Offline Parity (Audit Waves 1–2)
+- **Exploit & Economy Fixes:** Fixed **2× chest gold duplication** on auto-sell/auto-salvage; blocked single-copy ring cloning into both `ring` & `ring2` and unequipped `ring2` cleanly when salvaging/infusing down to 1 copy; blocked weak Bonfire logs from extending stronger Bonfires; blocked `0`-drain Skilling Hymns from awarding Combat Blessings XP; enforced progress validation on `claimQuest` and blocked Shiny/Eternal IDs in `claimSkillingPieceWithThreads`; guarded Frenzy grants during **Ascetic Rush**; scaled **Treasury Frenzy Spark** cost per buy.
+- **Rebirth, Protections & Loot Caps:** Capped Rebirth `bossPart` at `1800`; reset `lastSaleUndo`, `activePrayers`, `activeBlessing`, `agilityCourse`, planted plots, `treasuryFrenzyBuysThisRebirth`, and 6 one-time Bounty Shop gear flags on Rebirth while restoring full headstart HP/Prayer. Excluded Pinnacle, Unique, ultra-rare (`<= 2.5%`), and non-boss chests from Emberborn/Awakened/`echo_boss_breaker` bonus rolls. Protected Skilling Gear, Lucky Relics, and Bounty Shop gear from auto-disassemble/bulk salvage.
+- **Data, Combat & Offline Parity:** Fixed missing `item_orb` sprites, `q_alch_70` phantom `pot_combat_2` reward, `toggleSecondaryTree` leaving `activeCombat` open, active-charge potion re-equip/depletion across all 5 sets, Dungeon floor resets & world-tier HP scaling, thorns 0-HP revive order, and Mining respawn carry-over. Rewrote offline simulation with shared timer decay (Frenzy/Bonfire/Blessing/Phoenix Ward), `<= 15s` sub-steps + dirty-flag modifier caching, multi-harvest 24h auto-farming, and non-halting Heisting KO.
+- **UI, Audio, WebGL & Electron Hardening:** Fixed `BattleArena3D` hidden-tab pause, async `disposed` guards & full material/VFX cleanup; added smooth audio fade-out & HMR disposal; fixed `CollectionLogView` `bossKills`, `PinnedBar`, `AdventureLogView` scrolling past 400 entries, `HeaderStatusBar` Acrobatics progress, modal-guarded hotkeys, `Escape` closing, and `theme.css` scaling. Enabled Electron **`sandbox: true`**, `setWindowOpenHandler`/`will-navigate` guards, IPC save JSON/size validation, `.bak2`/`.bak3` `resolvedPath` recovery, and mandatory updater `expectedSha256`.
+
+### Balance & Performance — Combat Triangle & Bundle Optimization (Audit Waves 3–4)
+- **Combat Triangle Rebalance:** Removed Magic `magicDamagePct` double-dip (`0.45` → `0.22`), buffed Melee accuracy/speed, fixed **`pinnacle_chrono_scepter`** (`magicDamagePct: 30 → 74`), and tuned Pinnacle/Eternity/Lv 70–92 staves and Wyvernscale armor — bringing Melee/Ranged/Magic within **`5.3%–14.6%`** DPS parity at Lv 75–100 R5 (`18.5%` at Lv 40).
+- **Bundle & Runtime Optimizations:** Dropped dead 66 KB `modularPortrait.ts` SVG generator from production builds, split `game-data` chunk, and lazy-loaded heavy modals/views (`index-*.js`: **`953.5 KB` → `362.9 kB`** / `102.6 kB` gzip). Added `RandomEventBanner` active-only polling, memoized `Sidebar`/`TitleBar` selectors, and `getCachedUiModifiers` in Cultivating/Agility.
+- **Verification:** `122/122` unit & regression tests passing (including new 11-test Audit Wave 1–3 Regression Suite), `0` TypeScript errors, and `0` renderer errors across live Electron visual QA scenes.
+
+---
+
 ## [2.6.0-beta] — 2026-12-29
 
 > **Dedicated Blessings Tab, 2/3/4-Piece Set Overhaul, Artisan's Wardrobe, Full Auto-Farming & Economy/Tooltip Audit:** Splits Blessings into its own skill tab with a shared active-slot cap (`1→2→3→4`), removes `★ Unique` wildcard set bonuses in favor of balanced **2/3/4-pc** tiers across all **37** sets, adds *Artisan's Wardrobe* automatic skilling-set swapping into Loadout `#5`, upgrades *Sprinkler Rune* to a 3-rank fully automatic farming loop, closes the infinite Smithing/Salvage material loop, caps Bonfires at `2h`, and audits & syncs every mismatched tooltip to live engine math.

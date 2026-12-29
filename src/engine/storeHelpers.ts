@@ -70,6 +70,18 @@ export function cloneTickState(s: GameState): GameState {
   return {
     ...s,
     skills,
+    equipmentSets: [
+      { ...s.equipmentSets[0] },
+      { ...s.equipmentSets[1] },
+      { ...s.equipmentSets[2] },
+      { ...s.equipmentSets[3] },
+      { ...s.equipmentSets[4] },
+    ],
+    activeBlessing: s.activeBlessing ? { ...s.activeBlessing } : null,
+    itemRefinement: { ...(s.itemRefinement ?? {}) },
+    lockedItems: { ...(s.lockedItems ?? {}) },
+    petBondXp: { ...(s.petBondXp ?? {}) },
+    bankPlaceholders: [...(s.bankPlaceholders ?? [])],
     inventory: { ...s.inventory },
     lootBox: { ...s.lootBox },
     bank: { ...s.bank },
@@ -163,6 +175,26 @@ export function syncMusicMood(state: GameState): void {
     soundEngine.setMusicMood('boss');
   } else {
     soundEngine.setMusicMood('combat');
+  }
+
+  if (state.settings.musicPlayMode === 'auto_zone') {
+    if (c?.zoneId === 'zone_woods') soundEngine.setMusicTrack('woods');
+    else if (c?.zoneId === 'zone_crypts') soundEngine.setMusicTrack('crypts');
+    else if (c?.zoneId === 'zone_citadel') soundEngine.setMusicTrack('forge');
+    else if (c?.zoneId === 'zone_drake_ridge') soundEngine.setMusicTrack('frostpeak');
+    else if (c?.zoneId === 'zone_void' || c?.zoneId === 'zone_sanctum') soundEngine.setMusicTrack('astral');
+    else if (state.activeTask?.skillId === 'smithing' || state.activeTask?.skillId === 'firemaking' || state.activeTask?.skillId === 'salvaging') {
+      soundEngine.setMusicTrack('forge');
+    } else if (
+      state.activeTask?.skillId === 'woodcutting' ||
+      state.activeTask?.skillId === 'fishing' ||
+      state.activeTask?.skillId === 'hunting' ||
+      state.activeTask?.skillId === 'cultivating'
+    ) {
+      soundEngine.setMusicTrack('woods');
+    } else {
+      soundEngine.setMusicTrack('hearth');
+    }
   }
 }
 

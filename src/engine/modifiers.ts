@@ -4,12 +4,29 @@ import { ARMOR_SETS, getBaseItemId, getEquippedSetCounts, ITEMS } from '../data/
 // Global XP pace calibrated for steady early/mid progression
 export const GLOBAL_XP_PACE = 0.54;
 
-// Shared skilling economy caps (single source of truth for engine, tooltips, StatsView & tests!)
-export const PRESERVATION_CAP = 0.5;          // 50% max preservation
+// Shared skilling & drop economy caps (single source of truth for engine, tooltips, StatsView & tests!)
+export const MASTERWORK_CAP = 0.5;            // 50% max Artisan Masterwork chance
 export const GATHERING_DOUBLING_CAP = 1.5;    // 150% max doubling for Gathering (guaranteed 2× + 50% 3×)
-export const ARTISAN_DOUBLING_CAP = 0.5;      // 50% max doubling for Artisan (no 3× craft overflow)
+export const ARTISAN_DOUBLING_CAP = 0.35;     // 35% max doubling for non-gear Artisan outputs (consumables/bars/essences)
 export const ACTION_MIN_INTERVAL_MS = 350;
 export const BONFIRE_MAX_DURATION_MS = 2 * 3600_000; // 2h max bonfire stack
+
+// Chest drop dampening: only 25% of bonus Drop Rate scales chests, capped at 12% on non-boss monsters & skilling
+export const CHEST_DROP_RATE_DAMPENING = 0.25;
+export const NON_BOSS_CHEST_CAP = 0.12;
+
+export function getChestDropRateMult(dropRateMult: number): number {
+  return 1 + Math.max(0, dropRateMult - 1) * CHEST_DROP_RATE_DAMPENING;
+}
+
+export function getEffectiveChestDropChance(
+  baseChance: number,
+  dropRateMult: number,
+  opts?: { extraMult?: number; isBoss?: boolean },
+): number {
+  const scaled = baseChance * getChestDropRateMult(dropRateMult) * (opts?.extraMult ?? 1);
+  return opts?.isBoss ? Math.min(1, scaled) : Math.min(NON_BOSS_CHEST_CAP, scaled);
+}
 
 export const ARTISAN_SKILL_IDS = new Set<SkillId>([
   'firemaking',
@@ -18,6 +35,7 @@ export const ARTISAN_SKILL_IDS = new Set<SkillId>([
   'fletching',
   'crafting',
   'alchemy',
+  'salvaging',
 ]);
 
 export function getDoublingCapForSkill(skillId: SkillId): number {
@@ -77,8 +95,8 @@ interface Acc {
   skillXpPct: Partial<Record<SkillId, number>>;
   intervalReductionPct: number;
   skillIntervalReductionPct: Partial<Record<SkillId, number>>;
-  preservationPct: number;
-  skillPreservationPct: Partial<Record<SkillId, number>>;
+  masterworkPct: number;
+  skillMasterworkPct: Partial<Record<SkillId, number>>;
   doublingPct: number;
   skillDoublingPct: Partial<Record<SkillId, number>>;
   goldPct: number;
@@ -117,8 +135,8 @@ function emptyAcc(): Acc {
     skillXpPct: {},
     intervalReductionPct: 0,
     skillIntervalReductionPct: {},
-    preservationPct: 0,
-    skillPreservationPct: {},
+    masterworkPct: 0,
+    skillMasterworkPct: {},
     doublingPct: 0,
     skillDoublingPct: {},
     goldPct: 0,
@@ -156,7 +174,7 @@ function merge(acc: Acc, mods?: ModifierBundle, mult = 1): void {
   if (mods.globalXpPct) acc.globalXpPct += mods.globalXpPct * mult;
   if (mods.combatXpPct) acc.combatXpPct += mods.combatXpPct * mult;
   if (mods.intervalReductionPct) acc.intervalReductionPct += mods.intervalReductionPct * mult;
-  if (mods.preservationPct) acc.preservationPct += mods.preservationPct * mult;
+  if (mods.masterworkPct) acc.masterworkPct += mods.masterworkPct * mult;
   if (mods.doublingPct) acc.doublingPct += mods.doublingPct * mult;
   if (mods.goldPct) acc.goldPct += mods.goldPct * mult;
   if (mods.dropRatePct) acc.dropRatePct += mods.dropRatePct * mult;
@@ -195,9 +213,9 @@ function merge(acc: Acc, mods?: ModifierBundle, mult = 1): void {
       if (v) acc.skillIntervalReductionPct[k as SkillId] = (acc.skillIntervalReductionPct[k as SkillId] ?? 0) + v * mult;
     }
   }
-  if (mods.skillPreservationPct) {
-    for (const [k, v] of Object.entries(mods.skillPreservationPct)) {
-      if (v) acc.skillPreservationPct[k as SkillId] = (acc.skillPreservationPct[k as SkillId] ?? 0) + v * mult;
+  if (mods.skillMasterworkPct) {
+    for (const [k, v] of Object.entries(mods.skillMasterworkPct)) {
+      if (v) acc.skillMasterworkPct[k as SkillId] = (acc.skillMasterworkPct[k as SkillId] ?? 0) + v * mult;
     }
   }
   if (mods.skillDoublingPct) {
@@ -315,7 +333,7 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
   }
 
   // Unique Effect: Gale Volley (+15% Attack Speed while above 70% HP)
-  const preMaxHp = Math.max(100, Math.floor((100 + (state.skills.hitpoints.level - 1) * 10 + maxHpItem + acc.maxHpFlat) * (1 + acc.maxHpPct / 100)));
+  const preMaxHp = Math.max(100, Math.floor((100 + (state.skills.hitpoints.level - 1) * 8 + maxHpItem + acc.maxHpFlat) * (1 + acc.maxHpPct / 100)));
   if (uniqueEffects.has('gale_volley') && state.currentHp >= preMaxHp * 0.7) {
     acc.attackSpeedPct += 15;
   }
@@ -450,20 +468,20 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     acc.farmSpeedPct += 20;
   }
   if (state.skills.firemaking.level >= 100) acc.globalXpPct += 5;
-  if (state.skills.smithing.level >= 100) acc.skillPreservationPct.smithing = (acc.skillPreservationPct.smithing ?? 0) + 10;
+  if (state.skills.smithing.level >= 100) acc.skillMasterworkPct.smithing = (acc.skillMasterworkPct.smithing ?? 0) + 10;
   if (state.skills.cooking.level >= 100) {
     acc.foodHealingPct += 15;
     acc.skillDoublingPct.cooking = (acc.skillDoublingPct.cooking ?? 0) + 10;
   }
   if (state.skills.fletching.level >= 100) {
-    acc.skillPreservationPct.fletching = (acc.skillPreservationPct.fletching ?? 0) + 12;
+    acc.skillMasterworkPct.fletching = (acc.skillMasterworkPct.fletching ?? 0) + 12;
     acc.rangedDamagePct += 8;
   }
   if (state.skills.crafting.level >= 100) {
-    acc.skillPreservationPct.crafting = (acc.skillPreservationPct.crafting ?? 0) + 12;
+    acc.skillMasterworkPct.crafting = (acc.skillMasterworkPct.crafting ?? 0) + 12;
     acc.dropRatePct += 5;
   }
-  if (state.skills.alchemy.level >= 100) acc.skillPreservationPct.alchemy = (acc.skillPreservationPct.alchemy ?? 0) + 15;
+  if (state.skills.alchemy.level >= 100) acc.skillMasterworkPct.alchemy = (acc.skillMasterworkPct.alchemy ?? 0) + 15;
   if (state.skills.agility.level >= 100) {
     acc.intervalReductionPct += 5;
     acc.goldPct += 15;
@@ -482,7 +500,7 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
   for (const obsId of state.agilityCourse) {
     if (!obsId) continue;
     const obs = AGILITY_OBSTACLES_BY_ID[obsId];
-    if (obs) merge(acc, obs.modifiers, 1);
+    if (obs && state.skills.agility.level >= obs.levelReq) merge(acc, obs.modifiers, 1);
   }
 
   // 7. Factions (Sworn House + All House Rank Passives + Long-Term Rank Milestones)
@@ -515,7 +533,7 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     const maxPrayers = getMaxActivePrayers(state);
     for (const pid of state.activePrayers.slice(0, maxPrayers)) {
       const pr = PRAYERS_BY_ID[pid];
-      if (!pr) continue;
+      if (!pr || state.skills.prayer.level < pr.levelReq) continue;
       if (pr.category === 'skilling') {
         if (!state.activeCombat) merge(acc, pr.modifiers, 1);
       } else {
@@ -689,8 +707,17 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
   const shinyMonsterChance = Math.min(0.32, (0.05 + slLure * 0.015) * trialShinyMonsterMult);
   const shinyGearChanceMult =
     (activeEchoes.has('echo_prismatic_anvil') ? 1.25 : 1) * trialShinyGearMult;
-  const salvageMatBonusPct = activeEchoes.has('echo_prismatic_anvil') ? 20 : 0;
-  const salvageUpgradeChanceBonus = activeEchoes.has('echo_prismatic_anvil') ? 0.1 : 0;
+  const salvagingLv = Math.max(1, state.skills.salvaging?.level ?? 1);
+  const salvagingMasterBonusMat = salvagingLv >= 100 ? 15 : 0;
+  const salvagingMasterBonusUpg = salvagingLv >= 100 ? 0.05 : 0;
+  const salvageMatBonusPct =
+    (activeEchoes.has('echo_prismatic_anvil') ? 20 : 0) +
+    salvagingLv * 0.5 +
+    salvagingMasterBonusMat;
+  const salvageUpgradeChanceBonus =
+    (activeEchoes.has('echo_prismatic_anvil') ? 0.1 : 0) +
+    salvagingLv * 0.001 +
+    salvagingMasterBonusUpg;
   const bossDamageMult =
     1 + (state.slayerUpgrades.slayerBossDmg ?? 0) * 0.08 + acc.bossDamagePct / 100 + (activeEchoes.has('echo_boss_breaker') ? 0.3 : 0);
 
@@ -698,7 +725,7 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
   let dmgRawCur = acc.damagePct;
   if (curStyle === 'melee') dmgRawCur += acc.meleeDamagePct;
   if (curStyle === 'ranged') dmgRawCur += acc.rangedDamagePct;
-  if (curStyle === 'magic') dmgRawCur += acc.magicDamagePct + magicDamagePct;
+  if (curStyle === 'magic') dmgRawCur += acc.magicDamagePct + Math.floor(magicDamagePct * 0.22);
 
   return {
     globalXpMult,
@@ -712,8 +739,8 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
       const baseMult = Math.max(0.35, 1 - pct / 100);
       return baseMult * (frenzyActive ? 0.5 : 1);
     },
-    preservationChance: (skillId) =>
-      Math.max(0, Math.min(PRESERVATION_CAP, (acc.preservationPct + (acc.skillPreservationPct[skillId] ?? 0)) / 100)),
+    masterworkChance: (skillId) =>
+      Math.max(0, Math.min(MASTERWORK_CAP, (acc.masterworkPct + (acc.skillMasterworkPct[skillId] ?? 0)) / 100)),
     doublingChance: (skillId) =>
       Math.max(0, Math.min(getDoublingCapForSkill(skillId), (acc.doublingPct + (acc.skillDoublingPct[skillId] ?? 0) + (toolYield[skillId] ?? 0)) / 100)),
     goldMult,
@@ -730,7 +757,7 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
       let extra = acc.damagePct;
       if (style === 'melee') extra += acc.meleeDamagePct;
       if (style === 'ranged') extra += acc.rangedDamagePct;
-      if (style === 'magic') extra += acc.magicDamagePct + magicDamagePct;
+      if (style === 'magic') extra += acc.magicDamagePct + Math.floor(magicDamagePct * 0.22);
       return softCapDmg(extra);
     },
     accuracyMult: Math.max(0.5, 1 + acc.accuracyPct / 100),
@@ -876,8 +903,10 @@ export function computeStatBreakdown(state: GameState, nowMs = Date.now()): Stat
   const rShop = emptySourceRow('Bounty / QoL / Hunting / Challenges');
   const rTemp = emptySourceRow('Blessings, Bonfire, Event & Agility');
 
-  let weaponIntervalMs = 2400;
+  let weaponIntervalMs = 2500;
   const setPieceBases: Partial<Record<ArmorSetId, Set<string>>> = {};
+  const rebirthRefineBonus =
+    state.rebirthCount >= 20 ? 10 : state.rebirthCount >= 15 ? 7 : state.rebirthCount >= 10 ? 5 : state.rebirthCount >= 5 ? 3 : 0;
 
   for (const itemId of Object.values(eq)) {
     if (!itemId) continue;
@@ -886,12 +915,13 @@ export function computeStatBreakdown(state: GameState, nowMs = Date.now()): Stat
     if (item.kind === 'potion' && (state.activePotionCharges[itemId] ?? 0) <= 0) continue;
     if (item.levelReq && item.skillReq && (state.skills[item.skillReq]?.level ?? 1) < item.levelReq) continue;
     const ref = state.itemRefinement[itemId] ?? 0;
+    const totalRefine = Math.min(35, ref + rebirthRefineBonus);
     if (item.setId) {
       if (!setPieceBases[item.setId]) setPieceBases[item.setId] = new Set<string>();
       setPieceBases[item.setId]!.add(getBaseItemId(itemId));
     }
     if (item.stats) {
-      rEquip.damageReductionPct += (item.stats.damageReduction ?? 0) * (1 + ref * 0.04) + ref * 0.12;
+      if (item.stats.damageReduction) rEquip.damageReductionPct += item.stats.damageReduction + totalRefine * 0.12;
       if (item.slot === 'weapon' && item.stats.attackIntervalMs) weaponIntervalMs = item.stats.attackIntervalMs;
     }
     addBundleToRow(rEquip, item.modifiers, 1);
@@ -1010,7 +1040,7 @@ export function computeStatBreakdown(state: GameState, nowMs = Date.now()): Stat
     const maxPrayers = getMaxActivePrayers(state);
     for (const pid of state.activePrayers.slice(0, maxPrayers)) {
       const pr = PRAYERS_BY_ID[pid];
-      if (!pr) continue;
+      if (!pr || state.skills.prayer.level < pr.levelReq) continue;
       if (pr.category === 'skilling' && !state.activeCombat) addBundleToRow(rTemp, pr.modifiers, 1);
       else if (pr.category !== 'skilling' && (state.activeCombat || !state.activeTask)) addBundleToRow(rTemp, pr.modifiers, 1);
     }

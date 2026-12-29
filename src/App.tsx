@@ -1,6 +1,4 @@
 import React, { lazy, Suspense, useEffect } from 'react';
-import { AutoLootModal } from './components/AutoLootModal';
-import { CharacterCreator } from './components/CharacterCreator';
 import { HeaderStatusBar } from './components/HeaderStatusBar';
 import { HomeView } from './components/HomeView';
 import { InventorySidebar } from './components/InventorySidebar';
@@ -8,11 +6,15 @@ import { ModalsAndToasts } from './components/Modals';
 import { PinnedBar } from './components/PinnedBar';
 import { RandomEventBanner } from './components/RandomEventBanner';
 import { Sidebar } from './components/Sidebar';
-import { SkillView } from './components/SkillView';
 import { TitleBar } from './components/TitleBar';
 import { useGameStore } from './engine/gameStore';
 import { soundEngine } from './engine/soundEngine';
 import type { NonCombatSkillId } from './types/game';
+
+// Lazy-load non-initial modals & heavy views so cold start mounts fast and main chunk stays lean
+const AutoLootModal = lazy(() => import('./components/AutoLootModal').then((m) => ({ default: m.AutoLootModal })));
+const CharacterCreator = lazy(() => import('./components/CharacterCreator').then((m) => ({ default: m.CharacterCreator })));
+const SkillView = lazy(() => import('./components/SkillView').then((m) => ({ default: m.SkillView })));
 
 // Lazy-load heavy views so initial launch mounts fast and main chunk stays lean
 const AdventureLogView = lazy(() => import('./components/AdventureLogView').then((m) => ({ default: m.AdventureLogView })));
@@ -28,6 +30,7 @@ const GuideView = lazy(() => import('./components/GuideView').then((m) => ({ def
 const PetsView = lazy(() => import('./components/PetsView').then((m) => ({ default: m.PetsView })));
 const QuestsCodexView = lazy(() => import('./components/QuestsCodexView').then((m) => ({ default: m.QuestsCodexView })));
 const RebirthView = lazy(() => import('./components/RebirthView').then((m) => ({ default: m.RebirthView })));
+const SalvagingView = lazy(() => import('./components/SalvagingView').then((m) => ({ default: m.SalvagingView })));
 const ShopView = lazy(() => import('./components/ShopView').then((m) => ({ default: m.ShopView })));
 const StatsView = lazy(() => import('./components/StatsView').then((m) => ({ default: m.StatsView })));
 
@@ -42,23 +45,27 @@ const CharacterCreatorHost: React.FC = React.memo(() => {
 
   if (!characterCreated) {
     return (
-      <CharacterCreator
-        mode="create"
-        initialName={characterName}
-        initialAppearance={characterAppearance}
-        onConfirm={(name, appearance) => completeCharacterCreation(name, appearance, true)}
-      />
+      <Suspense fallback={null}>
+        <CharacterCreator
+          mode="create"
+          initialName={characterName}
+          initialAppearance={characterAppearance}
+          onConfirm={(name, appearance) => completeCharacterCreation(name, appearance, true)}
+        />
+      </Suspense>
     );
   }
   if (showCharacterEditor) {
     return (
-      <CharacterCreator
-        mode="edit"
-        initialName={characterName}
-        initialAppearance={characterAppearance}
-        onConfirm={(name, appearance) => updateCharacterAppearance(name, appearance)}
-        onCancel={() => setShowCharacterEditor(false)}
-      />
+      <Suspense fallback={null}>
+        <CharacterCreator
+          mode="edit"
+          initialName={characterName}
+          initialAppearance={characterAppearance}
+          onConfirm={(name, appearance) => updateCharacterAppearance(name, appearance)}
+          onCancel={() => setShowCharacterEditor(false)}
+        />
+      </Suspense>
     );
   }
   return null;
@@ -135,9 +142,20 @@ export const App: React.FC = () => {
       ) {
         return;
       }
+      const gs = useGameStore.getState();
+      if (
+        gs.showSaveModal ||
+        gs.showAutoLootModal ||
+        gs.showCreditsModal ||
+        gs.showWelcomeGuideModal ||
+        gs.showCharacterEditor ||
+        document.querySelector('dialog[open]') ||
+        document.querySelector('.modal-backdrop')
+      ) {
+        return;
+      }
       if (e.key === '?') {
-        const cur = useGameStore.getState().showCreditsModal;
-        useGameStore.getState().setShowCreditsModal(!cur);
+        gs.setShowCreditsModal(!gs.showCreditsModal);
         return;
       }
       switch (e.key.toLowerCase()) {
@@ -201,6 +219,7 @@ export const App: React.FC = () => {
       case 'cultivating': return <CultivatingView />;
       case 'agility': return <AgilityView />;
       case 'prayer': return <BlessingsView />;
+      case 'salvaging': return <SalvagingView />;
       case 'attack':
       case 'strength':
       case 'defence':
@@ -210,7 +229,7 @@ export const App: React.FC = () => {
       case 'slayer':
         return <CombatView key="combat-skill" initialTab="zones" />;
       default:
-        return <SkillView skillId={view as NonCombatSkillId} />;
+        return <SkillView key={view} skillId={view as NonCombatSkillId} />;
     }
   };
 
@@ -243,7 +262,9 @@ export const App: React.FC = () => {
         <InventorySidebar />
       </div>
       <ModalsAndToasts />
-      <AutoLootModal />
+      <Suspense fallback={null}>
+        <AutoLootModal />
+      </Suspense>
       <CharacterCreatorHost />
     </div>
   );

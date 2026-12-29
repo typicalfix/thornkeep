@@ -1,13 +1,29 @@
 import { ITEMS } from '../data/items';
 import { createInitialContracts } from '../data/contracts';
-import { DEFAULT_MODULAR_PORTRAIT_CONFIG } from '../data/modularPortrait';
 import { DEFAULT_PAINTED_HERO_CONFIG } from '../data/paintedHero';
 import { ALL_SKILL_IDS } from '../data/skills';
 import { getMaxActivePrayers } from '../data/supportSystems';
 import { createDefaultCombatXpTargets, sanitizeCombatXpTargets } from './combatEngine';
 import { BONFIRE_MAX_DURATION_MS } from './modifiers';
 import { createDefaultAutoLootRules } from './salvageEngine';
-import type { CharacterAppearance, EquipmentLoadout, GameState, WorldTier } from '../types/game';
+import type { CharacterAppearance, EquipmentLoadout, GameState, ModularPortraitConfig, WorldTier } from '../types/game';
+
+const DEFAULT_MODULAR_PORTRAIT_CONFIG: ModularPortraitConfig = {
+  faceShape: 'sharp',
+  ears: 'human',
+  eyeStyle: 'determined',
+  browStyle: 'stern',
+  mouthStyle: 'stoic',
+  beard: 'stubble',
+  mark: 'eye_scar',
+  outfit: 'plate',
+  outfitColor: '#484d56',
+  trimColor: '#c79a44',
+  headwear: 'none',
+  bgStyle: 'keep',
+  bgColor: '#25262e',
+  accentColor: '#c79a44',
+};
 
 export interface SaveSlotSummary {
   slot: number;
@@ -19,6 +35,7 @@ export interface SaveSlotSummary {
   combatLevel?: number;
   rebirthCount?: number;
   gold?: number;
+  characterAppearance?: CharacterAppearance | null;
 }
 
 interface ThornkeepNativeBridge {
@@ -280,11 +297,15 @@ export function createInitialState(slot = 1, characterName = 'Wanderer'): GameSt
       soundVolume: 0.35,
       musicEnabled: true,
       musicVolume: 0.28,
+      musicTrackId: 'hearth',
+      musicPlayMode: 'auto_cycle',
+      notificationSoundPack: 'kalimba',
       minimizeToTray: false,
       nativeNotifications: true,
       autoSaveIntervalSec: 30,
       syncToolsAcrossLoadouts: true,
       compactMode: false,
+      highReadability: true,
       pickerHideSupersededNormal: true,
       pickerHideSupersededShiny: false,
       pickerHideUnusable: false,
@@ -445,7 +466,30 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
       hideUnlockedAchievements: Boolean(parsed.settings?.hideUnlockedAchievements),
       muteWhenMinimized: Boolean(parsed.settings?.muteWhenMinimized),
       hideOnboardingGuide: Boolean(parsed.settings?.hideOnboardingGuide),
-      highReadability: Boolean(parsed.settings?.highReadability),
+      highReadability: parsed.settings?.highReadability ?? true,
+      musicTrackId:
+        parsed.settings?.musicTrackId === 'hearth' ||
+        parsed.settings?.musicTrackId === 'woods' ||
+        parsed.settings?.musicTrackId === 'crypts' ||
+        parsed.settings?.musicTrackId === 'forge' ||
+        parsed.settings?.musicTrackId === 'frostpeak' ||
+        parsed.settings?.musicTrackId === 'astral'
+          ? parsed.settings.musicTrackId
+          : 'hearth',
+      musicPlayMode:
+        parsed.settings?.musicPlayMode === 'auto_cycle' ||
+        parsed.settings?.musicPlayMode === 'pinned' ||
+        parsed.settings?.musicPlayMode === 'auto_zone'
+          ? parsed.settings.musicPlayMode
+          : 'auto_cycle',
+      notificationSoundPack:
+        parsed.settings?.notificationSoundPack === 'kalimba' ||
+        parsed.settings?.notificationSoundPack === 'crystal' ||
+        parsed.settings?.notificationSoundPack === 'tavern' ||
+        parsed.settings?.notificationSoundPack === 'woodblock' ||
+        parsed.settings?.notificationSoundPack === 'arcane'
+          ? parsed.settings.notificationSoundPack
+          : 'kalimba',
       loadoutPriorities: parsed.settings?.loadoutPriorities ? { ...parsed.settings.loadoutPriorities } : {},
       autoEquipExcludedSlots: Array.isArray(parsed.settings?.autoEquipExcludedSlots) ? parsed.settings.autoEquipExcludedSlots : [],
       shopWishlist: Array.isArray(parsed.settings?.shopWishlist) ? parsed.settings.shopWishlist : [],
@@ -528,9 +572,92 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
 
   const bankRanks = merged.qolUpgrades?.qol_bank_slots ?? 0;
   merged.maxBankSlots = Math.max(merged.maxBankSlots ?? 160, 160 + bankRanks * 40);
+  merged.metaTotalLevel = ALL_SKILL_IDS.reduce((sum, id) => sum + (merged.skills[id]?.level ?? 1), 0);
+
+  // Seamlessly migrate legacy 4-tier Salvage Essences into universal Ember Dust
+  const LEGACY_ESSENCE_RATES: Record<string, number> = {
+    ess_scrap: 1,
+    ess_ember: 4,
+    ess_aether: 14,
+    ess_void: 45,
+  };
+  let migratedAnyEssence = false;
+  for (const bag of [merged.bank, merged.inventory, merged.lootBox]) {
+    if (!bag) continue;
+    let gainedDust = 0;
+    for (const [legacyId, rate] of Object.entries(LEGACY_ESSENCE_RATES)) {
+      const q = bag[legacyId] ?? 0;
+      if (q > 0) {
+        gainedDust += Math.floor(q * rate);
+        delete bag[legacyId];
+        migratedAnyEssence = true;
+      }
+    }
+    if (gainedDust > 0) {
+      bag.ess_ember_dust = (bag.ess_ember_dust ?? 0) + gainedDust;
+    }
+  }
+  const legacyEssKeys = new Set(Object.keys(LEGACY_ESSENCE_RATES));
+  if (Array.isArray(merged.discoveredItems)) {
+    merged.discoveredItems = merged.discoveredItems.filter((id) => !legacyEssKeys.has(id));
+    if (migratedAnyEssence && !merged.discoveredItems.includes('ess_ember_dust')) {
+      merged.discoveredItems.push('ess_ember_dust');
+    }
+  }
+  if (Array.isArray(merged.bankPlaceholders)) {
+    merged.bankPlaceholders = merged.bankPlaceholders.filter((id) => !legacyEssKeys.has(id));
+  }
+  if (merged.lockedItems) {
+    for (const k of legacyEssKeys) delete merged.lockedItems[k];
+  }
+  if (Array.isArray(merged.bankTabs)) {
+    for (const tab of merged.bankTabs) {
+      if (Array.isArray(tab.itemIds)) tab.itemIds = tab.itemIds.filter((id) => !legacyEssKeys.has(id));
+      if (Array.isArray(tab.itemOrder)) tab.itemOrder = tab.itemOrder.filter((id) => !legacyEssKeys.has(id));
+    }
+  }
+
+  // Sanitize numeric & bounds fields against corrupted/NaN/Infinity/negative values
+  const safeNum = (v: unknown, fallback = 0, min = 0): number =>
+    typeof v === 'number' && Number.isFinite(v) ? Math.max(min, v) : fallback;
+  const safeInt = (v: unknown, fallback = 0, min = 0, max = Number.MAX_SAFE_INTEGER): number =>
+    typeof v === 'number' && Number.isFinite(v) ? Math.max(min, Math.min(max, Math.floor(v))) : fallback;
+
+  merged.gold = safeNum(merged.gold, 0, 0);
+  merged.totalGoldEarned = safeNum(merged.totalGoldEarned, 0, 0);
+  merged.slayerCoins = safeNum(merged.slayerCoins, 0, 0);
+  merged.sovereignSeals = safeNum(merged.sovereignSeals, 0, 0);
+  merged.rebirthShards = safeNum(merged.rebirthShards, 0, 0);
+  merged.rebirthCount = safeInt(merged.rebirthCount, 0, 0);
+  merged.currentHp = safeNum(merged.currentHp, 100, 1);
+  merged.prayerPoints = safeNum(merged.prayerPoints, 150, 0);
+  merged.lastSavedAt = safeNum(merged.lastSavedAt, Date.now(), 0);
+  merged.activeEquipmentSet = safeInt(merged.activeEquipmentSet, 0, 0, 4) as GameState['activeEquipmentSet'];
+  merged.treasuryTithesThisRebirth = safeInt(merged.treasuryTithesThisRebirth, 0, 0);
+  merged.treasuryFrenzyBuysThisRebirth = safeInt(merged.treasuryFrenzyBuysThisRebirth, 0, 0);
+  for (const sid of ALL_SKILL_IDS) {
+    const sk = merged.skills[sid];
+    if (!sk) continue;
+    sk.xp = safeNum(sk.xp, 0, 0);
+    sk.level = safeInt(sk.level, 1, 1, 100);
+  }
+  const sanitizeBag = (bag: Record<string, number> | undefined) => {
+    if (!bag) return;
+    for (const [k, v] of Object.entries(bag)) {
+      if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0) delete bag[k];
+      else bag[k] = Math.floor(v);
+    }
+  };
+  sanitizeBag(merged.bank);
+  sanitizeBag(merged.inventory);
+  sanitizeBag(merged.lootBox);
+  sanitizeBag(merged.activePotionCharges);
+  sanitizeBag(merged.itemRefinement);
 
   return merged;
 }
+
+export const MAX_SAVE_SLOTS = 5;
 
 const lsKey = (slot: number) => `thornkeep_save_slot_${slot}`;
 
@@ -571,7 +698,7 @@ export async function listSaveSlots(): Promise<SaveSlotSummary[]> {
     return window.thornkeepNative.listSlots();
   }
   const out: SaveSlotSummary[] = [];
-  for (let slot = 1; slot <= 3; slot++) {
+  for (let slot = 1; slot <= MAX_SAVE_SLOTS; slot++) {
     const raw = localStorage.getItem(lsKey(slot));
     if (!raw) {
       out.push({ slot, exists: false });
@@ -585,16 +712,44 @@ export async function listSaveSlots(): Promise<SaveSlotSummary[]> {
         updatedAt: p.lastSavedAt,
         size: raw.length,
         characterName: p.characterName ?? 'Wanderer',
-        totalLevel: p.metaTotalLevel ?? 20,
+        totalLevel: p.metaTotalLevel ?? ALL_SKILL_IDS.length,
         combatLevel: p.metaCombatLevel ?? 3,
         rebirthCount: p.rebirthCount ?? 0,
         gold: p.gold ?? 0,
+        characterAppearance: p.characterAppearance ?? null,
       });
     } catch {
       out.push({ slot, exists: true });
     }
   }
   return out;
+}
+
+export async function duplicateSaveSlot(
+  fromSlot: number,
+  toSlot: number,
+  sourceStateOverride?: GameState,
+): Promise<boolean> {
+  if (
+    !Number.isInteger(fromSlot) ||
+    !Number.isInteger(toSlot) ||
+    fromSlot === toSlot ||
+    fromSlot < 1 ||
+    fromSlot > MAX_SAVE_SLOTS ||
+    toSlot < 1 ||
+    toSlot > MAX_SAVE_SLOTS
+  ) {
+    return false;
+  }
+  const src = sourceStateOverride ?? (await loadGameState(fromSlot));
+  if (!src) return false;
+  const cloned = JSON.parse(JSON.stringify(src)) as GameState;
+  cloned.saveSlot = toSlot;
+  cloned.lastSavedAt = Date.now();
+  const baseName = (cloned.characterName ?? 'Wanderer').trim() || 'Wanderer';
+  cloned.characterName = baseName.endsWith(' (Copy)') ? baseName : `${baseName} (Copy)`;
+  const res = await saveGameState(cloned);
+  return res.ok;
 }
 
 export async function deleteSaveSlot(slot: number): Promise<void> {

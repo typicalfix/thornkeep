@@ -216,7 +216,7 @@ export const GuideView: React.FC = () => {
               <li><strong>Custom Bank Tabs + Auto-Tags:</strong> Click <strong>+</strong> (or drag any item onto <strong>+</strong>) to create a Bank Tab. Click <strong>+ Add Tags</strong> on any custom tab to auto-collect Metals, Melee, Ranged, Magic, Food, Bones, Chests, Emberforged, Eternal, and more!</li>
               <li><strong>Placeholders &amp; Sorting:</strong> Toggle <em>Placeholders</em> so withdrawn items keep their slot, and sort any tab by Rarity, Tag/Style, Req Level, or Slot.</li>
               <li><strong>Upgrade Forge:</strong> Spend Refinement Stones &amp; Gold to temper gear up to <strong>+20 (+25 at R2 / +30 at R10; +2.5% Off, +4% Def/HP &amp; +0.12% DR per rank)</strong>.</li>
-              <li><strong>Salvage vs Sell:</strong> Choose to sell unwanted gear for instant Gold or <strong>Salvage</strong> it for crafting materials plus a chance at <strong>Refinement Stones</strong> and <strong>Void Crystals</strong>! Unlock <em>Merchant&apos;s Ledger</em> (Auto-Sell) and <em>Runesmith&apos;s Crucible</em> (Auto-Salvage) in the Upgrade Shop, then customize exact rarity and per-item rules via <strong>Auto-Rules</strong>.</li>
+              <li><strong>Salvage vs Sell:</strong> Choose to sell unwanted gear for instant Gold or <strong>Salvage</strong> it for universal <strong>Ember Dust</strong> plus a chance at <strong>Refinement Stones</strong> and <strong>Void Crystals</strong>! Unlock <em>Merchant&apos;s Ledger</em> (Auto-Sell) and <em>Runesmith&apos;s Crucible</em> (Auto-Salvage) in the Upgrade Shop, then customize exact rarity and per-item rules via <strong>Auto-Rules</strong>.</li>
             </ul>
           </div>
 
@@ -257,7 +257,7 @@ export const GuideView: React.FC = () => {
               <li><strong>Collection Log Milestones:</strong> Discovering items, monsters, bosses, and pets unlocks <strong>10 permanent stacking buffs</strong> (XP, Gold, Drop Rate, Damage, Speed, Crit &amp; Double Loot).</li>
               <li><strong>Great Houses &amp; Pets:</strong> Swear an oath to a Great House for active buffs and earn permanent Rank passives. Pets grant passive bonuses just by owning them — and fight beside you!</li>
               <li><strong>Endless Dungeons &amp; World Bosses:</strong> Push repeatable zone gauntlets for milestones &amp; checkpoints, and defeat 2-phase World Bosses for mythic sets.</li>
-              <li><strong>Altar of Rebirth (Top Bar):</strong> Once all 21 skills hit Lv 100 and all quests are claimed, ascend for huge permanent multipliers, a 16-node Talent Tree — and keep your Pets, Houses, Achievements, QoL/Hunting upgrades, Bank Tabs, and <strong>∞ Eternal Gear!</strong></li>
+              <li><strong>Altar of Rebirth (Top Bar):</strong> Once all 22 skills hit Lv 100 and all quests are claimed, ascend for huge permanent multipliers, a 16-node Talent Tree — and keep your Pets, Houses, Achievements, QoL/Hunting upgrades, Bank Tabs, and <strong>∞ Eternal Gear!</strong></li>
             </ul>
           </div>
         </div>

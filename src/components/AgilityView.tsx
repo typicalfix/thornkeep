@@ -5,7 +5,7 @@ import { ITEMS } from '../data/items';
 import { formatNumber } from '../data/xp';
 import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../engine/gameStore';
-import { computeModifiers } from '../engine/modifiers';
+import { getCachedUiModifiers, getEffectiveChestDropChance } from '../engine/modifiers';
 import { calculateSkillingSafety, getOwnedQty, getWayfaringTrapDamage } from '../engine/skillEngine';
 import type { AgilityStance } from '../types/game';
 import { Sprite } from './Sprite';
@@ -42,7 +42,7 @@ export const AgilityView: React.FC = () => {
     })),
   );
 
-  const mods = computeModifiers(state);
+  const mods = getCachedUiModifiers(state);
   const s = state.skills.agility;
   const activeTrialId = state.agilityTrialId ?? 'trial_rooftops';
   const activeTrial = AGILITY_TRIALS.find((t) => t.id === activeTrialId) ?? AGILITY_TRIALS[0];
@@ -326,7 +326,7 @@ export const AgilityView: React.FC = () => {
               <div className="tabular" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: 'var(--text-dim)', marginTop: 9 }}>
                 <span>+{Math.floor(tr.xpReward * stCfg.rewardMult)} XP</span>
                 <span>{formatNumber(Math.floor(tr.goldMin * stCfg.rewardMult))}–{formatNumber(Math.floor(tr.goldMax * stCfg.rewardMult))}g</span>
-                <span>{Math.min(65, Math.round(tr.chestChance * stCfg.lootMult * 100))}% chest</span>
+                <span>{(getEffectiveChestDropChance(tr.chestChance, mods.dropRateMult, { extraMult: stCfg.lootMult }) * 100).toFixed(1)}% chest</span>
               </div>
               <button
                 type="button"

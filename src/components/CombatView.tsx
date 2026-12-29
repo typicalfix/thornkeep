@@ -40,9 +40,9 @@ import {
 import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../engine/gameStore';
 import { estimateCombatSuccess, estimatePotionRemainingMs, getRareVariantOdds } from '../engine/itemHelpers';
-import { getCachedUiModifiers } from '../engine/modifiers';
+import { getCachedUiModifiers, getEffectiveChestDropChance } from '../engine/modifiers';
 import { REBIRTH_TRIALS_BY_ID, EMBER_ECHOES_BY_ID } from '../data/rebirthMechanics';
-import { isSalvageableItem } from '../engine/salvageEngine';
+import { isSalvageableItem, ONE_TIME_BOUNTY_GEAR_IDS } from '../engine/salvageEngine';
 import { Tooltip } from './Tooltip';
 import type { CombatXpSkill, ItemDef, LootRouteCategory, LootRouteMode, MonsterDef } from '../types/game';
 import { getGearOutfitStyle } from '../data/paintedHero';
@@ -354,7 +354,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                   <span
                     className="badge badge-gold tabular"
                     style={{ fontSize: 11 }}
-                    title={`+${Math.min(30, state.killStreak)}% Gold & +${Math.min(15, state.killStreak * 0.5).toFixed(1)}% Drop Rate`}
+                    title={`+${Math.min(mods.maxKillStreak ?? 30, state.killStreak)}% Gold & +${Math.min((mods.maxKillStreak ?? 30) * 0.5, state.killStreak * 0.5).toFixed(1)}% Drop Rate`}
                   >
                     🔥 {state.killStreak} Streak
                   </span>
@@ -543,6 +543,12 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                 <div style={{ fontSize: 12, color: '#c4a4fa', fontWeight: 700 }}>{activePet.name}</div>
               </div>
             )}
+            {secondaryPet && (
+              <div style={{ textAlign: 'center' }} title={`2nd Companion (R3+): ${secondaryPet.name} (${secondaryPet.companionSkillName})`}>
+                <Sprite spriteKey={secondaryPet.spriteKey} filter={secondaryPet.spriteFilter} size={46} style={{ filter: secondaryPet.spriteFilter ? `${secondaryPet.spriteFilter} drop-shadow(0 4px 10px rgba(124,246,255,0.65))` : 'drop-shadow(0 4px 10px rgba(124,246,255,0.65))' }} />
+                <div style={{ fontSize: 11, color: '#7cf6ff', fontWeight: 700 }}>{secondaryPet.name}</div>
+              </div>
+            )}
           </div>
 
           <div style={{ width: 224 }}>
@@ -605,7 +611,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                 <span
                   className="badge badge-gold tabular"
                   style={{ fontSize: 11 }}
-                  title={`+${Math.min(30, state.killStreak)}% Gold & +${Math.min(15, state.killStreak * 0.5).toFixed(1)}% Drop Rate`}
+                  title={`+${Math.min(mods.maxKillStreak ?? 30, state.killStreak)}% Gold & +${Math.min((mods.maxKillStreak ?? 30) * 0.5, state.killStreak * 0.5).toFixed(1)}% Drop Rate`}
                 >
                   🔥 {state.killStreak} Streak
                 </span>
@@ -828,7 +834,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
         const autoLvl = state.qolUpgrades.qol_auto_loot ?? 0;
         const salvageableBoxCount = lootEntries.reduce((sum, [id, q]) => {
           const it = ITEMS[id];
-          if (!it || state.lockedItems?.[id] || !isSalvageableItem(it) || it.isShiny || it.isEternal || it.uniqueDropFrom) return sum;
+          if (!it || state.lockedItems?.[id] || !isSalvageableItem(it) || it.isShiny || it.isEternal || it.isPinnacle || it.isSkillingGear || it.isLuckyRelic || it.uniqueDropFrom || ONE_TIME_BOUNTY_GEAR_IDS.has(it.id)) return sum;
           return sum + q;
         }, 0);
         const autoRulesOn =
@@ -887,7 +893,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                   className="btn btn-sm btn-emerald"
                   disabled={salvageableBoxCount === 0}
                   onClick={salvageLootBoxGear}
-                  title="Salvage all non-Emberforged, non-Unique gear in the Loot Box directly into Bank materials & Refinement Stones"
+                  title="Salvage all non-Emberforged, non-Unique gear in the Loot Box directly into Bank Ember Dust & Refinement Stones"
                 >
                   <Recycle size={12} /> Salvage Gear{salvageableBoxCount > 0 ? ` (${salvageableBoxCount})` : ''}
                 </button>
@@ -1893,16 +1899,20 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                   if (!item) return null;
                   const isUnique = Boolean(item.uniqueDropFrom);
                   const isPin = Boolean(item.isPinnacle);
+                  const isChest = item.kind === 'chest';
+                  const isBossModal = WORLD_BOSSES.some((wb) => wb.monsterId === dropModalMonster.id);
                   const isAttunedModal = Boolean(
                     state.attunedBossId && WORLD_BOSSES_BY_ID[state.attunedBossId]?.monsterId === dropModalMonster.id,
                   );
                   const uniqueCompassMult = 1 + (state.qolUpgrades.qol_unique_compass ?? 0) * 0.1;
                   const effPct = isPin
                     ? Math.min(0.95, d.chance * mods.pinnacleLuckMult * (isAttunedModal ? 1 : 0.85) * 100)
-                    : isUnique
-                      ? Math.min(1.25, d.chance * mods.dropRateMult * uniqueCompassMult * 100)
-                      : Math.min(100, d.chance * mods.dropRateMult * 100);
-                  const owned = state.bank[d.itemId] ?? 0;
+                    : isChest
+                      ? getEffectiveChestDropChance(d.chance, mods.dropRateMult, { isBoss: isBossModal }) * 100
+                      : isUnique
+                        ? Math.min(1.25, d.chance * mods.dropRateMult * uniqueCompassMult * 100)
+                        : Math.min(100, d.chance * mods.dropRateMult * 100);
+                  const owned = (state.bank[d.itemId] ?? 0) + (state.inventory?.[d.itemId] ?? 0);
                   const found = state.discoveredItems.includes(d.itemId);
                   const statsText = summarizeItemStats(item);
                   return (
@@ -1931,6 +1941,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                         <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>
                           Qty: {d.min === d.max ? d.min : `${d.min}–${d.max}`}
                           {owned > 0 ? ` · Owned: ${formatNumber(owned)}` : ''}
+                          {isChest && !isBossModal ? ' · Damped (12% cap)' : ''}
                         </div>
                         {isUnique && statsText && (
                           <div style={{ fontSize: 12, color: '#f6d37f', marginTop: 2 }}>{statsText}</div>

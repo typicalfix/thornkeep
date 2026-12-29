@@ -422,7 +422,7 @@ export const ForgeView: React.FC = () => {
             return (
               <div
                 key={id}
-                className={`card rarity-${item.rarity} ${tierKey ? `tier-${tierKey}` : ''} ${item.isEternal ? 'eternal-frame' : item.isShiny ? 'shiny-frame' : ''}`}
+                className={`card rarity-${item.rarity} ${tierKey ? `tier-${tierKey}` : ''} ${item.isPinnacle ? 'pinnacle-frame' : item.isEternal ? 'eternal-frame' : item.isShiny ? 'shiny-frame' : ''}`}
                 style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -438,13 +438,13 @@ export const ForgeView: React.FC = () => {
                         style={{
                           fontWeight: 800,
                           fontSize: 13,
-                          color: item.isEternal ? '#7cf6ff' : `var(--rarity-${item.rarity})`,
+                          color: item.isPinnacle ? '#ff9de8' : item.isEternal ? '#7cf6ff' : `var(--rarity-${item.rarity})`,
                           whiteSpace: 'nowrap',
                           overflow: 'hidden',
                           textOverflow: 'ellipsis',
                         }}
                       >
-                        {item.isEternal ? '∞ ' : item.isShiny ? '✨ ' : ''}{item.name}
+                        {item.isPinnacle ? '❖ ' : item.isEternal ? '∞ ' : item.isShiny ? '✨ ' : ''}{item.name}
                       </span>
                       <span className={`badge tabular ${maxed ? 'badge-safe' : 'badge-violet'}`} style={{ fontSize: 12 }}>
                         +{ref} / {maxRef}

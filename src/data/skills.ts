@@ -21,6 +21,7 @@ export const ALL_SKILL_IDS: SkillId[] = [
   'fletching',
   'crafting',
   'alchemy',
+  'salvaging',
   'agility',
 ];
 
@@ -37,6 +38,7 @@ export const NON_COMBAT_SKILL_IDS: NonCombatSkillId[] = [
   'fletching',
   'crafting',
   'alchemy',
+  'salvaging',
   'agility',
 ];
 
@@ -171,7 +173,7 @@ export const SKILLS: Record<SkillId, SkillDef> = {
     skillcapeId: 'cape_agility',
   },
 
-  // ARTISAN (6)
+  // ARTISAN (7)
   firemaking: {
     id: 'firemaking',
     name: 'Bonfires',
@@ -187,7 +189,7 @@ export const SKILLS: Record<SkillId, SkillDef> = {
     category: 'artisan',
     description: 'Smelt bars and forge melee armor, blades, and upgradable tools.',
     accentColor: '#b0b8c9',
-    masterPerk: '+10% Smithing Preservation.',
+    masterPerk: '+10% Smithing Masterwork Chance.',
     skillcapeId: 'cape_smithing',
   },
   cooking: {
@@ -205,7 +207,7 @@ export const SKILLS: Record<SkillId, SkillDef> = {
     category: 'artisan',
     description: 'Carve bows and shape enchanted arrows for Ranged mastery.',
     accentColor: '#84b863',
-    masterPerk: '+12% Preservation & +8% Ranged Damage.',
+    masterPerk: '+12% Bowcraft Masterwork & +8% Ranged Damage.',
     skillcapeId: 'cape_fletching',
   },
   crafting: {
@@ -214,7 +216,7 @@ export const SKILLS: Record<SkillId, SkillDef> = {
     category: 'artisan',
     description: 'Shape leather armor, arcane robes, runic jewelry, and staves.',
     accentColor: '#9c7ce6',
-    masterPerk: '+12% Preservation & +5% Drop Rate.',
+    masterPerk: '+12% Crafting Masterwork & +5% Drop Rate.',
     skillcapeId: 'cape_crafting',
   },
   alchemy: {
@@ -223,8 +225,17 @@ export const SKILLS: Record<SkillId, SkillDef> = {
     category: 'artisan',
     description: 'Brew charged combat and skilling potions from cultivated herbs.',
     accentColor: '#45c7a3',
-    masterPerk: '+15% Alchemy Preservation.',
+    masterPerk: '+15% Alchemy Masterwork Chance.',
     skillcapeId: 'cape_alchemy',
+  },
+  salvaging: {
+    id: 'salvaging',
+    name: 'Salvaging',
+    category: 'artisan',
+    description: 'Break down spare equipment into universal Ember Dust, Refinement Stones & Void Crystals — then spend Ember Dust at the Workbench.',
+    accentColor: '#e68a4c',
+    masterPerk: '+15% Ember Dust Yield & +5% Upgrade Stone/Crystal Odds.',
+    skillcapeId: 'cape_salvaging',
   },
 
   // SUPPORT (1)

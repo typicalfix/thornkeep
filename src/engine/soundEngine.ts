@@ -1,33 +1,168 @@
-// Soothing acoustic-inspired Web Audio SFX engine + lush D Dorian ambient soundtrack.
-// Designed for zero harshness: every voice passes through a warm low-pass bus,
-// soft envelope attacks prevent clicks, and subtle stereo-like echo adds cozy depth.
+// Soothing acoustic-inspired Web Audio SFX engine + 6 distinct procedural ambient tracks
+// and 5 switchable notification sound packs. 100% offline, 0 MB asset bloat.
+
+import type { MusicPlayMode, MusicTrackId, NotificationSoundPack } from '../types/game';
 
 export type MusicMood = 'explore' | 'combat' | 'boss';
 
-const D_DORIAN_SCALE = [
-  146.83, // D3
-  164.81, // E3
-  174.61, // F3
-  196.0,  // G3
-  220.0,  // A3
-  246.94, // B3
-  261.63, // C4
-  293.66, // D4
-  329.63, // E4
-  349.23, // F4
-  392.0,  // G4
-  440.0,  // A4
-  493.88, // B4
-  523.25, // C5
+export interface MusicTrackDef {
+  id: MusicTrackId;
+  name: string;
+  shortName: string;
+  moodLabel: string;
+  scale: number[];
+  chords: number[][];
+  chordIntervalMs: number;
+  melodyIntervalMs: number;
+  padCutoffHz: number;
+  leadType: OscillatorType;
+  leadOvertone: number;
+  drumFreqHz: number;
+  drumPeak: number;
+}
+
+export const MUSIC_TRACKS: MusicTrackDef[] = [
+  {
+    id: 'hearth',
+    name: 'Thornkeep Hearth',
+    shortName: 'Hearth',
+    moodLabel: 'D Dorian · Warm lute & pad',
+    scale: [146.83, 164.81, 174.61, 196.0, 220.0, 246.94, 261.63, 293.66, 329.63, 349.23, 392.0, 440.0, 493.88, 523.25],
+    chords: [
+      [146.83, 220.0, 261.63, 329.63], // Dm9
+      [116.54, 174.61, 220.0, 293.66], // Bbmaj7
+      [130.81, 196.0, 220.0, 261.63],  // C6
+      [110.0, 164.81, 196.0, 261.63],  // Am7
+    ],
+    chordIntervalMs: 8400,
+    melodyIntervalMs: 1850,
+    padCutoffHz: 580,
+    leadType: 'sine',
+    leadOvertone: 0.12,
+    drumFreqHz: 78,
+    drumPeak: 0.09,
+  },
+  {
+    id: 'woods',
+    name: 'Whispering Woods',
+    shortName: 'Woods',
+    moodLabel: 'G Lydian · Airy woodland harp',
+    scale: [196.0, 220.0, 246.94, 277.18, 293.66, 329.63, 369.99, 392.0, 440.0, 493.88, 554.37, 587.33],
+    chords: [
+      [196.0, 246.94, 293.66, 369.99], // Gmaj7
+      [164.81, 246.94, 293.66, 369.99], // Em9
+      [130.81, 196.0, 246.94, 277.18], // Cmaj7#11
+      [146.83, 220.0, 293.66, 329.63], // Dadd9
+    ],
+    chordIntervalMs: 7800,
+    melodyIntervalMs: 1550,
+    padCutoffHz: 760,
+    leadType: 'triangle',
+    leadOvertone: 0.08,
+    drumFreqHz: 86,
+    drumPeak: 0.06,
+  },
+  {
+    id: 'crypts',
+    name: 'Sunken Crypts',
+    shortName: 'Crypts',
+    moodLabel: 'A Aeolian · Deep cello & hollow bells',
+    scale: [110.0, 123.47, 130.81, 146.83, 164.81, 174.61, 196.0, 220.0, 246.94, 261.63, 293.66, 329.63],
+    chords: [
+      [110.0, 164.81, 196.0, 246.94],  // Am9
+      [87.31, 130.81, 164.81, 196.0],  // Fmaj9
+      [98.0, 146.83, 174.61, 220.0],   // G6sus
+      [82.41, 123.47, 164.81, 196.0],  // Em7
+    ],
+    chordIntervalMs: 9800,
+    melodyIntervalMs: 2450,
+    padCutoffHz: 440,
+    leadType: 'sine',
+    leadOvertone: 0.22,
+    drumFreqHz: 60,
+    drumPeak: 0.11,
+  },
+  {
+    id: 'forge',
+    name: 'Ashen Forge',
+    shortName: 'Forge',
+    moodLabel: 'E Phrygian · Ember pulse & anvil chimes',
+    scale: [164.81, 174.61, 196.0, 220.0, 246.94, 261.63, 293.66, 329.63, 349.23, 392.0, 440.0, 493.88],
+    chords: [
+      [82.41, 123.47, 164.81, 196.0],  // Em
+      [87.31, 130.81, 174.61, 220.0],  // Fmaj7
+      [98.0, 146.83, 174.61, 220.0],   // G7sus
+      [82.41, 123.47, 164.81, 246.94], // E5
+    ],
+    chordIntervalMs: 7400,
+    melodyIntervalMs: 1650,
+    padCutoffHz: 520,
+    leadType: 'triangle',
+    leadOvertone: 0.16,
+    drumFreqHz: 70,
+    drumPeak: 0.12,
+  },
+  {
+    id: 'frostpeak',
+    name: 'Frostpeak Vigil',
+    shortName: 'Frost',
+    moodLabel: 'C Minor 9 · Glassy celesta shimmer',
+    scale: [130.81, 146.83, 155.56, 174.61, 196.0, 207.65, 233.08, 261.63, 293.66, 311.13, 392.0, 466.16],
+    chords: [
+      [130.81, 196.0, 233.08, 293.66], // Cm9
+      [103.83, 155.56, 196.0, 233.08], // Abmaj9
+      [116.54, 174.61, 233.08, 293.66], // Bbadd9
+      [98.0, 146.83, 196.0, 233.08],   // Gm7
+    ],
+    chordIntervalMs: 8800,
+    melodyIntervalMs: 1950,
+    padCutoffHz: 690,
+    leadType: 'sine',
+    leadOvertone: 0.24,
+    drumFreqHz: 74,
+    drumPeak: 0.065,
+  },
+  {
+    id: 'astral',
+    name: 'Astral Sanctum',
+    shortName: 'Astral',
+    moodLabel: 'F# Lydian · Cosmic fifths & starlight',
+    scale: [185.0, 207.65, 233.08, 261.63, 277.18, 311.13, 349.23, 369.99, 415.3, 466.16, 523.25, 554.37],
+    chords: [
+      [185.0, 277.18, 349.23, 415.3],  // F#maj9
+      [155.56, 233.08, 277.18, 369.99], // D#m7
+      [138.59, 207.65, 277.18, 311.13], // C#add9
+      [123.47, 185.0, 233.08, 277.18],  // Bmaj7
+    ],
+    chordIntervalMs: 9200,
+    melodyIntervalMs: 1750,
+    padCutoffHz: 820,
+    leadType: 'sine',
+    leadOvertone: 0.20,
+    drumFreqHz: 64,
+    drumPeak: 0.08,
+  },
 ];
 
-// Gentle, dreamy progression: Dm9 -> Bbmaj7 -> C6 -> Am7
-const CHORD_PROGRESSION: number[][] = [
-  [146.83, 220.0, 261.63, 329.63],
-  [116.54, 174.61, 220.0, 293.66],
-  [130.81, 196.0, 220.0, 261.63],
-  [110.0, 164.81, 196.0, 261.63],
+export const MUSIC_TRACKS_BY_ID: Record<MusicTrackId, MusicTrackDef> = Object.fromEntries(
+  MUSIC_TRACKS.map((t) => [t.id, t]),
+) as Record<MusicTrackId, MusicTrackDef>;
+
+export interface NotificationSoundPackDef {
+  id: NotificationSoundPack;
+  name: string;
+  description: string;
+}
+
+export const NOTIFICATION_SOUND_PACKS: NotificationSoundPackDef[] = [
+  { id: 'kalimba', name: 'Warm Kalimba', description: 'Cozy acoustic wood & harp chimes (default)' },
+  { id: 'crystal', name: 'Crystal Chimes', description: 'Bright glassy celesta bells' },
+  { id: 'tavern', name: 'Tavern Bells', description: 'Warm medieval lute & brass motifs' },
+  { id: 'woodblock', name: 'Soft Woodblock', description: 'Ultra-quiet minimal taps for relaxed AFK' },
+  { id: 'arcane', name: 'Arcane Synth', description: 'Ethereal dark-fantasy harmonic fifths' },
 ];
+
+const AUTO_CYCLE_INTERVAL_MS = 180_000; // Rotate track every 3 minutes in Auto-Cycle mode
 
 class SoundEngine {
   private ctx: AudioContext | null = null;
@@ -43,12 +178,27 @@ class SoundEngine {
   private muteWhenMinimized = false;
   private windowHidden = false;
   private mood: MusicMood = 'explore';
+  private trackId: MusicTrackId = 'hearth';
+  private playMode: MusicPlayMode = 'auto_cycle';
+  private soundPack: NotificationSoundPack = 'kalimba';
 
   private chordTimer: ReturnType<typeof setInterval> | null = null;
   private harpTimer: ReturnType<typeof setInterval> | null = null;
   private drumTimer: ReturnType<typeof setInterval> | null = null;
+  private cycleTimer: ReturnType<typeof setInterval> | null = null;
+  private pendingTimeouts: Set<ReturnType<typeof setTimeout>> = new Set();
+  private activePadVoices: Array<{ osc: OscillatorNode; gain: GainNode }> = [];
+  private onTrackChange?: (trackId: MusicTrackId) => void;
   private chordIndex = 0;
   private unlocked = false;
+
+  setTrackChangeListener(cb: ((trackId: MusicTrackId) => void) | undefined): void {
+    this.onTrackChange = cb;
+  }
+
+  private notifyTrackChange(trackId: MusicTrackId): void {
+    this.onTrackChange?.(trackId);
+  }
 
   private applyGains(): void {
     const mutedByHide = this.muteWhenMinimized && this.windowHidden;
@@ -59,6 +209,18 @@ class SoundEngine {
       const target = this.musicEnabled && !mutedByHide ? this.musicVolume * 0.62 : 0;
       this.musicBus.gain.setTargetAtTime(target, this.ctx.currentTime, 0.28);
     }
+  }
+
+  getTrackId(): MusicTrackId {
+    return this.trackId;
+  }
+
+  getPlayMode(): MusicPlayMode {
+    return this.playMode;
+  }
+
+  getSoundPack(): NotificationSoundPack {
+    return this.soundPack;
   }
 
   setMuteWhenMinimized(enabled: boolean): void {
@@ -77,17 +239,29 @@ class SoundEngine {
     musicEnabled?: boolean,
     musicVolume?: number,
     muteWhenMinimized?: boolean,
+    musicTrackId?: MusicTrackId,
+    musicPlayMode?: MusicPlayMode,
+    notificationSoundPack?: NotificationSoundPack,
   ): void {
     this.soundEnabled = soundEnabled;
     this.soundVolume = Math.max(0, Math.min(1, soundVolume));
     if (musicEnabled !== undefined) this.musicEnabled = musicEnabled;
     if (musicVolume !== undefined) this.musicVolume = Math.max(0, Math.min(1, musicVolume));
     if (muteWhenMinimized !== undefined) this.muteWhenMinimized = muteWhenMinimized;
+    if (notificationSoundPack) this.soundPack = notificationSoundPack;
+    const prevTrack = this.trackId;
+    const prevMode = this.playMode;
+    if (musicTrackId && MUSIC_TRACKS_BY_ID[musicTrackId]) this.trackId = musicTrackId;
+    if (musicPlayMode) this.playMode = musicPlayMode;
 
     this.applyGains();
 
     if (this.musicEnabled && this.unlocked) {
-      this.startMusicLoops();
+      if (prevTrack !== this.trackId || prevMode !== this.playMode) {
+        this.restartMusicLoops();
+      } else {
+        this.startMusicLoops();
+      }
     } else if (!this.musicEnabled) {
       this.stopMusic();
     }
@@ -95,6 +269,43 @@ class SoundEngine {
 
   setMusicMood(mood: MusicMood): void {
     this.mood = mood;
+  }
+
+  setMusicTrack(trackId: MusicTrackId): void {
+    if (!MUSIC_TRACKS_BY_ID[trackId] || this.trackId === trackId) return;
+    this.trackId = trackId;
+    this.chordIndex = 0;
+    if (this.musicEnabled && this.unlocked) {
+      this.restartMusicLoops();
+    }
+  }
+
+  setMusicPlayMode(mode: MusicPlayMode): void {
+    if (this.playMode === mode) return;
+    this.playMode = mode;
+    if (this.musicEnabled && this.unlocked) {
+      this.restartMusicLoops();
+    }
+  }
+
+  nextMusicTrack(): MusicTrackId {
+    const idx = MUSIC_TRACKS.findIndex((t) => t.id === this.trackId);
+    const next = MUSIC_TRACKS[(idx + 1) % MUSIC_TRACKS.length].id;
+    this.trackId = next;
+    this.chordIndex = 0;
+    if (this.musicEnabled && this.unlocked) {
+      this.restartMusicLoops();
+    }
+    return next;
+  }
+
+  setNotificationSoundPack(pack: NotificationSoundPack): void {
+    this.soundPack = pack;
+  }
+
+  previewNotificationSound(kind: 'levelup' | 'loot' | 'chest' = 'levelup'): void {
+    this.unlockAudio();
+    this.play(kind);
   }
 
   unlockAudio(): void {
@@ -118,21 +329,19 @@ class SoundEngine {
       const ctx = new AudioCtor();
       this.ctx = ctx;
 
-      // Silky master warmth low-pass filter (removes harsh digital upper harmonics)
       const masterWarm = ctx.createBiquadFilter();
       masterWarm.type = 'lowpass';
-      masterWarm.frequency.value = 2650;
+      masterWarm.frequency.value = 2850;
       masterWarm.Q.value = 0.45;
       masterWarm.connect(ctx.destination);
 
-      // Soft ambient room tail (subtle so repeated sounds never get clangy)
       const echoIn = ctx.createGain();
       echoIn.gain.value = 0.22;
       const delayL = ctx.createDelay(1.0);
       delayL.delayTime.value = 0.29;
       const echoFilter = ctx.createBiquadFilter();
       echoFilter.type = 'lowpass';
-      echoFilter.frequency.value = 1550;
+      echoFilter.frequency.value = 1650;
       const feedback = ctx.createGain();
       feedback.gain.value = 0.16;
       echoIn.connect(delayL);
@@ -142,19 +351,19 @@ class SoundEngine {
       echoFilter.connect(masterWarm);
       this.echoInput = echoIn;
 
+      const mutedByHide = this.muteWhenMinimized && this.windowHidden;
       const sfxBus = ctx.createGain();
-      sfxBus.gain.value = this.soundEnabled ? this.soundVolume : 0;
+      sfxBus.gain.value = this.soundEnabled && !mutedByHide ? this.soundVolume : 0;
       sfxBus.connect(masterWarm);
       sfxBus.connect(echoIn);
       this.sfxBus = sfxBus;
 
       const musicBus = ctx.createGain();
-      musicBus.gain.value = this.musicEnabled ? this.musicVolume * 0.62 : 0;
+      musicBus.gain.value = this.musicEnabled && !mutedByHide ? this.musicVolume * 0.62 : 0;
       musicBus.connect(masterWarm);
       musicBus.connect(echoIn);
       this.musicBus = musicBus;
 
-      // Smooth damped brown-ish noise for soft wooden / leather textures
       const sampleRate = ctx.sampleRate;
       const buf = ctx.createBuffer(1, Math.floor(sampleRate * 0.22), sampleRate);
       const data = buf.getChannelData(0);
@@ -169,67 +378,114 @@ class SoundEngine {
     return this.ctx;
   }
 
+  private restartMusicLoops(): void {
+    this.stopMusic();
+    if (this.musicEnabled && this.unlocked) {
+      this.startMusicLoops();
+    }
+  }
+
   private startMusicLoops(): void {
     if (!this.ctx || !this.musicBus || this.chordTimer) return;
+    const track = MUSIC_TRACKS_BY_ID[this.trackId] ?? MUSIC_TRACKS[0];
 
-    this.playPadChord(CHORD_PROGRESSION[this.chordIndex]);
-    this.chordIndex = (this.chordIndex + 1) % CHORD_PROGRESSION.length;
+    this.playPadChord(track.chords[this.chordIndex % track.chords.length], track);
+    this.chordIndex = (this.chordIndex + 1) % track.chords.length;
 
-    // Slow lush pad progression every 8.4 seconds
     this.chordTimer = setInterval(() => {
       if (!this.musicEnabled || !this.ctx || this.ctx.state !== 'running') return;
-      this.playPadChord(CHORD_PROGRESSION[this.chordIndex]);
-      this.chordIndex = (this.chordIndex + 1) % CHORD_PROGRESSION.length;
-    }, 8400);
+      const tr = MUSIC_TRACKS_BY_ID[this.trackId] ?? MUSIC_TRACKS[0];
+      this.playPadChord(tr.chords[this.chordIndex % tr.chords.length], tr);
+      this.chordIndex = (this.chordIndex + 1) % tr.chords.length;
+    }, track.chordIntervalMs);
 
-    // Delicate warm lute / harp melody with ample breathing room
     this.harpTimer = setInterval(() => {
       if (!this.musicEnabled || !this.ctx || this.ctx.state !== 'running') return;
-      if (Math.random() < 0.28) return;
-      const pool = CHORD_PROGRESSION[(this.chordIndex + CHORD_PROGRESSION.length - 1) % CHORD_PROGRESSION.length];
-      const base = Math.random() < 0.68 ? pool[Math.floor(Math.random() * pool.length)] : D_DORIAN_SCALE[4 + Math.floor(Math.random() * 8)];
+      if (Math.random() < 0.26) return;
+      const tr = MUSIC_TRACKS_BY_ID[this.trackId] ?? MUSIC_TRACKS[0];
+      const pool = tr.chords[(this.chordIndex + tr.chords.length - 1) % tr.chords.length];
+      const base = Math.random() < 0.68
+        ? pool[Math.floor(Math.random() * pool.length)]
+        : tr.scale[3 + Math.floor(Math.random() * Math.max(1, tr.scale.length - 4))];
       const octave = Math.random() < 0.35 ? 2 : 1;
-      this.playHarpPluck(base * octave, this.mood === 'boss' ? 0.11 : 0.085, 2.6);
+      this.playLeadNote(base * octave, this.mood === 'boss' ? 0.11 : 0.085, 2.5, tr);
       if (Math.random() < 0.3) {
-        const nextFreq = D_DORIAN_SCALE[5 + Math.floor(Math.random() * 7)];
-        setTimeout(() => this.playHarpPluck(nextFreq, 0.065, 2.2), 460);
+        const nextFreq = tr.scale[4 + Math.floor(Math.random() * Math.max(1, tr.scale.length - 5))];
+        const tid = setTimeout(() => {
+          this.pendingTimeouts.delete(tid);
+          this.playLeadNote(nextFreq, 0.065, 2.1, tr);
+        }, 460);
+        this.pendingTimeouts.add(tid);
       }
-    }, 1850);
+    }, track.melodyIntervalMs);
 
-    // Soft distant bodhran pulse only in combat / boss moods
     this.drumTimer = setInterval(() => {
       if (!this.musicEnabled || !this.ctx || this.ctx.state !== 'running') return;
-      if (this.mood === 'explore') return;
-      this.playSoftFrameDrum(this.mood === 'boss' ? 0.15 : 0.09);
+      if (this.mood === 'explore' && this.trackId !== 'forge') return;
+      const tr = MUSIC_TRACKS_BY_ID[this.trackId] ?? MUSIC_TRACKS[0];
+      const peak = this.mood === 'boss' ? tr.drumPeak * 1.5 : tr.drumPeak;
+      this.playSoftFrameDrum(peak, tr.drumFreqHz);
       if (this.mood === 'boss') {
-        setTimeout(() => this.playSoftFrameDrum(0.08), 460);
+        const tid = setTimeout(() => {
+          this.pendingTimeouts.delete(tid);
+          this.playSoftFrameDrum(peak * 0.55, tr.drumFreqHz);
+        }, 460);
+        this.pendingTimeouts.add(tid);
       }
     }, 2000);
+
+    if (this.playMode === 'auto_cycle') {
+      this.cycleTimer = setInterval(() => {
+        if (!this.musicEnabled || this.playMode !== 'auto_cycle') return;
+        const nextId = this.nextMusicTrack();
+        this.notifyTrackChange(nextId);
+      }, AUTO_CYCLE_INTERVAL_MS);
+    }
   }
 
   stopMusic(): void {
-    if (this.chordTimer) {
-      clearInterval(this.chordTimer);
-      this.chordTimer = null;
+    if (this.chordTimer) { clearInterval(this.chordTimer); this.chordTimer = null; }
+    if (this.harpTimer) { clearInterval(this.harpTimer); this.harpTimer = null; }
+    if (this.drumTimer) { clearInterval(this.drumTimer); this.drumTimer = null; }
+    if (this.cycleTimer) { clearInterval(this.cycleTimer); this.cycleTimer = null; }
+    for (const tid of this.pendingTimeouts) clearTimeout(tid);
+    this.pendingTimeouts.clear();
+    if (this.ctx && this.activePadVoices.length > 0) {
+      const now = this.ctx.currentTime;
+      for (const v of this.activePadVoices) {
+        try {
+          v.gain.gain.cancelScheduledValues(now);
+          v.gain.gain.setValueAtTime(Math.max(0.0001, v.gain.gain.value), now);
+          v.gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+          v.osc.stop(now + 0.16);
+        } catch {
+          // voice already stopped
+        }
+      }
     }
-    if (this.harpTimer) {
-      clearInterval(this.harpTimer);
-      this.harpTimer = null;
-    }
-    if (this.drumTimer) {
-      clearInterval(this.drumTimer);
-      this.drumTimer = null;
+    this.activePadVoices = [];
+  }
+
+  dispose(): void {
+    this.stopMusic();
+    if (this.ctx) {
+      void this.ctx.close().catch(() => {});
+      this.ctx = null;
+      this.sfxBus = null;
+      this.musicBus = null;
+      this.echoInput = null;
     }
   }
 
-  private playPadChord(freqs: number[]): void {
+  private playPadChord(freqs: number[], track: MusicTrackDef): void {
     const ctx = this.ctx;
     const out = this.musicBus;
     if (!ctx || !out) return;
     const now = ctx.currentTime;
+    const durSec = track.chordIntervalMs / 1000 + 0.4;
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(this.mood === 'boss' ? 760 : 580, now);
+    filter.frequency.setValueAtTime(this.mood === 'boss' ? Math.max(track.padCutoffHz, 760) : track.padCutoffHz, now);
     filter.Q.value = 0.4;
     filter.connect(out);
 
@@ -239,12 +495,16 @@ class SoundEngine {
       osc.type = 'sine';
       osc.frequency.setValueAtTime(f * (1 + (Math.random() - 0.5) * 0.003), now);
       gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(0.06, now + 2.8);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 8.6);
+      gain.gain.linearRampToValueAtTime(0.058, now + 2.4);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + durSec);
       osc.connect(gain);
       gain.connect(filter);
       osc.start(now);
-      osc.stop(now + 8.8);
+      osc.stop(now + durSec + 0.2);
+      this.activePadVoices.push({ osc, gain });
+      osc.onended = () => {
+        this.activePadVoices = this.activePadVoices.filter((v) => v.osc !== osc);
+      };
     }
 
     const bass = ctx.createOscillator();
@@ -252,35 +512,39 @@ class SoundEngine {
     bass.type = 'sine';
     bass.frequency.setValueAtTime(freqs[0] * 0.5, now);
     bGain.gain.setValueAtTime(0.0001, now);
-    bGain.gain.linearRampToValueAtTime(this.mood === 'boss' ? 0.11 : 0.075, now + 2.4);
-    bGain.gain.exponentialRampToValueAtTime(0.0001, now + 8.6);
+    bGain.gain.linearRampToValueAtTime(this.mood === 'boss' ? 0.11 : 0.072, now + 2.1);
+    bGain.gain.exponentialRampToValueAtTime(0.0001, now + durSec);
     bass.connect(bGain);
     bGain.connect(out);
     bass.start(now);
-    bass.stop(now + 8.8);
+    bass.stop(now + durSec + 0.2);
+    this.activePadVoices.push({ osc: bass, gain: bGain });
+    bass.onended = () => {
+      this.activePadVoices = this.activePadVoices.filter((v) => v.osc !== bass);
+    };
   }
 
-  private playHarpPluck(freq: number, peak: number, dur: number): void {
+  private playLeadNote(freq: number, peak: number, dur: number, track: MusicTrackDef): void {
     const ctx = this.ctx;
     const out = this.musicBus;
     if (!ctx || !out) return;
     const now = ctx.currentTime;
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(1650, now);
+    filter.frequency.setValueAtTime(Math.max(1200, track.padCutoffHz * 2.6), now);
     filter.frequency.exponentialRampToValueAtTime(480, now + dur);
     filter.connect(out);
 
     const osc = ctx.createOscillator();
     const overtone = ctx.createOscillator();
     const gain = ctx.createGain();
-    osc.type = 'sine';
+    osc.type = track.leadType;
     osc.frequency.setValueAtTime(freq, now);
-    overtone.type = 'triangle';
+    overtone.type = 'sine';
     overtone.frequency.setValueAtTime(freq * 2, now);
 
     const oGain = ctx.createGain();
-    oGain.gain.value = 0.12;
+    oGain.gain.value = track.leadOvertone;
 
     gain.gain.setValueAtTime(0.0001, now);
     gain.gain.linearRampToValueAtTime(peak, now + 0.045);
@@ -296,7 +560,7 @@ class SoundEngine {
     overtone.stop(now + dur + 0.05);
   }
 
-  private playSoftFrameDrum(peak: number): void {
+  private playSoftFrameDrum(peak: number, baseHz: number): void {
     const ctx = this.ctx;
     const out = this.musicBus;
     if (!ctx || !out) return;
@@ -304,8 +568,8 @@ class SoundEngine {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(78, now);
-    osc.frequency.exponentialRampToValueAtTime(42, now + 0.28);
+    osc.frequency.setValueAtTime(baseHz, now);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(32, baseHz * 0.54), now + 0.28);
     gain.gain.setValueAtTime(0.0001, now);
     gain.gain.linearRampToValueAtTime(peak, now + 0.025);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.36);
@@ -313,6 +577,33 @@ class SoundEngine {
     gain.connect(out);
     osc.start(now);
     osc.stop(now + 0.4);
+  }
+
+  private playPackNote(ctx: AudioContext, start: number, freq: number, peak: number, dur: number): void {
+    if (!this.sfxBus) return;
+    switch (this.soundPack) {
+      case 'crystal': {
+        this.voice(ctx, start, freq * 1.5, peak * 0.8, dur * 1.15, 'sine', 0.28, 3200, 3);
+        break;
+      }
+      case 'tavern': {
+        this.voice(ctx, start, freq, peak * 0.9, dur * 0.95, 'triangle', 0.16, 1750, 1.5);
+        break;
+      }
+      case 'woodblock': {
+        this.voice(ctx, start, Math.min(520, freq * 0.72), peak * 0.55, Math.min(0.16, dur * 0.4), 'sine', 0.04, 880, 1.0);
+        break;
+      }
+      case 'arcane': {
+        this.voice(ctx, start, freq * 0.75, peak * 0.85, dur * 1.35, 'triangle', 0.22, 1650, 1.5);
+        break;
+      }
+      default: {
+        // Warm Kalimba
+        this.voice(ctx, start, freq, peak, dur, 'sine', 0.14, 2000, 2);
+        break;
+      }
+    }
   }
 
   play(kind: 'tick' | 'levelup' | 'loot' | 'pet' | 'hit' | 'crit' | 'death' | 'heal' | 'chest' | 'rebirth' | 'pinnacle'): void {
@@ -326,79 +617,80 @@ class SoundEngine {
 
     switch (kind) {
       case 'hit':
-        // Cushioned leather/wood thump + gentle soft air brush
         this.softTone(ctx, now, 118, 56, 0.12, 'sine', 0.19);
         this.softNoise(ctx, now, 680, 0.055, 0.09);
         break;
       case 'crit':
-        // Silky warm D-major-9th plucked chord (lower, soothing register)
         this.softTone(ctx, now, 146.83, 68, 0.16, 'sine', 0.18);
-        this.kalimba(ctx, now + 0.01, 293.66, 0.14, 0.42); // D4
-        this.kalimba(ctx, now + 0.045, 440.0, 0.13, 0.48); // A4
-        this.kalimba(ctx, now + 0.08, 659.25, 0.09, 0.56); // E5
+        this.playPackNote(ctx, now + 0.01, 293.66, 0.14, 0.42);
+        this.playPackNote(ctx, now + 0.045, 440.0, 0.13, 0.48);
+        this.playPackNote(ctx, now + 0.08, 659.25, 0.09, 0.56);
         break;
       case 'heal':
-        // Gentle warm breathy harp bloom (Fmaj7 voicing)
         [349.23, 440.0, 523.25, 659.25].forEach((f, i) => {
-          this.kalimba(ctx, now + i * 0.07, f, 0.11, 0.52);
+          this.playPackNote(ctx, now + i * 0.07, f, 0.11, 0.52);
         });
         break;
       case 'loot':
-        // Soft mellow kalimba two-note chime
-        this.kalimba(ctx, now, 440.0, 0.13, 0.34); // A4
-        this.kalimba(ctx, now + 0.08, 587.33, 0.11, 0.42); // D5
+        this.playPackNote(ctx, now, 440.0, 0.13, 0.34);
+        this.playPackNote(ctx, now + 0.08, 587.33, 0.11, 0.42);
         break;
       case 'chest':
-        // Lush warm treasure harp glissando
         [293.66, 369.99, 440.0, 587.33, 739.99].forEach((f, i) => {
-          this.kalimba(ctx, now + i * 0.075, f, 0.13, 0.65);
+          this.playPackNote(ctx, now + i * 0.075, f, 0.13, 0.65);
         });
         break;
       case 'levelup':
-        // Cozy resonant medieval D-major-9th swell
-        this.softTone(ctx, now, 146.83, 146.83, 1.1, 'sine', 0.12);
+        if (this.soundPack !== 'woodblock') {
+          this.softTone(ctx, now, 146.83, 146.83, 1.1, 'sine', 0.12);
+        }
         [293.66, 369.99, 440.0, 587.33, 659.25].forEach((f, i) => {
-          this.kalimba(ctx, now + i * 0.09, f, 0.15, 0.85);
+          this.playPackNote(ctx, now + i * 0.09, f, 0.15, 0.85);
         });
         break;
       case 'pet':
-        // Gentle enchanting music-box motif
         [392.0, 493.88, 587.33, 783.99].forEach((f, i) => {
-          this.kalimba(ctx, now + i * 0.085, f, 0.11, 0.65);
+          this.playPackNote(ctx, now + i * 0.085, f, 0.11, 0.65);
         });
         break;
       case 'death':
-        // Soft solemn low cello fifth fade (never jarring)
         this.softTone(ctx, now, 146.83, 146.83, 0.9, 'sine', 0.15);
         this.softTone(ctx, now + 0.08, 220.0, 196.0, 0.95, 'sine', 0.1);
         break;
       case 'rebirth':
-        // Sweeping warm ethereal harmonic bloom
         this.softTone(ctx, now, 146.83, 146.83, 1.9, 'sine', 0.15);
         [220.0, 293.66, 369.99, 440.0, 587.33, 739.99].forEach((f, i) => {
-          this.kalimba(ctx, now + i * 0.11, f, 0.14, 1.2);
+          this.playPackNote(ctx, now + i * 0.11, f, 0.14, 1.2);
         });
         break;
       case 'pinnacle':
-        // Shimmering celestial ultra-unique fanfare (D4 -> F#4 -> A4 -> C#5 -> E5 -> A5)
         this.softTone(ctx, now, 146.83, 146.83, 2.2, 'sine', 0.16);
         this.softTone(ctx, now + 0.08, 220.0, 220.0, 1.9, 'triangle', 0.08);
         [293.66, 369.99, 440.0, 554.37, 659.25, 880.0].forEach((f, i) => {
-          this.kalimba(ctx, now + i * 0.09, f, 0.15, 1.35);
+          this.playPackNote(ctx, now + i * 0.09, f, 0.15, 1.35);
         });
         break;
       default:
-        // Whisper-soft muted wooden tap (no chirpy pitch bend)
         this.softTone(ctx, now, 255, 225, 0.048, 'sine', 0.065);
         this.softNoise(ctx, now, 520, 0.025, 0.055);
     }
   }
 
-  private kalimba(ctx: AudioContext, start: number, freq: number, peak: number, dur: number): void {
+  private voice(
+    ctx: AudioContext,
+    start: number,
+    freq: number,
+    peak: number,
+    dur: number,
+    type: OscillatorType,
+    overtoneGain: number,
+    filterMaxHz: number,
+    overtoneMult: number,
+  ): void {
     if (!this.sfxBus) return;
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(Math.min(2000, freq * 3.2), start);
+    filter.frequency.setValueAtTime(Math.min(filterMaxHz, freq * 3.2), start);
     filter.frequency.exponentialRampToValueAtTime(Math.max(360, freq * 1.1), start + dur);
 
     const osc = ctx.createOscillator();
@@ -406,12 +698,11 @@ class SoundEngine {
     const gain = ctx.createGain();
     const oGain = ctx.createGain();
 
-    osc.type = 'sine';
+    osc.type = type;
     osc.frequency.setValueAtTime(freq, start);
-    // Subtle warm harmonic tint (soft second harmonic, never metallic)
     over.type = 'sine';
-    over.frequency.setValueAtTime(freq * 2, start);
-    oGain.gain.value = 0.14;
+    over.frequency.setValueAtTime(freq * overtoneMult, start);
+    oGain.gain.value = overtoneGain;
 
     gain.gain.setValueAtTime(0.0001, start);
     gain.gain.linearRampToValueAtTime(peak, start + 0.022);
@@ -477,3 +768,8 @@ class SoundEngine {
 }
 
 export const soundEngine = new SoundEngine();
+
+const hotMeta = (import.meta as ImportMeta & { hot?: { dispose: (cb: () => void) => void } }).hot;
+if (hotMeta) {
+  hotMeta.dispose(() => soundEngine.dispose());
+}

@@ -41,11 +41,12 @@ export const AdventureLogView: React.FC = () => {
     });
   }, [log, filter, query]);
 
+  const latestFilteredId = filtered.length > 0 ? filtered[filtered.length - 1].id : -1;
   useEffect(() => {
     if (followBottom && feedRef.current) {
       feedRef.current.scrollTop = feedRef.current.scrollHeight;
     }
-  }, [filtered.length, followBottom]);
+  }, [latestFilteredId, followBottom]);
 
   return (
     <div>

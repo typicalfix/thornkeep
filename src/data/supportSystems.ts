@@ -16,13 +16,13 @@ export const AGILITY_OBSTACLES: ObstacleDef[] = [
 
   // Slot 1
   { id: 'ag_1_a', slotIndex: 1, name: 'Crypt Rope Swing', description: 'Momentum fuels combat prowess.', levelReq: 15, xp: 58, intervalMs: 2800, costGold: 900, positiveLabel: '+5% Melee Damage & +30 Max HP', modifiers: { meleeDamagePct: 5, maxHpFlat: 30 } },
-  { id: 'ag_1_b', slotIndex: 1, name: 'Stepping Stones', description: 'Refined rhythm for artisan skills.', levelReq: 18, xp: 66, intervalMs: 2900, costGold: 1200, positiveLabel: '+5% Preservation & +4% Fishing XP', modifiers: { preservationPct: 5, skillXpPct: { fishing: 4 } } },
+  { id: 'ag_1_b', slotIndex: 1, name: 'Stepping Stones', description: 'Refined rhythm for artisan skills.', levelReq: 18, xp: 66, intervalMs: 2900, costGold: 1200, positiveLabel: '+5% Masterwork & +4% Fishing XP', modifiers: { masterworkPct: 5, skillXpPct: { fishing: 4 } } },
   { id: 'ag_1_c', slotIndex: 1, name: 'Thorn Tunnel', description: 'Brutal crawl yielding rich spoils.', levelReq: 22, xp: 78, intervalMs: 3000, costGold: 1500, positiveLabel: '+8% Double Loot', negativeLabel: '-2% DR', modifiers: { doublingPct: 8, damageReductionPct: -2 } },
 
   // Slot 2
   { id: 'ag_2_a', slotIndex: 2, name: 'Iron Wall Climb', description: 'Hardens shoulders against heavy blows.', levelReq: 30, xp: 105, intervalMs: 3200, costGold: 2800, positiveLabel: '+4% Damage Reduction & +60 Max HP', modifiers: { damageReductionPct: 4, maxHpFlat: 60 } },
   { id: 'ag_2_b', slotIndex: 2, name: 'Shadow Zipline', description: 'High-speed traversal.', levelReq: 35, xp: 128, intervalMs: 3300, costGold: 3600, positiveLabel: '+6% Attack Speed & +6% Ranged Dmg', modifiers: { attackSpeedPct: 6, rangedDamagePct: 6 } },
-  { id: 'ag_2_c', slotIndex: 2, name: 'Alchemist Tightrope', description: 'Delicate poise saves precious herbs.', levelReq: 38, xp: 142, intervalMs: 3400, costGold: 4200, positiveLabel: '+6% Preservation & +6% Farm Yield', modifiers: { preservationPct: 6, farmYieldPct: 6 } },
+  { id: 'ag_2_c', slotIndex: 2, name: 'Alchemist Tightrope', description: 'Delicate poise sharpens your craft.', levelReq: 38, xp: 142, intervalMs: 3400, costGold: 4200, positiveLabel: '+6% Masterwork & +6% Farm Yield', modifiers: { masterworkPct: 6, farmYieldPct: 6 } },
 
   // Slot 3
   { id: 'ag_3_a', slotIndex: 3, name: 'Ashen Lava Leap', description: 'Searing trial for bold warriors.', levelReq: 48, xp: 195, intervalMs: 3600, costGold: 8500, positiveLabel: '+8% All Damage & +4% Crit Chance', negativeLabel: '-2% Food Healing', modifiers: { damagePct: 8, critChancePct: 4, foodHealingPct: -2 } },
@@ -37,7 +37,7 @@ export const AGILITY_OBSTACLES: ObstacleDef[] = [
   // Slot 5
   { id: 'ag_5_a', slotIndex: 5, name: 'Riftwalker Bridge', description: 'Final leap over the shattered eclipse.', levelReq: 82, xp: 580, intervalMs: 4600, costGold: 55000, positiveLabel: '+10% All Damage, +8% Global XP & +10% Drop Rate', modifiers: { damagePct: 10, globalXpPct: 8, dropRatePct: 10 } },
   { id: 'ag_5_b', slotIndex: 5, name: 'Sovereign Ascent', description: 'Pinnacle of defensive grace.', levelReq: 85, xp: 640, intervalMs: 4700, costGold: 62000, positiveLabel: '+8% DR, +200 Max HP & +15% Food Healing', modifiers: { damageReductionPct: 8, maxHpFlat: 200, foodHealingPct: 15 } },
-  { id: 'ag_5_c', slotIndex: 5, name: 'Eternal Relay', description: 'Infinite skilling mastery loop.', levelReq: 88, xp: 710, intervalMs: 4800, costGold: 70000, positiveLabel: '+10% Double Loot, +10% Preservation & -5% Interval', modifiers: { doublingPct: 10, preservationPct: 10, intervalReductionPct: 5 } },
+  { id: 'ag_5_c', slotIndex: 5, name: 'Eternal Relay', description: 'Infinite skilling mastery loop.', levelReq: 88, xp: 710, intervalMs: 4800, costGold: 70000, positiveLabel: '+10% Double Loot, +10% Masterwork & -5% Interval', modifiers: { doublingPct: 10, masterworkPct: 10, intervalReductionPct: 5 } },
 ];
 
 export const AGILITY_OBSTACLES_BY_ID: Record<string, ObstacleDef> = Object.fromEntries(
@@ -66,10 +66,10 @@ export const PRAYERS: PrayerDef[] = [
   // Skilling Blessings (6) — drain Blessing Points per skill action & award Blessings XP!
   { id: 'pr_sk_haste', category: 'skilling', name: 'Hymn of Haste', levelReq: 10, costPerAttack: 0, costPerHitTaken: 0, costPerSkillAction: 0.8, description: '-10% Skilling Action Interval.', modifiers: { intervalReductionPct: 10 } },
   { id: 'pr_sk_bounty', category: 'skilling', name: 'Hymn of Abundance', levelReq: 24, costPerAttack: 0, costPerHitTaken: 0, costPerSkillAction: 1.0, description: '+12% Double Loot on skilling.', modifiers: { doublingPct: 12 } },
-  { id: 'pr_sk_preserve', category: 'skilling', name: 'Hymn of Preservation', levelReq: 38, costPerAttack: 0, costPerHitTaken: 0, costPerSkillAction: 1.0, description: '+12% Resource Preservation.', modifiers: { preservationPct: 12 } },
+  { id: 'pr_sk_preserve', category: 'skilling', name: 'Hymn of Craftsmanship', levelReq: 38, costPerAttack: 0, costPerHitTaken: 0, costPerSkillAction: 1.0, description: '+12% Artisan Masterwork Chance (pre-refined gear, +30% XP & bonus charges).', modifiers: { masterworkPct: 12 } },
   { id: 'pr_sk_wisdom', category: 'skilling', name: 'Hymn of Enlightenment', levelReq: 52, costPerAttack: 0, costPerHitTaken: 0, costPerSkillAction: 1.2, description: '+14% Global Skilling XP.', modifiers: { globalXpPct: 14 } },
   { id: 'pr_sk_fortune', category: 'skilling', name: 'Hymn of Fortune', levelReq: 66, costPerAttack: 0, costPerHitTaken: 0, costPerSkillAction: 1.3, description: '+18% Gold & +12% Pet Chance.', modifiers: { goldPct: 18, petChancePct: 12 } },
-  { id: 'pr_sk_mastery', category: 'skilling', name: 'Hymn of Sovereign Craft', levelReq: 85, costPerAttack: 0, costPerHitTaken: 0, costPerSkillAction: 2.0, description: '-10% Interval, +12% Double Loot & +10% Preservation.', modifiers: { intervalReductionPct: 10, doublingPct: 12, preservationPct: 10 } },
+  { id: 'pr_sk_mastery', category: 'skilling', name: 'Hymn of Sovereign Craft', levelReq: 85, costPerAttack: 0, costPerHitTaken: 0, costPerSkillAction: 2.0, description: '-10% Interval, +12% Double Loot & +10% Masterwork.', modifiers: { intervalReductionPct: 10, doublingPct: 12, masterworkPct: 10 } },
 ];
 
 export const PRAYERS_BY_ID: Record<string, PrayerDef> = Object.fromEntries(PRAYERS.map((p) => [p.id, p]));
@@ -117,7 +117,7 @@ export const SOVEREIGN_SHOP: SovereignShopItemDef[] = [
   { id: 'sov_pinnacle_attune', name: 'Pinnacle Attunement Seal', description: 'Unlocks Boss Attunement: focus one chosen World Boss for +35% relative ❖ Pinnacle drop luck (still strictly <1% cap).', cost: 12, maxPurchases: 1, upgradeKey: 'sovAttune' },
   { id: 'sov_boss_resilience', name: 'Sovereign Bulwark Sigil', description: '+2.5% Boss Damage Reduction & +4% Max HP vs World Bosses per rank.', cost: 10, maxPurchases: 4, upgradeKey: 'sovBossResilience' },
   { id: 'sov_boss_precision', name: 'Regicide Targeting Crest', description: '+5% Accuracy & +3% Crit Chance vs World Bosses per rank.', cost: 10, maxPurchases: 4, upgradeKey: 'sovBossPrecision' },
-  { id: 'sov_overforge_tome', name: 'Overforge Protection Tome', description: '-15% Void Crystal cost & +6% Forge success bonus above +20 per rank.', cost: 14, maxPurchases: 3, upgradeKey: 'sovOverforgeTome' },
+  { id: 'sov_overforge_tome', name: 'Overforge Protection Tome', description: '-15% Refinement Stone cost per rank at The Forge (all ranks).', cost: 14, maxPurchases: 3, upgradeKey: 'sovOverforgeTome' },
   { id: 'sov_seal_tithe', name: 'Imperial Seal Writ', description: '+1 bonus 👑 Sovereign Seal on every Boss Contract completion per rank.', cost: 16, maxPurchases: 3, upgradeKey: 'sovSealTithe' },
   { id: 'sov_awakened_keystone', name: 'Awakened Boss Keystone (×3)', description: 'Grants +3 Awakened Boss charges (+50% HP, +20% Hit, +1 extra loot roll & +1 Seal on kill).', cost: 6, maxPurchases: 999, chargeKind: 'awakened_keystone' },
   { id: 'sov_emberborn_horn', name: 'Emberborn Lure Horn (×5)', description: 'Guarantees your next 5 zone monster spawns are ✦ Emberborn variants!', cost: 5, maxPurchases: 999, chargeKind: 'emberborn_horn' },

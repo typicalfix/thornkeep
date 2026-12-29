@@ -10,6 +10,7 @@ export interface SaveSlotSummary {
   combatLevel?: number;
   rebirthCount?: number;
   gold?: number;
+  characterAppearance?: unknown;
 }
 
 const thornkeepNative = {

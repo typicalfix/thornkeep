@@ -79,7 +79,7 @@ export const CollectionLogView: React.FC = () => {
     const itemsFound = ALL_ITEMS.filter((i) => discoveredSet.has(i.id)).length;
     const uniquesFound = UNIQUE_DROP_ITEMS.filter((u) => discoveredSet.has(u.id)).length;
     const monstersSlain = zoneMonsters.filter((m) => (state.monsterKills[m.id] ?? 0) > 0).length;
-    const bossesSlain = WORLD_BOSSES.filter((b) => (state.bossKills[b.monsterId] ?? 0) > 0).length;
+    const bossesSlain = WORLD_BOSSES.filter((b) => (state.bossKills[b.id] ?? 0) > 0).length;
     const petsOwned = state.ownedPets.length;
     const coreTotal = ALL_ITEMS.length + UNIQUE_DROP_ITEMS.length + zoneMonsters.length + WORLD_BOSSES.length + PETS.length;
     const coreDone = itemsFound + uniquesFound + monstersSlain + bossesSlain + petsOwned;
@@ -367,7 +367,7 @@ export const CollectionLogView: React.FC = () => {
       {tab === 'bosses' && (
         <div className="grid-3">
           {WORLD_BOSSES.map((b) => {
-            const kills = state.bossKills[b.monsterId] ?? 0;
+            const kills = state.bossKills[b.id] ?? 0;
             const cleared = Boolean(state.bossFirstCleared[b.id]);
             const uniq = uniqueBySource[b.name];
             const uniqFound = uniq ? discoveredSet.has(uniq.id) : false;
@@ -462,7 +462,7 @@ export const CollectionLogView: React.FC = () => {
           <div className="panel" style={{ marginBottom: 14, display: 'flex', alignItems: 'center', gap: 12 }}>
             <Sparkles size={20} color="#f6d37f" />
             <div style={{ fontSize: 12.5, color: 'var(--text-dim)' }}>
-              Emberforged gear rolls with <strong style={{ color: 'var(--gold-bright)' }}>+20% stats</strong>, 2.5× gold value, and full set bonus compatibility! Found when crafting (2%), from monsters (1.9%), World Bosses (3.2%), and chests (2.6%).
+              Emberforged gear rolls with <strong style={{ color: 'var(--gold-bright)' }}>+20% stats</strong>, 2.5× gold value, and full set bonus compatibility! Found when crafting (1.2% scaled by Masterwork), from monsters (1.2%), World Bosses (2.0%), and chests (2.5%).
               Total shiny items obtained: <strong className="tabular" style={{ color: '#f6d37f' }}>{formatNumber(state.shinyFound ?? 0)}</strong>.
             </div>
           </div>
@@ -658,7 +658,7 @@ export const CollectionLogView: React.FC = () => {
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
                     <span className="badge badge-safe tabular">Monsters: {normalTrigger}%</span>
                     <span className="badge badge-gold tabular">Boss / Emberborn: {eliteTrigger}%</span>
-                    <span className="badge badge-violet tabular">Chests: 1.20%–1.80%</span>
+                    <span className="badge badge-violet tabular">Chests: 0.80%–1.25%</span>
                     <span className="badge tabular">Hard Cap: 1.45%</span>
                     <span className="badge badge-safe tabular">Triggered: {state.luckyDropsFound ?? 0}×</span>
                   </div>

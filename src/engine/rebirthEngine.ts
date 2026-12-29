@@ -5,7 +5,17 @@ import { QUESTS } from '../data/realmSystems';
 import { ALL_SKILL_IDS } from '../data/skills';
 import { MAX_SKILL_LEVEL, xpForLevel } from '../data/xp';
 import type { GameState } from '../types/game';
+import { computeModifiers } from './modifiers';
 import { refreshMetaLevels } from './skillEngine';
+
+const ONE_TIME_SLAYER_GEAR_KEYS = [
+  'sl_bounty_helm',
+  'sl_bounty_helm_imbued',
+  'sl_bounty_cloak',
+  'sl_bounty_signet',
+  'sl_ward_shield',
+  'sl_miasma_amulet',
+] as const;
 
 export function canRebirth(state: GameState): {
   ready: boolean;
@@ -62,7 +72,7 @@ export function calculateRebirthShards(state: GameState): number {
   const totalLevel = ALL_SKILL_IDS.reduce((s, sid) => s + (state.skills[sid]?.level ?? 1), 0);
   const levelPart = Math.floor(totalLevel / 15);
   const questPart = state.claimedQuests.length * 2;
-  const bossPart =
+  const rawBossPart =
     (state.bossKills.wb_kaelith ?? 0) * 10 +
     (state.bossKills.wb_vorgath ?? 0) * 20 +
     (state.bossKills.wb_morvane ?? 0) * 25 +
@@ -75,6 +85,7 @@ export function calculateRebirthShards(state: GameState): number {
     (state.bossKills.wb_malakor ?? 0) * 210 +
     (state.bossKills.wb_nyxara ?? 0) * 240 +
     (state.bossKills.wb_aurelion ?? 0) * 280;
+  const bossPart = Math.min(1800, rawBossPart);
   const dgPart = Math.floor(
     Object.values(state.dungeonBestFloors).reduce((s, f) => s + f, 0) / 5,
   );
@@ -159,12 +170,35 @@ export function executeRebirth(state: GameState): {
   state.activeTask = null;
   state.activeCombat = null;
   state.slayerTask = null;
+  state.lastSaleUndo = null;
+  state.activePrayers = [];
+  state.activeBlessing = null;
+  state.agilityCourse = [null, null, null, null, null, null];
+  state.agilityCombo = 0;
+  state.agilityDashCooldownMs = 0;
+  state.miningOreHp = {};
+  state.miningOreRespawnMs = {};
+  state.cultivatingPlots = state.cultivatingPlots.map((p) => ({
+    ...p,
+    seedId: null,
+    plantedAt: null,
+    elapsedMs: 0,
+    ready: false,
+    compostApplied: false,
+  }));
+  // Reset one-time Bounty Shop gear purchase flags so players are never soft-locked after Rebirth wipes non-Eternal items
+  if (state.slayerUpgrades) {
+    for (const key of ONE_TIME_SLAYER_GEAR_KEYS) {
+      delete state.slayerUpgrades[key];
+    }
+  }
   state.bonfireRemainingMs = 0;
   state.bonfireBonusPct = 0;
   state.frenzyRemainingMs = 0;
   state.surgeCharge = 0;
   state.killStreak = 0;
   state.treasuryTithesThisRebirth = 0;
+  state.treasuryFrenzyBuysThisRebirth = 0;
 
   // Preserve: characterCreated, characterAppearance, ownedPets, activePetId,
   // factionRep, swornFaction, huntingUpgrades, huntingTrophies, qolUpgrades,
@@ -176,6 +210,7 @@ export function executeRebirth(state: GameState): {
   state.activePotionCharges = {};
   state.bankPlaceholders = [];
   state.itemRefinement = keptRefinements;
+  state.lockedItems = {};
   state.bank = {
     bronze_sword: 1,
     food_salmon: 30 + state.rebirthCount * 15,
@@ -224,8 +259,9 @@ export function executeRebirth(state: GameState): {
   ];
   state.activeEquipmentSet = 0;
   state.combatStyle = 'melee';
-  state.currentHp = 100;
-  state.prayerPoints = 165;
+  const freshMods = computeModifiers(state);
+  state.currentHp = freshMods.maxHp;
+  state.prayerPoints = freshMods.maxPrayer;
   state.totalTimePlayedRebirthMs = 0;
 
   refreshMetaLevels(state);

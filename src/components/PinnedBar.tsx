@@ -48,7 +48,7 @@ export const PinnedBar: React.FC = React.memo(() => {
               <button
                 type="button"
                 className="pinned-pill-btn"
-                onClick={() => setView(sk?.category === 'combat' ? 'combat' : vid)}
+                onClick={() => setView(sk?.category === 'combat' && vid !== 'prayer' ? 'combat' : vid)}
                 title={`Jump to ${label}`}
               >
                 <Sprite spriteKey={sprite} size={18} />

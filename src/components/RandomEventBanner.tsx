@@ -15,9 +15,11 @@ export const RandomEventBanner: React.FC = React.memo(() => {
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
+    if (!activeRandomEvent) return;
+    setNow(Date.now());
     const id = setInterval(() => setNow(Date.now()), 500);
     return () => clearInterval(id);
-  }, []);
+  }, [activeRandomEvent]);
 
   const today = new Date().toISOString().slice(0, 10);
   const dailyReady = characterCreated && lastDailyClaimDay !== today;
@@ -77,7 +79,7 @@ export const RandomEventBanner: React.FC = React.memo(() => {
                 Daily Tribute Ready (Day {(loginStreak ?? 0) + 1})
               </div>
               <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>
-                Gold, chest, Refinement Stones &amp; +50% Frenzy charge.
+                Gold, chest, Refinement Stones &amp; +35% Frenzy charge.
               </div>
             </div>
             <button type="button" className="btn btn-sm btn-emerald" onClick={claimDailyTribute}>

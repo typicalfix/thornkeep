@@ -16,7 +16,8 @@ import {
   computeStatBreakdown,
   GATHERING_DOUBLING_CAP,
   getCachedUiModifiers,
-  PRESERVATION_CAP,
+  getChestDropRateMult,
+  MASTERWORK_CAP,
 } from '../engine/modifiers';
 import { Sprite } from './Sprite';
 
@@ -46,10 +47,11 @@ export const StatsView: React.FC = () => {
   const estDps = Math.round(((0.675 * maxHit * sampleHitChance) / Math.max(0.5, mods.attackIntervalMs / 1000)) * 10) / 10;
   const doublePct = Math.round(mods.doublingChance('mining') * 100);
   const artisanDoublePct = Math.round(mods.doublingChance('smithing') * 100);
-  const preservePct = Math.round(mods.preservationChance('smithing') * 100);
+  const masterworkPct = Math.round(mods.masterworkChance('smithing') * 100);
   const gatherCapPct = Math.round(GATHERING_DOUBLING_CAP * 100);
   const artisanCapPct = Math.round(ARTISAN_DOUBLING_CAP * 100);
-  const presCapPct = Math.round(PRESERVATION_CAP * 100);
+  const mwCapPct = Math.round(MASTERWORK_CAP * 100);
+  const chestDropMult = getChestDropRateMult(mods.dropRateMult);
   const rareOdds = useMemo(() => getRareVariantOdds(state, mods), [state, mods]);
 
   return (
@@ -155,8 +157,9 @@ export const StatsView: React.FC = () => {
             { label: 'Gold Multiplier', raw: `+${mods.rawStatSummary.goldRawPct}%`, eff: `${mods.rawStatSummary.goldEffectiveMult}×`, note: 'Sqrt soft-cap > +150%', pct: Math.min(100, (mods.rawStatSummary.goldEffectiveMult / 5) * 100), color: '#f2cc76' },
             { label: 'Drop Rate Multiplier', raw: `+${mods.rawStatSummary.dropRawPct}%`, eff: `${mods.rawStatSummary.dropEffectiveMult}×`, note: 'Sqrt soft-cap > +100%', pct: Math.min(100, (mods.rawStatSummary.dropEffectiveMult / 3.5) * 100), color: '#c4a4fa' },
             { label: 'Double / Triple Loot (Gathering)', raw: `${doublePct}%`, eff: doublePct > 100 ? `2× + ${doublePct - 100}% 3×` : `${doublePct}% 2×`, note: `Overflow >100% rolls 3× (cap ${gatherCapPct}%)`, pct: Math.min(100, (doublePct / gatherCapPct) * 100), color: '#5ce09d' },
-            { label: 'Double Yield (Artisan)', raw: `${artisanDoublePct}%`, eff: `${artisanDoublePct}% 2×`, note: `Hard cap ${artisanCapPct}% (no 3× craft)`, pct: Math.min(100, (artisanDoublePct / artisanCapPct) * 100), color: '#5ce09d' },
-            { label: 'Preservation (Smithing)', raw: `${preservePct}%`, eff: `${preservePct}%`, note: `Hard cap ${presCapPct}%`, pct: Math.min(100, (preservePct / presCapPct) * 100), color: '#a882ff' },
+            { label: 'Double Yield (Artisan)', raw: `${artisanDoublePct}%`, eff: `${artisanDoublePct}% 2×`, note: `Hard cap ${artisanCapPct}% (consumables/bars only)`, pct: Math.min(100, (artisanDoublePct / artisanCapPct) * 100), color: '#5ce09d' },
+            { label: 'Masterwork (Smithing)', raw: `${masterworkPct}%`, eff: `${masterworkPct}%`, note: `Cap ${mwCapPct}% · +1–+3 gear, +30% XP, 2× Frenzy`, pct: Math.min(100, (masterworkPct / mwCapPct) * 100), color: '#a882ff' },
+            { label: 'Chest Drop Scaling', raw: `${mods.rawStatSummary.dropEffectiveMult}× DR`, eff: `${chestDropMult.toFixed(2)}×`, note: '25% DR scaling · 12% non-boss cap', pct: Math.min(100, ((chestDropMult - 1) / 1.5) * 100), color: '#f2cc76' },
           ].map((m) => (
             <div key={m.label} className="card" style={{ padding: '8px 10px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, fontWeight: 700 }}>

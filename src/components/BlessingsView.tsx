@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { lazy, Suspense, useState } from 'react';
 import { Award, BookOpen, Flame, Lock, Sparkles, X } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { ITEMS } from '../data/items';
@@ -9,7 +9,7 @@ import { formatDuration, formatNumber, skillProgressPct, xpForLevel } from '../d
 import { useGameStore } from '../engine/gameStore';
 import { getCachedUiModifiers } from '../engine/modifiers';
 import { getOwnedQty } from '../engine/skillEngine';
-import { SkillWikiModal } from './SkillWikiModal';
+const SkillWikiModal = lazy(() => import('./SkillWikiModal').then((m) => ({ default: m.SkillWikiModal })));
 import { Sprite } from './Sprite';
 import { Tooltip } from './Tooltip';
 
@@ -383,7 +383,11 @@ export const BlessingsView: React.FC = () => {
         </div>
       </div>
 
-      {showWiki && <SkillWikiModal skillId="prayer" onClose={() => setShowWiki(false)} />}
+      {showWiki && (
+        <Suspense fallback={null}>
+          <SkillWikiModal skillId="prayer" onClose={() => setShowWiki(false)} />
+        </Suspense>
+      )}
     </div>
   );
 };

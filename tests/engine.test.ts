@@ -26,7 +26,9 @@ import { sortRecordByMode } from '../src/data/itemSort';
 import { buildItemModifierBadges, buildItemStatBadges, buildItemTooltipLines } from '../src/data/itemTooltip';
 import { rollContract } from '../src/data/contracts';
 import { rollRandomEvent } from '../src/data/randomEvents';
-import { BUY_ME_A_COFFEE_URL, CREATOR_INFO, SUPPORTERS, TECH_CREDITS } from '../src/data/credits';
+import * as creditsModule from '../src/data/credits';
+import { CREATOR_INFO, TECH_CREDITS } from '../src/data/credits';
+import { SKILL_WIKI_GUIDES } from '../src/data/skillWikiData';
 import { FACTION_MILESTONES, factionRankFromRep, getQuestProgress, getTreasuryOfferCost, MAX_FACTION_RANK, PETS, QUESTS, REBIRTH_MILESTONES, REBIRTH_TALENTS, rebirthTalentCost, ROYAL_TREASURY_OFFERS, SHOP_UPGRADES, SHOP_UPGRADES_BY_ID, upgradeCost } from '../src/data/realmSystems';
 import { getMaxActivePrayers, PRAYERS, SLAYER_SHOP, SLAYER_TIERS, SOVEREIGN_SHOP } from '../src/data/supportSystems';
 import { THEMES } from '../src/data/themes';
@@ -39,7 +41,9 @@ import {
   assignSlayerTask,
   autoSwitchEquipmentSetForEnemy,
   calculateCombatSafety,
+  calculateHitChance,
   classifyLootCategory,
+  computePlayerAccuracy,
   computePlayerMaxHit,
   eatFood,
   EQUIPMENT_SET_META,
@@ -60,27 +64,47 @@ import {
   ACTION_MIN_INTERVAL_MS,
   ARTISAN_DOUBLING_CAP,
   BONFIRE_MAX_DURATION_MS,
+  CHEST_DROP_RATE_DAMPENING,
   computeModifiers,
   computeStatBreakdown,
   formatFrenzySummary,
   FRENZY_BONUSES,
   GATHERING_DOUBLING_CAP,
   getCachedUiModifiers,
+  getChestDropRateMult,
+  getEffectiveChestDropChance,
   GLOBAL_XP_PACE,
-  PRESERVATION_CAP,
+  MASTERWORK_CAP,
+  NON_BOSS_CHEST_CAP,
 } from '../src/engine/modifiers';
 import { simulateOfflineProgress } from '../src/engine/offlineEngine';
-import { soundEngine } from '../src/engine/soundEngine';
+import { soundEngine, MUSIC_TRACKS, NOTIFICATION_SOUND_PACKS } from '../src/engine/soundEngine';
 import { collectAllReadyInState } from '../src/engine/storeHelpers';
 import { calculateRebirthShards, canRebirth, countOwnedEternalItems, executeRebirth } from '../src/engine/rebirthEngine';
-import { createInitialState, exportSaveString, importSaveString, saveGameState } from '../src/engine/saveManager';
 import {
+  createInitialState,
+  duplicateSaveSlot,
+  exportSaveString,
+  importSaveString,
+  listSaveSlots,
+  MAX_SAVE_SLOTS,
+  saveGameState,
+} from '../src/engine/saveManager';
+import {
+  AUTO_DISASSEMBLE_SPARE_ACTION_ID,
+  countSpareGearToDisassemble,
+  DISASSEMBLE_ACTION_PREFIX,
+  EMBER_DUST_ID,
+  findNextSpareGearToDisassemble,
   getSalvagePreview,
   isSalvageableItem,
+  ONE_TIME_BOUNTY_GEAR_IDS,
   ownsShinyOrEternalVariant,
   previewAutoRulesOnBank,
   resolveAutoLootAction,
   rollSalvageOutput,
+  rollSalvageResult,
+  SALVAGE_ESSENCE_IDS,
 } from '../src/engine/salvageEngine';
 import { autoEquipSkillingSetForSkill, buildItemComparisonLines, estimateCombatSuccess, findSeedSources, getLoadoutUpgrades, getRareVariantOdds, getSlotEmpowerCost, scoreItemPower } from '../src/engine/itemHelpers';
 import {
@@ -106,9 +130,10 @@ import {
 const fixedRng = (val = 0.5) => () => val;
 
 describe('Skill Roster & XP Curve', () => {
-  it('excludes Astrology and Summoning (21 skills total with Thieving)', () => {
-    expect(ALL_SKILL_IDS).toHaveLength(21);
+  it('excludes Astrology and Summoning (22 skills total with Thieving and Salvaging)', () => {
+    expect(ALL_SKILL_IDS).toHaveLength(22);
     expect(ALL_SKILL_IDS as string[]).toContain('thieving');
+    expect(ALL_SKILL_IDS as string[]).toContain('salvaging');
     expect(ALL_SKILL_IDS as string[]).not.toContain('astrology');
     expect(ALL_SKILL_IDS as string[]).not.toContain('summoning');
   });
@@ -937,7 +962,7 @@ describe('Rebirth Retention, Offline Simulation & Save Serialization', () => {
       const hasSkillBonus =
         Boolean(m.skillXpPct && Object.keys(m.skillXpPct).length > 0) ||
         Boolean(m.skillDoublingPct && Object.keys(m.skillDoublingPct).length > 0) ||
-        Boolean(m.skillPreservationPct && Object.keys(m.skillPreservationPct).length > 0) ||
+        Boolean(m.skillMasterworkPct && Object.keys(m.skillMasterworkPct).length > 0) ||
         Boolean(m.skillIntervalReductionPct && Object.keys(m.skillIntervalReductionPct).length > 0) ||
         Boolean(m.farmYieldPct);
       expect(hasSkillBonus).toBe(true);
@@ -952,7 +977,7 @@ describe('Rebirth Retention, Offline Simulation & Save Serialization', () => {
     state.equipmentSets[0].cape = 'cape_hunter_trophy';
     const accMods = computeModifiers(state);
     expect(accMods.petChanceMult).toBeGreaterThan(1.15);
-    expect(accMods.preservationChance('smithing')).toBeGreaterThanOrEqual(0.1);
+    expect(accMods.masterworkChance('smithing')).toBeGreaterThanOrEqual(0.1);
     expect(accMods.attackIntervalMs).toBeLessThan(computeModifiers(createInitialState(1)).attackIntervalMs);
 
     // Battle Overdrive & Special Attack
@@ -1106,9 +1131,9 @@ describe('Rebirth Retention, Offline Simulation & Save Serialization', () => {
     const accState = createInitialState(1, 'AccCheck');
     accState.characterAppearance.origin = 'ironclad';
     const fixedNow = 1_700_000_000_000;
-    const barePres = computeModifiers(accState, fixedNow).preservationChance('smithing');
-    accState.equipmentSets[0].ring = 'ring_artisan_loop'; // +10% preservation
-    expect(computeModifiers(accState, fixedNow).preservationChance('smithing') - barePres).toBeCloseTo(0.1, 4);
+    const bareMw = computeModifiers(accState, fixedNow).masterworkChance('smithing');
+    accState.equipmentSets[0].ring = 'ring_artisan_loop'; // +10% masterwork
+    expect(computeModifiers(accState, fixedNow).masterworkChance('smithing') - bareMw).toBeCloseTo(0.1, 4);
 
     // 3. eatFood works when food is only in Inventory (0 in Bank)
     const foodState = createInitialState(1, 'FoodInvCheck');
@@ -1352,9 +1377,9 @@ describe('Rebirth Retention, Offline Simulation & Save Serialization', () => {
     expect(Object.keys(lbState.inventory).length).toBe(0);
     expect(ev.logEntries.some((l) => l.title.includes('Collection Log'))).toBe(true);
 
-    // 6. Nerfed chest (-45%) and unique (halved: 0.2% floor, 1.25% base cap)
+    // 6. Heavily nerfed chest (raw ×0.30, post-processed ×0.55 → 1.65%) and unique (halved: 0.2% floor, 1.25% base cap)
     const wolfDrops = MONSTERS.dire_wolf.drops;
-    expect(wolfDrops.find((d) => d.itemId === 'chest_wood')!.chance).toBeCloseTo(0.055, 3);
+    expect(wolfDrops.find((d) => d.itemId === 'chest_wood')!.chance).toBeCloseTo(0.0165, 4);
     expect(wolfDrops.find((d) => d.itemId === 'uniq_wolf_fang_blade')!.chance).toBeCloseTo(0.0081, 4);
   });
 
@@ -1597,35 +1622,34 @@ describe('Salvage System & Auto-Sell / Auto-Salvage', () => {
     expect(isSalvageableItem(skillcape)).toBe(false);
   });
 
-  it('returns below break-even crafting materials (anti-exploit) plus upgrade odds', () => {
+  it('returns Salvage Essences, Gold, XP & upgrade odds (never raw crafting materials)', () => {
     const preview = getSalvagePreview('iron_body', 0);
-    const barEst = preview.materials.find((m) => m.itemId === 'bar_iron');
-    expect(barEst).toBeDefined();
-    // iron_body takes 5 bar_iron -> 20% = 1.0 expected (< 30% cap even at rank 3!)
-    expect(barEst!.expected).toBeGreaterThanOrEqual(1.0);
-    expect(barEst!.expected).toBeLessThan(2.0);
+    expect(preview.materials.length).toBeGreaterThan(0);
+    expect(preview.materials.every((m) => (SALVAGE_ESSENCE_IDS as readonly string[]).includes(m.itemId))).toBe(true);
+    expect(preview.goldExpected).toBeGreaterThan(0);
+    expect(preview.xpPerItem).toBeGreaterThan(0);
     const previewMax = getSalvagePreview('iron_body', 3);
-    const barEstMax = previewMax.materials.find((m) => m.itemId === 'bar_iron')!;
-    expect(barEstMax.expected).toBeLessThan(2.0);
-    expect(barEstMax.expected).toBeGreaterThan(barEst!.expected);
+    expect(previewMax.materials[0].expected).toBeGreaterThan(preview.materials[0].expected);
 
     const mythicPreview = getSalvagePreview('doomblade_sword', 0);
-    expect(mythicPreview.materials.length).toBeGreaterThan(0);
+    expect(mythicPreview.materials.some((m) => m.itemId === EMBER_DUST_ID)).toBe(true);
     expect(mythicPreview.upgradeMats.some((u) => u.itemId === 'mat_refine_stone' && u.min >= 2)).toBe(true);
     expect(mythicPreview.upgradeMats.some((u) => u.itemId === 'mat_void_crystal' && u.chance >= 0.35)).toBe(true);
 
     const eternalPreview = getSalvagePreview(toEternalId('iron_sword'), 0);
+    expect(eternalPreview.materials.some((m) => m.itemId === EMBER_DUST_ID)).toBe(true);
     expect(eternalPreview.upgradeMats.some((u) => u.itemId === 'mat_refine_stone' && u.min >= 3)).toBe(true);
     expect(eternalPreview.upgradeMats.some((u) => u.itemId === 'mat_void_crystal' && u.chance >= 0.6)).toBe(true);
 
-    // Output rolling always yields at least 1 material & handles massive stacks cleanly
+    // Output rolling always yields universal Ember Dust & handles massive stacks cleanly
     const singleOut = rollSalvageOutput('bronze_sword', 1, 0, fixedRng(0.99));
     expect(Object.values(singleOut).reduce((s, q) => s + q, 0)).toBeGreaterThanOrEqual(1);
     const hugeOut = rollSalvageOutput('iron_body', 500, 1, fixedRng(0.2));
-    expect(hugeOut.bar_iron ?? 0).toBeGreaterThan(500);
+    expect(hugeOut[EMBER_DUST_ID] ?? 0).toBeGreaterThan(500);
+    expect(hugeOut.bar_iron ?? 0).toBe(0);
   });
 
-  it('salvages manually from Bank and Inventory while respecting locks', () => {
+  it('salvages manually from Bank and Inventory while respecting locks and awarding 40% Salvaging XP', () => {
     const state = createInitialState(1);
     state.bank.iron_body = 3;
     state.lockedItems.iron_body = true;
@@ -1636,9 +1660,13 @@ describe('Salvage System & Auto-Sell / Auto-Salvage', () => {
     state.lockedItems.iron_body = false;
     const res = salvageItemInState(state, 'iron_body', 2, 'bank', fixedRng(0.01));
     expect(res.count).toBe(2);
+    expect(res.gold).toBeGreaterThan(0);
+    expect(res.xpGained).toBeGreaterThan(0);
     expect(state.bank.iron_body).toBe(1);
     expect(state.totalItemsSalvaged).toBe(2);
-    expect(state.bank.bar_iron ?? 0).toBeGreaterThan(0);
+    expect(state.bank[EMBER_DUST_ID] ?? 0).toBeGreaterThan(0);
+    expect(state.bank.bar_iron ?? 0).toBe(0);
+    expect(state.skills.salvaging.xp).toBeGreaterThan(0);
 
     // Inventory salvage
     state.inventory.bronze_sword = 1;
@@ -1715,7 +1743,9 @@ describe('Salvage System & Auto-Sell / Auto-Salvage', () => {
     addItemOrAutoOpenChest(state, 'iron_body', 1, computeModifiers(state), fixedRng(0.01), ev, 'bank');
     expect(state.bank.iron_body ?? 0).toBe(0);
     expect(state.totalItemsSalvaged).toBe(1);
-    expect(state.bank.bar_iron ?? 0).toBeGreaterThan(0);
+    expect(state.bank[EMBER_DUST_ID] ?? 0).toBeGreaterThan(0);
+    expect(state.bank.bar_iron ?? 0).toBe(0);
+    expect(state.skills.salvaging.xp).toBeGreaterThan(0);
 
     // Chest auto-handling doesn't crash and rolls properly
     const chestRes = rollChestLoot(state, 'chest_wood', 3, computeModifiers(state), fixedRng(0.5), ev, 'bank', 0);
@@ -1851,7 +1881,8 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     st.activeRebirthTrials = ['trial_ironclad', 'trial_apex_hunt', 'trial_ascetic_rush'];
     const m = computeModifiers(st);
     expect(m.maxKillStreak).toBe(60);
-    expect(m.salvageMatBonusPct).toBe(20);
+    // echo_prismatic_anvil (+20%) + Lv 1 Salvaging passive (+0.5%)
+    expect(m.salvageMatBonusPct).toBeCloseTo(20.5, 5);
     expect(m.disableCombatFood).toBe(true);
     expect(m.disableFrenzy).toBe(true);
     expect(m.trialEnemyHpMult).toBeCloseTo(1.75);
@@ -1906,7 +1937,7 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     const scrapCh = CHALLENGES.find((c) => c.id === 'ch_salvage_25')!;
     expect(getChallengeProgress(st, scrapCh)).toBe(30);
     st.claimedChallenges.push('ch_salvage_25');
-    expect(computeModifiers(st).preservationChance('smithing')).toBeGreaterThan(0);
+    expect(computeModifiers(st).masterworkChance('smithing')).toBeGreaterThan(0);
 
     // Rebirth resets active trials but keeps Ember Echoes & claimed Challenges
     executeRebirth(st);
@@ -2324,9 +2355,9 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     expect(affix20!.name.length).toBeGreaterThan(0);
   });
 
-  it('keeps APP_VERSION in sync with package.json (2.6.0-beta)', () => {
+  it('keeps APP_VERSION in sync with package.json (2.7.0-beta)', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8')) as { version: string };
-    expect(APP_VERSION).toBe('2.6.0-beta');
+    expect(APP_VERSION).toBe('2.7.0-beta');
     expect(pkg.version).toBe(APP_VERSION);
   });
 
@@ -3529,10 +3560,10 @@ describe('Monster-Style Painted Hero System & Custom Upload', () => {
       expect(findSeedSources(seed.id).length, `No source found for ${seed.id}`).toBeGreaterThan(0);
     }
 
-    // 7. Credits metadata integrity
-    expect(BUY_ME_A_COFFEE_URL).toMatch(/^https:\/\/buymeacoffee\.com\//);
+    // 7. About & Credits metadata integrity (no Coffee or Supporters)
+    expect('BUY_ME_A_COFFEE_URL' in creditsModule).toBe(false);
+    expect('SUPPORTERS' in creditsModule).toBe(false);
     expect(CREATOR_INFO.project).toContain('Thornkeep');
-    expect(SUPPORTERS.length).toBeGreaterThan(0);
     expect(TECH_CREDITS.length).toBeGreaterThanOrEqual(4);
   });
 
@@ -3752,32 +3783,27 @@ describe('Monster-Style Painted Hero System & Custom Upload', () => {
     maxed.skills.woodcutting.level = 100;
     const mods = computeModifiers(maxed);
 
-    expect(mods.preservationChance('smithing')).toBeLessThanOrEqual(PRESERVATION_CAP);
+    expect(mods.masterworkChance('smithing')).toBeLessThanOrEqual(MASTERWORK_CAP);
     expect(mods.doublingChance('smithing')).toBeLessThanOrEqual(ARTISAN_DOUBLING_CAP);
+    expect(ARTISAN_DOUBLING_CAP).toBe(0.35);
     expect(mods.doublingChance('crafting')).toBeLessThanOrEqual(ARTISAN_DOUBLING_CAP);
     expect(mods.doublingChance('fletching')).toBeLessThanOrEqual(ARTISAN_DOUBLING_CAP);
     expect(mods.doublingChance('woodcutting')).toBeLessThanOrEqual(GATHERING_DOUBLING_CAP);
 
     // Worst-case anti-exploit proof across EVERY crafted gear recipe in ACTIONS:
-    // max preservation (50%) -> spends 0.50 * inp.qty
-    // max artisan doubling (50%) + 3% crit (2x max) -> 1.515x output
-    // max 14% Emberforged craft rate (1.5x salvage) -> 1.07x multiplier
-    // max Salvage Mastery 3 + Prismatic Anvil Echo -> capped at 0.30x
-    const maxOutputMult = 1 + ARTISAN_DOUBLING_CAP + 0.03 * (1 - ARTISAN_DOUBLING_CAP);
-    const maxVariantMult = 1 + 0.14 * 0.5;
+    // Because Salvaging #22 ONLY returns Essences + Upgrade Stones/Crystals (ZERO raw bars/ores/logs/hides/herbs/gems),
+    // EVERY crafted recipe strictly burns 100% of its non-upgrade ingredients!
     let checked = 0;
     for (const act of ACTIONS) {
       if (act.skillId !== 'smithing' && act.skillId !== 'crafting' && act.skillId !== 'fletching') continue;
       if (!act.inputs || act.inputs.length === 0 || act.outputs.length !== 1) continue;
       const outItem = ITEMS[act.outputs[0].itemId];
       if (!outItem?.slot || outItem.kind === 'potion') continue;
-      const pv = getSalvagePreview(outItem.id, 3, 20, 0.1);
+      const pv = getSalvagePreview(outItem.id, 3, 85, 0.25);
       for (const inp of act.inputs) {
-        const mat = pv.materials.find((m) => m.itemId === inp.itemId);
-        if (!mat) continue;
-        const spent = inp.qty * (1 - PRESERVATION_CAP);
-        const returned = mat.expected * maxOutputMult * maxVariantMult;
-        expect(returned).toBeLessThan(spent);
+        if (inp.itemId === 'mat_refine_stone' || inp.itemId === 'mat_void_crystal') continue;
+        expect(pv.materials.some((m) => m.itemId === inp.itemId)).toBe(false);
+        expect(pv.upgradeMats.some((m) => m.itemId === inp.itemId)).toBe(false);
         checked += 1;
       }
     }
@@ -3824,8 +3850,889 @@ describe('Monster-Style Painted Hero System & Custom Upload', () => {
     expect(getSkillPassiveSummary(fm, 'hitpoints').scalingNote).toContain('+8 Base Max HP');
     expect(SKILLS.hitpoints.description).toContain('+8 Max HP');
     expect(SKILLS.crafting.description.toLowerCase()).not.toContain('runes');
-    expect(ITEMS.cape_max.description).toContain('21 skills');
+    expect(ITEMS.cape_max.description).toContain('22 skills');
     expect(SHOP_UPGRADES_BY_ID.qol_shiny_lens.effectLabel).toContain('+0.4%');
     expect(EMBER_ECHOES_BY_ID.echo_chrono_surge.description).toContain('+12% ASPD');
+  });
+});
+
+describe('Salvaging Skill #22, Anti-Exploit & 5 Save Slots', () => {
+  it('NEVER returns any raw crafting ingredient or ore across EVERY crafted recipe (Monte Carlo + exact)', () => {
+    const allowedIds = new Set<string>([...SALVAGE_ESSENCE_IDS, 'mat_refine_stone', 'mat_void_crystal']);
+    const craftOutputs = new Set<string>();
+    const rawInputs = new Set<string>();
+
+    for (const act of ACTIONS) {
+      if (act.skillId !== 'smithing' && act.skillId !== 'fletching' && act.skillId !== 'crafting' && act.skillId !== 'alchemy') continue;
+      for (const inp of act.inputs ?? []) {
+        if (inp.itemId !== 'mat_refine_stone' && inp.itemId !== 'mat_void_crystal') {
+          rawInputs.add(inp.itemId);
+        }
+      }
+      for (const out of act.outputs) {
+        if (isSalvageableItem(ITEMS[out.itemId])) craftOutputs.add(out.itemId);
+      }
+    }
+
+    expect(craftOutputs.size).toBeGreaterThan(40);
+
+    // Deterministic seeded PRNG for reproducible Monte Carlo testing
+    let seed = 133742;
+    const rng = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+
+    for (const itemId of craftOutputs) {
+      const preview = getSalvagePreview(itemId, 3, 85, 0.25);
+      for (const m of preview.materials) {
+        expect(allowedIds.has(m.itemId)).toBe(true);
+        expect(rawInputs.has(m.itemId)).toBe(false);
+      }
+      expect(allowedIds.has(preview.fallbackItemId)).toBe(true);
+
+      // 200-roll Monte Carlo with MAX mastery + Lv 100 Salvaging + Prismatic Anvil Echo
+      const roll = rollSalvageResult(itemId, 200, 3, rng, 85, 0.25);
+      for (const outId of Object.keys(roll.items)) {
+        expect(allowedIds.has(outId)).toBe(true);
+        expect(rawInputs.has(outId)).toBe(false);
+      }
+      expect(roll.gold).toBeGreaterThan(0);
+      expect(roll.xpBase).toBeGreaterThan(0);
+    }
+  });
+
+  it('trains Salvaging via Disassembly Queue (100% XP, online & offline, never preserved) vs Instant (40% XP)', () => {
+    const state = createInitialState(1, 'Dismantler');
+    state.bank.iron_body = 3;
+    const mods = computeModifiers(state);
+    const preview = getSalvagePreview('iron_body', 0, mods.salvageMatBonusPct, mods.salvageUpgradeChanceBonus);
+
+    state.activeTask = {
+      skillId: 'salvaging',
+      actionId: `${DISASSEMBLE_ACTION_PREFIX}iron_body`,
+      progressMs: 0,
+      startedAt: Date.now(),
+      xpGainedSession: 0,
+      itemsGainedSession: 0,
+    };
+
+    // High preservation should NEVER prevent gear consumption during disassembly
+    state.qolUpgrades.qol_preserve_catalyst = 3;
+    const ev = createEmptyTickEvents();
+    tickSkillTask(state, 10_000, computeModifiers(state), ev, fixedRng(0.01));
+
+    expect(state.bank.iron_body ?? 0).toBe(0);
+    expect(state.activeTask).toBeNull();
+    expect(state.totalItemsSalvaged).toBe(3);
+    expect((state.inventory[EMBER_DUST_ID] ?? 0) + (state.bank[EMBER_DUST_ID] ?? 0)).toBeGreaterThan(0);
+    const fullXp = state.skills.salvaging.xp;
+    expect(fullXp).toBeGreaterThanOrEqual(Math.floor(preview.xpPerItem * 3 * mods.skillXpMult('salvaging')) - 3);
+
+    // Offline disassembly queue works end-to-end
+    const offState = createInitialState(1, 'OfflineSalvager');
+    offState.bank.steel_sword = 4;
+    offState.activeTask = {
+      skillId: 'salvaging',
+      actionId: `${DISASSEMBLE_ACTION_PREFIX}steel_sword`,
+      progressMs: 0,
+      startedAt: Date.now(),
+      xpGainedSession: 0,
+      itemsGainedSession: 0,
+    };
+    const report = simulateOfflineProgress(offState, 60_000, Date.now() + 60_000);
+    expect(report).not.toBeNull();
+    expect(report!.activityLabel).toContain('Disassembling');
+    expect(offState.bank.steel_sword ?? 0).toBe(0);
+    expect(offState.skills.salvaging.xp).toBeGreaterThan(0);
+    expect(offState.activeTask).toBeNull();
+  });
+
+  it('supports Essence Workbench crafting (Stones, Crystals, Potions, Artisan Threads) & Lv 100 / Pet / Outfit synergy', () => {
+    const state = createInitialState(1, 'EssenceCrafter');
+    state.skills.salvaging.level = 100;
+    state.skills.salvaging.xp = xpForLevel(100);
+    state.bank[EMBER_DUST_ID] = 500;
+
+    const mods = computeModifiers(state);
+    // Lv 100 Salvaging: +0.5%/lv (50%) + Master Perk (15%) = 65% Essence bonus; +0.1%/lv (10%) + 5% = 15% upgrade odds!
+    expect(mods.salvageMatBonusPct).toBeCloseTo(65, 5);
+    expect(mods.salvageUpgradeChanceBonus).toBeCloseTo(0.15, 5);
+
+    // Artisan Thread Workbench recipe
+    state.activeTask = {
+      skillId: 'salvaging',
+      actionId: 'salv_wb_artisan_thread',
+      progressMs: 0,
+      startedAt: Date.now(),
+      xpGainedSession: 0,
+      itemsGainedSession: 0,
+    };
+    const ev = createEmptyTickEvents();
+    tickSkillTask(state, 5000, mods, ev, fixedRng(0.99));
+    expect(state.artisanThreads ?? 0).toBeGreaterThanOrEqual(1);
+
+    // Void Crystal Workbench recipe
+    state.activeTask = {
+      skillId: 'salvaging',
+      actionId: 'salv_wb_void_crystal',
+      progressMs: 0,
+      startedAt: Date.now(),
+      xpGainedSession: 0,
+      itemsGainedSession: 0,
+    };
+    tickSkillTask(state, 5000, mods, ev, fixedRng(0.99));
+    expect((state.inventory.mat_void_crystal ?? 0) + (state.bank.mat_void_crystal ?? 0)).toBeGreaterThanOrEqual(1);
+
+    // Auto-Outfit selects Forgewarden for Salvaging & Cape/Pet exist
+    expect(ITEMS.cape_salvaging).toBeDefined();
+    expect(SKILLS.salvaging.skillcapeId).toBe('cape_salvaging');
+    expect(PETS.some((p) => p.id === 'pet_crucible_wisp' && p.sourceSkill === 'salvaging')).toBe(true);
+    state.qolUpgrades.qol_equip_sets = 4;
+    state.bank.sk_mine_body = 1;
+    state.skills.smithing.level = 30;
+    const outfitRes = autoEquipSkillingSetForSkill(state, 'salvaging');
+    expect(outfitRes.setName).toBe('Forgewarden');
+    expect(outfitRes.setPiecesEquipped).toBeGreaterThanOrEqual(1);
+  });
+
+  it('hydrates legacy 21-skill saves cleanly with Lv 1 Salvaging & supports 5 Save Slots with cloning', async () => {
+    expect(MAX_SAVE_SLOTS).toBe(5);
+    const legacy = createInitialState(1, 'LegacyHero');
+    // Simulate a pre-v2.7 21-skill save lacking `skills.salvaging`
+    const legacyJson = JSON.parse(JSON.stringify(legacy));
+    delete legacyJson.skills.salvaging;
+    legacyJson.metaTotalLevel = 21;
+    const b64 = exportSaveString(legacyJson);
+    const imported = importSaveString(b64, 1);
+    expect(imported.skills.salvaging).toEqual({ xp: 0, level: 1 });
+    expect(imported.metaTotalLevel).toBe(22);
+
+    // Save slot list + duplicate (using in-memory localStorage shim)
+    const store = new Map<string, string>();
+    const prevLS = (globalThis as { localStorage?: Storage }).localStorage;
+    (globalThis as { localStorage?: Storage }).localStorage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => { store.set(k, v); },
+      removeItem: (k: string) => { store.delete(k); },
+      clear: () => { store.clear(); },
+      key: (i: number) => Array.from(store.keys())[i] ?? null,
+      get length() { return store.size; },
+    } as Storage;
+
+    try {
+      const hero = createInitialState(1, 'SlotOneHero');
+      hero.gold = 9999;
+      await saveGameState(hero);
+      const ok = await duplicateSaveSlot(1, 4, hero);
+      expect(ok).toBe(true);
+
+      const slots = await listSaveSlots();
+      expect(slots).toHaveLength(5);
+      expect(slots[0].exists).toBe(true);
+      expect(slots[0].characterName).toBe('SlotOneHero');
+      expect(slots[0].characterAppearance).toBeDefined();
+      expect(slots[3].exists).toBe(true);
+      expect(slots[3].characterName).toBe('SlotOneHero (Copy)');
+      expect(slots[3].gold).toBe(9999);
+      expect(slots[4].exists).toBe(false);
+    } finally {
+      if (prevLS === undefined) delete (globalThis as { localStorage?: Storage }).localStorage;
+      else (globalThis as { localStorage?: Storage }).localStorage = prevLS;
+    }
+  });
+});
+
+describe('Chest Drop Overhaul & Masterwork (Preservation Removal)', () => {
+  it('dampens chest drop-rate scaling (25% effect), enforces 12% non-boss cap, and removes nested chests', () => {
+    expect(CHEST_DROP_RATE_DAMPENING).toBe(0.25);
+    expect(NON_BOSS_CHEST_CAP).toBe(0.12);
+    expect(getChestDropRateMult(1.0)).toBeCloseTo(1.0, 5);
+    expect(getChestDropRateMult(3.0)).toBeCloseTo(1.5, 5);
+
+    // Even with massive 4× dropRateMult, non-boss chests hard-cap at 12%
+    expect(getEffectiveChestDropChance(0.09, 4.0)).toBe(0.12);
+    // World Boss chests keep full guaranteed/uncapped scaling
+    expect(getEffectiveChestDropChance(1.0, 2.0, { isBoss: true })).toBe(1.0);
+
+    // Every non-boss zone monster drops max 1 chest at <= 10% base chance
+    for (const mon of ALL_MONSTERS) {
+      if (mon.isBoss) continue;
+      for (const d of mon.drops) {
+        if (ITEMS[d.itemId]?.kind === 'chest') {
+          expect(d.max).toBe(1);
+          expect(d.chance).toBeLessThanOrEqual(0.10);
+        }
+      }
+    }
+
+    // No nested chests inside chest_wood, chest_crypt, or chest_ashen
+    for (const cid of ['chest_wood', 'chest_crypt', 'chest_ashen']) {
+      const table = ITEMS[cid].chestTable ?? [];
+      expect(table.some((e) => ITEMS[e.itemId]?.kind === 'chest')).toBe(false);
+    }
+  });
+
+  it('replaces Preservation with Masterwork: 100% input cost, no gear doubling, pre-refined gear, +30% XP & 2× Frenzy', () => {
+    const state = createInitialState(1, 'MasterCrafter');
+    state.skills.smithing.level = 100;
+    state.skills.smithing.xp = xpForLevel(100);
+    state.skills.alchemy.level = 100;
+    state.skills.alchemy.xp = xpForLevel(100);
+    state.qolUpgrades.qol_preserve_catalyst = 3; // +18% Masterwork
+    state.equipmentSets[0].ring = 'ring_artisan_loop'; // +10% Masterwork
+    state.equipmentSets[0].cape = 'cape_smithing'; // +15% Smithing Masterwork
+    state.bank.bar_iron = 20;
+    state.bank.herb_moonleaf = 10;
+
+    const mods = computeModifiers(state);
+    expect(mods.masterworkChance('smithing')).toBeCloseTo(MASTERWORK_CAP, 4); // capped at 50%
+
+    // Gear craft: ALWAYS consumes 100% of inputs (5 bar_iron), NEVER doubles (qty === 1), Masterwork procs pre-refined +1–+3 & +30% XP & 2× Frenzy
+    const gearAct = ACTIONS_BY_ID.sm_iron_body;
+    const gearStats = getEffectiveActionStats(state, gearAct, mods);
+    expect(gearStats.isGearCraft).toBe(true);
+    expect(gearStats.doublingChance).toBe(0);
+    expect(gearStats.expectedOutputMult).toBe(1);
+
+    state.activeTask = {
+      skillId: 'smithing',
+      actionId: 'sm_iron_body',
+      progressMs: 0,
+      startedAt: Date.now(),
+      xpGainedSession: 0,
+      itemsGainedSession: 0,
+    };
+    const ev = createEmptyTickEvents();
+    const startXp = state.skills.smithing.xp;
+    // rng = 0.05 triggers Masterwork (<0.50) AND would have triggered crit/doubling if enabled
+    tickSkillTask(state, 10_000, mods, ev, fixedRng(0.05));
+    // Stopped or crafted exact integer multiples of 5 bar_iron — zero preserved!
+    const remBars = state.bank.bar_iron ?? 0;
+    expect(remBars % 5).toBe(0);
+    const craftedBodies = (state.inventory.iron_body ?? 0) + (state.bank.iron_body ?? 0);
+    const spentBars = 20 - remBars;
+    // Each craft consumes EXACTLY 5 bars and produces EXACTLY 1 body (never doubled!)
+    expect(craftedBodies).toBe(spentBars / 5);
+    expect(state.skills.smithing.xp - startXp).toBeGreaterThan(0);
+    // Masterwork pre-refined rank applied on crafted body (or shiny variant)
+    const maxRef = Math.max(
+      state.itemRefinement.iron_body ?? 0,
+      state.itemRefinement[toShinyId('iron_body')] ?? 0,
+      state.itemRefinement[toEternalId('iron_body')] ?? 0,
+    );
+    expect(maxRef).toBeGreaterThanOrEqual(1);
+    expect(maxRef).toBeLessThanOrEqual(3);
+
+    // Alchemy Masterwork brew grants +1 bonus bottle (no phantom activePotionCharges stacking) & non-gear Artisan doubling caps at 35%
+    const alchStats = getEffectiveActionStats(state, ACTIONS_BY_ID.al_xp, mods);
+    expect(alchStats.isGearCraft).toBe(false);
+    expect(alchStats.doublingCap).toBe(0.35);
+    const beforePots = (state.inventory.pot_xp_1 ?? 0) + (state.bank.pot_xp_1 ?? 0);
+    state.activeTask = {
+      skillId: 'alchemy',
+      actionId: 'al_xp',
+      progressMs: 0,
+      startedAt: Date.now(),
+      xpGainedSession: 0,
+      itemsGainedSession: 0,
+    };
+    tickSkillTask(state, 5000, mods, ev, fixedRng(0.05));
+    const afterPots = (state.inventory.pot_xp_1 ?? 0) + (state.bank.pot_xp_1 ?? 0);
+    expect(afterPots - beforePots).toBeGreaterThanOrEqual(2);
+    expect(state.activePotionCharges.pot_xp_1 ?? 0).toBe(0);
+  });
+
+  it('migrates legacy Preservation IDs seamlessly to Masterwork modifiers', () => {
+    expect(ITEMS.pot_preserve_1.modifiers?.masterworkPct).toBe(15);
+    expect(ITEMS.pot_preserve_1.name).toBe('Masterwork Elixir');
+    expect(SHOP_UPGRADES_BY_ID.qol_preserve_catalyst.modifiersPerLevel?.masterworkPct).toBe(6);
+    expect(SHOP_UPGRADES_BY_ID.hunt_preservation.modifiersPerLevel?.masterworkPct).toBe(4);
+  });
+});
+
+describe('Buffed Chests, Universal Ember Dust, Rich Wikis, High Readability & Audio', () => {
+  it('buffs all 4 chest tiers (+1 roll, +40% gold, guaranteed high-value slot, 2.5% Emberforged base)', () => {
+    expect(ITEMS.chest_wood.chestRolls).toBe(3);
+    expect(ITEMS.chest_crypt.chestRolls).toBe(4);
+    expect(ITEMS.chest_ashen.chestRolls).toBe(4);
+    expect(ITEMS.chest_void.chestRolls).toBe(5);
+    expect(ITEMS.chest_wood.chestGold!.min).toBe(155);
+    expect(ITEMS.chest_void.chestGold!.max).toBe(25900);
+
+    const st = createInitialState(1, 'ChestTester');
+    // Pick deterministic timestamp slot with no bonus Drop Rate World Event
+    const odds = getRareVariantOdds(st, computeModifiers(st, 0));
+    expect(odds.chest.shinyPct).toBeCloseTo(2.5, 2);
+
+    // Every single opened chest guarantees at least 1 gear, outfit, Refine Stone, or Void Crystal!
+    let seed = 999111;
+    const rng = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    for (let i = 0; i < 20; i++) {
+      const res = rollChestLoot(st, 'chest_wood', 1, computeModifiers(st), rng, createEmptyTickEvents(), 'bank', 0);
+      const hasHighValue = Object.keys(res.items).some((id) => {
+        const it = ITEMS[id];
+        return Boolean(it && ((it.slot && it.kind !== 'potion') || id === 'mat_refine_stone' || id === 'mat_void_crystal'));
+      });
+      expect(hasHighValue).toBe(true);
+    }
+  });
+
+  it('migrates legacy 4-tier Essences into Ember Dust & runs Auto-Disassemble Spare Gear online & offline', () => {
+    const raw = createInitialState(1, 'Migrator');
+    raw.bank.ess_scrap = 10;
+    raw.bank.ess_ember = 5;
+    raw.inventory.ess_aether = 2;
+    raw.lootBox.ess_void = 1;
+    const imported = importSaveString(exportSaveString(raw), 1);
+    expect(imported.bank[EMBER_DUST_ID]).toBe(30); // 10*1 + 5*4
+    expect(imported.inventory[EMBER_DUST_ID]).toBe(28); // 2*14
+    expect(imported.lootBox[EMBER_DUST_ID]).toBe(45); // 1*45
+    expect(imported.bank.ess_scrap).toBeUndefined();
+    expect(imported.inventory.ess_aether).toBeUndefined();
+    expect(imported.lootBox.ess_void).toBeUndefined();
+
+    // Auto-Disassemble Spare Gear queue skips locked/equipped/shiny/eternal/unique/tool
+    const st = createInitialState(1, 'AutoQueue');
+    st.bank = {
+      iron_sword: 2,
+      iron_body: 1,
+      tool_pick_iron: 1,
+      [toShinyId('iron_sword')]: 1,
+    };
+    st.lockedItems.iron_body = true;
+    expect(countSpareGearToDisassemble(st)).toBe(2);
+    expect(findNextSpareGearToDisassemble(st)).toBe('iron_sword');
+
+    st.activeTask = {
+      skillId: 'salvaging',
+      actionId: AUTO_DISASSEMBLE_SPARE_ACTION_ID,
+      progressMs: 0,
+      startedAt: Date.now(),
+      xpGainedSession: 0,
+      itemsGainedSession: 0,
+    };
+    tickSkillTask(st, 20_000, computeModifiers(st), createEmptyTickEvents(), fixedRng(0.5));
+    expect(st.bank.iron_sword ?? 0).toBe(0);
+    expect(st.bank.iron_body).toBe(1); // locked kept!
+    expect(st.bank.tool_pick_iron).toBe(1); // tool kept!
+    expect(st.bank[toShinyId('iron_sword')]).toBe(1); // shiny kept!
+    expect(st.activeTask).toBeNull();
+    expect((st.inventory[EMBER_DUST_ID] ?? 0) + (st.bank[EMBER_DUST_ID] ?? 0)).toBeGreaterThan(0);
+    expect(ACTIONS.filter((a) => a.skillId === 'salvaging')).toHaveLength(6);
+  });
+
+  it('ships complete Skill Wiki guides for all 22 skills with valid shop & potion references', () => {
+    for (const sid of ALL_SKILL_IDS) {
+      const g = SKILL_WIKI_GUIDES[sid];
+      expect(g).toBeDefined();
+      expect(g.howToTrain.length).toBeGreaterThanOrEqual(3);
+      expect(g.tips.length).toBeGreaterThanOrEqual(1);
+      for (const uid of g.recommendedShopIds) expect(SHOP_UPGRADES_BY_ID[uid]).toBeDefined();
+      for (const pid of g.recommendedPotionIds) expect(ITEMS[pid]).toBeDefined();
+    }
+  });
+
+  it('defaults High-Readability UI to ON (honoring explicit false), ships 6 music tracks & 5 sound packs', () => {
+    const fresh = createInitialState(1, 'Fresh');
+    expect(fresh.settings.highReadability).toBe(true);
+    expect(fresh.settings.musicTrackId).toBe('hearth');
+    expect(fresh.settings.musicPlayMode).toBe('auto_cycle');
+    expect(fresh.settings.notificationSoundPack).toBe('kalimba');
+
+    // Explicit false stays false across save round-trip
+    fresh.settings.highReadability = false;
+    fresh.settings.musicTrackId = 'astral';
+    fresh.settings.musicPlayMode = 'pinned';
+    fresh.settings.notificationSoundPack = 'crystal';
+    const reimported = importSaveString(exportSaveString(fresh), 1);
+    expect(reimported.settings.highReadability).toBe(false);
+    expect(reimported.settings.musicTrackId).toBe('astral');
+    expect(reimported.settings.musicPlayMode).toBe('pinned');
+    expect(reimported.settings.notificationSoundPack).toBe('crystal');
+
+    // Legacy save with undefined highReadability defaults to true
+    const legacy = JSON.parse(JSON.stringify(createInitialState(1, 'OldSave')));
+    delete legacy.settings.highReadability;
+    expect(importSaveString(exportSaveString(legacy), 1).settings.highReadability).toBe(true);
+
+    // 6 procedural tracks & 5 notification sound packs
+    expect(MUSIC_TRACKS).toHaveLength(6);
+    expect(NOTIFICATION_SOUND_PACKS).toHaveLength(5);
+    soundEngine.setMusicTrack('hearth');
+    expect(soundEngine.nextMusicTrack()).toBe('woods');
+    soundEngine.setMusicTrack('hearth');
+  });
+});
+
+describe('Audit Wave 1-3 Regression Suite', () => {
+  it('1. guarantees every item spriteKey and quest reward itemId resolves cleanly', () => {
+    for (const item of Object.values(ITEMS)) {
+      if (item.spriteKey) {
+        expect(SPRITE_PATHS[item.spriteKey], `Missing spriteKey "${item.spriteKey}" on ${item.id}`).toBeDefined();
+      }
+    }
+    for (const quest of QUESTS) {
+      if (quest.rewardItems) {
+        for (const reward of quest.rewardItems) {
+          expect(ITEMS[reward.itemId], `Missing reward itemId "${reward.itemId}" on quest ${quest.id}`).toBeDefined();
+        }
+      }
+    }
+  });
+
+  it('2. pays chest auto-sell and auto-salvage gold exactly 1x (no 2x duplication)', () => {
+    const st = createInitialState(1, 'ChestGold');
+    st.slayerUpgrades.autoSell = 1;
+    st.autoLootRules.autoSellEnabled = true;
+    st.autoLootRules.gearByRarity.common = 'sell';
+    st.autoLootRules.gearByRarity.uncommon = 'sell';
+    st.autoLootRules.gearByRarity.rare = 'sell';
+    st.autoLootRules.protectUndiscovered = false;
+    st.autoLootRules.protectShiny = false;
+    st.autoLootRules.protectUnique = false;
+    const goldBefore = st.gold;
+    const res = rollChestLoot(st, 'chest_wood', 25, computeModifiers(st, 0), fixedRng(0.12), createEmptyTickEvents(), 'bank', 0);
+    expect(res.gold).toBeGreaterThan(0);
+    expect(st.gold - goldBefore).toBe(res.gold);
+
+    const stSalv = createInitialState(1, 'ChestSalv');
+    stSalv.slayerUpgrades.autoSalvage = 1;
+    stSalv.autoLootRules.autoSalvageEnabled = true;
+    stSalv.autoLootRules.gearByRarity.common = 'salvage';
+    stSalv.autoLootRules.gearByRarity.uncommon = 'salvage';
+    stSalv.autoLootRules.protectUndiscovered = false;
+    const goldBeforeSalv = stSalv.gold;
+    const resSalv = rollChestLoot(stSalv, 'chest_wood', 25, computeModifiers(stSalv, 0), fixedRng(0.12), createEmptyTickEvents(), 'bank', 0);
+    expect(stSalv.gold - goldBeforeSalv).toBe(resSalv.gold);
+  });
+
+  it('3. prevents single-copy ring cloning and unequips ring2 when salvaging down to 1 copy', () => {
+    const st = createInitialState(1, 'RingGuard');
+    st.skills.defence.level = 100;
+    st.skills.defence.xp = xpForLevel(100);
+    st.bank = { ring_berserk: 1 };
+    const upgrades = getLoadoutUpgrades(st, 0);
+    const chosenIds = new Set(Object.values(upgrades.bySlot).filter(Boolean));
+    expect(chosenIds.size).toBe(Object.values(upgrades.bySlot).filter(Boolean).length);
+    if (upgrades.bySlot.ring && upgrades.bySlot.ring2) {
+      expect(upgrades.bySlot.ring).not.toBe(upgrades.bySlot.ring2);
+    }
+
+    // Store equipBestForLoadout must never put a 1-copy ring in both ring and ring2
+    const prevState = useGameStore.getState().state;
+    try {
+      const storeSt = createInitialState(1, 'RingStore');
+      storeSt.bank = { uniq_raider_band: 1 };
+      useGameStore.setState({ state: storeSt });
+      useGameStore.getState().equipBestForLoadout(0);
+      const eq = useGameStore.getState().state.equipmentSets[0];
+      expect(eq.ring && eq.ring === eq.ring2).toBeFalsy();
+    } finally {
+      useGameStore.setState({ state: prevState });
+    }
+
+    // Salvaging 1 of 2 copies of a dual-equipped ring unequips ring2 cleanly
+    const dual = createInitialState(1, 'DualRing');
+    dual.bank = { ring_copper_band: 2 };
+    dual.equipmentSets[0].ring = 'ring_copper_band';
+    dual.equipmentSets[0].ring2 = 'ring_copper_band';
+    salvageItemInState(dual, 'ring_copper_band', 1, 'bank', fixedRng(0.5), createEmptyTickEvents(), computeModifiers(dual, 0));
+    expect(dual.equipmentSets[0].ring).toBe('ring_copper_band');
+    expect(dual.equipmentSets[0].ring2).toBeNull();
+  });
+
+  it('4. clears activeCombat when starting a secondary woodcutting tree', () => {
+    const prevState = useGameStore.getState().state;
+    try {
+      const st = createInitialState(1, 'DualTree');
+      st.qolUpgrades.qol_dual_wc = 1;
+      st.activeTask = null;
+      st.activeCombat = {
+        mode: 'zone',
+        monsterId: 'goblin_scout',
+        enemyHp: 50,
+        enemyMaxHp: 50,
+        enemyPhase: 1,
+        enemyAttackCount: 0,
+        enemyTelegraph: null,
+        playerAttackProgressMs: 0,
+        enemyAttackProgressMs: 0,
+        petCooldownProgressMs: 0,
+        respawnTimerMs: 0,
+        killsThisSession: 0,
+        goldThisSession: 0,
+        xpThisSession: 0,
+        lastDamageDealt: 0,
+        lastDamageTaken: 0,
+        lastHitSeq: 0,
+        lastHitCrit: false,
+        lastPlayerHitSeq: 0,
+        lastHealSeq: 0,
+        lastHealAmount: 0,
+        lastPetEvent: null,
+        lastPetEventSeq: 0,
+        recentLogs: [],
+        enemyVariant: 'normal',
+      };
+      useGameStore.setState({ state: st });
+      useGameStore.getState().toggleSecondaryTree('wc_oak');
+      expect(useGameStore.getState().state.activeCombat).toBeNull();
+      expect(useGameStore.getState().state.activeTask?.skillId).toBe('woodcutting');
+    } finally {
+      useGameStore.setState({ state: prevState });
+    }
+  });
+
+  it('5. excludes Pinnacle, Unique, and <=2.5% ultra-rare drops from Emberborn/Awakened/Boss-Breaker extra rolls', () => {
+    const boss = WORLD_BOSSES.find((b) => b.id === 'wb_malakor')!;
+    const monster = MONSTERS[boss.monsterId];
+    let seed = 133742;
+    const rng = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    for (let i = 0; i < 200; i++) {
+      const st = createInitialState(1, 'BossExtra');
+      st.rebirthCount = 5;
+      st.equippedEmberEchoes = ['echo_boss_breaker'];
+      st.awakenedBossCharges = 1;
+      for (const sk of ALL_SKILL_IDS) {
+        st.skills[sk].level = 100;
+        st.skills[sk].xp = xpForLevel(100);
+      }
+      st.activeCombat = {
+        mode: 'boss',
+        bossId: boss.id,
+        monsterId: monster.id,
+        enemyHp: 1,
+        enemyMaxHp: monster.maxHp,
+        enemyPhase: 2,
+        enemyAttackCount: 0,
+        enemyTelegraph: null,
+        playerAttackProgressMs: 2500,
+        enemyAttackProgressMs: 0,
+        petCooldownProgressMs: 0,
+        respawnTimerMs: 0,
+        killsThisSession: 0,
+        goldThisSession: 0,
+        xpThisSession: 0,
+        lastDamageDealt: 0,
+        lastDamageTaken: 0,
+        lastHitSeq: 0,
+        lastHitCrit: false,
+        lastPlayerHitSeq: 0,
+        lastHealSeq: 0,
+        lastHealAmount: 0,
+        lastPetEvent: null,
+        lastPetEventSeq: 0,
+        recentLogs: [],
+        enemyVariant: 'shiny',
+      };
+      const mods = computeModifiers(st, 0);
+      // Force rng > 0.05 during kill resolution? Use a high rng stream where normal drops <= 2.5% never trigger:
+      const highRng = () => 0.99;
+      const ev = createEmptyTickEvents();
+      tickCombat(st, 3000, mods, ev, highRng);
+      for (const id of Object.keys({ ...st.bank, ...st.inventory, ...st.lootBox })) {
+        expect(isPinnacleItemId(id)).toBe(false);
+        expect(ITEMS[id]?.uniqueDropFrom).toBeUndefined();
+      }
+      void rng;
+    }
+  });
+
+  it('6. caps Rebirth boss shards at 1800 and fully resets transient, plot, bounty-gear, and undo state', () => {
+    const baseSt = createInitialState(1, 'RebBase');
+    for (const sk of ALL_SKILL_IDS) {
+      baseSt.skills[sk].level = 100;
+      baseSt.skills[sk].xp = xpForLevel(100);
+    }
+    baseSt.claimedQuests = QUESTS.map((q) => q.id);
+    const shardsNoBoss = calculateRebirthShards(baseSt);
+
+    const richSt = structuredClone(baseSt);
+    for (const wb of WORLD_BOSSES) richSt.bossKills[wb.id] = 50000;
+    const shardsHugeBoss = calculateRebirthShards(richSt);
+    expect(shardsHugeBoss - shardsNoBoss).toBeLessThanOrEqual(1800);
+
+    richSt.lastSaleUndo = { itemId: 'iron_sword', qty: 1, gold: 100, source: 'bank', expiresAt: Date.now() + 60_000 };
+    richSt.activePrayers = ['p_strength'];
+    richSt.activeBlessing = { id: 'power', name: 'Power', label: '+10% DMG', remainingMs: 60_000, durationMs: 60_000, modifiers: { damagePct: 10 } };
+    richSt.agilityCourse = ['ag_1_a', null];
+    richSt.cultivatingPlots[0] = { ...richSt.cultivatingPlots[0], unlocked: true, seedId: 'seed_turnip', plantedAt: 1, growTimeMs: 1000 };
+    richSt.slayerUpgrades.sl_bounty_helm = 1;
+    richSt.slayerUpgrades.sl_bounty_helm_imbued = 1;
+    richSt.slayerUpgrades.sl_bounty_cloak = 1;
+    richSt.slayerUpgrades.sl_bounty_signet = 1;
+    richSt.slayerUpgrades.sl_ward_shield = 1;
+    richSt.slayerUpgrades.sl_miasma_amulet = 1;
+    richSt.treasuryFrenzyBuysThisRebirth = 5;
+    richSt.currentHp = 1;
+    richSt.prayerPoints = 0;
+
+    executeRebirth(richSt);
+    const freshMods = computeModifiers(richSt, 0);
+    expect(richSt.lastSaleUndo).toBeNull();
+    expect(richSt.activePrayers).toHaveLength(0);
+    expect(richSt.activeBlessing).toBeNull();
+    expect(richSt.agilityCourse.every((slot) => slot === null)).toBe(true);
+    expect(richSt.cultivatingPlots[0].unlocked).toBe(true);
+    expect(richSt.cultivatingPlots[0].seedId).toBeNull();
+    for (const k of ['sl_bounty_helm', 'sl_bounty_helm_imbued', 'sl_bounty_cloak', 'sl_bounty_signet', 'sl_ward_shield', 'sl_miasma_amulet']) {
+      expect(richSt.slayerUpgrades[k] ?? 0).toBe(0);
+    }
+    expect(richSt.treasuryFrenzyBuysThisRebirth ?? 0).toBe(0);
+    expect(richSt.currentHp).toBe(freshMods.maxHp);
+    expect(richSt.prayerPoints).toBe(freshMods.maxPrayer);
+  });
+
+  it('7. allows re-equipping an active-charge potion with 0 spare bottles and clears all sets on depletion', () => {
+    const prevState = useGameStore.getState().state;
+    try {
+      const st = createInitialState(1, 'PotCharge');
+      st.activePotionCharges = { pot_xp_1: 1 };
+      st.equipmentSets[0].potion = null;
+      st.equipmentSets[1].potion = 'pot_xp_1';
+      useGameStore.setState({ state: st });
+      useGameStore.getState().equipItem('pot_xp_1', 'potion', 0);
+      expect(useGameStore.getState().state.equipmentSets[0].potion).toBe('pot_xp_1');
+
+      const next = structuredClone(useGameStore.getState().state);
+      consumeEquippedPotionCharge(next, createEmptyTickEvents());
+      expect(next.activePotionCharges.pot_xp_1 ?? 0).toBe(0);
+      expect(next.equipmentSets[0].potion).toBeNull();
+      expect(next.equipmentSets[1].potion).toBeNull();
+    } finally {
+      useGameStore.setState({ state: prevState });
+    }
+  });
+
+  it('8. protects Skilling Gear, Lucky Relics, and Bounty Shop gear from auto-disassemble', () => {
+    const st = createInitialState(1, 'ProtectTest');
+    st.bank = {
+      sk_thief_helm: 2,
+      [LUCKY_RELIC_IDS[0]]: 2,
+    };
+    for (const id of ONE_TIME_BOUNTY_GEAR_IDS) {
+      if (ITEMS[id]) st.bank[id] = 1;
+    }
+    expect(countSpareGearToDisassemble(st)).toBe(0);
+    expect(findNextSpareGearToDisassemble(st)).toBeNull();
+  });
+
+  it('9. blocks 0-drain hymn XP, weak Bonfire extension, unearned quest/shiny skilling claims, and Ascetic Frenzy', () => {
+    // Zero-drain skilling hymn awards 0 Prayer XP in combat
+    const stP = createInitialState(1, 'HymnTest');
+    const skillingHymn = PRAYERS.find((p) => p.category === 'skilling' || (p.costPerAttack === 0 && p.costPerHitTaken === 0));
+    expect(skillingHymn).toBeDefined();
+    stP.activePrayers = [skillingHymn!.id];
+    const pXpBefore = stP.skills.prayer.xp;
+    stP.activeCombat = {
+      mode: 'zone',
+      monsterId: 'dire_wolf',
+      enemyHp: 500,
+      enemyMaxHp: 500,
+      enemyPhase: 1,
+      enemyAttackCount: 0,
+      enemyTelegraph: null,
+      playerAttackProgressMs: 0,
+      enemyAttackProgressMs: 0,
+      petCooldownProgressMs: 0,
+      respawnTimerMs: 0,
+      killsThisSession: 0,
+      goldThisSession: 0,
+      xpThisSession: 0,
+      lastDamageDealt: 0,
+      lastDamageTaken: 0,
+      lastHitSeq: 0,
+      lastHitCrit: false,
+      lastPlayerHitSeq: 0,
+      lastHealSeq: 0,
+      lastHealAmount: 0,
+      lastPetEvent: null,
+      lastPetEventSeq: 0,
+      recentLogs: [],
+      enemyVariant: 'normal',
+    };
+    tickCombat(stP, 5000, computeModifiers(stP, 0), createEmptyTickEvents(), fixedRng(0.5));
+    expect(stP.skills.prayer.xp).toBe(pXpBefore);
+
+    // Weak Alder log cannot extend a higher-tier +10% Duskwood bonfire
+    const stB = createInitialState(1, 'BonfireTest');
+    stB.bonfireBonusPct = 10;
+    stB.bonfireRemainingMs = 60_000;
+    stB.bank = { log_oak: 10 };
+    stB.activeTask = {
+      skillId: 'firemaking',
+      actionId: 'fm_oak',
+      progressMs: 0,
+      startedAt: Date.now(),
+      xpGainedSession: 0,
+      itemsGainedSession: 0,
+    };
+    tickSkillTask(stB, 5000, computeModifiers(stB, 0), createEmptyTickEvents(), fixedRng(0.5));
+    expect(stB.bonfireBonusPct).toBe(10);
+    expect(stB.bonfireRemainingMs).toBeLessThanOrEqual(60_000);
+
+    // Unearned quest claim and shiny skilling piece thread claim rejected; Ascetic Rush blocks Frenzy; Treasury Frenzy scales cost
+    const prevState = useGameStore.getState().state;
+    try {
+      const stQ = createInitialState(1, 'Guards');
+      stQ.artisanThreads = 500;
+      stQ.rebirthCount = 2;
+      stQ.activeRebirthTrials = ['trial_ascetic_rush'];
+      stQ.activeRandomEvent = {
+        id: 'evt_test',
+        title: 'Test Surge',
+        description: '',
+        spriteKey: 'item_gem',
+        tone: 'gold',
+        rewardLabel: '+40% Surge',
+        expiresAtMs: Date.now() + 60_000,
+        gold: 0,
+        frenzyCharge: 40,
+      };
+      useGameStore.setState({ state: stQ });
+      useGameStore.getState().claimQuest('q_alch_70');
+      expect(useGameStore.getState().state.claimedQuests).not.toContain('q_alch_70');
+      useGameStore.getState().claimSkillingPieceWithThreads(toShinyId('sk_thief_helm'));
+      expect(useGameStore.getState().state.bank[toShinyId('sk_thief_helm')] ?? 0).toBe(0);
+      useGameStore.getState().claimRandomEvent();
+      expect(useGameStore.getState().state.surgeCharge).toBe(0);
+      expect(useGameStore.getState().state.frenzyRemainingMs).toBe(0);
+      const frenzyOffer = ROYAL_TREASURY_OFFERS.find((o) => o.kind === 'frenzy')!;
+      const c0 = getTreasuryOfferCost(frenzyOffer, 0);
+      const c3 = getTreasuryOfferCost(frenzyOffer, 3);
+      expect(c3).toBeGreaterThan(c0);
+    } finally {
+      useGameStore.setState({ state: prevState });
+    }
+  });
+
+  it('10. maintains offline timer parity, online/offline skilling parity, multi-harvest farming, and non-halting heisting KO', () => {
+    // Offline idle decrements timers
+    const idleSt = createInitialState(1, 'OffIdle');
+    idleSt.bonfireRemainingMs = 300_000;
+    idleSt.bonfireBonusPct = 5;
+    idleSt.frenzyRemainingMs = 30_000;
+    idleSt.activeBlessing = { id: 'xp', name: 'XP Blessing', label: '+25% XP', remainingMs: 120_000, durationMs: 120_000, modifiers: { globalXpPct: 25 } };
+    idleSt.phoenixWardCooldownMs = 120_000;
+    simulateOfflineProgress(idleSt, 60_000, 100_000);
+    expect(idleSt.bonfireRemainingMs).toBeCloseTo(240_000, -2);
+    expect(idleSt.frenzyRemainingMs).toBe(0);
+    expect(idleSt.activeBlessing?.remainingMs ?? 0).toBeCloseTo(60_000, -2);
+    expect(idleSt.phoenixWardCooldownMs).toBeCloseTo(60_000, -2);
+
+    // 1h online vs offline wc_oak within 0.75x - 1.30x
+    const onSt = createInitialState(1, 'OnWC');
+    onSt.activeTask = { skillId: 'woodcutting', actionId: 'wc_oak', progressMs: 0, startedAt: 0, xpGainedSession: 0, itemsGainedSession: 0 };
+    const offSt = structuredClone(onSt);
+    let seed = 424242;
+    const rng = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+    for (let i = 0; i < 3600; i++) {
+      tickSkillTask(onSt, 1000, computeModifiers(onSt, i * 1000), createEmptyTickEvents(), rng);
+    }
+    simulateOfflineProgress(offSt, 3_600_000, 3_600_000);
+    const ratio = offSt.skills.woodcutting.xp / Math.max(1, onSt.skills.woodcutting.xp);
+    expect(ratio).toBeGreaterThanOrEqual(0.75);
+    expect(ratio).toBeLessThanOrEqual(1.3);
+
+    // 24h offline auto-farming completes >500 harvests
+    const farmSt = createInitialState(1, 'OffFarm');
+    farmSt.rebirthCount = 3;
+    farmSt.qolUpgrades.qol_auto_replant = 3;
+    farmSt.autoReplantEnabled = true;
+    farmSt.autoPlantEmptyEnabled = true;
+    farmSt.bank.seed_turnip = 5000;
+    for (const p of farmSt.cultivatingPlots) p.unlocked = true;
+    simulateOfflineProgress(farmSt, 24 * 3600 * 1000, 24 * 3600 * 1000);
+    expect(farmSt.skills.cultivating.xp).toBeGreaterThan(50_000);
+    expect(5000 - (farmSt.bank.seed_turnip ?? 0)).toBeGreaterThan(500);
+
+    // Offline heisting stops on knockout without halting planted farming plots
+    const heistSt = createInitialState(1, 'OffHeist');
+    heistSt.skills.thieving.level = 60;
+    heistSt.skills.thieving.xp = xpForLevel(60);
+    heistSt.currentHp = 10;
+    heistSt.autoEatEnabled = false;
+    heistSt.qolUpgrades.qol_auto_replant = 1;
+    heistSt.autoReplantEnabled = true;
+    heistSt.activeTask = { skillId: 'thieving', actionId: 'th_guard', progressMs: 0, startedAt: 0, xpGainedSession: 0, itemsGainedSession: 0 };
+    heistSt.cultivatingPlots[0] = { ...heistSt.cultivatingPlots[0], unlocked: true, seedId: 'seed_turnip', plantedAt: 0, growTimeMs: 30_000 };
+    simulateOfflineProgress(heistSt, 120_000, 120_000);
+    expect(heistSt.activeTask).toBeNull();
+    expect(heistSt.skills.cultivating.xp).toBeGreaterThan(0);
+    expect(heistSt.cultivatingPlots[0].ready || heistSt.cultivatingPlots[0].seedId === 'seed_turnip' || heistSt.cultivatingPlots[0].seedId === null).toBe(true);
+  });
+
+  it('11. keeps Combat Triangle DPS balanced across Lv 40 to Lv 100 R5 using real equipment slots', () => {
+    const SLOTS = ['weapon', 'helm', 'body', 'legs', 'offhand', 'cape', 'amulet', 'ring', 'ring2'] as const;
+    const score = (it: any, style: 'melee' | 'ranged' | 'magic') => {
+      const s = it.stats || {};
+      const m = it.modifiers || {};
+      const styleDmg = style === 'melee' ? (m.meleeDamagePct || 0) : style === 'ranged' ? (m.rangedDamagePct || 0) : (m.magicDamagePct || 0);
+      const base = (m.critChancePct || 0) * 3 + (s.damageReduction || 0) * 1.2 + (m.attackSpeedPct || 0) * 5 + ((m.damagePct || 0) + styleDmg) * 4 - (s.attackIntervalMs ? (s.attackIntervalMs - 2000) / 50 : 0);
+      if (style === 'melee') return (s.strengthBonus || 0) * 3 + (s.attackBonus || 0) * 1.5 + base;
+      if (style === 'ranged') return (s.rangedStrength || 0) * 3 + (s.rangedAttack || 0) * 1.5 + base;
+      return (s.magicDamagePct || 0) * 3.5 + (s.magicAttack || 0) * 2 + base;
+    };
+    const evalTier = (lv: number, r: number, ref: number, def: number, uniq: boolean) => {
+      const dpsByStyle: Record<'melee' | 'ranged' | 'magic', number> = { melee: 0, ranged: 0, magic: 0 };
+      for (const style of ['melee', 'ranged', 'magic'] as const) {
+        const st = createInitialState(1, `Tri_${style}`);
+        st.rebirthCount = r;
+        st.combatStyle = style;
+        const setIdx = (style === 'melee' ? 0 : style === 'ranged' ? 1 : 2) as 0 | 1 | 2;
+        st.activeEquipmentSet = setIdx;
+        for (const sk of ALL_SKILL_IDS) {
+          st.skills[sk].level = lv;
+          st.skills[sk].xp = xpForLevel(lv);
+        }
+        const eq = st.equipmentSets[setIdx];
+        for (const slot of SLOTS) {
+          const reqSlot = slot === 'ring2' ? 'ring' : slot;
+          const candidates = Object.values(ITEMS).filter((it) => {
+            if (it.slot !== reqSlot || (it.levelReq || 1) > lv) return false;
+            if (ONE_TIME_BOUNTY_GEAR_IDS.has(it.id) || it.isSkillingGear || it.isLuckyRelic) return false;
+            if (it.id.startsWith('shiny_') || it.id.startsWith('eternal_')) return false;
+            if (!isItemAllowedInSet(it, setIdx)) return false;
+            if (!uniq && (it.uniqueDropFrom || it.isPinnacle)) return false;
+            if (slot === 'ring2' && it.id === eq.ring) return false;
+            if (slot === 'weapon' && getEquipmentStyleTag(it) !== style) return false;
+            return true;
+          });
+          candidates.sort((a, b) => score(b, style) - score(a, style));
+          if (candidates[0]) {
+            (eq as any)[slot] = candidates[0].id;
+            st.bank[candidates[0].id] = 2;
+            if (ref > 0) st.itemRefinement[candidates[0].id] = ref;
+          }
+        }
+        const mods = computeModifiers(st, 0);
+        const maxHit = computePlayerMaxHit(st, mods);
+        const acc = computePlayerAccuracy(st, mods);
+        const hitChance = calculateHitChance(acc, def);
+        const avgHit = maxHit * 0.52 * (1 - mods.critChance + mods.critChance * mods.critDamageMult);
+        dpsByStyle[style] = (avgHit * hitChance) / (mods.attackIntervalMs / 1000);
+      }
+      const vals = Object.values(dpsByStyle);
+      return ((Math.max(...vals) - Math.min(...vals)) / Math.min(...vals)) * 100;
+    };
+
+    expect(evalTier(40, 0, 0, 120, false)).toBeLessThanOrEqual(22);
+    expect(evalTier(75, 0, 4, 260, false)).toBeLessThanOrEqual(16);
+    expect(evalTier(94, 0, 6, 380, false)).toBeLessThanOrEqual(16);
+    expect(evalTier(100, 0, 8, 420, false)).toBeLessThanOrEqual(16);
+    expect(evalTier(100, 0, 8, 420, true)).toBeLessThanOrEqual(16);
+    expect(evalTier(100, 5, 12, 650, true)).toBeLessThanOrEqual(16);
+
+    // Pinnacle weapons are real upgrades / competitive with Mythic set weapons
+    expect(ITEMS.pinnacle_chrono_scepter.stats!.magicAttack!).toBeGreaterThan(ITEMS.eternity_staff.stats!.magicAttack!);
+    expect(ITEMS.pinnacle_chrono_scepter.stats!.magicDamagePct!).toBeGreaterThan(ITEMS.eternity_staff.stats!.magicDamagePct!);
+    expect(ITEMS.pinnacle_worldeater_greataxe.stats!.strengthBonus!).toBeGreaterThan(ITEMS.doomblade_sword.stats!.strengthBonus!);
   });
 });

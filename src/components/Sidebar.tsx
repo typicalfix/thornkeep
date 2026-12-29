@@ -42,7 +42,24 @@ export const Sidebar: React.FC = React.memo(() => {
     () =>
       QUESTS.filter((qd) => !state.claimedQuests.includes(qd.id) && (!qd.rebirthReq || state.rebirthCount >= qd.rebirthReq) && getQuestProgress(state, qd) >= qd.target).length +
       CHALLENGES.filter((ch) => !(state.claimedChallenges ?? []).includes(ch.id) && (!ch.rebirthReq || state.rebirthCount >= ch.rebirthReq) && getChallengeProgress(state, ch) >= ch.target).length,
-    [state],
+    [
+      state.claimedQuests,
+      state.claimedChallenges,
+      state.metaTotalLevel,
+      state.totalKills,
+      state.totalCrafts,
+      state.totalChestsOpened,
+      state.totalItemsSalvaged,
+      state.totalFarmHarvests,
+      state.bonesOffered,
+      state.rebirthCount,
+      state.discoveredItems.length,
+      state.bossKills,
+      state.dungeonBestFloors,
+      state.ownedPets.length,
+      state.slotEmpowerLevels,
+      state.activeRebirthTrials,
+    ],
   );
 
   const adventureItems: Array<{ id: ViewId; label: string; sprite: string; tip: string; badge?: string; badgeClass?: string }> = [

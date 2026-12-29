@@ -543,7 +543,7 @@ export const BankView: React.FC = () => {
                   <option value="active_skill">Priority: Active Skill Match</option>
                   <option value="xp">Priority: Max XP</option>
                   <option value="speed">Priority: Max Speed</option>
-                  <option value="yield">Priority: Double &amp; Preserve</option>
+                  <option value="yield">Priority: Double &amp; Masterwork</option>
                 </>
               ) : (
                 <>
@@ -1124,7 +1124,7 @@ export const BankView: React.FC = () => {
               type="button"
               className="btn btn-sm btn-emerald"
               onClick={salvageAllUnlockedSpareGear}
-              title="Salvage unlocked, unequipped Common–Epic spare gear into crafting materials & Refinement Stones (never touches Emberforged, Unique, Eternal, Tools, or Legendary/Mythic gear)"
+              title="Salvage unlocked, unequipped Common–Epic spare gear into Ember Dust & Refinement Stones (never touches Emberforged, Unique, Eternal, Pinnacle, Skilling Gear, Lucky Relics, Tools, Bounty Gear, or Legendary/Mythic gear)"
             >
               <Recycle size={12} /> Salvage Spare
             </button>
@@ -1491,7 +1491,7 @@ export const BankView: React.FC = () => {
                   ? buildItemComparisonLines(id, state, safeEditingIdx)
                   : []),
                 ...(!isPlaceholder && item.kind === 'chest'
-                  ? buildChestPreviewLines(id, state)
+                  ? buildChestPreviewLines(id, state, mods)
                   : []),
               ];
               return (
@@ -1653,7 +1653,7 @@ export const BankView: React.FC = () => {
                 )}
                 {isSalvageableItem(selectedItem) && !selectedLocked && (
                   <div style={{ fontSize: 12, color: '#7ceab0', marginTop: 4 }}>
-                    ♻ <strong>Salvage returns:</strong> {formatSalvagePreviewLines(selectedItem.id, salvageMastery).join(' · ')}
+                    ♻ <strong>Salvage returns:</strong> {formatSalvagePreviewLines(selectedItem.id, salvageMastery, mods.salvageMatBonusPct, mods.salvageUpgradeChanceBonus).join(' · ')}
                   </div>
                 )}
               </div>
@@ -1697,7 +1697,7 @@ export const BankView: React.FC = () => {
                       type="button"
                       className="btn btn-sm btn-emerald"
                       onClick={() => salvageItem(selectedItem.id, 1, 'bank')}
-                      title={`Salvage 1 into: ${formatSalvagePreviewLines(selectedItem.id, salvageMastery).join(', ')}`}
+                      title={`Salvage 1 into: ${formatSalvagePreviewLines(selectedItem.id, salvageMastery, mods.salvageMatBonusPct, mods.salvageUpgradeChanceBonus).join(', ')}`}
                     >
                       <Recycle size={12} /> Salvage 1
                     </button>
@@ -1706,7 +1706,7 @@ export const BankView: React.FC = () => {
                         type="button"
                         className="btn btn-sm btn-emerald"
                         onClick={() => salvageItem(selectedItem.id, selectedQty, 'bank')}
-                        title={`Salvage all ${selectedQty} copies into materials & upgrade stones`}
+                        title={`Salvage all ${selectedQty} copies into Ember Dust, Upgrade Stones & 40% Salvaging XP`}
                       >
                         Salvage All
                       </button>

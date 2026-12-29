@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { lazy, Suspense, useMemo, useState } from 'react';
 import { Award, BookOpen, Flame, Heart, TreePine, Zap } from 'lucide-react';
 import { findSourceSkillForItem, getActionsForSkill } from '../data/actions';
 import { ALL_ITEMS, canBeShiny, getPrimaryItemTag, ITEM_TAG_META, ITEMS } from '../data/items';
@@ -20,7 +20,8 @@ import {
   formatFrenzySummary,
   getCachedUiModifiers,
   getDoublingCapForSkill,
-  PRESERVATION_CAP,
+  getEffectiveChestDropChance,
+  MASTERWORK_CAP,
 } from '../engine/modifiers';
 import {
   calculateSkillingSafety,
@@ -30,7 +31,7 @@ import {
   getThievingSuccessChance,
 } from '../engine/skillEngine';
 import type { NonCombatSkillId } from '../types/game';
-import { SkillWikiModal } from './SkillWikiModal';
+const SkillWikiModal = lazy(() => import('./SkillWikiModal').then((m) => ({ default: m.SkillWikiModal })));
 import { Sprite } from './Sprite';
 import { Tooltip } from './Tooltip';
 
@@ -39,6 +40,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
     state,
     setView,
     startSkillAction,
+    stopActivity,
     toggleSecondaryTree,
     equipItem,
     toggleAutoEat,
@@ -51,6 +53,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
       state: s.state,
       setView: s.setView,
       startSkillAction: s.startSkillAction,
+      stopActivity: s.stopActivity,
       toggleSecondaryTree: s.toggleSecondaryTree,
       equipItem: s.equipItem,
       toggleAutoEat: s.toggleAutoEat,
@@ -73,10 +76,10 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
   const xpPct = skillProgressPct(s.xp, s.level);
   const nextXp = s.level < 100 ? xpForLevel(s.level + 1) : s.xp;
 
-  const presPct = Math.round(mods.preservationChance(skillId) * 100);
+  const mwPct = Math.round(mods.masterworkChance(skillId) * 100);
   const dblPct = Math.round(mods.doublingChance(skillId) * 100);
   const dblCapPct = Math.round(getDoublingCapForSkill(skillId) * 100);
-  const presCapPct = Math.round(PRESERVATION_CAP * 100);
+  const mwCapPct = Math.round(MASTERWORK_CAP * 100);
   const isArtisanSkill = ARTISAN_SKILL_IDS.has(skillId);
   const bonfireCapHours = BONFIRE_MAX_DURATION_MS / 3600_000;
   const intMult = mods.intervalMult(skillId);
@@ -166,7 +169,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
                 title={dblPct > 100 ? 'Double & Triple Loot Chance' : 'Double Loot Chance'}
                 lines={[
                   isArtisanSkill
-                    ? `${dblPct}% chance to gain 2× outputs on every action (Artisan cap ${dblCapPct}% — 3% critical craft also caps at 2×).`
+                    ? `${dblPct}% chance to gain 2× non-gear outputs (bars, food, potions, Ember Dust — cap ${dblCapPct}%). Gear crafts never double and use Masterwork instead!`
                     : dblPct > 100
                       ? `Guaranteed 2× outputs + ${dblPct - 100}% chance for 3× Triple Loot (Gathering cap ${dblCapPct}%)!`
                       : `${dblPct}% chance to gain 2× outputs on every action (overflow >100% rolls Triple Loot, cap ${dblCapPct}%).`,
@@ -177,9 +180,20 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
                   {dblPct > 100 ? `Double: 100% · Triple: ${dblPct - 100}%` : `Double: ${dblPct}%`}
                 </span>
               </Tooltip>
-              <Tooltip title="Resource Preservation" lines={[`${presPct}% chance to keep your input ingredients when crafting (cap ${presCapPct}%).`]} accent="#c4a4fa">
-                <span className="badge badge-violet tabular" style={{ cursor: 'help' }}>Preserve: {presPct}%</span>
-              </Tooltip>
+              {isArtisanSkill && (
+                <Tooltip
+                  title="Artisan Masterwork Chance"
+                  lines={[
+                    `${mwPct}% chance on each Artisan action (cap ${mwCapPct}%).`,
+                    'Gear crafts: pre-refined +1–+3 Forge rank & boosted Emberforged odds.',
+                    'All crafts: +30% XP, 2× Golden Frenzy charge, & bonus Alchemy potion charges.',
+                    'Every craft strictly consumes 100% of its ingredients.',
+                  ]}
+                  accent="#c4a4fa"
+                >
+                  <span className="badge badge-violet tabular" style={{ cursor: 'help' }}>Masterwork: {mwPct}%</span>
+                </Tooltip>
+              )}
               <Tooltip title="Action Speed" lines={[`Actions complete at ${Math.round((1 / intMult) * 100)}% speed (shorter interval = faster XP & loot).`]} accent="#7cc2f5">
                 <span className="badge tabular" style={{ background: 'rgba(84,168,232,0.14)', color: '#7cc2f5', borderColor: 'rgba(84,168,232,0.35)', cursor: 'help' }}>
                   Speed: {Math.round((1 / intMult) * 100)}%
@@ -697,31 +711,53 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
                   <span className="tabular">{(intervalMs / 1000).toFixed(2)}s</span>
                 </div>
 
-                {/* Live Artisan Material Efficiency & Expected Yield */}
-                {eff.isArtisan && act.inputs && act.inputs.length > 0 && (
+                {/* Live Artisan Craftsmanship & Expected Yield */}
+                {eff.isArtisan && (
                   <Tooltip
-                    title="Effective Crafting Efficiency"
+                    title={eff.isGearCraft ? 'Masterwork Gear Craft' : 'Artisan Craftsmanship'}
                     lines={[
-                      `Preservation: ${presPct}% (cap ${presCapPct}%) → avg ${Math.round(eff.effectiveInputMult * 100)}% input cost.`,
-                      ...(act.outputs.length > 0
-                        ? [
-                            `Double Yield: ${dblPct}% (Artisan cap ${dblCapPct}%) + 3% crit (2× max).`,
-                            `Average output per action: ${eff.expectedOutputMult.toFixed(2)}×.`,
-                          ]
-                        : ['Each burned log still grants full Bonfire time even if preserved!']),
+                      `Masterwork: ${mwPct}% (cap ${mwCapPct}%) → +30% XP, 2× Frenzy charge${eff.isGearCraft ? ', +1–+3 Forge rank & boosted Emberforged odds' : ', bonus potion charges / +25% Bonfire time'}.`,
+                      eff.isGearCraft
+                        ? 'Consumes 100% of ingredients · Gear crafts never double.'
+                        : act.outputs.length > 0
+                          ? `Consumes 100% of ingredients · Double Yield: ${Math.round(eff.doublingChance * 100)}% (cap ${dblCapPct}%) + 3% crit (2× max) → Avg ${eff.expectedOutputMult.toFixed(2)}×.`
+                          : 'Consumes 100% of logs · Masterwork adds +25% Bonfire time (2h cap).',
                     ]}
                   >
                     <div
                       className="tabular"
                       style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 3, cursor: 'help' }}
                     >
-                      Eff. Cost: <span style={{ color: '#c4a4fa' }}>{Math.round(eff.effectiveInputMult * 100)}% {skillId === 'firemaking' ? 'logs' : 'mats'}</span>
-                      {act.outputs.length > 0 && (
+                      Masterwork: <span style={{ color: '#c4a4fa' }}>{mwPct}%</span>
+                      {eff.isGearCraft ? (
+                        <> · <span style={{ color: '#f2cc76' }}>+1–+3 Forge proc</span></>
+                      ) : act.outputs.length > 0 ? (
                         <> · Avg Yield: <span style={{ color: '#5ce09d' }}>{eff.expectedOutputMult.toFixed(2)}×</span></>
-                      )}
+                      ) : null}
                     </div>
                   </Tooltip>
                 )}
+
+                {/* Live Damped Chest Drop Rate Badge (Fishing / Heisting) */}
+                {act.bonusOutputs?.filter((b) => ITEMS[b.itemId]?.kind === 'chest').map((b) => {
+                  const chestItem = ITEMS[b.itemId];
+                  const effPct = getEffectiveChestDropChance(b.chance, mods.dropRateMult) * 100;
+                  return (
+                    <Tooltip
+                      key={b.itemId}
+                      title={`Chest Drop: ${chestItem?.name ?? b.itemId}`}
+                      lines={[
+                        `Base chance: ${(b.chance * 100).toFixed(2)}%`,
+                        `Live damped chance: ${effPct.toFixed(2)}% (25% Drop Rate scaling · 12% cap)`,
+                      ]}
+                      accent="#c4a4fa"
+                    >
+                      <div className="tabular" style={{ fontSize: 11.5, color: '#c4a4fa', marginTop: 3, cursor: 'help' }}>
+                        📦 {effPct.toFixed(2)}% {chestItem?.name ?? 'Chest'}
+                      </div>
+                    </Tooltip>
+                  );
+                })}
 
                 {/* Thieving Gold & Stealth Success Badges */}
                 {skillId === 'thieving' && act.goldMin !== undefined && act.goldMax !== undefined && (
@@ -797,7 +833,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
                     className={`btn btn-sm ${isActive ? 'btn-crimson' : 'btn-gold'}`}
                     style={{ flex: 1 }}
                     disabled={!unlocked}
-                    onClick={() => startSkillAction(skillId, act.id)}
+                    onClick={() => (isActive ? stopActivity() : startSkillAction(skillId, act.id))}
                   >
                     {isActive ? 'Stop' : unlocked ? (skillId === 'firemaking' ? 'Burn' : 'Train') : `Requires Lv ${act.levelReq}`}
                   </button>
@@ -817,7 +853,11 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
           })}
         </div>
       )}
-      {showWiki && <SkillWikiModal skillId={skillId} onClose={() => setShowWiki(false)} />}
+      {showWiki && (
+        <Suspense fallback={null}>
+          <SkillWikiModal skillId={skillId} onClose={() => setShowWiki(false)} />
+        </Suspense>
+      )}
     </div>
   );
 };

@@ -10,10 +10,17 @@ export default defineConfig({
     target: 'es2022',
     rollupOptions: {
       output: {
-        manualChunks: {
-          'react-vendor': ['react', 'react-dom', 'zustand'],
-          'lucide-icons': ['lucide-react'],
-          'three-vendor': ['three'],
+        manualChunks(id) {
+          if (id.includes('node_modules')) {
+            if (id.includes('three')) return 'three-vendor';
+            if (id.includes('lucide-react')) return 'lucide-icons';
+            if (id.includes('react') || id.includes('zustand')) return 'react-vendor';
+            return undefined;
+          }
+          if (id.includes('/src/data/') || id.includes('\\src\\data\\')) {
+            return 'game-data';
+          }
+          return undefined;
         },
       },
     },

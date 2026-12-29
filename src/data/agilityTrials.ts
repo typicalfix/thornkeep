@@ -25,7 +25,7 @@ export const AGILITY_TRIALS: AgilityTrialDef[] = [
     goldMin: 7,
     goldMax: 15,
     chestId: 'chest_wood',
-    chestChance: 0.056,
+    chestChance: 0.018,
     spriteKey: 'skill_agility',
   },
   {
@@ -38,7 +38,7 @@ export const AGILITY_TRIALS: AgilityTrialDef[] = [
     goldMin: 22,
     goldMax: 46,
     chestId: 'chest_wood',
-    chestChance: 0.098,
+    chestChance: 0.030,
     spriteKey: 'mon_skeleton_warrior',
   },
   {
@@ -51,7 +51,7 @@ export const AGILITY_TRIALS: AgilityTrialDef[] = [
     goldMin: 58,
     goldMax: 115,
     chestId: 'chest_crypt',
-    chestChance: 0.084,
+    chestChance: 0.026,
     spriteKey: 'skill_agility',
   },
   {
@@ -64,7 +64,7 @@ export const AGILITY_TRIALS: AgilityTrialDef[] = [
     goldMin: 140,
     goldMax: 275,
     chestId: 'chest_ashen',
-    chestChance: 0.077,
+    chestChance: 0.024,
     spriteKey: 'item_chest',
   },
   {
@@ -77,7 +77,7 @@ export const AGILITY_TRIALS: AgilityTrialDef[] = [
     goldMin: 310,
     goldMax: 590,
     chestId: 'chest_ashen',
-    chestChance: 0.112,
+    chestChance: 0.035,
     spriteKey: 'mon_dread_wyvern',
   },
   {
@@ -90,7 +90,7 @@ export const AGILITY_TRIALS: AgilityTrialDef[] = [
     goldMin: 620,
     goldMax: 1180,
     chestId: 'chest_void',
-    chestChance: 0.098,
+    chestChance: 0.030,
     spriteKey: 'mon_void_stalker',
   },
 ];

@@ -56,7 +56,7 @@ export const EMBER_ECHOES: EmberEchoDef[] = [
     rebirthReq: 1,
     badgeLabel: '+25% Emberforged/∞ · +20% Salvage Mats',
     description: 'Raises Emberforged & ∞ Eternal gear odds by +25% (multiplicative) and boosts Salvage returns (+20% mats, +10% Upgrade Stone/Crystal chance).',
-    modifiers: { preservationPct: 8 },
+    modifiers: { masterworkPct: 8 },
   },
   {
     id: 'echo_chrono_surge',
@@ -88,7 +88,7 @@ export const EMBER_ECHOES: EmberEchoDef[] = [
     rebirthReq: 3,
     badgeLabel: '+18% Double · -10% Interval',
     description: 'Phantom hands assist every gathering and artisan task, heavily speeding progression across all skills.',
-    modifiers: { doublingPct: 18, intervalReductionPct: 10, preservationPct: 10, globalXpPct: 15 },
+    modifiers: { doublingPct: 18, intervalReductionPct: 10, masterworkPct: 10, globalXpPct: 15 },
   },
 ];
 
@@ -198,10 +198,10 @@ export const CHALLENGES: ChallengeDef[] = [
     description: 'Salvage 25 pieces of gear (manual or auto).',
     category: 'skilling',
     target: 25,
-    rewardLabel: '+5% Preservation & +5% Double Loot',
+    rewardLabel: '+5% Masterwork & +5% Double Loot',
     rewardGold: 3500,
     rewardItems: [{ itemId: 'mat_refine_stone', qty: 3 }],
-    modifiers: { preservationPct: 5, doublingPct: 5 },
+    modifiers: { masterworkPct: 5, doublingPct: 5 },
   },
   {
     id: 'ch_salvage_150',
@@ -209,10 +209,10 @@ export const CHALLENGES: ChallengeDef[] = [
     description: 'Salvage 150 pieces of gear (manual or auto).',
     category: 'skilling',
     target: 150,
-    rewardLabel: '+10% Global XP & +8% Preservation',
+    rewardLabel: '+10% Global XP & +8% Masterwork',
     rewardGold: 16000,
     rewardItems: [{ itemId: 'mat_refine_stone', qty: 6 }, { itemId: 'mat_void_crystal', qty: 2 }],
-    modifiers: { globalXpPct: 10, preservationPct: 8 },
+    modifiers: { globalXpPct: 10, masterworkPct: 8 },
   },
   {
     id: 'ch_refine_10',
@@ -501,10 +501,10 @@ export const CHALLENGES: ChallengeDef[] = [
     description: 'Salvage 500 pieces of spare equipment.',
     category: 'economy',
     target: 500,
-    rewardLabel: '+6% Preservation & +5% Gold',
+    rewardLabel: '+6% Masterwork & +5% Gold',
     rewardGold: 95000,
     rewardItems: [{ itemId: 'mat_refine_stone', qty: 15 }],
-    modifiers: { preservationPct: 6, goldPct: 5 },
+    modifiers: { masterworkPct: 6, goldPct: 5 },
   },
   {
     id: 'ch_farm_100',

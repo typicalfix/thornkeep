@@ -213,19 +213,19 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
   const previewGear = autoOutfitMode === 'off' ? undefined : previewGearStyle;
 
   const { portraitSrc, fighterSrc } = useComposedHero(draft, previewGearStyle, previewGear);
-  const [paintedPreviewOnly, setPaintedPreviewOnly] = useState<string>(portraitSrc);
+  const paintedPreviewOnly = portraitSrc;
 
   useEffect(() => {
-    let cancelled = false;
-    composePaintedHero(draft, previewGearStyle, previewGear)
-      .then((u) => {
-        if (!cancelled) setPaintedPreviewOnly(u.portraitUrl);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
+    if (mode !== 'edit' || !onCancel) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onCancel();
+      }
     };
-  }, [draft, previewGearStyle, previewGear]);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mode, onCancel]);
 
   const patchCfg = (partial: Partial<PaintedHeroConfig>) => {
     setDraft((prev) => ({
@@ -632,7 +632,7 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
                     Auto-Outfit by Equipped Gear
                   </div>
                   <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>
-                    Melee gear → <strong>Iron Plate</strong> · Ranged gear → <strong>Ranger Leather</strong> · Magic gear → <strong>Arcane Robes</strong> (all 3 have full articulated moving limbs!).
+                    Melee gear → <strong>Iron Plate</strong> · Ranged gear → <strong>Ranger Leather</strong> · Magic gear → <strong>Arcane Robes</strong> — each with smooth idle breathing &amp; attack poses!
                   </div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 2 }}>
                     {([
@@ -862,9 +862,11 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
 
         {/* Footer */}
         <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 14, flexWrap: 'wrap', borderColor: accentColor }}>
-          <div style={{ fontSize: 12.5, color: 'var(--text-dim)' }}>
-            Starts with Copper Broadsword, Alder Shortbow, Apprentice Staff, 20 Trout &amp; 300g — customize anytime from Overview or Bank.
-          </div>
+          {mode === 'create' && (
+            <div style={{ fontSize: 12.5, color: 'var(--text-dim)' }}>
+              Starts with Copper Broadsword, Alder Shortbow, Apprentice Staff, 20 Trout &amp; 300g — customize anytime from Overview or Bank.
+            </div>
+          )}
           <div style={{ display: 'flex', gap: 8 }}>
             {mode === 'edit' && onCancel && (
               <button type="button" className="btn" onClick={onCancel}>Cancel</button>

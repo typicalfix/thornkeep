@@ -14,7 +14,7 @@ import {
 import { useShallow } from 'zustand/react/shallow';
 import { CHALLENGES, getChallengeProgress } from '../data/rebirthMechanics';
 import { ACTIONS_BY_ID } from '../data/actions';
-import { MONSTERS } from '../data/combat';
+import { getWorldTierDef, MONSTERS } from '../data/combat';
 import { ITEMS, UNIQUE_DROP_ITEMS } from '../data/items';
 import { getQuestProgress, QUESTS } from '../data/realmSystems';
 import { SKILLS } from '../data/skills';
@@ -347,7 +347,7 @@ export const HomeView: React.FC = () => {
                       <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>
                         Reward:{' '}
                         {isBoss
-                          ? `👑 ${state.slayerTask.rewardSeals ?? 3} Sovereign Seals`
+                          ? `👑 ${(state.slayerTask.rewardSeals ?? 3) + getWorldTierDef(state.worldTier, state.rebirthCount).bonusSeals + (state.sovereignUpgrades?.sovSealTithe ?? 0)} Sovereign Seals`
                           : `${state.slayerTask.rewardCoins} Bounty Marks`}
                       </div>
                     </div>
@@ -382,7 +382,7 @@ export const HomeView: React.FC = () => {
                 Instant Contracts
               </span>
               <span className="badge badge-gold tabular" style={{ fontSize: 11 }}>
-                +25% Frenzy Charge
+                +18% Frenzy Charge
               </span>
             </div>
             <div style={{ display: 'flex', gap: 8, fontSize: 13, color: 'var(--text-dim)', flexWrap: 'wrap' }}>
@@ -392,7 +392,7 @@ export const HomeView: React.FC = () => {
             </div>
           </div>
           <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: -4, marginBottom: 10 }}>
-            Complete quick rotating tasks for Gold, Chests, Refinement Stones, and +25% Golden Frenzy charge.
+            Complete quick rotating tasks for Gold, Chests, Refinement Stones, and +18% Golden Frenzy charge.
           </div>
           <div className="grid-3">
             {state.contracts.map((ct) => {

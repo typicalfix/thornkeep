@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Coffee, Compass, Download, ExternalLink, FolderOpen, Heart, Keyboard, ShieldCheck, UserCog, X } from 'lucide-react';
-import { BUY_ME_A_COFFEE_URL, CREATOR_INFO, GITHUB_REPO_URL, SUPPORTERS, TECH_CREDITS } from '../data/credits';
+import { Compass, Copy, Download, ExternalLink, FolderOpen, HelpCircle, Keyboard, Music, ShieldCheck, SkipForward, User, UserCog, Volume2, X } from 'lucide-react';
+import { CREATOR_INFO, GITHUB_REPO_URL, TECH_CREDITS } from '../data/credits';
 import { EARLY_GAME_STEPS } from '../data/guideSteps';
 import { ITEMS } from '../data/items';
 import { SKILLS } from '../data/skills';
@@ -8,9 +8,56 @@ import { THEMES } from '../data/themes';
 import { APP_VERSION } from '../data/version';
 import { formatDuration, formatNumber } from '../data/xp';
 import { useGameStore } from '../engine/gameStore';
-import { exportSaveString } from '../engine/saveManager';
-import { soundEngine } from '../engine/soundEngine';
+import { useComposedHero } from '../engine/heroCompositor';
+import { exportSaveString, MAX_SAVE_SLOTS } from '../engine/saveManager';
+import { MUSIC_TRACKS, NOTIFICATION_SOUND_PACKS, soundEngine } from '../engine/soundEngine';
+import type { CharacterAppearance, MusicPlayMode, MusicTrackId, NotificationSoundPack } from '../types/game';
 import { Sprite } from './Sprite';
+
+const ComposedSlotPortrait: React.FC<{ appearance: CharacterAppearance }> = ({ appearance }) => {
+  const { portraitSrc } = useComposedHero(appearance, 'melee', 'melee');
+  return (
+    <img
+      src={portraitSrc}
+      alt="Hero portrait"
+      width={44}
+      height={44}
+      style={{
+        width: 44,
+        height: 44,
+        borderRadius: 8,
+        objectFit: 'cover',
+        border: '1px solid var(--border-gold)',
+        background: '#111622',
+        flexShrink: 0,
+      }}
+    />
+  );
+};
+
+const SaveSlotPortrait: React.FC<{ appearance?: CharacterAppearance | null; exists: boolean }> = ({ appearance, exists }) => {
+  if (!exists || !appearance) {
+    return (
+      <div
+        style={{
+          width: 44,
+          height: 44,
+          borderRadius: 8,
+          background: 'rgba(255,255,255,0.04)',
+          border: '1px dashed var(--border-subtle)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          color: 'var(--text-muted)',
+          flexShrink: 0,
+        }}
+      >
+        <User size={18} />
+      </div>
+    );
+  }
+  return <ComposedSlotPortrait appearance={appearance} />;
+};
 
 function DialogShell({ open, onClose, children }: { open: boolean; onClose: () => void; children: React.ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -179,6 +226,7 @@ const SaveSettingsDialogContent: React.FC = () => {
   const saveNow = useGameStore((s) => s.saveNow);
   const saveSlots = useGameStore((s) => s.saveSlots);
   const switchSaveSlot = useGameStore((s) => s.switchSaveSlot);
+  const duplicateSaveSlot = useGameStore((s) => s.duplicateSaveSlot);
   const resetSlot = useGameStore((s) => s.resetSlot);
   const importSave = useGameStore((s) => s.importSave);
   const updateSettings = useGameStore((s) => s.updateSettings);
@@ -222,7 +270,7 @@ const SaveSettingsDialogContent: React.FC = () => {
           ? Math.min(100, Math.round((evt.receivedBytes / evt.totalBytes) * 100))
           : 0;
       setDownloadProgress({
-        active: evt.stage === 'downloading' || evt.stage === 'verifying' || evt.stage === 'installing',
+        active: evt.stage === 'downloading' || evt.stage === 'verifying' || evt.stage === 'applying' || evt.stage === 'installing',
         phase: evt.stage,
         pct,
         message: evt.message ?? evt.stage,
@@ -314,43 +362,135 @@ const SaveSettingsDialogContent: React.FC = () => {
             <button type="button" className="btn btn-sm" onClick={() => setShowSaveModal(false)}><X size={14} /></button>
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 14 }}>
-            {[1, 2, 3].map((slot) => {
-              const info = saveSlots.find((s) => s.slot === slot);
-              const isCurrent = state.saveSlot === slot;
-              return (
-                <div key={slot} className={`card ${isCurrent ? 'active-card' : ''}`} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div>
-                    <div style={{ fontWeight: 700 }}>
-                      Slot {slot} {isCurrent ? '(Active)' : ''}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 14, maxHeight: '46vh', overflowY: 'auto', paddingRight: 2 }}>
+            {(() => {
+              const slotNumbers = Array.from({ length: MAX_SAVE_SLOTS }, (_, i) => i + 1);
+              const firstEmptySlot = slotNumbers.find((n) => !saveSlots.find((s) => s.slot === n)?.exists);
+              return slotNumbers.map((slot) => {
+                const info = saveSlots.find((s) => s.slot === slot);
+                const isCurrent = state.saveSlot === slot;
+                const portraitAppearance = isCurrent
+                  ? state.characterAppearance
+                  : ((info?.characterAppearance as CharacterAppearance | null | undefined) ?? null);
+                return (
+                  <div key={slot} className={`card ${isCurrent ? 'active-card' : ''}`} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                      <SaveSlotPortrait appearance={portraitAppearance} exists={Boolean(info?.exists || isCurrent)} />
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          Slot {slot} {isCurrent ? '(Active)' : ''}
+                        </div>
+                        <div style={{ fontSize: 13, color: 'var(--text-dim)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          {info?.exists
+                            ? `${info.characterName} · Total Lv ${info.totalLevel} · R${info.rebirthCount ?? 0} · ${formatNumber(info.gold ?? 0)}g`
+                            : 'Empty Slot'}
+                        </div>
+                      </div>
                     </div>
-                    <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>
-                      {info?.exists
-                        ? `${info.characterName} · Total Lv ${info.totalLevel} · R${info.rebirthCount ?? 0} · ${formatNumber(info.gold ?? 0)}g`
-                        : 'Empty Slot'}
+                    <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+                      {info?.exists && firstEmptySlot && (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          title={`Duplicate Slot ${slot} into empty Slot ${firstEmptySlot}`}
+                          onClick={() => void duplicateSaveSlot(slot, firstEmptySlot)}
+                        >
+                          <Copy size={12} /> Clone → #{firstEmptySlot}
+                        </button>
+                      )}
+                      {!isCurrent && (
+                        <button type="button" className="btn btn-sm btn-gold" onClick={() => void switchSaveSlot(slot)}>
+                          {info?.exists ? 'Load' : 'Create'}
+                        </button>
+                      )}
+                      {info?.exists && (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-crimson"
+                          onClick={() => {
+                            if (window.confirm(`Permanently delete Slot ${slot}?`)) void resetSlot(slot);
+                          }}
+                        >
+                          Reset
+                        </button>
+                      )}
                     </div>
                   </div>
-                  <div style={{ display: 'flex', gap: 6 }}>
-                    {!isCurrent && (
-                      <button type="button" className="btn btn-sm btn-gold" onClick={() => void switchSaveSlot(slot)}>
-                        {info?.exists ? 'Load' : 'Create'}
-                      </button>
-                    )}
-                    {info?.exists && (
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-crimson"
-                        onClick={() => {
-                          if (window.confirm(`Permanently delete Slot ${slot}?`)) void resetSlot(slot);
-                        }}
-                      >
-                        Reset
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
+                );
+              });
+            })()}
+          </div>
+
+          <div className="panel" style={{ padding: 12, marginBottom: 14 }}>
+            <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--gold-bright)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+              <Music size={14} /> Music Tracks &amp; Notification Sounds
+            </div>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
+              {([
+                ['auto_cycle', 'Auto-Cycle (3m)'],
+                ['pinned', 'Pin Track'],
+                ['auto_zone', 'Match Zone'],
+              ] as Array<[MusicPlayMode, string]>).map(([modeId, label]) => (
+                <button
+                  key={modeId}
+                  type="button"
+                  className={`btn btn-sm ${(state.settings.musicPlayMode ?? 'auto_cycle') === modeId ? 'btn-gold' : ''}`}
+                  onClick={() => updateSettings({ musicPlayMode: modeId })}
+                >
+                  {label}
+                </button>
+              ))}
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  const next = soundEngine.nextMusicTrack();
+                  updateSettings({ musicTrackId: next, musicEnabled: true });
+                }}
+              >
+                <SkipForward size={12} /> Next Track
+              </button>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, fontSize: 12.5 }}>
+                <span>Active Track</span>
+                <select
+                  value={state.settings.musicTrackId ?? 'hearth'}
+                  onChange={(e) => updateSettings({ musicTrackId: e.target.value as MusicTrackId, musicEnabled: true })}
+                >
+                  {MUSIC_TRACKS.map((tr) => (
+                    <option key={tr.id} value={tr.id}>{tr.name} — {tr.moodLabel}</option>
+                  ))}
+                </select>
+              </label>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, fontSize: 12.5 }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><Volume2 size={13} /> Notification Sound Pack</span>
+                <select
+                  value={state.settings.notificationSoundPack ?? 'kalimba'}
+                  onChange={(e) => {
+                    const pack = e.target.value as NotificationSoundPack;
+                    updateSettings({ notificationSoundPack: pack });
+                    soundEngine.setNotificationSoundPack(pack);
+                    soundEngine.previewNotificationSound('loot');
+                  }}
+                >
+                  {NOTIFICATION_SOUND_PACKS.map((p) => (
+                    <option key={p.id} value={p.id}>{p.name} — {p.description}</option>
+                  ))}
+                </select>
+              </label>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <button type="button" className="btn btn-sm" onClick={() => soundEngine.previewNotificationSound('levelup')}>
+                  Test Level Up
+                </button>
+                <button type="button" className="btn btn-sm" onClick={() => soundEngine.previewNotificationSound('loot')}>
+                  Test Loot
+                </button>
+                <button type="button" className="btn btn-sm" onClick={() => soundEngine.previewNotificationSound('chest')}>
+                  Test Chest
+                </button>
+              </div>
+            </div>
           </div>
 
           <div className="panel" style={{ padding: 12, marginBottom: 14 }}>
@@ -420,7 +560,7 @@ const SaveSettingsDialogContent: React.FC = () => {
                 <span>Large / High-Readability UI</span>
                 <input
                   type="checkbox"
-                  checked={Boolean(state.settings.highReadability)}
+                  checked={state.settings.highReadability !== false}
                   onChange={(e) => updateSettings({ highReadability: e.target.checked })}
                 />
               </label>
@@ -743,17 +883,17 @@ const SaveSettingsDialogContent: React.FC = () => {
                 <ExternalLink size={12} /> Release Page
               </button>
             )}
-            <button
-              type="button"
-              className="btn btn-sm"
-              style={{ color: '#f6d37f' }}
-              onClick={() => {
-                setShowSaveModal(false);
-                setShowCreditsModal(true);
-              }}
-            >
-              <Coffee size={12} /> Credits &amp; Support
-            </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                style={{ color: '#f6d37f' }}
+                onClick={() => {
+                  setShowSaveModal(false);
+                  setShowCreditsModal(true);
+                }}
+              >
+                <HelpCircle size={12} /> About &amp; Hotkeys
+              </button>
             <button
               type="button"
               className="btn btn-sm"
@@ -848,7 +988,7 @@ const CreditsDialogContent: React.FC = () => {
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <h2 style={{ margin: 0, fontFamily: 'var(--font-display)', color: 'var(--gold-bright)', display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Coffee size={20} color="#f6d37f" /> Credits &amp; Support
+            <HelpCircle size={20} color="#f6d37f" /> About &amp; Hotkeys
           </h2>
           <button type="button" className="btn btn-sm" onClick={() => setShowCreditsModal(false)}>
             <X size={14} />
@@ -866,34 +1006,10 @@ const CreditsDialogContent: React.FC = () => {
             <button
               type="button"
               className="btn btn-gold"
-              onClick={() => openUrl(BUY_ME_A_COFFEE_URL)}
-            >
-              <Coffee size={14} /> Buy Me a Coffee
-            </button>
-            <button
-              type="button"
-              className="btn"
               onClick={() => openUrl(GITHUB_REPO_URL)}
             >
               <ExternalLink size={14} /> GitHub Repository
             </button>
-          </div>
-        </div>
-
-        <div className="panel" style={{ padding: 12 }}>
-          <div style={{ fontSize: 13, fontWeight: 700, color: '#ff9de8', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
-            <Heart size={13} /> Supporters Wall
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            {SUPPORTERS.map((sup) => (
-              <div key={sup.name} className="card" style={{ padding: '7px 10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                <div>
-                  <strong style={{ fontSize: 13 }}>{sup.name}</strong>
-                  {sup.note && <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>{sup.note}</div>}
-                </div>
-                {sup.tier && <span className="badge badge-gold">{sup.tier}</span>}
-              </div>
-            ))}
           </div>
         </div>
 
@@ -926,7 +1042,7 @@ const CreditsDialogContent: React.FC = () => {
             <div><strong style={{ color: 'var(--text-main)' }}>S</strong> — Smithing</div>
             <div><strong style={{ color: 'var(--text-main)' }}>P</strong> — Blessings</div>
             <div><strong style={{ color: 'var(--text-main)' }}>T</strong> — Stats Breakdown</div>
-            <div><strong style={{ color: 'var(--text-main)' }}>?</strong> — Credits &amp; Hotkeys</div>
+            <div><strong style={{ color: 'var(--text-main)' }}>?</strong> — About &amp; Hotkeys</div>
             <div><strong style={{ color: 'var(--text-main)' }}>Esc</strong> — Close dialogs</div>
           </div>
         </div>

@@ -100,7 +100,7 @@ export function scoreItemPower(
       activeBonus +
       (m.globalXpPct ?? 0) * xpW +
       (m.doublingPct ?? 0) * dblW +
-      (m.preservationPct ?? 0) * presW +
+      (m.masterworkPct ?? 0) * presW +
       (m.intervalReductionPct ?? 0) * spdW +
       (m.goldPct ?? 0) * 10 +
       (m.dropRatePct ?? 0) * 10 +
@@ -224,10 +224,10 @@ export function getLoadoutUpgrades(
       if (!slotMatch) continue;
       if (it.kind === 'potion') continue;
       if (id === curId) continue;
-      if (slot === 'ring2' && id === eq.ring && (state.bank[id] ?? 0) + (state.inventory?.[id] ?? 0) < 2) {
+      if (slot === 'ring2' && id === (bySlot.ring ?? eq.ring) && (state.bank[id] ?? 0) + (state.inventory?.[id] ?? 0) < 2) {
         continue;
       }
-      if (slot === 'ring' && id === eq.ring2 && (state.bank[id] ?? 0) + (state.inventory?.[id] ?? 0) < 2) {
+      if (slot === 'ring' && id === (bySlot.ring2 ?? eq.ring2) && (state.bank[id] ?? 0) + (state.inventory?.[id] ?? 0) < 2) {
         continue;
       }
       if (!canWearItem(state, it)) continue;
@@ -646,12 +646,13 @@ export function getRareVariantOdds(state: GameState, mods?: ComputedModifiers): 
   const pityRank = state.qolUpgrades.qol_ember_pity ?? 0;
   const pityThreshold = pityRank === 1 ? 140 : pityRank === 2 ? 100 : pityRank >= 3 ? 70 : 0;
 
+  const craftMwBoost = 1 + m.masterworkChance('smithing') * 1.5;
   return {
     monster: calc(0.012),
     emberborn: calc(0.012 * 3),
     boss: calc(0.02),
-    chest: calc(0.012),
-    craft: calc(0.012),
+    chest: calc(0.025),
+    craft: calc(0.012 * craftMwBoost),
     eternalUnlocked: state.rebirthCount >= 1,
     eternalCapPct: eternalCap * 100,
     frenzyMult,
@@ -715,11 +716,11 @@ export function findSeedSources(seedId: string): SeedSourceEntry[] {
   return trimmed;
 }
 
-export function buildChestPreviewLines(chestId: string, state: GameState): TooltipLine[] {
+export function buildChestPreviewLines(chestId: string, state: GameState, mods?: ComputedModifiers): TooltipLine[] {
   const chest = ITEMS[chestId];
   if (!chest || chest.kind !== 'chest' || !chest.chestTable) return [];
   const luckyPct = (getChestLuckyTriggerChance(chestId) * 100).toFixed(2);
-  const odds = getRareVariantOdds(state);
+  const odds = getRareVariantOdds(state, mods);
   const lines: TooltipLine[] = [
     { text: `Rolls per chest: ${chest.chestRolls ?? 3} (+${6 + (state.qolUpgrades.qol_chest_bonus_roll ?? 0) * 10}% bonus roll)`, color: '#9aa7bd' },
     { text: `✨ Emberforged: ${odds.chest.shinyPct.toFixed(2)}% · ∞ Eternal: ${odds.eternalUnlocked ? `${odds.chest.eternalPct.toFixed(2)}%` : '0% (R1+)'}`, color: '#ffe484' },

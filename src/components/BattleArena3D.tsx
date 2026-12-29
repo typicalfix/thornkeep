@@ -379,6 +379,10 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
 
       if (!cleanFilter) {
         const tex = loader.load(src, (loaded) => {
+          if (disposed) {
+            loaded.dispose();
+            return;
+          }
           const img = loaded.image as HTMLImageElement | undefined;
           const aspect = img && img.height > 0 ? img.width / img.height : 1;
           imageAspectCache.set(key, aspect);
@@ -396,6 +400,7 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
       const img = new Image();
       img.crossOrigin = 'anonymous';
       img.onload = () => {
+        if (disposed) return;
         const w = Math.max(1, img.naturalWidth || img.width);
         const h = Math.max(1, img.naturalHeight || img.height);
         const aspect = w / h;
@@ -489,6 +494,7 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
 
     // Contact shadows helper
     const shadowGeo = new THREE.PlaneGeometry(1, 1);
+    const shadowMaterials: THREE.MeshBasicMaterial[] = [];
     function makeShadow(sx: number, sz: number): THREE.Mesh {
       const m = new THREE.MeshBasicMaterial({
         map: shadowTex,
@@ -496,6 +502,7 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
         opacity: 0.78,
         depthWrite: false,
       });
+      shadowMaterials.push(m);
       const mesh = new THREE.Mesh(shadowGeo, m);
       mesh.rotation.x = -Math.PI / 2;
       mesh.position.set(0, 0.02, 0);
@@ -1218,13 +1225,27 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
     let rafId = 0;
     let lastTs = performance.now();
 
+    function onVisibilityChange() {
+      if (disposed) return;
+      if (document.hidden) {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      } else if (!rafId) {
+        lastTs = performance.now();
+        rafId = requestAnimationFrame(tick);
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
     function tick(ts: number) {
       if (disposed) return;
-      rafId = requestAnimationFrame(tick);
       if (document.hidden) {
-        lastTs = ts;
+        rafId = 0;
         return;
       }
+      rafId = requestAnimationFrame(tick);
       const dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
       lastTs = ts;
       anim.time += dt;
@@ -1603,13 +1624,27 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
       renderer.render(scene, camera);
     }
 
-    rafId = requestAnimationFrame(tick);
+    if (!document.hidden) {
+      rafId = requestAnimationFrame(tick);
+    }
 
     return () => {
       disposed = true;
-      cancelAnimationFrame(rafId);
+      if (rafId) cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       ro.disconnect();
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
+      for (const sm of shadowMaterials) sm.dispose();
+      for (const fx of particles) (fx.mesh.material as THREE.Material).dispose();
+      for (const fx of projectiles) {
+        fx.group.traverse((child) => {
+          if (child instanceof THREE.Mesh && child.material instanceof THREE.Material) {
+            child.material.dispose();
+          }
+        });
+      }
+      for (const fx of slashes) (fx.mesh.material as THREE.Material).dispose();
+      for (const fx of rings) (fx.mesh.material as THREE.Material).dispose();
       backdropGeo.dispose();
       backdropMat.dispose();
       floorGeo.dispose();

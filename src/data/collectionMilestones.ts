@@ -36,8 +36,8 @@ export const COLLECTION_MILESTONES: CollectionMilestoneDef[] = [
     id: 'col_4',
     entriesRequired: 95,
     name: 'Seasoned Collector',
-    label: '+5% Drop Rate, +5% Gold & +3% Preservation',
-    modifiers: { dropRatePct: 5, goldPct: 5, preservationPct: 3 },
+    label: '+5% Drop Rate, +5% Gold & +3% Masterwork',
+    modifiers: { dropRatePct: 5, goldPct: 5, masterworkPct: 3 },
   },
   {
     id: 'col_5',

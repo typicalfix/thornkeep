@@ -99,7 +99,7 @@ const AutoLootModalContent: React.FC = () => {
                 Auto-Sell &amp; Auto-Salvage Rules
               </h2>
               <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>
-                Automatically turn unwanted gear drops into Gold or crafting materials &amp; Refinement Stones.
+                Automatically turn unwanted gear drops into Gold or Ember Dust, Refinement Stones &amp; 40% Salvaging XP.
               </div>
             </div>
           </div>
@@ -143,7 +143,7 @@ const AutoLootModalContent: React.FC = () => {
                   <Recycle size={14} /> Runesmith&apos;s Crucible (Auto-Salvage)
                 </div>
                 <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 2 }}>
-                  Salvages gear into materials + Refine Stones / Void Crystals.
+                  Salvages gear into Ember Dust + Refine Stones / Void Crystals + small Gold + 40% Salvaging XP.
                 </div>
               </div>
               {salvageOwned ? (

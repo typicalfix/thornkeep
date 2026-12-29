@@ -3,19 +3,31 @@ import { AGILITY_TRIALS_BY_ID, SHRINE_BLESSINGS, STANCE_CONFIG } from '../data/a
 import { getUnlockedCollectionMilestones } from '../data/collectionMilestones';
 import { advanceContracts } from '../data/contracts';
 import { canBeShiny, ITEMS, MAX_INVENTORY_SLOTS, MAX_LOOT_BOX_SLOTS, toEternalId, toShinyId } from '../data/items';
-import { PRAYERS_BY_ID } from '../data/supportSystems';
+import { getMaxActivePrayers, PRAYERS_BY_ID } from '../data/supportSystems';
 import { getChestLuckyTriggerChance, rollLuckyDropTable } from '../data/luckyDropTable';
 import { getPetBondInfo } from '../data/progressionSystems';
 import { PETS } from '../data/realmSystems';
 import { SKILLS } from '../data/skills';
 import { computeCombatLevel, levelForXp, MAX_SKILL_LEVEL } from '../data/xp';
-import { isSalvageableItem, resolveAutoLootAction, rollSalvageOutput } from './salvageEngine';
+import {
+  AUTO_DISASSEMBLE_SPARE_ACTION_ID,
+  DISASSEMBLE_ACTION_PREFIX,
+  findNextSpareGearToDisassemble,
+  getSalvagePreview,
+  isSalvageableItem,
+  parseDisassembleActionId,
+  resolveAutoLootAction,
+  rollSalvageResult,
+} from './salvageEngine';
 import {
   ACTION_MIN_INTERVAL_MS,
+  ARTISAN_DOUBLING_CAP,
   ARTISAN_SKILL_IDS,
   BONFIRE_MAX_DURATION_MS,
   formatFrenzySummary,
   getDoublingCapForSkill,
+  getEffectiveChestDropChance,
+  GLOBAL_XP_PACE,
 } from './modifiers';
 import type {
   ActionDef,
@@ -180,7 +192,7 @@ export function rollShinyItemId(
 ): string {
   const baseDef = ITEMS[itemId];
   if (!canBeShiny(baseDef)) return itemId;
-  const frenzyBonus = state.frenzyRemainingMs > 0 ? 1.45 : 1;
+  const frenzyBonus = state.frenzyRemainingMs > 0 && !mods.disableFrenzy ? 1.45 : 1;
   const lensBonus = (state.qolUpgrades.qol_shiny_lens ?? 0) * 0.004;
   const gearMult = mods.shinyGearChanceMult ?? 1;
   // Rarer Emberforged gear (hard-capped at 14% instead of 25%) + optional Emberforged Catalyst pity guarantee!
@@ -234,6 +246,28 @@ export function rollShinyItemId(
   return itemId;
 }
 
+function getSalvageBonuses(state: GameState, mods?: ComputedModifiers): {
+  mastery: number;
+  extraMatPct: number;
+  extraUpgChance: number;
+} {
+  const mastery = state.qolUpgrades.qol_salvage_mastery ?? 0;
+  if (mods) {
+    return {
+      mastery,
+      extraMatPct: mods.salvageMatBonusPct,
+      extraUpgChance: mods.salvageUpgradeChanceBonus,
+    };
+  }
+  const salvLv = Math.max(1, state.skills.salvaging?.level ?? 1);
+  const echoActive = Boolean(state.equippedEmberEchoes?.includes('echo_prismatic_anvil') && state.rebirthCount >= 1);
+  return {
+    mastery,
+    extraMatPct: (echoActive ? 20 : 0) + salvLv * 0.5 + (salvLv >= 100 ? 15 : 0),
+    extraUpgChance: (echoActive ? 0.1 : 0) + salvLv * 0.001 + (salvLv >= 100 ? 0.05 : 0),
+  };
+}
+
 export function tryAutoHandleLootDrop(
   state: GameState,
   itemId: string,
@@ -242,7 +276,8 @@ export function tryAutoHandleLootDrop(
   ev?: TickEvents,
   dest: 'bank' | 'inventory' | 'loot_box' = 'inventory',
   isCrafted = false,
-): { handled: boolean; action?: 'sell' | 'salvage'; gold?: number; items?: Record<string, number> } {
+  mods?: ComputedModifiers,
+): { handled: boolean; action?: 'sell' | 'salvage'; gold?: number; items?: Record<string, number>; xpGained?: number } {
   const count = Math.floor(qty);
   if (count <= 0) return { handled: false };
   const item = ITEMS[itemId];
@@ -277,24 +312,34 @@ export function tryAutoHandleLootDrop(
     return { handled: true, action: 'sell', gold };
   }
 
-  // Auto-Salvage
-  const mastery = state.qolUpgrades.qol_salvage_mastery ?? 0;
-  const extraMatPct = state.equippedEmberEchoes?.includes('echo_prismatic_anvil') && state.rebirthCount >= 1 ? 20 : 0;
-  const extraUpgChance = state.equippedEmberEchoes?.includes('echo_prismatic_anvil') && state.rebirthCount >= 1 ? 0.1 : 0;
-  const out = rollSalvageOutput(itemId, count, mastery, rng, extraMatPct, extraUpgChance);
+  // Auto-Salvage (40% Salvaging XP + Essences + Upgrade Stones/Crystals + small Gold — NEVER raw bars/ores!)
+  const { mastery, extraMatPct, extraUpgChance } = getSalvageBonuses(state, mods);
+  const res = rollSalvageResult(itemId, count, mastery, rng, extraMatPct, extraUpgChance);
   state.totalItemsSalvaged = (state.totalItemsSalvaged ?? 0) + count;
   if (ev) ev.autoSalvagedCount += count;
-  const threadsGained = item.isSkillingGear ? count : 0;
+  if (res.gold > 0) {
+    state.gold += res.gold;
+    state.totalGoldEarned += res.gold;
+    if (ev) ev.goldGained += res.gold;
+  }
+  const threadsGained = res.threads;
   if (threadsGained > 0) state.artisanThreads = (state.artisanThreads ?? 0) + threadsGained;
+  const xpMult = mods ? mods.skillXpMult('salvaging') : GLOBAL_XP_PACE;
+  const salvXp = Math.max(1, Math.floor(res.xpBase * 0.4 * xpMult));
+  addSkillXp(state, 'salvaging', salvXp, ev);
+  if (mods && ev) rollPetDrop(state, 'skill', mods, ev, rng, { skillId: 'salvaging' });
+
   const summaryParts: string[] = [];
-  for (const [mid, mq] of Object.entries(out)) {
+  for (const [mid, mq] of Object.entries(res.items)) {
     if (mq <= 0) continue;
     if (dest === 'inventory') addItemToInventory(state, mid, mq, ev);
     else addItemToBank(state, mid, mq, ev);
     summaryParts.push(`${mq}× ${ITEMS[mid]?.name ?? mid}`);
   }
+  if (res.gold > 0) summaryParts.push(`+${res.gold.toLocaleString()}g`);
+  summaryParts.push(`+${salvXp} Salv XP`);
   if (threadsGained > 0) summaryParts.unshift(`+${threadsGained} Artisan Thread`);
-  const summary = summaryParts.slice(0, 4).join(', ');
+  const summary = summaryParts.slice(0, 5).join(', ');
   if (state.activeCombat) {
     state.activeCombat.recentLogs.unshift(`♻ Auto-salvaged ${count}× ${item.name}${summary ? ` → ${summary}` : ''}`);
     if (state.activeCombat.recentLogs.length > 10) state.activeCombat.recentLogs.length = 10;
@@ -302,11 +347,11 @@ export function tryAutoHandleLootDrop(
   ev?.logEntries.push({
     category: 'drop',
     title: `♻ Auto-Salvaged: ${count}× ${item.name}`,
-    body: summary || 'Materials stored',
+    body: summary || 'Essences stored',
     tone: 'emerald',
     spriteKey: item.spriteKey,
   });
-  return { handled: true, action: 'salvage', items: out };
+  return { handled: true, action: 'salvage', gold: res.gold, items: res.items, xpGained: salvXp };
 }
 
 export function salvageItemInState(
@@ -316,15 +361,16 @@ export function salvageItemInState(
   source: 'bank' | 'inventory' | 'loot_box',
   rng: () => number = Math.random,
   ev?: TickEvents,
-): { count: number; items: Record<string, number>; threadsGained: number } {
+  mods?: ComputedModifiers,
+): { count: number; items: Record<string, number>; gold: number; xpGained: number; threadsGained: number } {
   const item = ITEMS[itemId];
-  if (!item || !isSalvageableItem(item)) return { count: 0, items: {}, threadsGained: 0 };
-  if (state.lockedItems?.[itemId]) return { count: 0, items: {}, threadsGained: 0 };
+  if (!item || !isSalvageableItem(item)) return { count: 0, items: {}, gold: 0, xpGained: 0, threadsGained: 0 };
+  if (state.lockedItems?.[itemId]) return { count: 0, items: {}, gold: 0, xpGained: 0, threadsGained: 0 };
 
   const bag = source === 'bank' ? state.bank : source === 'inventory' ? state.inventory : state.lootBox;
   const have = bag?.[itemId] ?? 0;
   const count = Math.min(have, Math.max(0, Math.floor(qty)));
-  if (count <= 0) return { count: 0, items: {}, threadsGained: 0 };
+  if (count <= 0) return { count: 0, items: {}, gold: 0, xpGained: 0, threadsGained: 0 };
 
   if (source === 'bank') {
     consumeItemFromBank(state, itemId, count, ev);
@@ -334,27 +380,40 @@ export function salvageItemInState(
     if (ev) ev.itemsConsumed[itemId] = (ev.itemsConsumed[itemId] ?? 0) + count;
   }
 
-  if (getOwnedQty(state, itemId) <= 0) {
+  const remQty = getOwnedQty(state, itemId);
+  if (remQty <= 0) {
     for (const eq of state.equipmentSets) {
       for (const slot of Object.keys(eq) as EquipmentSlot[]) {
         if (eq[slot] === itemId) eq[slot] = null;
       }
     }
+  } else if (remQty === 1) {
+    for (const eq of state.equipmentSets) {
+      if (eq.ring === itemId && eq.ring2 === itemId) eq.ring2 = null;
+    }
   }
 
-  const mastery = state.qolUpgrades.qol_salvage_mastery ?? 0;
-  const extraMatPct = state.equippedEmberEchoes?.includes('echo_prismatic_anvil') && state.rebirthCount >= 1 ? 20 : 0;
-  const extraUpgChance = state.equippedEmberEchoes?.includes('echo_prismatic_anvil') && state.rebirthCount >= 1 ? 0.1 : 0;
-  const items = rollSalvageOutput(itemId, count, mastery, rng, extraMatPct, extraUpgChance);
+  const { mastery, extraMatPct, extraUpgChance } = getSalvageBonuses(state, mods);
+  const res = rollSalvageResult(itemId, count, mastery, rng, extraMatPct, extraUpgChance);
   state.totalItemsSalvaged = (state.totalItemsSalvaged ?? 0) + count;
-  const threadsGained = item.isSkillingGear ? count : 0;
+  if (res.gold > 0) {
+    state.gold += res.gold;
+    state.totalGoldEarned += res.gold;
+    if (ev) ev.goldGained += res.gold;
+  }
+  const threadsGained = res.threads;
   if (threadsGained > 0) state.artisanThreads = (state.artisanThreads ?? 0) + threadsGained;
-  for (const [mid, mq] of Object.entries(items)) {
+  const xpMult = mods ? mods.skillXpMult('salvaging') : GLOBAL_XP_PACE;
+  const salvXp = Math.max(1, Math.floor(res.xpBase * 0.4 * xpMult));
+  addSkillXp(state, 'salvaging', salvXp, ev);
+  if (mods && ev) rollPetDrop(state, 'skill', mods, ev, rng, { skillId: 'salvaging' });
+
+  for (const [mid, mq] of Object.entries(res.items)) {
     if (mq <= 0) continue;
     if (source === 'inventory') addItemToInventory(state, mid, mq, ev);
     else addItemToBank(state, mid, mq, ev);
   }
-  return { count, items, threadsGained };
+  return { count, items: res.items, gold: res.gold, xpGained: salvXp, threadsGained };
 }
 
 export function rollChestLoot(
@@ -369,7 +428,8 @@ export function rollChestLoot(
 ): { gold: number; items: Record<string, number> } {
   const chest = ITEMS[chestId];
   const itemsOut: Record<string, number> = {};
-  let totalGold = 0;
+  let chestGold = 0;
+  let autoGold = 0;
   if (!chest || chest.kind !== 'chest' || !chest.chestTable || count <= 0) {
     return { gold: 0, items: itemsOut };
   }
@@ -383,12 +443,17 @@ export function rollChestLoot(
   state.totalChestsOpened += count;
   advanceContracts(state, 'chest', count);
   const totalWeight = chest.chestTable.reduce((s, r) => s + r.weight, 0);
+  const highValueEntries = chest.chestTable.filter((e) => {
+    const it = ITEMS[e.itemId];
+    return Boolean(it && ((it.slot && it.kind !== 'potion') || it.id === 'mat_refine_stone' || it.id === 'mat_void_crystal'));
+  });
+  const highValueWeight = highValueEntries.reduce((s, r) => s + r.weight, 0);
   const autoChain = state.autoOpenChestsEnabled && (state.qolUpgrades.qol_auto_open_chests ?? 0) >= 1 && depth < 6;
   const extraRollChance = 0.06 + (state.qolUpgrades.qol_chest_bonus_roll ?? 0) * 0.1;
 
   for (let i = 0; i < count; i++) {
     if (chest.chestGold) {
-      totalGold += Math.floor(
+      chestGold += Math.floor(
         (chest.chestGold.min + rng() * (chest.chestGold.max - chest.chestGold.min)) *
           mods.goldMult *
           (1 + mods.chestLuckPct / 100),
@@ -397,26 +462,31 @@ export function rollChestLoot(
     const bonusRoll = rng() < extraRollChance ? 1 : 0;
     const rolls = (chest.chestRolls ?? 3) + bonusRoll;
     for (let r = 0; r < rolls; r++) {
-      let pick = rng() * totalWeight;
-      for (const entry of chest.chestTable) {
+      // Guarantee roll 0 of each chest hits a high-value item (Gear, Skilling Outfit, Refine Stone, or Void Crystal)!
+      const useHighValue = r === 0 && highValueEntries.length > 0 && highValueWeight > 0;
+      const pool = useHighValue ? highValueEntries : chest.chestTable;
+      let pick = rng() * (useHighValue ? highValueWeight : totalWeight);
+      for (const entry of pool) {
         pick -= entry.weight;
         if (pick <= 0) {
           const q = entry.min + Math.floor(rng() * (entry.max - entry.min + 1));
           const baseIt = ITEMS[entry.itemId];
           if (autoChain && baseIt?.kind === 'chest') {
             const nested = rollChestLoot(state, entry.itemId, q, mods, rng, ev, dest, depth + 1);
-            totalGold += nested.gold;
+            // Nested rollChestLoot already credited its own gold directly at depth === 0? No, depth > 0 doesn't credit state.gold, so handle below via nested.gold!
+            // Credit chest-only portion cleanly by tracking gold deltas via ev/state:
+            autoGold += nested.gold;
             for (const [nid, nq] of Object.entries(nested.items)) {
               itemsOut[nid] = (itemsOut[nid] ?? 0) + nq;
             }
           } else if (baseIt?.slot && baseIt.kind !== 'potion') {
             for (let k = 0; k < q; k++) {
-              const finalId = rollShinyItemId(state, entry.itemId, 0.012, mods, rng, ev, `From ${chest.name}`);
-              const handled = tryAutoHandleLootDrop(state, finalId, 1, rng, ev, dest, false);
+              const finalId = rollShinyItemId(state, entry.itemId, 0.025, mods, rng, ev, `From ${chest.name}`);
+              const handled = tryAutoHandleLootDrop(state, finalId, 1, rng, ev, dest, false, mods);
               if (handled.handled) {
-                if (handled.action === 'sell') {
-                  totalGold += handled.gold ?? 0;
-                } else if (handled.items) {
+                // tryAutoHandleLootDrop already credited state.gold/totalGoldEarned/ev.goldGained — track in autoGold only for modal display!
+                autoGold += handled.gold ?? 0;
+                if (handled.items) {
                   for (const [mid, mq] of Object.entries(handled.items)) {
                     itemsOut[mid] = (itemsOut[mid] ?? 0) + mq;
                   }
@@ -431,11 +501,11 @@ export function rollChestLoot(
               itemsOut[entry.itemId] = (itemsOut[entry.itemId] ?? 0) + q;
               addItemOrAutoOpenChest(state, entry.itemId, q, mods, rng, ev, dest);
             } else {
-              const handled = tryAutoHandleLootDrop(state, entry.itemId, q, rng, ev, dest, false);
+              const handled = tryAutoHandleLootDrop(state, entry.itemId, q, rng, ev, dest, false, mods);
               if (handled.handled) {
-                if (handled.action === 'sell') {
-                  totalGold += handled.gold ?? 0;
-                } else if (handled.items) {
+                // Already credited inside tryAutoHandleLootDrop — do NOT double-credit state.gold!
+                autoGold += handled.gold ?? 0;
+                if (handled.items) {
                   for (const [mid, mq] of Object.entries(handled.items)) {
                     itemsOut[mid] = (itemsOut[mid] ?? 0) + mq;
                   }
@@ -452,11 +522,13 @@ export function rollChestLoot(
     }
   }
 
-  if (depth === 0) {
-    state.gold += totalGold;
-    state.totalGoldEarned += totalGold;
-    if (ev) ev.goldGained += totalGold;
+  // Credit ONLY chest-native gold (auto-sell/auto-salvage gold was already credited inside tryAutoHandleLootDrop)!
+  if (chestGold > 0) {
+    state.gold += chestGold;
+    state.totalGoldEarned += chestGold;
+    if (ev) ev.goldGained += chestGold;
   }
+  const totalGold = chestGold + autoGold;
 
   // Shared Lucky Drop Table roll per chest opened (< 2% trigger chance)
   const chestLuckyChance = getChestLuckyTriggerChance(chestId);
@@ -547,7 +619,7 @@ export function addItemOrAutoOpenChest(
     });
     return;
   }
-  if (tryAutoHandleLootDrop(state, itemId, qty, rng, ev, dest, isCrafted).handled) {
+  if (tryAutoHandleLootDrop(state, itemId, qty, rng, ev, dest, isCrafted, mods).handled) {
     return;
   }
   if (dest === 'bank') addItemToBank(state, itemId, qty, ev);
@@ -731,9 +803,12 @@ export function calculateSkillingSafety(
 }
 
 export function consumeItemFromBank(state: GameState, itemId: string, qty: number, ev?: TickEvents): boolean {
+  if (!Number.isFinite(qty) || qty <= 0) return false;
+  const count = Math.floor(qty);
+  if (count <= 0) return false;
   const have = state.bank[itemId] ?? 0;
-  if (have < qty) return false;
-  const remaining = have - qty;
+  if (have < count) return false;
+  const remaining = have - count;
   if (remaining <= 0) {
     delete state.bank[itemId];
     if (state.bankPlaceholdersEnabled) {
@@ -742,14 +817,17 @@ export function consumeItemFromBank(state: GameState, itemId: string, qty: numbe
     }
   } else state.bank[itemId] = remaining;
   if (ev) {
-    ev.itemsConsumed[itemId] = (ev.itemsConsumed[itemId] ?? 0) + qty;
+    ev.itemsConsumed[itemId] = (ev.itemsConsumed[itemId] ?? 0) + count;
   }
   return true;
 }
 
 export function consumeOwnedItem(state: GameState, itemId: string, qty: number, ev?: TickEvents): boolean {
-  if (getOwnedQty(state, itemId) < qty) return false;
-  let need = qty;
+  if (!Number.isFinite(qty) || qty <= 0) return false;
+  const count = Math.floor(qty);
+  if (count <= 0) return false;
+  if (getOwnedQty(state, itemId) < count) return false;
+  let need = count;
   const invHave = state.inventory?.[itemId] ?? 0;
   if (invHave > 0) {
     const takeInv = Math.min(invHave, need);
@@ -795,7 +873,7 @@ export function addSkillXp(state: GameState, skillId: SkillId, rawXp: number, ev
         addItemToBank(state, 'cape_max', 1, ev);
         ev?.notifications.push({
           title: 'Thornkeep Sovereign Mantle Awarded!',
-          body: 'You have mastered all 21 skills to Level 100!',
+          body: 'You have mastered all 22 skills to Level 100!',
           tone: 'gold',
           spriteKey: 'item_cape',
         });
@@ -818,7 +896,7 @@ export function refreshMetaLevels(state: GameState): void {
   });
 }
 
-export function consumeEquippedPotionCharge(state: GameState): void {
+export function consumeEquippedPotionCharge(state: GameState, ev?: TickEvents): void {
   const potId = state.equipmentSets[state.activeEquipmentSet].potion;
   if (!potId) return;
   const cur = state.activePotionCharges[potId] ?? 0;
@@ -829,14 +907,17 @@ export function consumeEquippedPotionCharge(state: GameState): void {
       const canRestock = hasAutoPot && state.autoRestockPotionEnabled !== false;
       const nextCharges = Math.round((ITEMS[potId]?.potionCharges ?? 25) * (hasAutoPot ? 1.25 : 1));
       if (canRestock && (state.bank[potId] ?? 0) > 0) {
-        consumeItemFromBank(state, potId, 1);
+        consumeItemFromBank(state, potId, 1, ev);
         state.activePotionCharges[potId] = nextCharges;
       } else if (canRestock && (state.inventory?.[potId] ?? 0) > 0) {
         state.inventory[potId] -= 1;
         if (state.inventory[potId] <= 0) delete state.inventory[potId];
+        if (ev) ev.itemsConsumed[potId] = (ev.itemsConsumed[potId] ?? 0) + 1;
         state.activePotionCharges[potId] = nextCharges;
       } else {
-        state.equipmentSets[state.activeEquipmentSet].potion = null;
+        for (const eq of state.equipmentSets) {
+          if (eq.potion === potId) eq.potion = null;
+        }
       }
     }
   }
@@ -903,7 +984,12 @@ export function autoEquipMatchingPet(
     }
   }
   if (match && state.activePetId !== match.id) {
+    const prevActive = state.activePetId;
     state.activePetId = match.id;
+    // Prevent R3+ secondaryPetId collision from silently disabling the 2nd pet slot!
+    if (state.secondaryPetId === match.id) {
+      state.secondaryPetId = prevActive && prevActive !== match.id ? prevActive : null;
+    }
     return match.name;
   }
   return null;
@@ -1001,34 +1087,53 @@ export function tickCultivatingPlots(
   const replantRank = state.qolUpgrades.qol_auto_replant ?? 0;
   for (const plot of state.cultivatingPlots) {
     if (!plot.unlocked) continue;
-    if (plot.seedId) {
-      if (!plot.ready) {
-        plot.elapsedMs += dtMs * mods.farmSpeedMult;
-        if (plot.elapsedMs >= plot.growTimeMs) {
-          plot.elapsedMs = plot.growTimeMs;
-          plot.ready = true;
+    let remainingMs = dtMs;
+    let cycles = 0;
+    while (remainingMs > 0 && cycles < 200) {
+      cycles += 1;
+      if (!plot.seedId) {
+        if (state.autoReplantEnabled && replantRank >= 2 && state.autoPlantEmptyEnabled !== false) {
+          const nextSeedId = pickAutoPlantSeedId(state, plot.plotType);
+          if (nextSeedId && consumeOwnedItem(state, nextSeedId, 1, ev)) {
+            const seed = ITEMS[nextSeedId];
+            plot.seedId = nextSeedId;
+            plot.plantedAt = Date.now();
+            plot.elapsedMs = 0;
+            plot.growTimeMs = seed?.growTimeMs ?? 60_000;
+            plot.ready = false;
+            plot.compostApplied = false;
+            tryAutoApplyCompost(state, plot);
+          } else {
+            break;
+          }
+        } else {
+          break;
         }
       }
-      if (plot.ready && state.autoReplantEnabled) {
-        harvestPlotInternal(state, plot, mods, ev, rng, true);
+      if (plot.seedId && plot.ready) {
+        if (state.autoReplantEnabled) {
+          harvestPlotInternal(state, plot, mods, ev, rng, true);
+          continue;
+        }
+        break;
       }
-    }
-    if (
-      !plot.seedId &&
-      state.autoReplantEnabled &&
-      replantRank >= 2 &&
-      state.autoPlantEmptyEnabled !== false
-    ) {
-      const nextSeedId = pickAutoPlantSeedId(state, plot.plotType);
-      if (nextSeedId && consumeOwnedItem(state, nextSeedId, 1)) {
-        const seed = ITEMS[nextSeedId];
-        plot.seedId = nextSeedId;
-        plot.plantedAt = Date.now();
-        plot.elapsedMs = 0;
-        plot.growTimeMs = seed?.growTimeMs ?? 60_000;
-        plot.ready = false;
-        plot.compostApplied = false;
-        tryAutoApplyCompost(state, plot);
+      if (plot.seedId && !plot.ready) {
+        const effSpeed = Math.max(0.1, mods.farmSpeedMult);
+        const needGrow = Math.max(0, plot.growTimeMs - plot.elapsedMs);
+        const needRealMs = needGrow / effSpeed;
+        if (remainingMs >= needRealMs) {
+          plot.elapsedMs = plot.growTimeMs;
+          plot.ready = true;
+          remainingMs -= needRealMs;
+          if (state.autoReplantEnabled) {
+            harvestPlotInternal(state, plot, mods, ev, rng, true);
+            continue;
+          }
+          break;
+        } else {
+          plot.elapsedMs += remainingMs * effSpeed;
+          remainingMs = 0;
+        }
       }
     }
   }
@@ -1066,7 +1171,7 @@ export function harvestPlotInternal(
   plot.elapsedMs = 0;
   plot.compostApplied = false;
 
-  if (replant && getOwnedQty(state, prevSeed) > 0 && consumeOwnedItem(state, prevSeed, 1)) {
+  if (replant && getOwnedQty(state, prevSeed) > 0 && consumeOwnedItem(state, prevSeed, 1, ev)) {
     plot.seedId = prevSeed;
     plot.plantedAt = Date.now();
     plot.growTimeMs = seed.growTimeMs ?? 60_000;
@@ -1083,15 +1188,23 @@ export function hasIngredients(state: GameState, inputs?: Array<{ itemId: string
   return inputs.every((inp) => getOwnedQty(state, inp.itemId) >= inp.qty);
 }
 
+export function isGearCraftAction(action: ActionDef): boolean {
+  if (!ARTISAN_SKILL_IDS.has(action.skillId)) return false;
+  return action.outputs.some((o) => {
+    const it = ITEMS[o.itemId];
+    return Boolean(it?.slot && it.kind !== 'potion');
+  });
+}
+
 export interface EffectiveActionStats {
   intervalMs: number;
   xpPerAction: number;
   xpPerHour: number;
-  preservationChance: number;
+  masterworkChance: number;
   doublingChance: number;
   doublingCap: number;
   isArtisan: boolean;
-  effectiveInputMult: number;
+  isGearCraft: boolean;
   expectedOutputMult: number;
   bonfireBonusPct: number;
   bonfireAddMinutes: number;
@@ -1105,15 +1218,18 @@ export function getEffectiveActionStats(
 ): EffectiveActionStats {
   const skillId = action.skillId;
   const intervalMs = Math.max(ACTION_MIN_INTERVAL_MS, Math.floor(action.baseIntervalMs * mods.intervalMult(skillId)));
-  const xpPerAction = Math.floor(action.xp * mods.skillXpMult(skillId));
-  const xpPerHour = Math.round((xpPerAction / intervalMs) * 3_600_000);
-  const preservationChance = mods.preservationChance(skillId);
-  const doublingChance = mods.doublingChance(skillId);
-  const doublingCap = getDoublingCapForSkill(skillId);
   const isArtisan = ARTISAN_SKILL_IDS.has(skillId);
-  const effectiveInputMult = action.inputs && action.inputs.length > 0 ? Math.max(0, 1 - preservationChance) : 0;
+  const isGearCraft = isGearCraftAction(action);
+  const masterworkChance = isArtisan ? mods.masterworkChance(skillId) : 0;
+  const xpPerAction = Math.floor(action.xp * mods.skillXpMult(skillId));
+  const avgXpPerAction = xpPerAction * (1 + masterworkChance * 0.3);
+  const xpPerHour = Math.round((avgXpPerAction / intervalMs) * 3_600_000);
+  const doublingCap = isGearCraft ? 0 : getDoublingCapForSkill(skillId);
+  const doublingChance = isGearCraft ? 0 : Math.min(doublingCap, mods.doublingChance(skillId));
   let expectedOutputMult: number;
-  if (isArtisan) {
+  if (isGearCraft) {
+    expectedOutputMult = 1;
+  } else if (isArtisan) {
     expectedOutputMult = 1 + doublingChance + 0.03 * (1 - doublingChance);
   } else if (doublingChance >= 1) {
     const pTriple = doublingChance - 1;
@@ -1129,11 +1245,11 @@ export function getEffectiveActionStats(
     intervalMs,
     xpPerAction,
     xpPerHour,
-    preservationChance,
+    masterworkChance,
     doublingChance,
     doublingCap,
     isArtisan,
-    effectiveInputMult,
+    isGearCraft,
     expectedOutputMult,
     bonfireBonusPct,
     bonfireAddMinutes,
@@ -1209,19 +1325,25 @@ function runSingleStandardAction(
     }
   }
 
-  const presChance = mods.preservationChance(skillId);
-  const preserved = action.inputs && action.inputs.length > 0 && rng() < presChance;
-  if (action.inputs && !preserved) {
+  // Preservation removed: every craft strictly consumes 100% of its inputs!
+  if (action.inputs && action.inputs.length > 0) {
     for (const inp of action.inputs) {
       consumeOwnedItem(state, inp.itemId, inp.qty, ev);
     }
   }
 
   const isArtisan = ARTISAN_SKILL_IDS.has(skillId);
-  const rawDouble = Math.max(0, Math.min(getDoublingCapForSkill(skillId), mods.doublingChance(skillId)));
+  const gearCraft = isGearCraftAction(action);
+  const mwChance = isArtisan ? mods.masterworkChance(skillId) : 0;
+  const isMasterwork = mwChance > 0 && rng() < mwChance;
+
+  // Consumable/bar/essence Artisan crafts cap doubling at 35%; gear crafts never double (use Masterwork instead!)
+  const rawDouble = gearCraft
+    ? 0
+    : Math.max(0, Math.min(isArtisan ? ARTISAN_DOUBLING_CAP : getDoublingCapForSkill(skillId), mods.doublingChance(skillId)));
   let qtyMult = rawDouble >= 1 ? (rng() < rawDouble - 1 ? 3 : 2) : (rng() < rawDouble ? 2 : 1);
-  // Critical Gather / Artisan Jackpot (3% chance → ×2 on Artisan, ×3 on Gathering!)
-  if (rng() < 0.03) {
+  // Critical Gather / Artisan Jackpot (3% chance → ×2 on non-gear Artisan, ×3 on Gathering; skipped on gear crafts!)
+  if (!gearCraft && rng() < 0.03) {
     if (isArtisan) {
       if (qtyMult < 2) {
         qtyMult = 2;
@@ -1254,24 +1376,67 @@ function runSingleStandardAction(
     const outItem = ITEMS[out.itemId];
     if (canBeShiny(outItem)) {
       const total = out.qty * qtyMult;
+      const craftShinyBase = 0.012 * (1 + mwChance * 1.5) * (isMasterwork ? 1.35 : 1);
       for (let i = 0; i < total; i++) {
-        const finalId = rollShinyItemId(state, out.itemId, 0.012, mods, rng, ev, 'Emberforged Craft');
-        if (!tryAutoHandleLootDrop(state, finalId, 1, rng, ev, skillDest, true).handled) {
+        const finalId = rollShinyItemId(state, out.itemId, craftShinyBase, mods, rng, ev, isMasterwork ? 'Masterwork Craft' : 'Emberforged Craft');
+        if (isMasterwork) {
+          const mwRank = rng() < 0.15 ? 3 : rng() < 0.45 ? 2 : 1;
+          const cappedRank = Math.min(mods.maxRefinementRank, mwRank);
+          if (cappedRank > (state.itemRefinement[finalId] ?? 0)) {
+            state.itemRefinement[finalId] = cappedRank;
+          }
+          ev.sounds.push('chest');
+          ev.logEntries.push({
+            category: 'skilling',
+            title: `✨ Masterwork: ${ITEMS[finalId]?.name ?? finalId} (+${cappedRank})`,
+            body: `Pre-refined Forge rank +30% XP & 2× Frenzy charge`,
+            tone: 'gold',
+            spriteKey: ITEMS[finalId]?.spriteKey ?? action.spriteKey,
+          });
+        }
+        if (!tryAutoHandleLootDrop(state, finalId, 1, rng, ev, skillDest, true, mods).handled) {
           if (skillDest === 'bank') addItemToBank(state, finalId, 1, ev);
           else addItemToInventory(state, finalId, 1, ev);
         }
       }
     } else {
       addItemOrAutoOpenChest(state, out.itemId, out.qty * qtyMult, mods, rng, ev, skillDest, true);
+      if (isMasterwork && outItem?.kind === 'potion') {
+        addItemOrAutoOpenChest(state, out.itemId, 1, mods, rng, ev, skillDest, true);
+        if (state.activeTask) state.activeTask.itemsGainedSession += 1;
+        ev.logEntries.push({
+          category: 'skilling',
+          title: `✨ Masterwork Brew: ${outItem.name}`,
+          body: `+1 bonus bottle, +30% XP & 2× Frenzy charge`,
+          tone: 'emerald',
+          spriteKey: outItem.spriteKey,
+        });
+      }
     }
     if (state.activeTask) state.activeTask.itemsGainedSession += out.qty * qtyMult;
   }
 
+  if (action.artisanThreadsOut && action.artisanThreadsOut > 0) {
+    const tGain = action.artisanThreadsOut * qtyMult;
+    state.artisanThreads = (state.artisanThreads ?? 0) + tGain;
+    if (state.activeTask) state.activeTask.itemsGainedSession += tGain;
+    ev.logEntries.push({
+      category: 'skilling',
+      title: `Wove ${tGain}× Artisan Thread`,
+      body: `From ${action.name}`,
+      tone: 'violet',
+      spriteKey: action.spriteKey,
+    });
+  }
+
   if (action.bonusOutputs) {
     for (const bonus of action.bonusOutputs) {
-      if (rng() < Math.min(0.95, bonus.chance * mods.dropRateMult)) {
+      const bItem = ITEMS[bonus.itemId];
+      const effChance = bItem?.kind === 'chest'
+        ? getEffectiveChestDropChance(bonus.chance, mods.dropRateMult)
+        : Math.min(0.95, bonus.chance * mods.dropRateMult);
+      if (rng() < effChance) {
         addItemOrAutoOpenChest(state, bonus.itemId, bonus.qty, mods, rng, ev, skillDest);
-        const bItem = ITEMS[bonus.itemId];
         if (bItem) {
           ev.logEntries.push({
             category: 'drop',
@@ -1311,12 +1476,18 @@ function runSingleStandardAction(
   if (skillId === 'firemaking' && action.bonfireDurationMs && action.bonfireXpBonusPct) {
     const masterBonus = state.skills.firemaking.level >= 100 ? 5 : 0;
     const bonus = action.bonfireXpBonusPct + masterBonus;
-    if (bonus >= state.bonfireBonusPct) {
+    const durAdd = Math.floor(action.bonfireDurationMs * (isMasterwork ? 1.25 : 1));
+    if (bonus === state.bonfireBonusPct) {
+      state.bonfireRemainingMs = Math.min(BONFIRE_MAX_DURATION_MS, state.bonfireRemainingMs + durAdd);
+    } else if (bonus > state.bonfireBonusPct) {
+      // Scale down weaker bonfire time proportionally so low-tier logs cannot charge a full 2h top-tier bonfire
+      const scaledPrev = state.bonfireBonusPct > 0
+        ? Math.floor(state.bonfireRemainingMs * (state.bonfireBonusPct / bonus))
+        : 0;
       state.bonfireBonusPct = bonus;
-      state.bonfireRemainingMs = Math.min(BONFIRE_MAX_DURATION_MS, state.bonfireRemainingMs + action.bonfireDurationMs);
-    } else {
-      state.bonfireRemainingMs = Math.min(BONFIRE_MAX_DURATION_MS, state.bonfireRemainingMs + Math.floor(action.bonfireDurationMs * 0.5));
+      state.bonfireRemainingMs = Math.min(BONFIRE_MAX_DURATION_MS, scaledPrev + durAdd);
     }
+    // Lower-tier logs never extend a higher-tier bonfire timer
   }
 
   if (skillId === 'mining' && action.veinMaxHp && state.skills.mining.level < MAX_SKILL_LEVEL) {
@@ -1330,7 +1501,7 @@ function runSingleStandardAction(
     }
   }
 
-  const xpGain = Math.floor(action.xp * mods.skillXpMult(skillId));
+  const xpGain = Math.floor(action.xp * mods.skillXpMult(skillId) * (isMasterwork ? 1.3 : 1));
   addSkillXp(state, skillId, xpGain, ev);
   if (state.activeTask) state.activeTask.xpGainedSession += xpGain;
   grantPetBondXp(state, 2, ev);
@@ -1338,7 +1509,7 @@ function runSingleStandardAction(
   // Drain active Skilling Blessings & grant Blessings XP!
   if (state.prayerPoints > 0 && state.activePrayers.length > 0) {
     let skDrain = 0;
-    for (const pid of state.activePrayers) {
+    for (const pid of state.activePrayers.slice(0, getMaxActivePrayers(state))) {
       const pr = PRAYERS_BY_ID[pid];
       if (pr?.category === 'skilling' && pr.costPerSkillAction) {
         skDrain += pr.costPerSkillAction;
@@ -1356,7 +1527,14 @@ function runSingleStandardAction(
     if (!state.challengeStats) state.challengeStats = {};
     state.challengeStats.asceticActions = (state.challengeStats.asceticActions ?? 0) + 1;
   }
-  if (skillId === 'smithing' || skillId === 'cooking' || skillId === 'fletching' || skillId === 'crafting' || skillId === 'alchemy') {
+  if (
+    skillId === 'smithing' ||
+    skillId === 'cooking' ||
+    skillId === 'fletching' ||
+    skillId === 'crafting' ||
+    skillId === 'alchemy' ||
+    skillId === 'salvaging'
+  ) {
     state.totalCrafts += 1;
   }
 
@@ -1369,14 +1547,14 @@ function runSingleStandardAction(
     advanceContracts(state, action.category === 'Smelting' ? 'smelt' : 'craft', 1);
   } else if (skillId === 'thieving') {
     advanceContracts(state, 'steal', 1);
-  } else if (skillId === 'fletching' || skillId === 'crafting' || skillId === 'alchemy') {
+  } else if (skillId === 'fletching' || skillId === 'crafting' || skillId === 'alchemy' || skillId === 'salvaging') {
     advanceContracts(state, 'craft', 1);
   }
 
   // Golden Frenzy Surge Meter (accelerated by Kinetic Catalyst & Chrono Surge Echo; disabled in Ascetic Rush!)
   if (!mods.disableFrenzy && state.frenzyRemainingMs <= 0) {
     const echoMult = mods.activeEchoes?.has('echo_chrono_surge') ? 1.35 : 1;
-    const chargeGain = Math.round(3.5 * (1 + (state.qolUpgrades.qol_frenzy_charge ?? 0) * 0.2) * echoMult * 10) / 10;
+    const chargeGain = Math.round(3.5 * (isMasterwork ? 2 : 1) * (1 + (state.qolUpgrades.qol_frenzy_charge ?? 0) * 0.2) * echoMult * 10) / 10;
     state.surgeCharge = Math.min(100, Math.round(((state.surgeCharge ?? 0) + chargeGain) * 10) / 10);
     if (state.surgeCharge >= 100) {
       state.surgeCharge = 0;
@@ -1402,7 +1580,7 @@ function runSingleStandardAction(
     const roll = rng();
     const bonusItem =
       roll < 0.26 ? 'mat_refine_stone'
-      : roll < 0.36 ? (state.metaCombatLevel >= 50 ? 'chest_ashen' : state.metaCombatLevel >= 22 ? 'chest_crypt' : 'chest_wood')
+      : roll < 0.31 ? (state.metaCombatLevel >= 50 ? 'chest_ashen' : state.metaCombatLevel >= 22 ? 'chest_crypt' : 'chest_wood')
       : roll < 0.72 ? 'mat_emerald'
       : 'mat_ruby';
     addItemOrAutoOpenChest(state, bonusItem, 1, mods, rng, ev, skillDest);
@@ -1437,12 +1615,26 @@ export function tickSkillTask(
   ev: TickEvents,
   rng: () => number,
 ): void {
+  const frenzyWasActive = state.frenzyRemainingMs > 0;
+  try {
+    tickSkillTaskBody(state, dtMs, mods, ev, rng);
+  } finally {
+    if (frenzyWasActive && state.frenzyRemainingMs > 0) {
+      state.frenzyRemainingMs = Math.max(0, state.frenzyRemainingMs - dtMs);
+    }
+  }
+}
+
+function tickSkillTaskBody(
+  state: GameState,
+  dtMs: number,
+  mods: ComputedModifiers,
+  ev: TickEvents,
+  rng: () => number,
+): void {
   if (state.bonfireRemainingMs > 0) {
     state.bonfireRemainingMs = Math.max(0, state.bonfireRemainingMs - dtMs);
     if (state.bonfireRemainingMs === 0) state.bonfireBonusPct = 0;
-  }
-  if (state.frenzyRemainingMs > 0) {
-    state.frenzyRemainingMs = Math.max(0, state.frenzyRemainingMs - dtMs);
   }
   if (state.activeBlessing && state.activeBlessing.remainingMs > 0) {
     state.activeBlessing.remainingMs = Math.max(0, state.activeBlessing.remainingMs - dtMs);
@@ -1466,7 +1658,7 @@ export function tickSkillTask(
     state.activeTask?.skillId !== 'agility' &&
     state.currentHp > 0 &&
     state.currentHp < mods.maxHp &&
-    dtMs >= 100
+    dtMs > 0
   ) {
     const regen = Math.max(1, Math.floor(mods.maxHp * 0.015 * (dtMs / 1000)));
     state.currentHp = Math.min(mods.maxHp, state.currentHp + regen);
@@ -1485,8 +1677,143 @@ export function tickSkillTask(
     const interval = Math.max(700, Math.floor(trial.baseIntervalMs * mods.intervalMult('agility')));
     task.progressMs += dtMs;
     while (task.progressMs >= interval) {
+      if (!state.activeTask) break;
       task.progressMs -= interval;
       resolveAgilityTrialRun(state, trial.id, mods, ev, rng);
+      if (!state.activeTask) break;
+    }
+    return;
+  }
+
+  // ACTIVE DISASSEMBLY QUEUE & AUTO-DISASSEMBLE SPARE GEAR (100% Salvaging XP, Ember Dust + Stones/Crystals + small Gold — NEVER preserved!)
+  const isAutoSpare = task.skillId === 'salvaging' && task.actionId === AUTO_DISASSEMBLE_SPARE_ACTION_ID;
+  if (task.skillId === 'salvaging' && (isAutoSpare || task.actionId.startsWith(DISASSEMBLE_ACTION_PREFIX))) {
+    const pickTargetId = () => (isAutoSpare ? findNextSpareGearToDisassemble(state) : parseDisassembleActionId(task.actionId));
+    let disItemId = pickTargetId();
+    let disItem = disItemId ? ITEMS[disItemId] : null;
+    if (!disItemId || !disItem || !isSalvageableItem(disItem) || state.lockedItems?.[disItemId] || getOwnedQty(state, disItemId) <= 0) {
+      task.progressMs = 0;
+      state.activeTask = null;
+      if (isAutoSpare) {
+        ev.notifications.push({
+          title: 'Auto-Disassembly Complete',
+          body: 'All unlocked spare gear has been dismantled into Ember Dust!',
+          tone: 'emerald',
+          spriteKey: 'skill_salvaging',
+        });
+      }
+      return;
+    }
+    const { mastery, extraMatPct, extraUpgChance } = getSalvageBonuses(state, mods);
+    const skillDest: 'bank' | 'inventory' =
+      state.autoBankSkillingEnabled && (state.qolUpgrades.qol_auto_bank_skill ?? 0) >= 1
+        ? 'bank'
+        : 'inventory';
+    task.progressMs += dtMs;
+    while (true) {
+      disItemId = pickTargetId();
+      disItem = disItemId ? ITEMS[disItemId] : null;
+      if (!disItemId || !disItem || !isSalvageableItem(disItem) || state.lockedItems?.[disItemId] || getOwnedQty(state, disItemId) <= 0) {
+        task.progressMs = 0;
+        state.activeTask = null;
+        ev.notifications.push({
+          title: isAutoSpare ? 'Auto-Disassembly Complete' : 'Disassembly Complete',
+          body: isAutoSpare ? 'All unlocked spare gear dismantled into Ember Dust!' : 'Finished dismantling stack.',
+          tone: 'emerald',
+          spriteKey: 'skill_salvaging',
+        });
+        return;
+      }
+      const preview = getSalvagePreview(disItemId, mastery, extraMatPct, extraUpgChance);
+      const interval = getActionIntervalMs('salvaging', preview.disassembleIntervalMs, mods);
+      if (task.progressMs < interval) break;
+      task.progressMs -= interval;
+      // Consume 1 unit strictly without preservation (prevents any gear duplication!)
+      if ((state.inventory?.[disItemId] ?? 0) > 0) {
+        state.inventory[disItemId] -= 1;
+        if (state.inventory[disItemId] <= 0) delete state.inventory[disItemId];
+        ev.itemsConsumed[disItemId] = (ev.itemsConsumed[disItemId] ?? 0) + 1;
+      } else {
+        consumeItemFromBank(state, disItemId, 1, ev);
+      }
+      const remQty = getOwnedQty(state, disItemId);
+      if (remQty <= 0) {
+        for (const eq of state.equipmentSets) {
+          for (const slot of Object.keys(eq) as EquipmentSlot[]) {
+            if (eq[slot] === disItemId) eq[slot] = null;
+          }
+        }
+      } else if (remQty === 1) {
+        for (const eq of state.equipmentSets) {
+          if (eq.ring === disItemId && eq.ring2 === disItemId) eq.ring2 = null;
+        }
+      }
+      const res = rollSalvageResult(disItemId, 1, mastery, rng, extraMatPct, extraUpgChance);
+      for (const [mid, mq] of Object.entries(res.items)) {
+        if (mq <= 0) continue;
+        if (skillDest === 'bank') addItemToBank(state, mid, mq, ev);
+        else addItemToInventory(state, mid, mq, ev);
+        if (state.activeTask) state.activeTask.itemsGainedSession += mq;
+      }
+      if (res.gold > 0) {
+        state.gold += res.gold;
+        state.totalGoldEarned += res.gold;
+        ev.goldGained += res.gold;
+      }
+      if (res.threads > 0) {
+        state.artisanThreads = (state.artisanThreads ?? 0) + res.threads;
+      }
+      const xpGain = Math.max(1, Math.floor(res.xpBase * mods.skillXpMult('salvaging')));
+      addSkillXp(state, 'salvaging', xpGain, ev);
+      if (state.activeTask) state.activeTask.xpGainedSession += xpGain;
+      state.totalItemsSalvaged = (state.totalItemsSalvaged ?? 0) + 1;
+      state.totalActionsCompleted += 1;
+      state.totalCrafts += 1;
+      advanceContracts(state, 'craft', 1);
+      grantPetBondXp(state, 2, ev);
+      // Drain active Skilling Blessings & grant Blessings XP!
+      if (state.prayerPoints > 0 && state.activePrayers.length > 0) {
+        let skDrain = 0;
+        for (const pid of state.activePrayers.slice(0, getMaxActivePrayers(state))) {
+          const pr = PRAYERS_BY_ID[pid];
+          if (pr?.category === 'skilling' && pr.costPerSkillAction) skDrain += pr.costPerSkillAction;
+        }
+        if (skDrain > 0) {
+          const actual = Math.min(state.prayerPoints, Math.max(0.2, skDrain * mods.prayerCostMult));
+          state.prayerPoints = Math.max(0, state.prayerPoints - actual);
+          addSkillXp(state, 'prayer', Math.max(1, Math.floor(actual * 4.5 * mods.skillXpMult('prayer'))), ev);
+        }
+      }
+      // Golden Frenzy charge
+      if (!mods.disableFrenzy && state.frenzyRemainingMs <= 0) {
+        const echoMult = mods.activeEchoes?.has('echo_chrono_surge') ? 1.35 : 1;
+        const chargeGain = Math.round(3.5 * (1 + (state.qolUpgrades.qol_frenzy_charge ?? 0) * 0.2) * echoMult * 10) / 10;
+        state.surgeCharge = Math.min(100, Math.round(((state.surgeCharge ?? 0) + chargeGain) * 10) / 10);
+        if (state.surgeCharge >= 100) {
+          state.surgeCharge = 0;
+          state.frenzyRemainingMs = mods.frenzyDurationMs;
+          ev.sounds.push('levelup');
+          ev.notifications.push({
+            title: '⚡ GOLDEN FRENZY!',
+            body: `${Math.round(mods.frenzyDurationMs / 1000)}s: ${formatFrenzySummary()}`,
+            tone: 'gold',
+            spriteKey: 'skill_firemaking',
+          });
+        }
+      }
+      consumeEquippedPotionCharge(state);
+      rollPetDrop(state, 'skill', mods, ev, rng, { skillId: 'salvaging' });
+      if (!isAutoSpare && getOwnedQty(state, disItemId) <= 0) {
+        task.progressMs = 0;
+        state.activeTask = null;
+        ev.notifications.push({
+          title: 'Disassembly Complete',
+          body: `Finished dismantling ${disItem.name}.`,
+          tone: 'emerald',
+          spriteKey: disItem.spriteKey,
+        });
+        return;
+      }
     }
     return;
   }
@@ -1498,9 +1825,21 @@ export function tickSkillTask(
   }
   const interval = getActionIntervalMs(task.skillId, primaryAction.baseIntervalMs, mods);
 
-  if (!(task.skillId === 'mining' && (state.miningOreRespawnMs[task.actionId] ?? 0) > 0)) {
-    task.progressMs += dtMs;
+  const initialRespawn = task.skillId === 'mining' ? (state.miningOreRespawnMs[task.actionId] ?? 0) : 0;
+  let availableDt = dtMs;
+  if (initialRespawn > 0) {
+    if (availableDt >= initialRespawn) {
+      availableDt -= initialRespawn;
+      state.miningOreRespawnMs[task.actionId] = 0;
+    } else {
+      state.miningOreRespawnMs[task.actionId] = initialRespawn - availableDt;
+      availableDt = 0;
+    }
+  }
+  if (availableDt > 0) {
+    task.progressMs += availableDt;
     while (task.progressMs >= interval) {
+      if (!state.activeTask) break;
       if (!hasIngredients(state, primaryAction.inputs)) {
         task.progressMs = 0;
         state.activeTask = null;
@@ -1513,9 +1852,17 @@ export function tickSkillTask(
       }
       task.progressMs -= interval;
       runSingleStandardAction(state, task.skillId, task.actionId, mods, ev, rng);
+      if (!state.activeTask) break;
       if (task.skillId === 'mining' && (state.miningOreRespawnMs[task.actionId] ?? 0) > 0) {
-        task.progressMs = 0;
-        break;
+        const resp = state.miningOreRespawnMs[task.actionId] ?? 0;
+        if (task.progressMs >= resp) {
+          task.progressMs -= resp;
+          state.miningOreRespawnMs[task.actionId] = 0;
+        } else {
+          state.miningOreRespawnMs[task.actionId] = resp - task.progressMs;
+          task.progressMs = 0;
+          break;
+        }
       }
     }
   }
@@ -1572,7 +1919,7 @@ export function resolveAgilityTrialRun(
       state.autoBankSkillingEnabled && (state.qolUpgrades.qol_auto_bank_skill ?? 0) >= 1
         ? 'bank'
         : 'inventory';
-    if (rng() < Math.min(0.65, trial.chestChance * stCfg.lootMult * mods.dropRateMult)) {
+    if (rng() < getEffectiveChestDropChance(trial.chestChance, mods.dropRateMult, { extraMult: stCfg.lootMult })) {
       addItemOrAutoOpenChest(state, trial.chestId, 1, mods, rng, ev, agilDest);
     }
     if (state.agilityStance === 'reckless' && rng() < 0.05) {
@@ -1596,6 +1943,20 @@ export function resolveAgilityTrialRun(
         });
       }
     }
+    grantPetBondXp(state, 2, ev);
+    if (state.prayerPoints > 0 && state.activePrayers.length > 0) {
+      let skDrain = 0;
+      for (const pid of state.activePrayers.slice(0, getMaxActivePrayers(state))) {
+        const pr = PRAYERS_BY_ID[pid];
+        if (pr?.category === 'skilling' && pr.costPerSkillAction) skDrain += pr.costPerSkillAction;
+      }
+      if (skDrain > 0) {
+        const actual = Math.min(state.prayerPoints, Math.max(0.2, skDrain * mods.prayerCostMult));
+        state.prayerPoints = Math.max(0, state.prayerPoints - actual);
+        addSkillXp(state, 'prayer', Math.max(1, Math.floor(actual * 4.5 * mods.skillXpMult('prayer'))), ev);
+      }
+    }
+    consumeEquippedPotionCharge(state, ev);
     rollPetDrop(state, 'skill', mods, ev, rng, { skillId: 'agility' });
     return true;
   }

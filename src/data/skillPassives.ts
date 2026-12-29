@@ -90,6 +90,13 @@ export function getSkillPassiveSummary(state: GameState, skillId: SkillId): Skil
       liveBadges.push(state.bonfireBonusPct > 0 ? `Active Bonfire: +${state.bonfireBonusPct}% Global XP` : 'Kindle logs for Global XP Bonfires');
       scalingNote = 'Higher-tier logs fuel stronger Global XP Bonfires (up to +20% XP, +25% at Lv 100).';
       break;
+    case 'salvaging':
+      liveBadges.push(
+        `+${(lv * 0.5).toFixed(1)}% Ember Dust Yield`,
+        `+${(lv * 0.1).toFixed(1)}% Stone/Crystal Odds`,
+      );
+      scalingNote = 'Every level boosts Ember Dust yield (+0.5%/lv) & Upgrade Stone/Crystal odds (+0.1%/lv), and unlocks Ember Workbench recipes. Disassemble gives 100% XP; Instant/Auto-Salvage gives 40% XP.';
+      break;
     default: {
       liveBadges.push(
         lv >= 100 ? 'Lv 100 Master Perk Active!' : `${100 - lv} lv to Master Perk`,

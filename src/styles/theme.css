@@ -885,9 +885,9 @@ dialog.thornkeep-dialog {
   border: 1px solid var(--border-gold);
   border-radius: var(--radius-lg);
   padding: 18px 20px;
-  max-width: min(640px, calc(94vw / var(--ui-scale, 1)));
-  width: calc(94vw / var(--ui-scale, 1));
-  max-height: calc(86vh / var(--ui-scale, 1));
+  max-width: min(640px, 94vw);
+  width: 94vw;
+  max-height: 86vh;
   overflow-y: auto;
   margin: auto;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.8);
@@ -2045,7 +2045,7 @@ dialog.thornkeep-dialog::backdrop {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  max-height: calc(68vh / var(--ui-scale, 1));
+  max-height: 68vh;
   overflow-y: auto;
   padding: 8px 10px;
   border-radius: 8px;
