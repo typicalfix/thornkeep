@@ -3,6 +3,7 @@ import { ChevronDown, ChevronRight, Pin, Search, X } from 'lucide-react';
 import { ALL_ITEMS, ITEMS } from '../data/items';
 import { CHALLENGES, getChallengeProgress } from '../data/rebirthMechanics';
 import { canAwakenPet } from '../data/petSystems';
+import { countClaimableTavernBounties, getMerchantWindow } from '../data/tavernSystems';
 import { getQuestProgress, isQuestAvailableForRebirth, PETS, QUESTS } from '../data/realmSystems';
 import { SKILLS, SKILLS_BY_CATEGORY } from '../data/skills';
 import { getMaxActivePrayers } from '../data/supportSystems';
@@ -80,7 +81,19 @@ export const Sidebar: React.FC = React.memo(() => {
     { id: 'home', label: 'Overview', sprite: 'app_icon', tip: 'Summary dashboard, alerts, and next recommended steps (H)' },
     { id: 'combat', label: 'Combat Zones', sprite: 'skill_attack', tip: 'Fight monsters, complete Bounties, and use Combat Blessings (C)', badge: state.activeCombat?.mode === 'zone' ? 'LIVE' : undefined, badgeClass: 'badge-safe' },
     { id: 'dungeons', label: 'Endless Dungeons', sprite: 'skill_slayer', tip: 'Climb infinite scaled floors with guardians and checkpoints', badge: state.activeCombat?.mode === 'dungeon' ? `F${state.activeCombat.dungeonFloor}` : undefined, badgeClass: 'badge-violet' },
-    { id: 'bosses', label: 'World Bosses', sprite: 'boss_morvane', tip: 'Challenge 2-phase mythic bosses for rare weapons & sets', badge: state.activeCombat?.mode === 'boss' ? 'LIVE' : undefined, badgeClass: 'badge-lethal' },
+    {
+      id: 'bosses',
+      label: 'World Bosses',
+      sprite: 'boss_morvane',
+      tip: 'Challenge 2-phase mythic bosses & Boss Rush Gauntlet for rare weapons & Sovereign Seals',
+      badge:
+        state.activeCombat?.mode === 'boss_rush'
+          ? `W${(state.activeCombat.bossRushIndex ?? 0) + 1}/${state.activeCombat.bossRushTotal ?? 6}`
+          : state.activeCombat?.mode === 'boss'
+            ? 'LIVE'
+            : undefined,
+      badgeClass: state.activeCombat?.mode === 'boss_rush' ? 'badge-violet' : 'badge-lethal',
+    },
     {
       id: 'bank',
       label: 'Bank & Gear',
@@ -98,6 +111,18 @@ export const Sidebar: React.FC = React.memo(() => {
       badgeClass: 'badge-gold',
     },
     { id: 'shop', label: 'Upgrade Shop', sprite: 'item_gold', tip: 'Buy permanent Gold QoL upgrades and Hunting Trophy relics' },
+    {
+      id: 'tavern',
+      label: 'Tavern & Caravan',
+      sprite: 'item_chest',
+      tip: 'Daily & Weekly Notice Board bounties plus the Traveling Merchant caravan',
+      badge: (() => {
+        const claims = countClaimableTavernBounties(state);
+        if (claims > 0) return `✓ ${claims}`;
+        return getMerchantWindow().isOpen ? 'OPEN' : undefined;
+      })(),
+      badgeClass: countClaimableTavernBounties(state) > 0 ? 'badge-gold' : 'badge-safe',
+    },
     { id: 'factions', label: 'Factions', sprite: 'sys_factions', tip: 'Swear an Oath to 1 of 4 Great Houses and earn permanent Rank passives' },
     { id: 'pets', label: 'Pets', sprite: 'pet_ember_fox', tip: 'Hatch Mystery Eggs, Awaken Bond-10 pets & fight beside companions', badge: petsBadge, badgeClass: petsBadgeClass },
     {

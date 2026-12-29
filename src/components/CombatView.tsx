@@ -18,6 +18,14 @@ import {
   Zap,
 } from 'lucide-react';
 import { COMBAT_ZONES, DUNGEONS, DUNGEONS_BY_ID, getWorldTierDef, MONSTERS, WORLD_BOSSES, WORLD_BOSSES_BY_ID, WORLD_TIERS } from '../data/combat';
+import {
+  BOSS_RUSH_MILESTONES,
+  BOSS_RUSH_TIERS,
+  canUnlockStylePerk,
+  COMBAT_STYLE_PERKS,
+  ELITE_AFFIXES_BY_ID,
+  hasStylePerk,
+} from '../data/endgameSystems';
 import { getGameModeBadge } from '../data/gameModes';
 import { getEquippedTitle } from '../data/titles';
 import { COMPANION_SKILL_INFO, formatCompanionSkillEffect, getBestiaryBonuses, getCompanionSkillPower, getDungeonFloorAffix } from '../data/progressionSystems';
@@ -92,6 +100,8 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
     startZoneCombat,
     startDungeon,
     startWorldBoss,
+    startBossRush,
+    unlockStylePerk,
     stopActivity,
     toggleCombatXpSkill,
     setEquipmentSet,
@@ -128,6 +138,8 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
       startZoneCombat: s.startZoneCombat,
       startDungeon: s.startDungeon,
       startWorldBoss: s.startWorldBoss,
+      startBossRush: s.startBossRush,
+      unlockStylePerk: s.unlockStylePerk,
       stopActivity: s.stopActivity,
       toggleCombatXpSkill: s.toggleCombatXpSkill,
       setEquipmentSet: s.setEquipmentSet,
@@ -176,6 +188,10 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
   const [showCombatPassives, setShowCombatPassives] = useState(false);
   const [showRouteRules, setShowRouteRules] = useState(false);
   const [webglFailed, setWebglFailed] = useState(false);
+  const [bossRushTier, setBossRushTier] = useState<'standard' | 'apex'>('standard');
+  const [hcConfirmTier, setHcConfirmTier] = useState<'standard' | 'apex' | null>(null);
+  const [phase2Banner, setPhase2Banner] = useState<{ key: number; phaseTwoName: string; enragePct: number } | null>(null);
+  const prevBossPhaseRef = useRef<{ enemyId: string; phase: 1 | 2 }>({ enemyId: '', phase: 1 });
   const dropDialogRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -192,6 +208,37 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
   const enemy = getActiveMonsterDef(state);
   const c = state.activeCombat;
 
+  useEffect(() => {
+    if (!enemy || !c) {
+      prevBossPhaseRef.current = { enemyId: '', phase: 1 };
+      setPhase2Banner(null);
+      return;
+    }
+    if (c.respawnTimerMs > 0) {
+      setPhase2Banner(null);
+      return;
+    }
+    let timer: number | undefined;
+    if (
+      enemy.isBoss &&
+      c.enemyPhase === 2 &&
+      prevBossPhaseRef.current.enemyId === enemy.id &&
+      prevBossPhaseRef.current.phase === 1
+    ) {
+      const enragePct = Math.round(((enemy.phaseTwoEnrageMult ?? 1.25) - 1) * 100);
+      setPhase2Banner({
+        key: Date.now(),
+        phaseTwoName: enemy.phaseTwoName ?? enemy.name,
+        enragePct,
+      });
+      timer = window.setTimeout(() => setPhase2Banner(null), 3200);
+    }
+    prevBossPhaseRef.current = { enemyId: enemy.id, phase: c.enemyPhase };
+    return () => {
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+  }, [enemy?.id, enemy?.isBoss, enemy?.phaseTwoName, enemy?.phaseTwoEnrageMult, c?.enemyPhase, c?.respawnTimerMs]);
+
   const gearStyle = getGearOutfitStyle(state.equipmentSets[state.activeEquipmentSet], state.combatStyle, ITEMS);
   const { portraitSrc: heroPortraitSrc, fighterSrc: heroFighterSrc } = useComposedHero(
     state.characterAppearance,
@@ -201,7 +248,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
 
   const backdrop = (() => {
     if (c?.mode === 'dungeon' && c.dungeonId) return DUNGEONS_BY_ID[c.dungeonId]?.backdrop;
-    if (c?.mode === 'boss' && c.bossId) return WORLD_BOSSES_BY_ID[c.bossId]?.backdrop;
+    if ((c?.mode === 'boss' || c?.mode === 'boss_rush') && c.bossId) return WORLD_BOSSES_BY_ID[c.bossId]?.backdrop;
     if (c?.zoneId) return COMBAT_ZONES.find((z) => z.id === c.zoneId)?.backdrop;
     return COMBAT_ZONES.find((z) => z.id === selectedZoneId)?.backdrop ?? './assets/sprites/backdrops/zone_woods.webp';
   })();
@@ -257,6 +304,20 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
       : `${enemyBaseFilter}${enemyPhaseGlow}`.trim() || undefined
     : undefined;
 
+  const phase2ArenaOverlay = (
+    <>
+      {Boolean(enemy?.isBoss && c?.enemyPhase === 2 && c.respawnTimerMs <= 0) && (
+        <div className="arena-phase2-vignette" aria-hidden="true" />
+      )}
+      {phase2Banner && (
+        <div key={phase2Banner.key} className="boss-phase2-callout" aria-live="polite">
+          <div className="boss-phase2-callout-eyebrow">⚡ PHASE II · ENRAGED · +{phase2Banner.enragePct}% DMG</div>
+          <div className="boss-phase2-callout-name">{phase2Banner.phaseTwoName}</div>
+        </div>
+      )}
+    </>
+  );
+
   return (
     <div>
       {/* Battle Stage (3D Animated WebGL Arena or Classic 2D Stage) */}
@@ -283,6 +344,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                       style: enemy.style,
                       isBoss: Boolean(enemy.isBoss),
                       isShiny: isEnemyShiny,
+                      isElite: Boolean(c.isEliteWanted),
                       phase: c.enemyPhase,
                       hpPct: c.enemyHp / Math.max(1, c.enemyMaxHp),
                     }
@@ -291,6 +353,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
               respawning={Boolean(c && c.respawnTimerMs > 0)}
               overdriveActive={Boolean(c && (c.combatOverdriveMs ?? 0) > 0)}
               frenzyActive={state.frenzyRemainingMs > 0}
+              weatherEnabled={state.settings.arenaWeatherEnabled !== false}
               lastHitSeq={c?.lastHitSeq ?? 0}
               lastSpecialSeq={c?.lastSpecialSeq ?? 0}
               lastHitCrit={Boolean(c?.lastHitCrit)}
@@ -299,11 +362,14 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
               lastDamageTaken={c?.lastDamageTaken ?? 0}
               lastHealSeq={c?.lastHealSeq ?? 0}
               lastPetEventSeq={c?.lastPetEventSeq ?? 0}
+              lastStylePerkSeq={c?.lastStylePerkSeq ?? 0}
+              lastStylePerkKind={c?.lastStylePerkKind}
               killsThisSession={c?.killsThisSession ?? 0}
               onWebGLError={() => setWebglFailed(true)}
             />
           </Suspense>
 
+          {phase2ArenaOverlay}
           {arenaToggleBtn}
 
           {/* Floating damage & heal popups positioned directly over 3D combatants */}
@@ -360,6 +426,16 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                     title={`+${Math.min(mods.maxKillStreak ?? 30, state.killStreak)}% Gold & +${Math.min((mods.maxKillStreak ?? 30) * 0.5, state.killStreak * 0.5).toFixed(1)}% Drop Rate`}
                   >
                     🔥 {state.killStreak} Streak
+                  </span>
+                )}
+                {(state.wantedContractRemainingMs ?? 0) > 0 && (
+                  <span className="badge badge-lethal tabular" style={{ fontSize: 11 }} title="Elite Wanted Mini-Boss spawn chance doubled!">
+                    ☠ 2× Wanted {Math.ceil((state.wantedContractRemainingMs ?? 0) / 60000)}m
+                  </span>
+                )}
+                {c?.mode === 'boss_rush' && (
+                  <span className="badge badge-violet tabular" style={{ fontSize: 11 }}>
+                    👑 Wave {(c.bossRushIndex ?? 0) + 1}/{c.bossRushTotal ?? 6} · 🍖 {c.bossRushFoodRemaining ?? 0} · +{c.bossRushSealsEarned ?? 0} Seals
                   </span>
                 )}
               </>
@@ -480,11 +556,30 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                     </span>
                     <span className="tabular" style={{ color: 'var(--gold)', flexShrink: 0 }}>Lv {enemy.combatLevel}</span>
                   </div>
-                  {(isEnemyShiny || c.mode === 'dungeon' || getBestiaryBonuses(state, enemy.id, Boolean(enemy.isBoss), c.bossId).tier > 0) && (
+                  {(isEnemyShiny || c.isEliteWanted || c.mode === 'dungeon' || getBestiaryBonuses(state, enemy.id, Boolean(enemy.isBoss), c.bossId).tier > 0) && (
                     <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 3 }}>
                       {isEnemyShiny && (
                         <span className="variant-badge-inline">✦ EMBERBORN · {enemyVariantStats.goldMult}×g</span>
                       )}
+                      {c.isEliteWanted && (
+                        <span className="badge badge-lethal" style={{ fontSize: 10 }}>
+                          ☠ WANTED
+                        </span>
+                      )}
+                      {c.isEliteWanted && (c.eliteAffixes ?? []).map((aid) => {
+                        const af = ELITE_AFFIXES_BY_ID[aid];
+                        if (!af) return null;
+                        return (
+                          <span
+                            key={aid}
+                            className="badge"
+                            style={{ fontSize: 10, color: af.color, borderColor: af.border, background: af.bg }}
+                            title={af.shortDesc}
+                          >
+                            {af.icon} {af.name}
+                          </span>
+                        );
+                      })}
                       {(() => {
                         const affix = c.mode === 'dungeon' ? getDungeonFloorAffix(c.dungeonId, c.dungeonFloor) : null;
                         const best = getBestiaryBonuses(state, enemy.id, Boolean(enemy.isBoss), c.bossId);
@@ -533,6 +628,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
         </div>
       ) : (
       <div className="battle-stage" style={{ backgroundImage: `url(${backdrop})`, marginBottom: 16 }}>
+        {phase2ArenaOverlay}
         {arenaToggleBtn}
         {/* Left: Hero & Active Companion */}
         <div className="battle-combatant">
@@ -724,6 +820,11 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                     ✦ EMBERBORN
                   </span>
                 )}
+                {c.isEliteWanted && (
+                  <span className="variant-badge" style={{ background: 'rgba(220,38,82,0.88)', color: '#fff', borderColor: '#ff7c9c' }}>
+                    ☠ WANTED
+                  </span>
+                )}
                 {c.lastHitSeq > 0 && (
                   <div
                     key={`e-${c.lastHitSeq}`}
@@ -757,6 +858,24 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                 {isEnemyShiny && (
                   <div style={{ fontSize: 11, color: '#ffe484', fontWeight: 700, marginTop: 1 }}>
                     {enemyVariantStats.goldMult}× Gold · {enemyVariantStats.dropMult}× Drops · +{enemyVariantStats.extraRolls} Bonus Loot
+                  </div>
+                )}
+                {c.isEliteWanted && (c.eliteAffixes ?? []).length > 0 && (
+                  <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 2 }}>
+                    {(c.eliteAffixes ?? []).map((aid) => {
+                      const af = ELITE_AFFIXES_BY_ID[aid];
+                      if (!af) return null;
+                      return (
+                        <span
+                          key={aid}
+                          className="badge"
+                          style={{ fontSize: 10, color: af.color, borderColor: af.border, background: af.bg }}
+                          title={af.shortDesc}
+                        >
+                          {af.icon} {af.name}
+                        </span>
+                      );
+                    })}
                   </div>
                 )}
                 {(() => {
@@ -1227,6 +1346,46 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
           </button>
         </div>
 
+        {/* Combat Style Perks (Mini Talent Row for Active Style) */}
+        <div style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', paddingTop: 6, borderTop: '1px solid var(--border-subtle)' }}>
+          <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--gold)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+            {state.combatStyle.toUpperCase()} PERKS:
+          </span>
+          {COMBAT_STYLE_PERKS.filter((p) => p.style === state.combatStyle).map((perk) => {
+            const owned = hasStylePerk(state, perk.id);
+            const check = canUnlockStylePerk(state, perk);
+            return (
+              <Tooltip
+                key={perk.id}
+                title={`${perk.icon} ${perk.name} (${perk.shortTag})`}
+                accent={perk.color}
+                lines={[
+                  perk.description,
+                  owned
+                    ? 'Active (Rebirth-safe permanent unlock)'
+                    : `Requires ${perk.levelSkill === 'attack' ? 'Attack' : perk.levelSkill === 'ranged' ? 'Ranged' : 'Magic'} Lv ${perk.levelReq} · ${formatNumber(perk.goldCost)}g + ${perk.emberDustCost} Ember Dust`,
+                  ...(!owned && check.reason ? [`Status: ${check.reason}`] : []),
+                ]}
+              >
+                <button
+                  type="button"
+                  className={`btn btn-sm ${owned ? 'btn-gold' : ''}`}
+                  disabled={!owned && !check.ok}
+                  onClick={() => { if (!owned) unlockStylePerk(perk.id); }}
+                  style={{
+                    fontSize: 11,
+                    padding: '3px 8px',
+                    borderColor: owned ? perk.color : undefined,
+                    opacity: owned || check.ok ? 1 : 0.62,
+                  }}
+                >
+                  {perk.icon} {perk.name} {owned ? '✓' : `(Lv ${perk.levelReq})`}
+                </button>
+              </Tooltip>
+            );
+          })}
+        </div>
+
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <button
             type="button"
@@ -1467,19 +1626,23 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
       {tab === 'zones' && (
         <div>
           <div className="tabs-row">
-            {COMBAT_ZONES.map((z) => (
-              <button
-                key={z.id}
-                type="button"
-                className={`btn btn-sm ${selectedZoneId === z.id ? 'btn-gold' : ''}`}
-                onClick={() => {
-                  setSelectedZoneId(z.id);
-                  updateSettings({ lastCombatZoneId: z.id });
-                }}
-              >
-                {z.name} (Lv {z.recommendedLevel})
-              </button>
-            ))}
+            {COMBAT_ZONES.map((z) => {
+              const zoneLocked = Boolean(z.rebirthReq && state.rebirthCount < z.rebirthReq);
+              return (
+                <button
+                  key={z.id}
+                  type="button"
+                  className={`btn btn-sm ${selectedZoneId === z.id ? 'btn-gold' : ''}`}
+                  style={{ opacity: zoneLocked ? 0.65 : 1 }}
+                  onClick={() => {
+                    setSelectedZoneId(z.id);
+                    updateSettings({ lastCombatZoneId: z.id });
+                  }}
+                >
+                  {zoneLocked ? '🔒 ' : ''}{z.name} (Lv {z.recommendedLevel}{z.rebirthReq ? ` · R${z.rebirthReq}+` : ''})
+                </button>
+              );
+            })}
           </div>
           {(() => {
             const zone = COMBAT_ZONES.find((z) => z.id === selectedZoneId) ?? COMBAT_ZONES[0];
@@ -1497,7 +1660,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                     if (!m) return null;
                     const sInfo = calculateCombatSafety(state, m, mods);
                     const est = estimateCombatSuccess(state, m, false);
-                    const locked = Boolean(m.slayerReq && state.skills.slayer.level < m.slayerReq);
+                    const locked = Boolean((zone.rebirthReq && state.rebirthCount < zone.rebirthReq) || (m.slayerReq && state.skills.slayer.level < m.slayerReq));
                     const uniqDrop = m.drops.map((d) => ITEMS[d.itemId]).find((it) => it?.uniqueDropFrom);
                     const uniqFound = uniqDrop ? state.discoveredItems.includes(uniqDrop.id) : false;
                     return (
@@ -1567,7 +1730,11 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                             disabled={locked}
                             onClick={() => startZoneCombat(zone.id, mid)}
                           >
-                            {locked ? `Bounty Lv ${m.slayerReq}` : 'Fight'}
+                            {zone.rebirthReq && state.rebirthCount < zone.rebirthReq
+                              ? `Requires R${zone.rebirthReq}+`
+                              : locked
+                                ? `Bounty Lv ${m.slayerReq}`
+                                : 'Fight'}
                           </button>
                           <button type="button" className="btn btn-sm" onClick={() => setDropModalMonster(m)}>
                             <Gift size={12} /> Drops
@@ -1590,9 +1757,12 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
             const best = state.dungeonBestFloors[dg.id] ?? 0;
             const autoExit = state.dungeonAutoExit[dg.id] ?? 0;
             const hc = Boolean(state.dungeonHardcoreRepeat[dg.id]);
+            const dgLocked = Boolean(dg.rebirthReq && state.rebirthCount < dg.rebirthReq);
             return (
-              <div key={dg.id} className="card">
-                <div style={{ fontWeight: 700, fontSize: 15, color: 'var(--gold-bright)' }}>{dg.name}</div>
+              <div key={dg.id} className="card" style={{ opacity: dgLocked ? 0.65 : 1 }}>
+                <div style={{ fontWeight: 700, fontSize: 15, color: 'var(--gold-bright)' }}>
+                  {dgLocked ? '🔒 ' : ''}{dg.name}{dg.rebirthReq ? ` (R${dg.rebirthReq}+)` : ''}
+                </div>
                 <p style={{ fontSize: 13, color: 'var(--text-dim)', margin: '4px 0 10px' }}>{dg.description}</p>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
                   <span className="badge badge-gold tabular">Best: F{best}</span>
@@ -1623,8 +1793,12 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                   </Tooltip>
                 </div>
                 <div style={{ display: 'flex', gap: 8 }}>
-                  <button type="button" className="btn btn-sm" style={{ flex: 1 }} onClick={() => startDungeon(dg.id, 1)}>Start F1</button>
-                  <button type="button" className="btn btn-sm btn-gold" style={{ flex: 1 }} onClick={() => startDungeon(dg.id, cp)}>Enter F{cp}</button>
+                  <button type="button" className="btn btn-sm" style={{ flex: 1 }} disabled={dgLocked} onClick={() => startDungeon(dg.id, 1)}>
+                    {dgLocked ? `Requires R${dg.rebirthReq}+` : 'Start F1'}
+                  </button>
+                  <button type="button" className="btn btn-sm btn-gold" style={{ flex: 1 }} disabled={dgLocked} onClick={() => startDungeon(dg.id, cp)}>
+                    {dgLocked ? 'Locked' : `Enter F${cp}`}
+                  </button>
                 </div>
               </div>
             );
@@ -1633,7 +1807,99 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
       )}
 
       {tab === 'bosses' && (
-        <div className="grid-3">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {/* Boss Rush Gauntlet Panel */}
+          <div className="panel" style={{ borderColor: 'rgba(255,140,198,0.45)', background: 'linear-gradient(135deg, rgba(255,140,198,0.08), rgba(242,204,118,0.06))' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 10 }}>
+              <div>
+                <div style={{ fontWeight: 800, fontSize: 15.5, color: '#ff8cc6', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <Swords size={16} /> Boss Rush Gauntlet
+                </div>
+                <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>
+                  Fight World Bosses back-to-back on a single equipped food run for escalating <strong>👑 Sovereign Seals</strong>, PB timers &amp; milestone rewards!
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {(['standard', 'apex'] as const).map((tk) => {
+                  const td = BOSS_RUSH_TIERS[tk];
+                  const tLocked = state.rebirthCount < td.rebirthReq;
+                  return (
+                    <button
+                      key={tk}
+                      type="button"
+                      className={`btn btn-sm ${bossRushTier === tk ? 'btn-gold' : ''}`}
+                      onClick={() => setBossRushTier(tk)}
+                    >
+                      {tLocked ? '🔒 ' : ''}{td.name} ({td.bossIds.length})
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {(() => {
+              const td = BOSS_RUSH_TIERS[bossRushTier];
+              const locked = state.rebirthCount < td.rebirthReq;
+              const foodCount = state.equippedFoodId ? ownedQtyOf(state.equippedFoodId) : 0;
+              const totalSeals = td.waveSeals.reduce((a, b) => a + b, 0) + td.clearBonusSeals;
+              const pbMs = bossRushTier === 'standard' ? state.personalRecords?.bossRushStandardBestMs : state.personalRecords?.bossRushApexBestMs;
+              const isHc = state.gameMode === 'hardcore' && !state.hardcoreFallen;
+              return (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <span className="badge badge-gold tabular">Total Payout: {totalSeals} Sovereign Seals</span>
+                    <span className="badge tabular">PB Time: {pbMs ? formatDuration(pbMs) : '—'}</span>
+                    <span className="badge badge-violet tabular">Best Wave: {state.personalRecords?.bossRushBestWave ?? 0}/12</span>
+                    <span className="badge tabular">Carried Food: {foodCount}× {state.equippedFoodId ? (ITEMS[state.equippedFoodId]?.name ?? 'Food') : 'None'}</span>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))', gap: 6 }}>
+                    {BOSS_RUSH_MILESTONES.map((ms) => {
+                      const claimed = Boolean(state.bossRushMilestonesClaimed?.includes(ms.wave));
+                      return (
+                        <div key={ms.wave} className="card" style={{ padding: '6px 9px', borderColor: claimed ? 'rgba(94,240,162,0.45)' : undefined }}>
+                          <div style={{ fontSize: 11.5, fontWeight: 800, color: claimed ? 'var(--emerald)' : 'var(--gold-bright)' }}>
+                            {claimed ? '✓ ' : ''}Wave {ms.wave}: {ms.title}
+                          </div>
+                          <div style={{ fontSize: 10.5, color: 'var(--text-dim)' }}>{ms.rewardLabel}</div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {hcConfirmTier === bossRushTier ? (
+                    <div className="card" style={{ borderColor: 'rgba(240,106,106,0.7)', background: 'rgba(240,106,106,0.12)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                      <div style={{ fontSize: 12.5, color: '#ffb3bd' }}>
+                        <strong>⚠ Hardcore Warning:</strong> Falling during Boss Rush will permanently convert your hero to <em>Fallen Hardcore</em>! Are you sure?
+                      </div>
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        <button type="button" className="btn btn-sm btn-crimson" onClick={() => { setHcConfirmTier(null); startBossRush(bossRushTier); }}>
+                          Yes, Enter Gauntlet
+                        </button>
+                        <button type="button" className="btn btn-sm" onClick={() => setHcConfirmTier(null)}>
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div>
+                      <button
+                        type="button"
+                        className="btn btn-gold"
+                        disabled={locked}
+                        onClick={() => {
+                          if (isHc) setHcConfirmTier(bossRushTier);
+                          else startBossRush(bossRushTier);
+                        }}
+                      >
+                        {locked ? `Requires Rebirth ${td.rebirthReq}` : `Start ${td.name} (${td.bossIds.length} Bosses)`}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+          </div>
+
+          <div className="grid-3">
           {WORLD_BOSSES.map((wb) => {
             const mon = MONSTERS[wb.monsterId];
             const locked = Boolean(wb.rebirthReq && state.rebirthCount < wb.rebirthReq);
@@ -1726,6 +1992,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
               </div>
             );
           })}
+          </div>
         </div>
       )}
 

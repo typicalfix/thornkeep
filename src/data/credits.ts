@@ -6,6 +6,19 @@ export const CREATOR_INFO = {
   tagline: 'A 100% offline dark-fantasy idle RPG — zero ads, zero pay-to-win, zero telemetry.',
 };
 
+export interface SpecialThanksEntry {
+  name: string;
+  role: string;
+}
+
+export const SPECIAL_THANKS_NOTE =
+  'Huge thanks for playtesting, thoughtful feedback, and helping shape Thornkeep into a better game.';
+
+export const SPECIAL_THANKS: SpecialThanksEntry[] = [
+  { name: 'Mayanethics', role: 'Beta Testing, Balance & Feedback' },
+  { name: 'Vamury', role: 'Beta Testing, Balance & Feedback' },
+];
+
 export const TECH_CREDITS = [
   { name: 'Electron 35', role: 'Native Windows & Linux desktop shell' },
   { name: 'React 18 & TypeScript 5.7', role: 'UI & strict typed game engine' },

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { CHALLENGES, getChallengeProgress } from '../data/rebirthMechanics';
+import { countClaimableTavernBounties, getMerchantWindow } from '../data/tavernSystems';
 import { ACTIONS_BY_ID } from '../data/actions';
 import { getWorldTierDef, MONSTERS } from '../data/combat';
 import { ITEMS, UNIQUE_DROP_ITEMS } from '../data/items';
@@ -99,18 +100,22 @@ export const HomeView: React.FC = () => {
     const c = state.activeCombat;
     const m = MONSTERS[c.monsterId];
     activeLabel =
-      c.mode === 'dungeon'
-        ? `Dungeon Floor ${c.dungeonFloor}: ${m?.name ?? 'Guardian'}`
-        : c.mode === 'boss'
-          ? `World Boss: ${m?.name ?? 'Boss'}`
-          : `Combat: ${m?.name ?? 'Monster'}`;
+      c.mode === 'boss_rush'
+        ? `Boss Rush W${(c.bossRushIndex ?? 0) + 1}/${c.bossRushTotal ?? 6}: ${m?.name ?? 'Boss'}`
+        : c.mode === 'dungeon'
+          ? `Dungeon Floor ${c.dungeonFloor}: ${m?.name ?? 'Guardian'}`
+          : c.mode === 'boss'
+            ? `World Boss: ${m?.name ?? 'Boss'}`
+            : `Combat: ${m?.name ?? 'Monster'}`;
     activeSub = `Session Kills: ${c.killsThisSession} · Gold: ${formatNumber(c.goldThisSession)}`;
     activeSprite = m?.spriteKey ?? 'skill_attack';
-    activeTargetView = c.mode === 'dungeon' ? 'dungeons' : c.mode === 'boss' ? 'bosses' : 'combat';
+    activeTargetView = c.mode === 'dungeon' ? 'dungeons' : c.mode === 'boss' || c.mode === 'boss_rush' ? 'bosses' : 'combat';
     activePct = Math.round((c.enemyHp / Math.max(1, c.enemyMaxHp)) * 100);
   }
 
-  const hasAlerts = readyPlots > 0 || emptyPlots > 0 || unopenedChests > 0 || claimableQuests > 0 || rebirthReady || Boolean(state.slayerTask);
+  const tavernReadyCount = countClaimableTavernBounties(state);
+  const merchantOpen = getMerchantWindow().isOpen;
+  const hasAlerts = readyPlots > 0 || emptyPlots > 0 || unopenedChests > 0 || claimableQuests > 0 || rebirthReady || Boolean(state.slayerTask) || tavernReadyCount > 0 || merchantOpen;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -319,6 +324,32 @@ export const HomeView: React.FC = () => {
                   </div>
                 </div>
                 <button type="button" className="btn btn-sm btn-gold" onClick={() => setView('cultivating')}>Plant</button>
+              </div>
+            )}
+
+            {merchantOpen && (
+              <div className="card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, borderColor: 'rgba(242,204,118,0.65)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Sparkles size={18} color="var(--gold-bright)" />
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: 12.5 }}>🛒 Traveling Merchant In Town!</div>
+                    <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>5 rotating deals &amp; 2× Gold buyback open now</div>
+                  </div>
+                </div>
+                <button type="button" className="btn btn-sm btn-gold" onClick={() => setView('tavern')}>Visit</button>
+              </div>
+            )}
+
+            {tavernReadyCount > 0 && (
+              <div className="card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, borderColor: 'rgba(94,240,162,0.5)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <ScrollText size={18} color="#5ce09d" />
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: 12.5 }}>{tavernReadyCount} Tavern Bounty Ready</div>
+                    <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>Claim Seals, Threads &amp; Chests at the Notice Board</div>
+                  </div>
+                </div>
+                <button type="button" className="btn btn-sm btn-emerald" onClick={() => setView('tavern')}>Claim</button>
               </div>
             )}
 

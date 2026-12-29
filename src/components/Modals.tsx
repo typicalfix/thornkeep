@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Award, Compass, Copy, Download, ExternalLink, FolderOpen, HelpCircle, Keyboard, Music, Search, ShieldCheck, SkipForward, User, UserCog, Volume2, X } from 'lucide-react';
-import { CREATOR_INFO, GITHUB_REPO_URL, TECH_CREDITS } from '../data/credits';
+import { Award, Compass, Copy, Download, ExternalLink, FolderOpen, Heart, HelpCircle, Keyboard, Music, Search, ShieldCheck, SkipForward, User, UserCog, Volume2, X } from 'lucide-react';
+import { CREATOR_INFO, GITHUB_REPO_URL, SPECIAL_THANKS, SPECIAL_THANKS_NOTE, TECH_CREDITS } from '../data/credits';
 import { EARLY_GAME_STEPS } from '../data/guideSteps';
 import { getGameModeBadge } from '../data/gameModes';
 import {
@@ -821,6 +821,14 @@ const SaveSettingsDialogContent: React.FC = () => {
                   onChange={(e) => updateSettings({ combatArenaMode: e.target.checked ? '3d' : '2d' })}
                 />
               </label>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>Arena Weather &amp; Atmosphere Effects</span>
+                <input
+                  type="checkbox"
+                  checked={state.settings.arenaWeatherEnabled !== false}
+                  onChange={(e) => updateSettings({ arenaWeatherEnabled: e.target.checked })}
+                />
+              </label>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
                 <span style={{ fontSize: 12.5 }}>Hero Visual in Combat:</span>
                 <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
@@ -923,7 +931,7 @@ const SaveSettingsDialogContent: React.FC = () => {
                   setShowCreditsModal(true);
                 }}
               >
-                <HelpCircle size={12} /> About &amp; Hotkeys
+                <HelpCircle size={12} /> Credits &amp; Hotkeys
               </button>
             <button
               type="button"
@@ -1019,7 +1027,7 @@ const CreditsDialogContent: React.FC = () => {
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <h2 style={{ margin: 0, fontFamily: 'var(--font-display)', color: 'var(--gold-bright)', display: 'flex', alignItems: 'center', gap: 8 }}>
-            <HelpCircle size={20} color="#f6d37f" /> About &amp; Hotkeys
+            <HelpCircle size={20} color="#f6d37f" /> Credits &amp; Hotkeys
           </h2>
           <button type="button" className="btn btn-sm" onClick={() => setShowCreditsModal(false)}>
             <X size={14} />
@@ -1029,6 +1037,9 @@ const CreditsDialogContent: React.FC = () => {
         <div className="panel" style={{ padding: 12, borderColor: 'var(--border-gold)' }}>
           <div style={{ fontWeight: 800, fontSize: 14.5, color: 'var(--gold-bright)' }}>
             {CREATOR_INFO.project} · v{APP_VERSION}
+          </div>
+          <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text-main)', marginTop: 3 }}>
+            Created by <span style={{ color: 'var(--gold-bright)' }}>{CREATOR_INFO.name}</span>
           </div>
           <p style={{ margin: '4px 0 10px', fontSize: 12.5, color: 'var(--text-dim)' }}>
             {CREATOR_INFO.tagline}
@@ -1041,6 +1052,23 @@ const CreditsDialogContent: React.FC = () => {
             >
               <ExternalLink size={14} /> GitHub Repository
             </button>
+          </div>
+        </div>
+
+        <div className="panel" style={{ padding: 12, borderColor: 'rgba(251, 113, 133, 0.35)', background: 'linear-gradient(135deg, rgba(251, 113, 133, 0.06), rgba(246, 211, 127, 0.05))' }}>
+          <div style={{ fontSize: 13, fontWeight: 700, color: '#fda4af', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <Heart size={13} color="#fb7185" /> Special Thanks
+          </div>
+          <p style={{ margin: '0 0 8px', fontSize: 12, color: 'var(--text-dim)', lineHeight: 1.45 }}>
+            {SPECIAL_THANKS_NOTE}
+          </p>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 6 }}>
+            {SPECIAL_THANKS.map((entry) => (
+              <div key={entry.name} className="card" style={{ padding: '7px 10px', borderColor: 'rgba(246, 211, 127, 0.28)' }}>
+                <div style={{ fontWeight: 800, fontSize: 13, color: 'var(--gold-bright)' }}>{entry.name}</div>
+                <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>{entry.role}</div>
+              </div>
+            ))}
           </div>
         </div>
 
@@ -1074,7 +1102,7 @@ const CreditsDialogContent: React.FC = () => {
             <div><strong style={{ color: 'var(--text-main)' }}>P</strong> — Blessings</div>
             <div><strong style={{ color: 'var(--text-main)' }}>T</strong> — Hero Titles</div>
             <div><strong style={{ color: 'var(--text-main)' }}>K</strong> — Stats &amp; Records</div>
-            <div><strong style={{ color: 'var(--text-main)' }}>?</strong> — About &amp; Hotkeys</div>
+            <div><strong style={{ color: 'var(--text-main)' }}>?</strong> — Credits &amp; Hotkeys</div>
             <div><strong style={{ color: 'var(--text-main)' }}>Esc</strong> — Close dialogs</div>
           </div>
         </div>

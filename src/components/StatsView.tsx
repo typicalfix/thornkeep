@@ -230,6 +230,41 @@ export const StatsView: React.FC = () => {
                   {state.totalDeaths === 0 ? 'Undefeated!' : 'Combat knockouts'}
                 </div>
               </div>
+              <div className="card">
+                <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Boss Rush (Standard PB)</div>
+                <div className="tabular" style={{ fontSize: 18, fontWeight: 800, color: '#f2cc76' }}>
+                  {records?.bossRushStandardBestMs ? formatDuration(records.bossRushStandardBestMs) : '—'}
+                </div>
+                <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>Bosses 1–6 clear time</div>
+              </div>
+              <div className="card">
+                <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Boss Rush (Apex PB)</div>
+                <div className="tabular" style={{ fontSize: 18, fontWeight: 800, color: '#ff8cc6' }}>
+                  {records?.bossRushApexBestMs ? formatDuration(records.bossRushApexBestMs) : '—'}
+                </div>
+                <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>Best Wave: {records?.bossRushBestWave ?? 0}/12</div>
+              </div>
+              <div className="card">
+                <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Wanted Elites Slain</div>
+                <div className="tabular" style={{ fontSize: 20, fontWeight: 800, color: '#ff7c9c' }}>
+                  {formatNumber(records?.elitesSlain ?? 0)}
+                </div>
+                <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>Affixed mini-bosses</div>
+              </div>
+              <div className="card">
+                <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Tavern Bounties Done</div>
+                <div className="tabular" style={{ fontSize: 20, fontWeight: 800, color: '#a3e67c' }}>
+                  {formatNumber(records?.tavernBountiesCompleted ?? 0)}
+                </div>
+                <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>Daily &amp; weekly tasks</div>
+              </div>
+              <div className="card">
+                <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Caravan Trades</div>
+                <div className="tabular" style={{ fontSize: 20, fontWeight: 800, color: '#82d4ff' }}>
+                  {formatNumber(records?.merchantTradesCompleted ?? 0)}
+                </div>
+                <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>Traveling Merchant deals</div>
+              </div>
             </div>
 
             {/* Fastest World Boss Kills */}

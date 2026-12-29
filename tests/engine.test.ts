@@ -2,6 +2,25 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ACTIONS, ACTIONS_BY_ID, findSourceSkillForItem, getActionsForSkill } from '../src/data/actions';
+import {
+  BOSS_RUSH_TIERS,
+  canUnlockStylePerk,
+  COMBAT_STYLE_PERKS,
+  ELITE_AFFIXES,
+  ELITE_BASE_SPAWN_CHANCE,
+  getEliteBountyMarks,
+  hasStylePerk,
+  rollEliteAffixes,
+} from '../src/data/endgameSystems';
+import {
+  countClaimableTavernBounties,
+  ensureFreshTavernBoard,
+  getMerchantDeals,
+  getMerchantWindow,
+  MERCHANT_CYCLE_MS,
+  MERCHANT_VISIT_MS,
+  recordTavernProgress,
+} from '../src/data/tavernSystems';
 import { EARLY_GAME_STEPS } from '../src/data/guideSteps';
 import { canAwakenPet, MYSTERY_EGGS } from '../src/data/petSystems';
 import { GAME_MODES, getGameModeBadge } from '../src/data/gameModes';
@@ -31,7 +50,7 @@ import { buildItemModifierBadges, buildItemStatBadges, buildItemTooltipLines } f
 import { rollContract } from '../src/data/contracts';
 import { rollRandomEvent } from '../src/data/randomEvents';
 import * as creditsModule from '../src/data/credits';
-import { CREATOR_INFO, TECH_CREDITS } from '../src/data/credits';
+import { CREATOR_INFO, SPECIAL_THANKS, TECH_CREDITS } from '../src/data/credits';
 import { SKILL_WIKI_GUIDES } from '../src/data/skillWikiData';
 import { FACTION_MILESTONES, factionRankFromRep, getQuestProgress, getTreasuryOfferCost, isQuestAvailableForRebirth, MAX_FACTION_RANK, PETS, QUESTS, REBIRTH_MILESTONES, REBIRTH_TALENTS, rebirthTalentCost, ROYAL_TREASURY_OFFERS, SHOP_UPGRADES, SHOP_UPGRADES_BY_ID, upgradeCost } from '../src/data/realmSystems';
 import { getMaxActivePrayers, PRAYERS, SLAYER_SHOP, SLAYER_TIERS, SOVEREIGN_SHOP } from '../src/data/supportSystems';
@@ -470,8 +489,8 @@ describe('Combat Triangle, Safety Calculator, Bosses & Dungeons', () => {
 
   it('gives every monster and boss >= 6 varied drops and a dedicated unique or ultra-rare set drop', () => {
     expect(WORLD_BOSSES).toHaveLength(12);
-    expect(ALL_MONSTERS).toHaveLength(100);
-    expect(UNIQUE_DROP_ITEMS).toHaveLength(100);
+    expect(ALL_MONSTERS).toHaveLength(107);
+    expect(UNIQUE_DROP_ITEMS).toHaveLength(107);
     const setBossIds = new Set(['boss_kaelor', 'boss_veyla', 'boss_thalor']);
     for (const m of ALL_MONSTERS) {
       expect(m.drops.length).toBeGreaterThanOrEqual(6);
@@ -2371,9 +2390,9 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     expect(affix20!.name.length).toBeGreaterThan(0);
   });
 
-  it('keeps APP_VERSION in sync with package.json (2.7.3-beta)', () => {
+  it('keeps APP_VERSION in sync with package.json (2.8.0-beta)', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8')) as { version: string };
-    expect(APP_VERSION).toBe('2.7.3-beta');
+    expect(APP_VERSION).toBe('2.8.0-beta');
     expect(pkg.version).toBe(APP_VERSION);
   });
 
@@ -2872,7 +2891,7 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
       expect(buf.subarray(8, 12).toString('ascii')).toBe('WEBP');
     }
     const zoneTotal = COMBAT_ZONES.reduce((sum, z) => sum + z.monsterIds.length, 0);
-    expect(zoneTotal).toBe(88);
+    expect(zoneTotal).toBe(95);
   });
 
   it('protects 6 ❖ Pinnacle Ultra-Uniques (<1% drop, no auto-sell/salvage, Rebirth-safe with Forge rank)', () => {
@@ -3581,6 +3600,8 @@ describe('Monster-Style Painted Hero System & Custom Upload', () => {
     expect('SUPPORTERS' in creditsModule).toBe(false);
     expect(CREATOR_INFO.project).toContain('Thornkeep');
     expect(TECH_CREDITS.length).toBeGreaterThanOrEqual(4);
+    expect(SPECIAL_THANKS.map((s) => s.name)).toContain('Mayanethics');
+    expect(SPECIAL_THANKS.map((s) => s.name)).toContain('Vamury');
   });
 
   it('enforces Active Blessing cap (1->2->3->4), auto-replaces oldest, supports full auto-farming loop (R1-R3), welcome guide & combat persistence', () => {
@@ -4871,7 +4892,7 @@ describe('Audit Wave 1-3 Regression Suite', () => {
   });
 
   it('tracks 26 curated Hero Titles, Personal Records, and persists them through Rebirth', () => {
-    expect(HERO_TITLES).toHaveLength(26);
+    expect(HERO_TITLES).toHaveLength(32);
     const st = createInitialState(1, 'Hero', 'standard');
     expect(getUnlockedTitles(st)).toHaveLength(0);
 
@@ -5055,7 +5076,7 @@ describe('Audit Wave 1-3 Regression Suite', () => {
       expect(fs.existsSync(abs)).toBe(true);
     }
 
-    expect(PETS).toHaveLength(36);
+    expect(PETS).toHaveLength(37);
     expect(PETS.filter((p) => p.sourceType === 'egg')).toHaveLength(6);
 
     const st = createInitialState(1, 'HatchHero', 'standard');
@@ -5140,5 +5161,241 @@ describe('Audit Wave 1-3 Regression Suite', () => {
     expect(isQuestAvailableForRebirth(qSolarys, 1)).toBe(true);
     expect(isQuestAvailableForRebirth(qAzhurak, 1)).toBe(true);
     expect(isQuestAvailableForRebirth(qRebirth1, 1)).toBe(true);
+  });
+
+  it('defaults arenaWeatherEnabled to true, persists explicit false, and emits boss_phase2 sound on Phase 2 shift', () => {
+    const s = createInitialState(1, 'WeatherTest');
+    expect(s.settings.arenaWeatherEnabled).toBe(true);
+    s.settings.arenaWeatherEnabled = false;
+    const restored = importSaveString(exportSaveString(s), 1);
+    expect(restored.settings.arenaWeatherEnabled).toBe(false);
+
+    // Boss crossing below 50% HP sets enemyPhase = 2 and pushes 'boss_phase2' sound cue
+    const boss = WORLD_BOSSES[0];
+    const bossMon = MONSTERS[boss.monsterId];
+    const bState = createInitialState(1, 'BossTester');
+    bState.skills.attack.level = 99;
+    bState.skills.strength.level = 99;
+    bState.skills.defence.level = 99;
+    bState.skills.hitpoints.level = 99;
+    const mods = computeModifiers(bState, 0);
+    bState.currentHp = mods.maxHp;
+    bState.activeCombat = {
+      mode: 'boss',
+      bossId: boss.id,
+      monsterId: bossMon.id,
+      enemyHp: Math.floor(bossMon.maxHp * 0.5) + 1,
+      enemyMaxHp: bossMon.maxHp,
+      enemyPhase: 1,
+      enemyAttackProgressMs: 0,
+      enemyAttackCount: 0,
+      enemyTelegraph: null,
+      playerAttackProgressMs: mods.attackIntervalMs,
+      petCooldownProgressMs: 0,
+      respawnTimerMs: 0,
+      killsThisSession: 0,
+      xpThisSession: 0,
+      goldThisSession: 0,
+      lastDamageDealt: 0,
+      lastDamageTaken: 0,
+      lastHitSeq: 0,
+      lastSpecialSeq: 0,
+      lastHitCrit: false,
+      lastPlayerHitSeq: 0,
+      lastHealSeq: 0,
+      lastHealAmount: 0,
+      lastPetEvent: null,
+      lastPetEventSeq: 0,
+      recentLogs: [],
+    };
+    bState.autoSpecialEnabled = false;
+    const ev = createEmptyTickEvents();
+    tickCombat(bState, 100, mods, ev, () => 0.01);
+    expect(bState.activeCombat!.enemyPhase).toBe(2);
+    expect(ev.sounds).toContain('boss_phase2');
+  });
+
+  it('implements Zone 7, Boss Rush, Elite Wanted, Style Perks, Traveling Merchant, Tavern Board & 6 new Titles', () => {
+    // 1. Zone 7 (The Sundered Throne), 7 monsters, 7th Dungeon, 37th Pet & sprites on disk
+    const z7 = COMBAT_ZONES.find((z) => z.id === 'zone_sundered_throne')!;
+    expect(z7).toBeDefined();
+    expect(z7.rebirthReq).toBe(1);
+    expect(z7.monsterIds).toHaveLength(7);
+    const dg7 = DUNGEONS_BY_ID['dg_sundered_throne'];
+    expect(dg7).toBeDefined();
+    expect(dg7.rebirthReq).toBe(1);
+    const pet37 = PETS.find((p) => p.id === 'pet_obsidian_crownling')!;
+    expect(pet37).toBeDefined();
+    expect(fs.existsSync(path.join(process.cwd(), 'public', 'assets/sprites/backdrops/zone_sundered_throne.webp'))).toBe(true);
+    for (const mid of z7.monsterIds) {
+      const m = MONSTERS[mid];
+      expect(m).toBeDefined();
+      const rel = SPRITE_PATHS[m.spriteKey];
+      expect(rel).toBeTruthy();
+      expect(fs.existsSync(path.join(process.cwd(), 'public', rel.replace(/^\.\//, '')))).toBe(true);
+    }
+    expect(fs.existsSync(path.join(process.cwd(), 'public', SPRITE_PATHS[pet37.spriteKey].replace(/^\.\//, '')))).toBe(true);
+    // R0 players never roll R1+ Zone 7 monsters in Sovereign bounties
+    const r0 = createInitialState(1, 'R0Hunter');
+    for (let i = 0; i < 40; i++) {
+      assignSlayerTask(r0, 'mythic', () => (i * 0.073) % 1);
+      expect(z7.monsterIds).not.toContain(r0.slayerTask?.monsterId);
+    }
+
+    // 2. Boss Rush Gauntlet (single-run food cap, escalating Seals, milestones & PB)
+    const br = createInitialState(1, 'Rusher');
+    br.gold = 500000;
+    br.bank['food_trout'] = 2;
+    br.equippedFoodId = 'food_trout';
+    br.skills.attack.level = 99;
+    br.skills.strength.level = 99;
+    br.skills.defence.level = 99;
+    br.skills.hitpoints.level = 99;
+    useGameStore.setState({ state: br });
+    useGameStore.getState().startBossRush('standard');
+    let brState = useGameStore.getState().state;
+    expect(brState.activeCombat?.mode).toBe('boss_rush');
+    expect(brState.activeCombat?.bossRushFoodRemaining).toBe(2);
+    brState.currentHp = 10;
+    const brMods = computeModifiers(brState, 0);
+    expect(eatFood(brState, brMods)).toBe(true);
+    expect(brState.activeCombat?.bossRushFoodRemaining).toBe(1);
+    expect(eatFood(brState, brMods)).toBe(true);
+    expect(brState.activeCombat?.bossRushFoodRemaining).toBe(0);
+    expect(eatFood(brState, brMods)).toBe(false);
+    // Kill all 6 Standard Boss Rush waves
+    brState.autoSpecialEnabled = false;
+    for (let w = 0; w < 6; w++) {
+      const ev = createEmptyTickEvents();
+      brState.activeCombat!.respawnTimerMs = 0;
+      brState.activeCombat!.enemyHp = 1;
+      brState.activeCombat!.playerAttackProgressMs = brMods.attackIntervalMs;
+      tickCombat(brState, 50, brMods, ev, () => 0.01);
+    }
+    expect(brState.activeCombat).toBeNull();
+    const expectedStandardSeals = BOSS_RUSH_TIERS.standard.waveSeals.reduce((a, b) => a + b, 0) + BOSS_RUSH_TIERS.standard.clearBonusSeals + 2 + 5; // incl. milestones 3 (+2) & 6 (+5)
+    expect(brState.sovereignSeals).toBe(expectedStandardSeals);
+    expect(brState.bossRushMilestonesClaimed).toContain(3);
+    expect(brState.bossRushMilestonesClaimed).toContain(6);
+    expect(brState.personalRecords?.bossRushBestWave).toBe(6);
+    expect(brState.personalRecords?.bossRushStandardBestMs).toBeGreaterThan(0);
+
+    // 3. Elite "Wanted" Mini-Bosses & Wanted Contract
+    expect(ELITE_AFFIXES).toHaveLength(4);
+    expect(ELITE_BASE_SPAWN_CHANCE).toBeCloseTo(0.035, 3);
+    const aff = rollEliteAffixes(4, () => 0.1);
+    expect(aff.length).toBeGreaterThanOrEqual(1);
+    expect(aff.length).toBeLessThanOrEqual(2);
+    expect(getEliteBountyMarks(3, 2, () => 0.5)).toBeGreaterThanOrEqual(4);
+    const elState = createInitialState(1, 'EliteHunter');
+    elState.slayerCoins = 2000;
+    useGameStore.setState({ state: elState });
+    useGameStore.getState().buySlayerItem('sl_wanted_contract', 1);
+    expect(useGameStore.getState().state.wantedContractRemainingMs).toBe(30 * 60 * 1000);
+    // Kill an Elite Wanted foe -> guaranteed chest + Bounty Marks + elitesSlain record
+    const elRun = structuredClone(useGameStore.getState().state);
+    elRun.skills.attack.level = 99;
+    elRun.skills.strength.level = 99;
+    elRun.skills.defence.level = 99;
+    elRun.skills.hitpoints.level = 99;
+    const elMods = computeModifiers(elRun, 0);
+    elRun.currentHp = elMods.maxHp;
+    elRun.activeCombat = {
+      mode: 'zone',
+      zoneId: 'zone_woods',
+      monsterId: 'dire_wolf',
+      isEliteWanted: true,
+      eliteAffixes: ['armored', 'vampiric'],
+      enemyHp: 1,
+      enemyMaxHp: 100,
+      enemyPhase: 1,
+      enemyAttackProgressMs: 0,
+      enemyAttackCount: 0,
+      enemyTelegraph: null,
+      playerAttackProgressMs: elMods.attackIntervalMs,
+      petCooldownProgressMs: 0,
+      respawnTimerMs: 0,
+      killsThisSession: 0,
+      goldThisSession: 0,
+      xpThisSession: 0,
+      lastDamageDealt: 0,
+      lastDamageTaken: 0,
+      lastHitSeq: 0,
+      lastHitCrit: false,
+      lastPlayerHitSeq: 0,
+      lastHealSeq: 0,
+      lastHealAmount: 0,
+      lastPetEvent: null,
+      lastPetEventSeq: 0,
+      recentLogs: [],
+    };
+    elRun.autoSpecialEnabled = false;
+    const elEv = createEmptyTickEvents();
+    const prevMarks = elRun.slayerCoins;
+    tickCombat(elRun, 50, elMods, elEv, () => 0.01);
+    expect(elRun.personalRecords?.elitesSlain).toBe(1);
+    expect(elRun.slayerCoins).toBeGreaterThan(prevMarks);
+
+    // 4. Combat Style Perks (unlock, active procs, Hawkeye & Rebirth carry-over)
+    expect(COMBAT_STYLE_PERKS).toHaveLength(9);
+    const sp = createInitialState(1, 'PerkHero');
+    sp.skills.attack.level = 30;
+    sp.skills.ranged.level = 60;
+    sp.skills.magic.level = 60;
+    sp.gold = 500000;
+    sp.bank['ess_ember_dust'] = 5000;
+    expect(canUnlockStylePerk(sp, COMBAT_STYLE_PERKS.find((p) => p.id === 'melee_armor_sunder')!).ok).toBe(true);
+    useGameStore.setState({ state: sp });
+    useGameStore.getState().unlockStylePerk('melee_armor_sunder');
+    useGameStore.getState().unlockStylePerk('ranged_hawkeye');
+    useGameStore.getState().unlockStylePerk('magic_chain_arc');
+    const spAfter = useGameStore.getState().state;
+    expect(hasStylePerk(spAfter, 'melee_armor_sunder')).toBe(true);
+    const baseRangedCrit = computeModifiers({ ...spAfter, unlockedStylePerks: [] }, 0).critChance;
+    spAfter.combatStyle = 'ranged';
+    expect(computeModifiers(spAfter, 0).critChance).toBeGreaterThan(baseRangedCrit);
+    executeRebirth(spAfter);
+    expect(hasStylePerk(spAfter, 'melee_armor_sunder')).toBe(true);
+
+    // 5. Traveling Merchant (2.5h cycle / 60m visit, 5 deals, 2x buyback, Ironman gating)
+    const openWin = getMerchantWindow(MERCHANT_CYCLE_MS * 10 + 1000);
+    expect(openWin.isOpen).toBe(true);
+    expect(openWin.msRemaining).toBe(MERCHANT_VISIT_MS - 1000);
+    const closedWin = getMerchantWindow(MERCHANT_CYCLE_MS * 10 + MERCHANT_VISIT_MS + 1000);
+    expect(closedWin.isOpen).toBe(false);
+    const merchState = createInitialState(1, 'Trader', 'ironman');
+    merchState.bank['ore_bronze'] = 100;
+    const deals = getMerchantDeals(merchState, openWin.cycleId);
+    expect(deals).toHaveLength(5);
+    expect(deals.some((d) => d.kind === 'sell_buyback')).toBe(true);
+    expect(deals.some((d) => d.ironmanBlocked)).toBe(true);
+
+    // 6. Tavern Notice Board (3 daily + 2 weekly, progress & claim, 6 new titles)
+    const tv = createInitialState(1, 'Patron');
+    const nowTs = Date.now();
+    ensureFreshTavernBoard(tv, nowTs);
+    expect(tv.tavernBoard?.dailies).toHaveLength(3);
+    expect(tv.tavernBoard?.weeklies).toHaveLength(2);
+    const firstDaily = tv.tavernBoard!.dailies[0];
+    recordTavernProgress(tv, firstDaily.kind, firstDaily.target, nowTs);
+    expect(countClaimableTavernBounties(tv)).toBeGreaterThanOrEqual(1);
+    useGameStore.setState({ state: tv });
+    useGameStore.getState().claimTavernBounty(firstDaily.id);
+    expect(useGameStore.getState().state.personalRecords?.tavernBountiesCompleted).toBe(1);
+
+    const tCheck = createInitialState(1, 'Titled');
+    tCheck.personalRecords = {
+      ...createInitialState(1).personalRecords!,
+      bossRushBestWave: 12,
+      bossRushApexBestMs: 42000,
+      elitesSlain: 10,
+      tavernBountiesCompleted: 10,
+      merchantTradesCompleted: 5,
+    };
+    tCheck.dungeonBestFloors['dg_sundered_throne'] = 10;
+    const unlockedIds = getUnlockedTitles(tCheck).map((t) => t.id);
+    for (const tid of ['gauntlet_victor', 'apex_gauntlet_lord', 'most_wanted', 'throne_conqueror', 'tavern_regular', 'caravan_patron']) {
+      expect(unlockedIds).toContain(tid);
+    }
   });
 });

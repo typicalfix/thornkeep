@@ -33,6 +33,7 @@ const RebirthView = lazy(() => import('./components/RebirthView').then((m) => ({
 const SalvagingView = lazy(() => import('./components/SalvagingView').then((m) => ({ default: m.SalvagingView })));
 const ShopView = lazy(() => import('./components/ShopView').then((m) => ({ default: m.ShopView })));
 const StatsView = lazy(() => import('./components/StatsView').then((m) => ({ default: m.StatsView })));
+const TavernView = lazy(() => import('./components/TavernView').then((m) => ({ default: m.TavernView })));
 
 const CharacterCreatorHost: React.FC = React.memo(() => {
   const characterCreated = useGameStore((s) => s.state.characterCreated);
@@ -290,6 +291,7 @@ export const App: React.FC = () => {
       case 'factions': return <FactionsView />;
       case 'pets': return <PetsView />;
       case 'quests': return <QuestsCodexView />;
+      case 'tavern': return <TavernView />;
       case 'stats': return <StatsView />;
       case 'rebirth': return <RebirthView />;
       case 'cultivating': return <CultivatingView />;

@@ -1,10 +1,21 @@
 import {
   buildScaledDungeonEnemy,
+  COMBAT_ZONES,
   DUNGEONS_BY_ID,
   getWorldTierDef,
   MONSTERS,
   WORLD_BOSSES_BY_ID,
 } from '../data/combat';
+import {
+  BOSS_RUSH_MILESTONES,
+  BOSS_RUSH_TIERS,
+  ELITE_AFFIXES_BY_ID,
+  ELITE_BASE_SPAWN_CHANCE,
+  getEliteBountyMarks,
+  hasStylePerk,
+  rollEliteAffixes,
+} from '../data/endgameSystems';
+import { recordTavernProgress } from '../data/tavernSystems';
 import { getUnlockedCollectionMilestones } from '../data/collectionMilestones';
 import { advanceContracts } from '../data/contracts';
 import { getEquipmentStyleTag, isPinnacleItemId, ITEMS } from '../data/items';
@@ -310,6 +321,12 @@ export function getCombatTriangle(playerStyle: CombatStyle, enemyStyle: CombatSt
 export function getActiveMonsterDef(state: GameState): MonsterDef | null {
   const c = state.activeCombat;
   if (!c) return null;
+  if (c.mode === 'boss_rush' && c.bossRushTier) {
+    const tierDef = BOSS_RUSH_TIERS[c.bossRushTier];
+    const bid = tierDef?.bossIds[c.bossRushIndex ?? 0];
+    const boss = bid ? WORLD_BOSSES_BY_ID[bid] : undefined;
+    return boss ? MONSTERS[boss.monsterId] ?? null : null;
+  }
   if (c.mode === 'dungeon' && c.dungeonId && c.dungeonFloor) {
     const dg = DUNGEONS_BY_ID[c.dungeonId];
     return dg ? buildScaledDungeonEnemy(dg, c.dungeonFloor) : null;
@@ -469,6 +486,14 @@ export function assignSlayerTask(state: GameState, tierId: SlayerTierDef['id'], 
       return boss && state.rebirthCount >= (boss.rebirthReq ?? 0);
     });
     if (pool.length === 0) pool = ['wb_kaelith'];
+  } else {
+    pool = tier.monsterPool.filter((id) => {
+      const mon = MONSTERS[id];
+      if (!mon) return false;
+      const z = COMBAT_ZONES.find((cz) => cz.id === mon.zoneId);
+      return state.rebirthCount >= (z?.rebirthReq ?? 0);
+    });
+    if (pool.length === 0) pool = ['dire_wolf'];
   }
   const pickedId = pool[Math.floor(rng() * pool.length)];
   const monsterId = isBossContract ? WORLD_BOSSES_BY_ID[pickedId]?.monsterId ?? pickedId : pickedId;
@@ -575,6 +600,12 @@ function grantSlayerProgress(
           state.activeCombat.zoneId = nextMon.zoneId;
           state.activeCombat.monsterId = nextMon.id;
           state.activeCombat.enemyVariant = nextVariant;
+          state.activeCombat.isEliteWanted = false;
+          state.activeCombat.eliteAffixes = [];
+          state.activeCombat.eliteVoltaicCount = 0;
+          state.activeCombat.sunderStacks = 0;
+          state.activeCombat.momentumStacks = 0;
+          state.activeCombat.enemyChilledHits = 0;
           state.activeCombat.enemyMaxHp = Math.round(nextMon.maxHp * vStats.hpMult * (mods.trialEnemyHpMult ?? 1) * getWorldTierDef(state.worldTier, state.rebirthCount).enemyHpMult);
           state.activeCombat.enemyHp = state.activeCombat.enemyMaxHp;
           state.activeCombat.enemyPhase = 1;
@@ -689,6 +720,9 @@ function handleEnemyDefeat(
   const recStreak = ensureRecords(state);
   if (state.bestKillStreak > recStreak.longestKillStreak) recStreak.longestKillStreak = state.bestKillStreak;
   advanceContracts(state, 'kill', 1);
+  recordTavernProgress(state, 'kill', 1);
+  const isEliteKill = Boolean(c.mode === 'zone' && c.isEliteWanted);
+  const zoneIdx = Math.max(0, COMBAT_ZONES.findIndex((z) => z.id === (c.zoneId ?? enemy.zoneId)));
 
   // Track post-Rebirth Ascended Trial challenge progress
   if (mods.activeTrials?.size > 0) {
@@ -728,6 +762,7 @@ function handleEnemyDefeat(
   const wt = getWorldTierDef(state.worldTier, state.rebirthCount);
   const rawGold = enemy.goldMin + rng() * (enemy.goldMax - enemy.goldMin);
   const titheBonus = mods.uniqueEffects.has('greeds_tithe') ? 25 : 0;
+  const eliteGoldMult = isEliteKill ? 2.4 : 1;
   let gold =
     Math.max(
       1,
@@ -735,6 +770,7 @@ function handleEnemyDefeat(
         rawGold *
           mods.goldMult *
           vStats.goldMult *
+          eliteGoldMult *
           bestiary.goldMult *
           wt.rewardMult *
           (spireAffix?.goldMult ?? 1),
@@ -751,9 +787,10 @@ function handleEnemyDefeat(
   const recGold = ensureRecords(state);
   if (gold > recGold.bestSingleGoldDrop) recGold.bestSingleGoldDrop = gold;
 
-  // Bonus kill XP for Emberborn monster variants, Spire Affixes & World Tiers
+  // Bonus kill XP for Emberborn monster variants, Elites, Spire Affixes & World Tiers
   const affixXpMult = spireAffix?.xpMult ?? 1;
-  const totalKillXpMult = vStats.xpMult * affixXpMult * wt.rewardMult;
+  const eliteXpMult = isEliteKill ? 2.2 : 1;
+  const totalKillXpMult = vStats.xpMult * eliteXpMult * affixXpMult * wt.rewardMult;
   if (totalKillXpMult > 1) {
     const bonusXp = Math.floor(enemy.xpReward * (totalKillXpMult - 1) * mods.combatXpMult);
     if (bonusXp > 0) {
@@ -795,6 +832,31 @@ function handleEnemyDefeat(
   }
 
   const droppedSummary: string[] = [];
+
+  // Elite "Wanted" Mini-Boss guaranteed rewards (Chest + Bonus Bounty Marks + Record + Tavern!)
+  if (isEliteKill) {
+    const eliteChest =
+      enemy.combatLevel >= 88 ? 'chest_void'
+      : enemy.combatLevel >= 55 ? 'chest_ashen'
+      : enemy.combatLevel >= 24 ? 'chest_crypt'
+      : 'chest_wood';
+    const marks = Math.round(getEliteBountyMarks(zoneIdx, c.eliteAffixes?.length ?? 1, rng) * mods.slayerCoinsMult);
+    deliverCombatDrop(state, eliteChest, 1, mods, rng, ev);
+    state.slayerCoins += marks;
+    ev.slayerCoinsGained += marks;
+    const recEl = ensureRecords(state);
+    recEl.elitesSlain = (recEl.elitesSlain ?? 0) + 1;
+    recordTavernProgress(state, 'elite', 1);
+    droppedSummary.push(`☠ 1× ${ITEMS[eliteChest]?.name ?? eliteChest}`, `+${marks} Marks`);
+    ev.sounds.push('chest');
+    ev.notifications.push({
+      title: `☠ WANTED ELITE SLAIN!`,
+      body: `${enemy.name}: Guaranteed ${ITEMS[eliteChest]?.name} & +${marks} Bounty Marks!`,
+      tone: 'gold',
+      spriteKey: enemy.spriteKey,
+    });
+    pushLog(state, `☠ Wanted Elite slain! Guaranteed ${ITEMS[eliteChest]?.name} + ${marks} Bounty Marks!`);
+  }
 
   // Rare Treasure Goblin Ambush (1.5% per kill — calmer cadence, juicy reward!)
   if (rng() < 0.015) {
@@ -842,7 +904,7 @@ function handleEnemyDefeat(
               isBoss: c.mode === 'boss',
             })
           : baseItem?.uniqueDropFrom
-            ? Math.min(maxEffChance, drop.chance * mods.dropRateMult * dropBoost * effectiveDropBoost * uniqueCompassMult)
+            ? Math.min(maxEffChance, drop.chance * mods.dropRateMult * dropBoost * effectiveDropBoost * uniqueCompassMult * (isEliteKill ? 2 : 1))
             : Math.min(maxEffChance, drop.chance * mods.dropRateMult * dropBoost * effectiveDropBoost);
       if (rng() < chance) {
         let qty = drop.min + Math.floor(rng() * (drop.max - drop.min + 1));
@@ -984,9 +1046,10 @@ function handleEnemyDefeat(
     grantSlayerProgress(state, enemy, variant === 'shiny', mods, ev, rng);
   }
 
-  if (c.mode === 'boss') {
+  if (c.mode === 'boss' || c.mode === 'boss_rush') {
     rollPetDrop(state, 'boss', mods, ev, rng, { bossId: enemy.id });
     rollMysteryEggDrop(state, 'egg_astral', 0.012, mods, ev, rng);
+    recordTavernProgress(state, 'boss', 1);
   } else {
     rollPetDrop(state, 'combat', mods, ev, rng, { zoneId: c.zoneId });
     if (enemy.isGuardian) {
@@ -997,6 +1060,7 @@ function handleEnemyDefeat(
   }
 
   if (c.mode === 'dungeon' && c.dungeonId && c.dungeonFloor) {
+    recordTavernProgress(state, 'dungeon_floor', 1);
     const dg = DUNGEONS_BY_ID[c.dungeonId];
     const clearedFloor = c.dungeonFloor;
     const prevBest = state.dungeonBestFloors[dg.id] ?? 0;
@@ -1101,6 +1165,98 @@ function handleEnemyDefeat(
       });
     }
     pushLog(state, `Cleared Floor ${clearedFloor}! Advancing to Floor ${nextFloor}.`);
+  } else if (c.mode === 'boss_rush' && c.bossRushTier) {
+    const tierDef = BOSS_RUSH_TIERS[c.bossRushTier];
+    const waveIdx = c.bossRushIndex ?? 0;
+    const waveNum = waveIdx + 1;
+    const bid = tierDef.bossIds[waveIdx];
+    const waveSeals = tierDef.waveSeals[waveIdx] ?? 1;
+    state.sovereignSeals = (state.sovereignSeals ?? 0) + waveSeals;
+    ev.sovereignSealsGained += waveSeals;
+    c.bossRushSealsEarned = (c.bossRushSealsEarned ?? 0) + waveSeals;
+    if (bid) {
+      state.bossKills[bid] = (state.bossKills[bid] ?? 0) + 1;
+    }
+    const recBr = ensureRecords(state);
+    if (waveNum > (recBr.bossRushBestWave ?? 0)) recBr.bossRushBestWave = waveNum;
+
+    // One-time Boss Rush Milestones (waves 3 / 6 / 9 / 12)
+    if (!Array.isArray(state.bossRushMilestonesClaimed)) state.bossRushMilestonesClaimed = [];
+    for (const ms of BOSS_RUSH_MILESTONES) {
+      if (waveNum >= ms.wave && !state.bossRushMilestonesClaimed.includes(ms.wave)) {
+        state.bossRushMilestonesClaimed.push(ms.wave);
+        state.sovereignSeals = (state.sovereignSeals ?? 0) + ms.seals;
+        ev.sovereignSealsGained += ms.seals;
+        for (const reward of ms.items) addItemToBank(state, reward.itemId, reward.qty, ev);
+        ev.notifications.push({
+          title: `🏆 Boss Rush Milestone W${ms.wave}!`,
+          body: ms.rewardLabel,
+          tone: 'gold',
+          spriteKey: 'skill_slayer',
+        });
+      }
+    }
+
+    const nextIdx = waveIdx + 1;
+    if (nextIdx >= tierDef.bossIds.length) {
+      // Gauntlet Cleared!
+      const clearBonus = tierDef.clearBonusSeals;
+      state.sovereignSeals = (state.sovereignSeals ?? 0) + clearBonus;
+      ev.sovereignSealsGained += clearBonus;
+      c.bossRushSealsEarned += clearBonus;
+      const runMs = Math.max(100, Math.round(Date.now() - (c.bossRushRunStartMs ?? Date.now())));
+      if (c.bossRushTier === 'standard') {
+        if (!recBr.bossRushStandardBestMs || runMs < recBr.bossRushStandardBestMs) recBr.bossRushStandardBestMs = runMs;
+      } else {
+        if (!recBr.bossRushApexBestMs || runMs < recBr.bossRushApexBestMs) recBr.bossRushApexBestMs = runMs;
+      }
+      ev.sounds.push('rebirth');
+      ev.notifications.push({
+        title: `👑 ${tierDef.name} CLEARED!`,
+        body: `All ${tierDef.bossIds.length} bosses defeated in ${(runMs / 1000).toFixed(1)}s! Earned ${c.bossRushSealsEarned} Sovereign Seals total.`,
+        tone: 'gold',
+        spriteKey: 'boss_aurelion',
+      });
+      ev.logEntries.push({
+        category: 'event',
+        title: `👑 ${tierDef.name} Cleared (${(runMs / 1000).toFixed(1)}s)`,
+        body: `Earned ${c.bossRushSealsEarned} Sovereign Seals (+${clearBonus} clear bonus)!`,
+        tone: 'gold',
+        spriteKey: 'boss_aurelion',
+      });
+      state.activeCombat = null;
+      return;
+    }
+
+    const nextBossId = tierDef.bossIds[nextIdx];
+    const nextBoss = WORLD_BOSSES_BY_ID[nextBossId];
+    const nextMon = nextBoss ? MONSTERS[nextBoss.monsterId] : null;
+    if (!nextMon) {
+      state.activeCombat = null;
+      return;
+    }
+    c.bossRushIndex = nextIdx;
+    c.bossId = nextBossId;
+    c.monsterId = nextMon.id;
+    c.enemyVariant = 'normal';
+    c.isEliteWanted = false;
+    c.eliteAffixes = [];
+    c.enemyMaxHp = Math.round(nextMon.maxHp * (mods.trialEnemyHpMult ?? 1) * wt.enemyHpMult);
+    c.enemyHp = c.enemyMaxHp;
+    c.enemyPhase = 1;
+    c.enemyAttackCount = 0;
+    c.enemyTelegraph = null;
+    c.sunderStacks = 0;
+    c.momentumStacks = 0;
+    c.enemyChilledHits = 0;
+    c.drownedGraceUsed = false;
+    c.emberReviveUsed = false;
+    c.nextEnemyChilled = false;
+    c.aegisWardActive = false;
+    c.fightElapsedMs = 0;
+    c.respawnTimerMs = 1300;
+    autoSwitchEquipmentSetForEnemy(state, nextMon.style, ev);
+    pushLog(state, `👑 Wave ${waveNum} cleared (+${waveSeals} Seals)! Next: Wave ${nextIdx + 1}/${tierDef.bossIds.length} — ${nextMon.name}.`);
   } else if (c.mode === 'boss' && c.bossId) {
     const boss = WORLD_BOSSES_BY_ID[c.bossId];
     const prevMsBoss = getUnlockedCollectionMilestones(state).length;
@@ -1165,6 +1321,8 @@ function handleEnemyDefeat(
   } else {
     const respawnEnemy = c.monsterId !== enemy.id ? MONSTERS[c.monsterId] ?? enemy : enemy;
     let nextVariant: MonsterVariant;
+    let nextIsElite = false;
+    let nextAffixes: ReturnType<typeof rollEliteAffixes> = [];
     if (c.monsterId !== enemy.id) {
       nextVariant = c.enemyVariant ?? 'normal';
     } else if ((state.emberbornLureCharges ?? 0) > 0) {
@@ -1172,10 +1330,22 @@ function handleEnemyDefeat(
       nextVariant = 'shiny';
     } else {
       nextVariant = rollMonsterVariant(mods, rng, false);
+      const eliteChance = ELITE_BASE_SPAWN_CHANCE * ((state.wantedContractRemainingMs ?? 0) > 0 ? 2 : 1);
+      if (nextVariant === 'normal' && rng() < eliteChance) {
+        nextIsElite = true;
+        nextAffixes = rollEliteAffixes(zoneIdx, rng);
+      }
     }
     const nv = getMonsterVariantStats(nextVariant);
+    const eliteHpMult = nextIsElite ? 1.85 : 1;
     c.enemyVariant = nextVariant;
-    c.enemyMaxHp = Math.round(respawnEnemy.maxHp * nv.hpMult * (mods.trialEnemyHpMult ?? 1) * wt.enemyHpMult);
+    c.isEliteWanted = nextIsElite;
+    c.eliteAffixes = nextAffixes;
+    c.eliteVoltaicCount = 0;
+    c.sunderStacks = 0;
+    c.momentumStacks = 0;
+    c.enemyChilledHits = 0;
+    c.enemyMaxHp = Math.round(respawnEnemy.maxHp * nv.hpMult * eliteHpMult * (mods.trialEnemyHpMult ?? 1) * wt.enemyHpMult);
     c.enemyHp = c.enemyMaxHp;
     c.enemyPhase = 1;
     c.enemyAttackCount = 0;
@@ -1187,7 +1357,16 @@ function handleEnemyDefeat(
     c.fightElapsedMs = 0;
     c.respawnTimerMs = 1100;
     autoSwitchEquipmentSetForEnemy(state, respawnEnemy.style, ev);
-    if (nextVariant === 'shiny') {
+    if (nextIsElite) {
+      const affLabel = nextAffixes.map((id) => ELITE_AFFIXES_BY_ID[id]?.name ?? id).join(' · ');
+      ev.logEntries.push({
+        category: 'event',
+        title: `☠ WANTED ${respawnEnemy.name} appeared!`,
+        body: `Affixes: ${affLabel} · Guaranteed Chest + Bounty Marks + 2× Unique Odds!`,
+        tone: 'crimson',
+        spriteKey: respawnEnemy.spriteKey,
+      });
+    } else if (nextVariant === 'shiny') {
       ev.logEntries.push({
         category: 'event',
         title: `${nv.label} ${respawnEnemy.name} spotted!`,
@@ -1315,6 +1494,7 @@ export function triggerCombatSpecial(
   if (enemy.isBoss && c.enemyPhase === 1 && c.enemyHp > 0 && c.enemyHp <= c.enemyMaxHp * 0.5) {
     c.enemyPhase = 2;
     c.enemyTelegraph = `${enemy.phaseTwoName ?? enemy.name} enters ENRAGE!`;
+    ev.sounds.push('boss_phase2');
     pushLog(state, `${enemy.name} shifts to Phase 2!`);
     if (mods.uniqueEffects.has('molten_aegis')) {
       const heal = Math.floor(mods.maxHp * 0.05);
@@ -1354,6 +1534,11 @@ export function tickCombat(
     }
     dtMs -= c.respawnTimerMs;
     c.respawnTimerMs = 0;
+  }
+
+  // Tick Wanted Contract timer during active zone combat
+  if (c.mode === 'zone' && (state.wantedContractRemainingMs ?? 0) > 0) {
+    state.wantedContractRemainingMs = Math.max(0, (state.wantedContractRemainingMs ?? 0) - dtMs);
   }
 
   // Tick fight elapsed timer (for Fastest World Boss Kill records)
@@ -1401,14 +1586,21 @@ export function tickCombat(
       const isCrit =
         (fx.has('first_strike') && isOpeningHit) || eclipseProc || rng() < effCritChance;
 
-      // Armor Shatter / Magma Shatter / Rift Pierce ignore enemy DR
+      // Armor Shatter / Magma Shatter / Rift Pierce / Armored Elite / Style Perks
       const activeAffix = c.mode === 'dungeon' ? getDungeonFloorAffix(c.dungeonId, c.dungeonFloor) : null;
-      let effEnemyDr = enemy.damageReduction + wt.enemyDrBonus + (activeAffix?.enemyDrBonus ?? 0);
+      const isArmoredElite = Boolean(c.isEliteWanted && c.eliteAffixes?.includes('armored'));
+      let effEnemyDr = Math.min(75, enemy.damageReduction + wt.enemyDrBonus + (activeAffix?.enemyDrBonus ?? 0) + (isArmoredElite ? 18 : 0));
       if (fx.has('armor_shatter')) effEnemyDr = Math.max(0, effEnemyDr - 15);
       if (fx.has('magma_shatter')) effEnemyDr = Math.max(0, effEnemyDr - 20);
       if (fx.has('rift_pierce')) effEnemyDr = Math.max(0, effEnemyDr - 25);
       if (fx.has('frost_sunder')) effEnemyDr = Math.max(0, effEnemyDr - 12);
       if (fx.has('worldeater_rend')) effEnemyDr = Math.max(0, effEnemyDr - 20);
+      if (state.combatStyle === 'melee' && hasStylePerk(state, 'melee_armor_sunder')) {
+        effEnemyDr = Math.max(0, effEnemyDr - (c.sunderStacks ?? 0) * 3);
+      }
+      if (state.combatStyle === 'ranged' && hasStylePerk(state, 'ranged_piercing')) {
+        effEnemyDr = Math.max(0, effEnemyDr - 15);
+      }
 
       const phaseTwoMult = fx.has('ashen_sovereignty') && c.enemyPhase === 2 ? 1.35 : 1;
       const isBossOrGuard = Boolean(enemy.isBoss || enemy.isGuardian);
@@ -1466,6 +1658,54 @@ export function tickCombat(
         pushLog(state, `❖ Veil Piercer! (+${arrowEcho} shadow arrow)`);
       }
 
+      // ---- Combat Style Perks (Distinct Active Procs & 3D FX triggers!) ----
+      if (state.combatStyle === 'melee') {
+        if (hasStylePerk(state, 'melee_armor_sunder') && (c.sunderStacks ?? 0) < 4) {
+          c.sunderStacks = (c.sunderStacks ?? 0) + 1;
+          c.lastStylePerkKind = 'sunder';
+          c.lastStylePerkSeq = (c.lastStylePerkSeq ?? 0) + 1;
+        }
+        if (hasStylePerk(state, 'melee_momentum') && (c.momentumStacks ?? 0) < 4) {
+          c.momentumStacks = (c.momentumStacks ?? 0) + 1;
+        }
+        if (hasStylePerk(state, 'melee_executioner') && c.enemyHp <= c.enemyMaxHp * 0.35) {
+          dmg = Math.floor(dmg * 1.25);
+          c.lastStylePerkKind = 'execute';
+          c.lastStylePerkSeq = (c.lastStylePerkSeq ?? 0) + 1;
+        }
+      } else if (state.combatStyle === 'ranged') {
+        if (hasStylePerk(state, 'ranged_double_arrow') && rng() < 0.2) {
+          const bonusArrow = Math.max(1, Math.floor(dmg * 0.65));
+          dmg += bonusArrow;
+          c.lastStylePerkKind = 'double_arrow';
+          c.lastStylePerkSeq = (c.lastStylePerkSeq ?? 0) + 1;
+          pushLog(state, `🏹 Twin Volley! (+${bonusArrow} bonus arrow)`);
+        }
+      } else if (state.combatStyle === 'magic') {
+        if (hasStylePerk(state, 'magic_frost_chill') && rng() < 0.24) {
+          c.enemyChilledHits = 1;
+          c.lastStylePerkKind = 'frost_chill';
+          c.lastStylePerkSeq = (c.lastStylePerkSeq ?? 0) + 1;
+        }
+        if (hasStylePerk(state, 'magic_chain_arc')) {
+          c.magicCastCount = (c.magicCastCount ?? 0) + 1;
+          if (c.magicCastCount % 4 === 0) {
+            const chainDmg = Math.max(1, Math.floor(maxHit * 0.6));
+            dmg += chainDmg;
+            c.lastStylePerkKind = 'chain_arc';
+            c.lastStylePerkSeq = (c.lastStylePerkSeq ?? 0) + 1;
+            pushLog(state, `⚡ Chain Arc! (+${chainDmg} armor-piercing dmg)`);
+          }
+        }
+        if (hasStylePerk(state, 'magic_astral_siphon') && isCrit) {
+          const siphHeal = Math.max(1, Math.floor(mods.maxHp * 0.025));
+          state.currentHp = Math.min(mods.maxHp, state.currentHp + siphHeal);
+          c.lastHealAmount = siphHeal;
+          c.lastHealSeq += 1;
+          gainCombatSurge(state, 25, ev, mods);
+        }
+      }
+
       gainCombatSurge(state, isCrit ? 12 : 9, ev, mods);
 
       c.enemyHp = Math.max(0, c.enemyHp - dmg);
@@ -1506,6 +1746,7 @@ export function tickCombat(
       if (enemy.isBoss && c.enemyPhase === 1 && c.enemyHp > 0 && c.enemyHp <= c.enemyMaxHp * 0.5) {
         c.enemyPhase = 2;
         c.enemyTelegraph = `${enemy.phaseTwoName ?? enemy.name} enters ENRAGE!`;
+        ev.sounds.push('boss_phase2');
         pushLog(state, `${enemy.name} shifts to Phase 2!`);
         if (fx.has('molten_aegis')) {
           const heal = Math.floor(mods.maxHp * 0.05);
@@ -1581,12 +1822,16 @@ export function tickCombat(
     }
   }
 
-  // 3. Enemy Attack Timer (bounded while-loop matches offline combat pace)
+  // 3. Enemy Attack Timer (respects Hasted Elite affix & Magic Frost Chill!)
+  const isHastedElite = Boolean(c.isEliteWanted && c.eliteAffixes?.includes('hasted'));
+  const chillMult = (c.enemyChilledHits ?? 0) > 0 ? 1.2 : 1;
+  const effEnemyIntervalMs = Math.max(600, Math.round(enemy.attackIntervalMs * (isHastedElite ? 0.75 : 1) * chillMult));
   c.enemyAttackProgressMs += dtMs;
   let enemySwings = 0;
-  while (c.enemyAttackProgressMs >= enemy.attackIntervalMs && enemySwings < 8) {
+  while (c.enemyAttackProgressMs >= effEnemyIntervalMs && enemySwings < 8) {
     enemySwings += 1;
-    c.enemyAttackProgressMs -= enemy.attackIntervalMs;
+    c.enemyAttackProgressMs -= effEnemyIntervalMs;
+    if ((c.enemyChilledHits ?? 0) > 0) c.enemyChilledHits = 0;
     c.enemyAttackCount += 1;
     drainPrayers(state, 'hit', mods);
 
@@ -1649,11 +1894,22 @@ export function tickCombat(
         c.aegisWardActive = false;
       }
       if (mods.protectStyles.has(enemy.style)) raw *= 0.55;
+      if (c.isEliteWanted && c.eliteAffixes?.includes('voltaic')) {
+        c.eliteVoltaicCount = (c.eliteVoltaicCount ?? 0) + 1;
+        if (c.eliteVoltaicCount % 3 === 0) {
+          raw *= 1.25;
+          c.enemyTelegraph = 'Voltaic Surge (+25% DMG)!';
+        }
+      }
       let dmg = Math.max(1, Math.floor(raw * (1 - drAfterBypass / 100)));
 
       if (enemy.hazardDamagePct) {
         const unresisted = Math.max(0, 1 - mods.hazardResist / 100);
         dmg += Math.floor(mods.maxHp * (enemy.hazardDamagePct / 100) * unresisted);
+      }
+
+      if (c.isEliteWanted && c.eliteAffixes?.includes('vampiric')) {
+        c.enemyHp = Math.min(c.enemyMaxHp, c.enemyHp + Math.floor(dmg * 0.1));
       }
 
       if (isSpecial && enemy.special?.healSelfPct) {

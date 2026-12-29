@@ -100,6 +100,16 @@ export function cloneTickState(s: GameState): GameState {
     cultivatingPlots: s.cultivatingPlots.map((p) => ({ ...p })),
     incubatorSlots: s.incubatorSlots ? s.incubatorSlots.map((sl) => ({ ...sl })) : undefined,
     awakenedPets: s.awakenedPets ? [...s.awakenedPets] : undefined,
+    unlockedStylePerks: s.unlockedStylePerks ? [...s.unlockedStylePerks] : undefined,
+    bossRushMilestonesClaimed: s.bossRushMilestonesClaimed ? [...s.bossRushMilestonesClaimed] : undefined,
+    merchantPurchases: s.merchantPurchases ? { ...s.merchantPurchases } : undefined,
+    tavernBoard: s.tavernBoard
+      ? {
+          ...s.tavernBoard,
+          dailies: s.tavernBoard.dailies.map((d) => ({ ...d, rewards: { ...d.rewards } })),
+          weeklies: s.tavernBoard.weeklies.map((w) => ({ ...w, rewards: { ...w.rewards } })),
+        }
+      : undefined,
     petDryCounts: s.petDryCounts ? { ...s.petDryCounts } : undefined,
     notifiedTitleIds: s.notifiedTitleIds ? [...s.notifiedTitleIds] : undefined,
     unseenTitleIds: s.unseenTitleIds ? [...s.unseenTitleIds] : undefined,

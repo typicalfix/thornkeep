@@ -606,7 +606,7 @@ class SoundEngine {
     }
   }
 
-  play(kind: 'tick' | 'levelup' | 'loot' | 'pet' | 'hit' | 'crit' | 'death' | 'heal' | 'chest' | 'rebirth' | 'pinnacle'): void {
+  play(kind: 'tick' | 'levelup' | 'loot' | 'pet' | 'hit' | 'crit' | 'death' | 'heal' | 'chest' | 'rebirth' | 'pinnacle' | 'boss_phase2'): void {
     if (!this.soundEnabled || (this.muteWhenMinimized && this.windowHidden)) return;
     const ctx = this.ensureGraph();
     if (!ctx || !this.sfxBus) return;
@@ -669,6 +669,13 @@ class SoundEngine {
         [293.66, 369.99, 440.0, 554.37, 659.25, 880.0].forEach((f, i) => {
           this.playPackNote(ctx, now + i * 0.09, f, 0.15, 1.35);
         });
+        break;
+      case 'boss_phase2':
+        this.softTone(ctx, now, 146.8, 65.4, 0.55, 'triangle', 0.24);
+        this.softNoise(ctx, now, 340, 0.36, 0.14);
+        this.voice(ctx, now + 0.02, 146.8, 0.11, 0.62, 'triangle', 0.22, 1150, 1.5);
+        this.voice(ctx, now + 0.08, 220.0, 0.1, 0.62, 'triangle', 0.2, 1150, 1.5);
+        this.voice(ctx, now + 0.14, 311.1, 0.1, 0.62, 'triangle', 0.2, 1150, 1.5);
         break;
       default:
         this.softTone(ctx, now, 255, 225, 0.048, 'sine', 0.065);

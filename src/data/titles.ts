@@ -256,6 +256,55 @@ export const HERO_TITLES: HeroTitleDef[] = [
     requirement: 'Complete Rebirth 1 on Turbo mode',
     check: (s) => s.gameMode === 'turbo' && (s.rebirthCount ?? 0) >= 1,
   },
+  // Endgame Expansion (6 new titles -> 32 total)
+  {
+    id: 'gauntlet_victor',
+    label: 'Gauntlet Victor',
+    category: 'combat',
+    color: '#f2cc76',
+    requirement: 'Reach Wave 6 in Boss Rush Gauntlet',
+    check: (s) => (s.personalRecords?.bossRushBestWave ?? 0) >= 6,
+  },
+  {
+    id: 'apex_gauntlet_lord',
+    label: 'Apex Gauntlet Lord',
+    category: 'combat',
+    color: '#ff70b8',
+    requirement: 'Clear all 12 World Bosses in Full Apex Boss Rush',
+    check: (s) => (s.personalRecords?.bossRushBestWave ?? 0) >= 12 || Boolean(s.personalRecords?.bossRushApexBestMs),
+  },
+  {
+    id: 'most_wanted',
+    label: 'Most Wanted',
+    category: 'combat',
+    color: '#ff6b7c',
+    requirement: 'Slay 10 Elite "Wanted" Mini-Bosses',
+    check: (s) => (s.personalRecords?.elitesSlain ?? 0) >= 10,
+  },
+  {
+    id: 'throne_conqueror',
+    label: 'Throne Conqueror',
+    category: 'rebirth',
+    color: '#ffd261',
+    requirement: 'Reach Floor 10 in The Sundered Spire (Zone 7 Dungeon)',
+    check: (s) => (s.dungeonBestFloors?.dg_sundered_throne ?? 0) >= 10,
+  },
+  {
+    id: 'tavern_regular',
+    label: 'Tavern Regular',
+    category: 'wealth',
+    color: '#a3e67c',
+    requirement: 'Complete 10 Tavern Notice Board Bounties',
+    check: (s) => (s.personalRecords?.tavernBountiesCompleted ?? 0) >= 10,
+  },
+  {
+    id: 'caravan_patron',
+    label: 'Caravan Patron',
+    category: 'wealth',
+    color: '#82d4ff',
+    requirement: 'Complete 5 Traveling Merchant Trades',
+    check: (s) => (s.personalRecords?.merchantTradesCompleted ?? 0) >= 5,
+  },
 ];
 
 export const HERO_TITLES_BY_ID: Record<string, HeroTitleDef> = Object.fromEntries(

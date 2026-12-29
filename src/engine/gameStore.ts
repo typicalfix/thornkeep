@@ -2,7 +2,25 @@ import { create } from 'zustand';
 import { ACTIONS_BY_ID } from '../data/actions';
 import { AGILITY_TRIALS_BY_ID } from '../data/agilityTrials';
 import { advanceContracts, createInitialContracts, rollContract } from '../data/contracts';
-import { buildScaledDungeonEnemy, DUNGEONS_BY_ID, getWorldTierDef, MONSTERS, WORLD_BOSSES_BY_ID } from '../data/combat';
+import { buildScaledDungeonEnemy, COMBAT_ZONES, DUNGEONS_BY_ID, getWorldTierDef, MONSTERS, WORLD_BOSSES_BY_ID } from '../data/combat';
+import {
+  BOSS_RUSH_TIERS,
+  canUnlockStylePerk,
+  COMBAT_STYLE_PERKS_BY_ID,
+  ELITE_AFFIXES_BY_ID,
+  ELITE_BASE_SPAWN_CHANCE,
+  rollEliteAffixes,
+  WANTED_CONTRACT_DURATION_MS,
+  WANTED_CONTRACT_MAX_MS,
+} from '../data/endgameSystems';
+import {
+  ensureFreshTavernBoard,
+  getMerchantDealPurchased,
+  getMerchantDeals,
+  getMerchantPurchaseKey,
+  getMerchantWindow,
+  WEEKLY_BONUS_REWARD,
+} from '../data/tavernSystems';
 import { getDungeonFloorAffix } from '../data/progressionSystems';
 import { rollRandomEvent } from '../data/randomEvents';
 import {
@@ -55,6 +73,7 @@ import type {
   AutoFilterMode,
   AutoLootRules,
   BankTabRule,
+  BossRushTier,
   CharacterAppearance,
   ChestOpenResult,
   LootRouteCategory,
@@ -241,6 +260,11 @@ export interface GameStore {
   startZoneCombat: (zoneId: string, monsterId: string) => void;
   startDungeon: (dungeonId: string, startFloor?: number) => void;
   startWorldBoss: (bossId: string) => void;
+  startBossRush: (tier: BossRushTier) => void;
+  unlockStylePerk: (perkId: string) => void;
+  claimTavernBounty: (bountyId: string) => void;
+  claimTavernWeeklyBonus: () => void;
+  buyMerchantDeal: (dealId: string) => void;
   setCombatStyle: (style: CombatStyle) => void;
   setMeleeStance: (stance: MeleeStance) => void;
   toggleCombatXpSkill: (skillId: CombatXpSkill) => void;
@@ -774,6 +798,27 @@ export const useGameStore = create<GameStore>((set, get) => ({
               });
             }
           }
+        }
+
+        // Keep Tavern Notice Board fresh & announce Traveling Merchant arrival once per 2.5h cycle
+        ensureFreshTavernBoard(state, now);
+        const mWin = getMerchantWindow(now);
+        if (mWin.isOpen && state.lastMerchantCycleNotified !== mWin.cycleId) {
+          state.lastMerchantCycleNotified = mWin.cycleId;
+          ev.notifications.push({
+            title: '🛒 Traveling Merchant Arrived!',
+            body: 'Visit Tavern & Caravan for 5 rotating deals (stays 60 min).',
+            tone: 'gold',
+            spriteKey: 'item_gold',
+          });
+          ev.logEntries.push({
+            category: 'event',
+            title: '🛒 Traveling Merchant Arrived',
+            body: '5 rotating deals & 2× Gold material buyback open for 60 min!',
+            tone: 'gold',
+            spriteKey: 'item_gold',
+          });
+          if (state.settings.eventChimeEnabled !== false) ev.sounds.push('pet');
         }
 
         for (const sfx of ev.sounds.slice(0, 2)) soundEngine.play(sfx);
@@ -1399,14 +1444,29 @@ export const useGameStore = create<GameStore>((set, get) => ({
       state.emberbornLureCharges = Math.max(0, (state.emberbornLureCharges ?? 0) - 1);
       variant = 'shiny';
     }
+    const zoneDef = COMBAT_ZONES.find((z) => z.id === zoneId);
+    if (zoneDef?.rebirthReq && state.rebirthCount < zoneDef.rebirthReq) {
+      get().pushToast(`Requires Rebirth ${zoneDef.rebirthReq}`, `Ascend at the Rebirth Altar to enter ${zoneDef.name}.`, 'crimson');
+      return;
+    }
     const vStats = getMonsterVariantStats(variant);
-    const scaledHp = Math.round(mon.maxHp * vStats.hpMult * (mods.trialEnemyHpMult ?? 1) * wt.enemyHpMult);
+    const zIdx = Math.max(0, COMBAT_ZONES.findIndex((z) => z.id === zoneId));
+    const eliteChance = ELITE_BASE_SPAWN_CHANCE * ((state.wantedContractRemainingMs ?? 0) > 0 ? 2 : 1);
+    const isElite = variant === 'normal' && Math.random() < eliteChance;
+    const eliteAffixes = isElite ? rollEliteAffixes(zIdx, Math.random) : [];
+    const scaledHp = Math.round(mon.maxHp * vStats.hpMult * (isElite ? 1.85 : 1) * (mods.trialEnemyHpMult ?? 1) * wt.enemyHpMult);
     state.activeTask = null;
     state.activeCombat = {
       mode: 'zone',
       zoneId,
       monsterId,
       enemyVariant: variant,
+      isEliteWanted: isElite,
+      eliteAffixes,
+      eliteVoltaicCount: 0,
+      sunderStacks: 0,
+      momentumStacks: 0,
+      enemyChilledHits: 0,
       enemyHp: scaledHp,
       enemyMaxHp: scaledHp,
       enemyPhase: 1,
@@ -1429,7 +1489,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
       lastHealAmount: 0,
       lastPetEvent: null,
       lastPetEventSeq: 0,
-      recentLogs: [`Entered combat with ${vStats.label ? `${vStats.label} ` : ''}${mon.name}.`],
+      recentLogs: [
+        isElite
+          ? `☠ WANTED ${mon.name} (${eliteAffixes.map((a) => ELITE_AFFIXES_BY_ID[a]?.name ?? a).join(' · ')})!`
+          : `Entered combat with ${vStats.label ? `${vStats.label} ` : ''}${mon.name}.`,
+      ],
     };
     const petName = autoEquipMatchingPet(state, { zoneId, combatStyle: state.combatStyle });
     const switchedFaction = autoSwitchMatchingFaction(state, { isCombat: true });
@@ -1443,6 +1507,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const state = structuredClone(get().state);
     const dg = DUNGEONS_BY_ID[dungeonId];
     if (!dg) return;
+    if (dg.rebirthReq && state.rebirthCount < dg.rebirthReq) {
+      get().pushToast(`Requires Rebirth ${dg.rebirthReq}`, `Ascend at the Rebirth Altar to enter ${dg.name}.`, 'crimson');
+      return;
+    }
     const maxCp = state.dungeonCheckpoints[dungeonId] ?? 1;
     const floor = Math.max(1, Math.min(maxCp, startFloor ?? maxCp));
     const enemy = buildScaledDungeonEnemy(dg, floor);
@@ -1548,6 +1616,192 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set({ state, view: 'combat' });
     if (petName) get().pushToast(`Auto-Equipped: ${petName}`, `Ready for ${wb.name}.`, 'violet');
     if (switchedFaction) get().pushToast(`Oath Switched: ${FACTIONS[switchedFaction].name}`, `Matched boss encounter.`, 'gold', 'sys_factions');
+  },
+
+  startBossRush: (tier) => {
+    const state = structuredClone(get().state);
+    const tierDef = BOSS_RUSH_TIERS[tier];
+    if (!tierDef) return;
+    if (state.rebirthCount < tierDef.rebirthReq) {
+      get().pushToast(`Requires Rebirth ${tierDef.rebirthReq}`, `Unlock ${tierDef.name} at Rebirth ${tierDef.rebirthReq}.`, 'crimson');
+      return;
+    }
+    const firstBossId = tierDef.bossIds[0];
+    const wb = WORLD_BOSSES_BY_ID[firstBossId];
+    const mon = wb ? MONSTERS[wb.monsterId] : null;
+    if (!wb || !mon) return;
+    const foodQty = state.equippedFoodId ? getOwnedQty(state, state.equippedFoodId) : 0;
+    const mods = computeModifiers(state);
+    autoSwitchEquipmentSetForEnemy(state, mon.style);
+    const wt = getWorldTierDef(state.worldTier, state.rebirthCount);
+    const scaledHp = Math.round(mon.maxHp * (mods.trialEnemyHpMult ?? 1) * wt.enemyHpMult);
+    state.activeTask = null;
+    state.activeCombat = {
+      mode: 'boss_rush',
+      bossRushTier: tier,
+      bossRushIndex: 0,
+      bossRushTotal: tierDef.bossIds.length,
+      bossRushRunStartMs: Date.now(),
+      bossRushFoodRemaining: foodQty,
+      bossRushSealsEarned: 0,
+      bossId: firstBossId,
+      monsterId: wb.monsterId,
+      enemyVariant: 'normal',
+      enemyHp: scaledHp,
+      enemyMaxHp: scaledHp,
+      enemyPhase: 1,
+      enemyAttackProgressMs: 0,
+      enemyAttackCount: 0,
+      enemyTelegraph: null,
+      playerAttackProgressMs: 0,
+      petCooldownProgressMs: 0,
+      startedAt: Date.now(),
+      respawnTimerMs: 0,
+      killsThisSession: 0,
+      goldThisSession: 0,
+      xpThisSession: 0,
+      lastDamageDealt: 0,
+      lastDamageTaken: 0,
+      lastHitSeq: 0,
+      lastHitCrit: false,
+      lastPlayerHitSeq: 0,
+      lastHealSeq: 0,
+      lastHealAmount: 0,
+      lastPetEvent: null,
+      lastPetEventSeq: 0,
+      recentLogs: [`👑 Started ${tierDef.name} (${tierDef.bossIds.length} bosses · ${foodQty} food carried)!`],
+    };
+    const petName = autoEquipMatchingPet(state, { isBoss: true, bossId: wb.monsterId, combatStyle: state.combatStyle });
+    syncMusicMood(state);
+    set({ state, view: 'combat' });
+    soundEngine.play('boss_phase2');
+    get().pushToast(`👑 ${tierDef.name} Started!`, `${tierDef.bossIds.length} back-to-back bosses · Single food run (${foodQty} carried).`, 'gold', 'boss_aurelion');
+    if (petName) get().pushToast(`Auto-Equipped: ${petName}`, `Ready for the Gauntlet.`, 'violet');
+  },
+
+  unlockStylePerk: (perkId) => {
+    const state = structuredClone(get().state);
+    const perk = COMBAT_STYLE_PERKS_BY_ID[perkId];
+    if (!perk) return;
+    const check = canUnlockStylePerk(state, perk);
+    if (!check.ok) {
+      get().pushToast('Cannot Unlock Perk', check.reason ?? 'Requirements not met.', 'crimson');
+      return;
+    }
+    const ev = createEmptyTickEvents();
+    state.gold -= perk.goldCost;
+    consumeOwnedItem(state, 'ess_ember_dust', perk.emberDustCost, ev);
+    if (!Array.isArray(state.unlockedStylePerks)) state.unlockedStylePerks = [];
+    state.unlockedStylePerks.push(perk.id);
+    soundEngine.play('levelup');
+    set({ state });
+    void saveGameState(state);
+    get().pushToast(`${perk.icon} ${perk.name} Unlocked!`, perk.description, 'gold');
+  },
+
+  claimTavernBounty: (bountyId) => {
+    const state = structuredClone(get().state);
+    ensureFreshTavernBoard(state);
+    const board = state.tavernBoard!;
+    const bounty = [...board.dailies, ...board.weeklies].find((b) => b.id === bountyId);
+    if (!bounty || bounty.claimed || bounty.progress < bounty.target) return;
+    bounty.claimed = true;
+    const r = bounty.rewards;
+    const ev = createEmptyTickEvents();
+    if (r.gold) { state.gold += r.gold; state.totalGoldEarned += r.gold; }
+    if (r.bountyMarks) state.slayerCoins += r.bountyMarks;
+    if (r.seals) state.sovereignSeals = (state.sovereignSeals ?? 0) + r.seals;
+    if (r.threads) addItemToBank(state, 'mat_artisan_thread', r.threads, ev);
+    if (r.emberDust) addItemToBank(state, 'ess_ember_dust', r.emberDust, ev);
+    if (r.itemId && r.itemQty) addItemToBank(state, r.itemId, r.itemQty, ev);
+    if (!state.personalRecords) {
+      state.personalRecords = {
+        biggestHit: 0, highestDps: 0, longestKillStreak: 0, fastestBossKillMs: {}, highestDungeonFloor: 0, bestSingleGoldDrop: 0, totalPlaytimeMs: 0,
+      };
+    }
+    state.personalRecords.tavernBountiesCompleted = (state.personalRecords.tavernBountiesCompleted ?? 0) + 1;
+    soundEngine.play('chest');
+    set({ state });
+    void saveGameState(state);
+    get().pushToast('📜 Tavern Bounty Claimed!', bounty.title, 'gold', 'item_chest');
+  },
+
+  claimTavernWeeklyBonus: () => {
+    const state = structuredClone(get().state);
+    ensureFreshTavernBoard(state);
+    const board = state.tavernBoard!;
+    if (board.weeklyBonusClaimed || board.weeklies.length === 0 || !board.weeklies.every((w) => w.claimed)) return;
+    board.weeklyBonusClaimed = true;
+    const ev = createEmptyTickEvents();
+    const r = WEEKLY_BONUS_REWARD;
+    if (r.seals) state.sovereignSeals = (state.sovereignSeals ?? 0) + r.seals;
+    if (r.threads) addItemToBank(state, 'mat_artisan_thread', r.threads, ev);
+    if (r.emberDust) addItemToBank(state, 'ess_ember_dust', r.emberDust, ev);
+    if (r.itemId && r.itemQty) addItemToBank(state, r.itemId, r.itemQty, ev);
+    soundEngine.play('rebirth');
+    set({ state });
+    void saveGameState(state);
+    get().pushToast('🏆 Weekly Tavern Chest Claimed!', '+4 Sovereign Seals, +3 Threads, +600 Ember Dust & 2× Void Chest!', 'gold', 'item_chest');
+  },
+
+  buyMerchantDeal: (dealId) => {
+    const state = structuredClone(get().state);
+    const win = getMerchantWindow();
+    if (!win.isOpen) {
+      get().pushToast('Merchant Departed', 'The Traveling Merchant will return on the next caravan window.', 'crimson');
+      return;
+    }
+    const deals = getMerchantDeals(state, win.cycleId);
+    const deal = deals.find((d) => d.id === dealId);
+    if (!deal) return;
+    if (state.gameMode === 'ironman' && deal.ironmanBlocked) {
+      get().pushToast('🛡️ Ironman Self-Found', 'Gear, outfit, and cache shortcuts from the Caravan are locked in Ironman mode.', 'crimson');
+      return;
+    }
+    const key = getMerchantPurchaseKey(win.cycleId, deal.id);
+    const bought = getMerchantDealPurchased(state, win.cycleId, deal.id);
+    if (bought >= deal.maxStock) return;
+    const ev = createEmptyTickEvents();
+
+    if (deal.kind === 'sell_buyback') {
+      const owned = getOwnedQty(state, deal.itemId);
+      if (owned < deal.qty) {
+        get().pushToast('Not Enough Materials', `Need ${deal.qty}× ${ITEMS[deal.itemId]?.name ?? deal.itemId}.`, 'crimson');
+        return;
+      }
+      consumeOwnedItem(state, deal.itemId, deal.qty, ev);
+      const payout = deal.goldPayout ?? 0;
+      state.gold += payout;
+      state.totalGoldEarned += payout;
+      get().pushToast('💰 2× Buyback Complete!', `Sold ${deal.qty}× ${ITEMS[deal.itemId]?.name} for ${payout.toLocaleString()}g!`, 'emerald', 'item_gold');
+    } else {
+      const gCost = deal.goldCost ?? 0;
+      const tCost = deal.threadCost ?? 0;
+      if (state.gold < gCost) {
+        get().pushToast('Insufficient Gold', `Need ${gCost.toLocaleString()}g.`, 'crimson');
+        return;
+      }
+      if (tCost > 0 && getOwnedQty(state, 'mat_artisan_thread') < tCost) {
+        get().pushToast('Need Artisan Threads', `Need ${tCost}× Artisan Threads.`, 'crimson');
+        return;
+      }
+      state.gold -= gCost;
+      if (tCost > 0) consumeOwnedItem(state, 'mat_artisan_thread', tCost, ev);
+      addItemToBank(state, deal.itemId, deal.qty, ev);
+      get().pushToast('🛒 Caravan Deal Purchased!', `Received ${deal.qty}× ${ITEMS[deal.itemId]?.name ?? deal.itemId}.`, 'gold', ITEMS[deal.itemId]?.spriteKey ?? 'item_gold');
+    }
+
+    if (!state.merchantPurchases) state.merchantPurchases = {};
+    state.merchantPurchases[key] = bought + 1;
+    if (!state.personalRecords) {
+      state.personalRecords = {
+        biggestHit: 0, highestDps: 0, longestKillStreak: 0, fastestBossKillMs: {}, highestDungeonFloor: 0, bestSingleGoldDrop: 0, totalPlaytimeMs: 0,
+      };
+    }
+    state.personalRecords.merchantTradesCompleted = (state.personalRecords.merchantTradesCompleted ?? 0) + 1;
+    soundEngine.play('loot');
+    set({ state });
+    void saveGameState(state);
   },
 
   setCombatStyle: (style) => {
@@ -1742,6 +1996,15 @@ export const useGameStore = create<GameStore>((set, get) => ({
       state.slayerUpgrades[def.upgradeKey] = (state.slayerUpgrades[def.upgradeKey] ?? 0) + count;
       if (def.upgradeKey === 'autoSlayer') state.autoSlayerEnabled = true;
       if (def.upgradeKey === 'autoSwitchLoadout') state.autoSwitchLoadoutEnabled = true;
+    }
+    if (def.id === 'sl_wanted_contract') {
+      const added = WANTED_CONTRACT_DURATION_MS * count;
+      state.wantedContractRemainingMs = Math.min(WANTED_CONTRACT_MAX_MS, (state.wantedContractRemainingMs ?? 0) + added);
+      soundEngine.play('loot');
+      set({ state });
+      void saveGameState(state);
+      get().pushToast('☠ Wanted Contract Active!', `Elite spawn chance doubled for ${Math.round(state.wantedContractRemainingMs / 60000)}m.`, 'gold', 'skill_slayer');
+      return;
     }
     if (def.itemRewardId) {
       const perPack =

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { shouldFlipEnemySprite, SPRITE_PATHS } from '../data/spriteMap';
-import type { CombatStyle } from '../types/game';
+import type { CombatStyle, StylePerkFxKind } from '../types/game';
 
 export interface BattleArena3DProps {
   zoneId: string;
@@ -21,12 +21,14 @@ export interface BattleArena3DProps {
     style: CombatStyle;
     isBoss: boolean;
     isShiny: boolean;
+    isElite?: boolean;
     phase: 1 | 2;
     hpPct: number;
   } | null;
   respawning: boolean;
   overdriveActive: boolean;
   frenzyActive: boolean;
+  weatherEnabled?: boolean;
   lastHitSeq: number;
   lastSpecialSeq: number;
   lastHitCrit: boolean;
@@ -35,11 +37,16 @@ export interface BattleArena3DProps {
   lastDamageTaken: number;
   lastHealSeq: number;
   lastPetEventSeq: number;
+  lastStylePerkSeq?: number;
+  lastStylePerkKind?: StylePerkFxKind;
   killsThisSession: number;
   onWebGLError?: () => void;
 }
 
+type WeatherMode = 'fireflies' | 'mist' | 'cinders' | 'snow' | 'void' | 'cosmic' | 'eclipse';
+
 interface ZonePalette {
+  weatherMode: WeatherMode;
   fogColor: number;
   fogDensity: number;
   ambientColor: number;
@@ -49,11 +56,15 @@ interface ZonePalette {
   floorTint: number;
   runeColor: number;
   particleColor: number;
+  particleColor2: number;
+  particleSize: number;
+  particleOpacity: number;
   particleRise: number;
 }
 
 const ZONE_PALETTES: Record<string, ZonePalette> = {
   zone_woods: {
+    weatherMode: 'fireflies',
     fogColor: 0x0c1a16,
     fogDensity: 0.048,
     ambientColor: 0x6ea88b,
@@ -62,10 +73,14 @@ const ZONE_PALETTES: Record<string, ZonePalette> = {
     rimColor: 0x4fd992,
     floorTint: 0x26332c,
     runeColor: 0x52c98d,
-    particleColor: 0x9ef0b0,
-    particleRise: 0.25,
+    particleColor: 0xd9ff7a,
+    particleColor2: 0x8ef5a0,
+    particleSize: 0.22,
+    particleOpacity: 0.9,
+    particleRise: 0.22,
   },
   zone_crypts: {
+    weatherMode: 'mist',
     fogColor: 0x0c121b,
     fogDensity: 0.055,
     ambientColor: 0x6c889e,
@@ -75,9 +90,13 @@ const ZONE_PALETTES: Record<string, ZonePalette> = {
     floorTint: 0x242a34,
     runeColor: 0x56b9a6,
     particleColor: 0x8ad6cb,
-    particleRise: 0.2,
+    particleColor2: 0xbadfe8,
+    particleSize: 0.17,
+    particleOpacity: 0.55,
+    particleRise: 0.16,
   },
   zone_citadel: {
+    weatherMode: 'cinders',
     fogColor: 0x1e0d0a,
     fogDensity: 0.05,
     ambientColor: 0xa86446,
@@ -86,10 +105,14 @@ const ZONE_PALETTES: Record<string, ZonePalette> = {
     rimColor: 0xff5a2e,
     floorTint: 0x342320,
     runeColor: 0xf27d3b,
-    particleColor: 0xff9d4a,
-    particleRise: 0.72,
+    particleColor: 0xff7a2e,
+    particleColor2: 0xffd261,
+    particleSize: 0.2,
+    particleOpacity: 0.88,
+    particleRise: 0.95,
   },
   zone_drake_ridge: {
+    weatherMode: 'snow',
     fogColor: 0x0f1624,
     fogDensity: 0.052,
     ambientColor: 0x7a99c4,
@@ -98,10 +121,14 @@ const ZONE_PALETTES: Record<string, ZonePalette> = {
     rimColor: 0x66b8ff,
     floorTint: 0x262f3d,
     runeColor: 0x69b8f5,
-    particleColor: 0xcbe8ff,
-    particleRise: -0.35,
+    particleColor: 0xeaf6ff,
+    particleColor2: 0xa6d8ff,
+    particleSize: 0.17,
+    particleOpacity: 0.82,
+    particleRise: -0.72,
   },
   zone_void: {
+    weatherMode: 'void',
     fogColor: 0x130b20,
     fogDensity: 0.05,
     ambientColor: 0x8a6cb8,
@@ -110,10 +137,14 @@ const ZONE_PALETTES: Record<string, ZonePalette> = {
     rimColor: 0xa86bff,
     floorTint: 0x241d34,
     runeColor: 0xa064f0,
-    particleColor: 0xcfa4ff,
-    particleRise: 0.14,
+    particleColor: 0xc88cff,
+    particleColor2: 0x8257ff,
+    particleSize: 0.21,
+    particleOpacity: 0.82,
+    particleRise: 0.22,
   },
   zone_sanctum: {
+    weatherMode: 'cosmic',
     fogColor: 0x191224,
     fogDensity: 0.045,
     ambientColor: 0xbda3e0,
@@ -123,7 +154,26 @@ const ZONE_PALETTES: Record<string, ZonePalette> = {
     floorTint: 0x2e2638,
     runeColor: 0xe6c16c,
     particleColor: 0xffe9a3,
-    particleRise: 0.18,
+    particleColor2: 0xd4b5ff,
+    particleSize: 0.2,
+    particleOpacity: 0.9,
+    particleRise: 0.14,
+  },
+  zone_sundered_throne: {
+    weatherMode: 'eclipse',
+    fogColor: 0x160c1b,
+    fogDensity: 0.048,
+    ambientColor: 0x9b72a8,
+    ambientIntensity: 0.98,
+    keyColor: 0xffd185,
+    rimColor: 0xff8a3d,
+    floorTint: 0x261d2b,
+    runeColor: 0xffb84d,
+    particleColor: 0xffc864,
+    particleColor2: 0xb975ff,
+    particleSize: 0.21,
+    particleOpacity: 0.88,
+    particleRise: 0.42,
   },
 };
 
@@ -216,6 +266,41 @@ function createSoftDotTexture(): THREE.CanvasTexture {
     grad.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, size, size);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createMistTexture(): THREE.CanvasTexture {
+  const w = 256;
+  const h = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.clearRect(0, 0, w, h);
+    const puffs = [
+      { x: 0.5, y: 0.55, rx: 0.48, ry: 0.42, a: 0.36 },
+      { x: 0.28, y: 0.62, rx: 0.26, ry: 0.34, a: 0.28 },
+      { x: 0.72, y: 0.58, rx: 0.26, ry: 0.36, a: 0.26 },
+      { x: 0.45, y: 0.44, rx: 0.32, ry: 0.28, a: 0.22 },
+    ];
+    for (const p of puffs) {
+      ctx.save();
+      ctx.translate(p.x * w, p.y * h);
+      ctx.scale(p.rx * w, p.ry * h);
+      const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+      grad.addColorStop(0, `rgba(215, 240, 246, ${p.a})`);
+      grad.addColorStop(0.55, `rgba(170, 215, 224, ${p.a * 0.42})`);
+      grad.addColorStop(1, 'rgba(150, 200, 212, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(0, 0, 1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -428,8 +513,9 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
     const shadowTex = createShadowTexture();
     const runeTex = createRuneRingTexture();
     const dotTex = createSoftDotTexture();
+    const mistTex = createMistTexture();
     const slashTex = createSlashArcTexture();
-    ownedTextures.push(glazeTex, shadowTex, runeTex, dotTex, slashTex);
+    ownedTextures.push(glazeTex, shadowTex, runeTex, dotTex, mistTex, slashTex);
     const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 
     // Lighting
@@ -511,31 +597,112 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
       return mesh;
     }
 
-    // Ambient floating dust/ember/starlight particles
-    const AMBIENT_COUNT = 72;
+    // Bespoke Zone Weather & Atmosphere Particles (per-vertex colors, zero per-frame allocations)
+    const AMBIENT_COUNT = 84;
     const ambPositions = new Float32Array(AMBIENT_COUNT * 3);
+    const ambColors = new Float32Array(AMBIENT_COUNT * 3);
     const ambSpeeds = new Float32Array(AMBIENT_COUNT);
     const ambPhases = new Float32Array(AMBIENT_COUNT);
+    const ambSeeds = new Float32Array(AMBIENT_COUNT);
     for (let i = 0; i < AMBIENT_COUNT; i++) {
       ambPositions[i * 3] = (Math.random() - 0.5) * 14;
-      ambPositions[i * 3 + 1] = Math.random() * 4.5 + 0.1;
+      ambPositions[i * 3 + 1] = Math.random() * 4.5 + 0.12;
       ambPositions[i * 3 + 2] = (Math.random() - 0.5) * 7.5 - 0.5;
-      ambSpeeds[i] = 0.45 + Math.random() * 0.9;
+      ambSpeeds[i] = 0.5 + Math.random() * 0.95;
       ambPhases[i] = Math.random() * Math.PI * 2;
+      ambSeeds[i] = Math.random();
+      ambColors[i * 3] = 1;
+      ambColors[i * 3 + 1] = 1;
+      ambColors[i * 3 + 2] = 1;
     }
     const ambGeo = new THREE.BufferGeometry();
     ambGeo.setAttribute('position', new THREE.BufferAttribute(ambPositions, 3));
+    ambGeo.setAttribute('color', new THREE.BufferAttribute(ambColors, 3));
     const ambMat = new THREE.PointsMaterial({
       map: dotTex,
-      color: initPalette.particleColor,
-      size: 0.18,
+      color: 0xffffff,
+      vertexColors: true,
+      size: initPalette.particleSize,
       transparent: true,
-      opacity: 0.75,
+      opacity: initPalette.particleOpacity,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
     const ambientPoints = new THREE.Points(ambGeo, ambMat);
     scene.add(ambientPoints);
+
+    // Sunken Bone Crypts drifting ground mist clouds
+    const MIST_COUNT = 10;
+    const mistSprites: Array<{ sprite: THREE.Sprite; speed: number; baseY: number; phase: number; baseOpacity: number }> = [];
+    for (let i = 0; i < MIST_COUNT; i++) {
+      const baseOpacity = 0.14 + Math.random() * 0.1;
+      const mat = new THREE.SpriteMaterial({
+        map: mistTex,
+        color: 0x9cd4dc,
+        transparent: true,
+        opacity: baseOpacity,
+        depthWrite: false,
+      });
+      const sp = new THREE.Sprite(mat);
+      const scaleW = 4.4 + Math.random() * 2.4;
+      const scaleH = 1.1 + Math.random() * 0.6;
+      const baseY = 0.25 + Math.random() * 0.6;
+      sp.position.set((Math.random() - 0.5) * 16, baseY, -1.8 + Math.random() * 3.6);
+      sp.scale.set(scaleW, scaleH, 1);
+      sp.visible = initPalette.weatherMode === 'mist';
+      scene.add(sp);
+      mistSprites.push({
+        sprite: sp,
+        speed: 0.35 + Math.random() * 0.45,
+        baseY,
+        phase: Math.random() * Math.PI * 2,
+        baseOpacity,
+      });
+    }
+
+    // ✦ Emberborn Golden Aura Motes orbiting around rare spawned monsters
+    const EMBERBORN_COUNT = 24;
+    const ebPositions = new Float32Array(EMBERBORN_COUNT * 3);
+    const ebAngles = new Float32Array(EMBERBORN_COUNT);
+    const ebRadii = new Float32Array(EMBERBORN_COUNT);
+    const ebHeights = new Float32Array(EMBERBORN_COUNT);
+    const ebSpeeds = new Float32Array(EMBERBORN_COUNT);
+    for (let i = 0; i < EMBERBORN_COUNT; i++) {
+      ebAngles[i] = Math.random() * Math.PI * 2;
+      ebRadii[i] = 0.72 + Math.random() * 0.78;
+      ebHeights[i] = Math.random() * 2.4;
+      ebSpeeds[i] = 0.8 + Math.random() * 1.15;
+    }
+    const emberbornGeo = new THREE.BufferGeometry();
+    emberbornGeo.setAttribute('position', new THREE.BufferAttribute(ebPositions, 3));
+    const emberbornMat = new THREE.PointsMaterial({
+      map: dotTex,
+      color: 0xffe484,
+      size: 0.2,
+      transparent: true,
+      opacity: 0.88,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const emberbornPoints = new THREE.Points(emberbornGeo, emberbornMat);
+    emberbornPoints.visible = false;
+    scene.add(emberbornPoints);
+
+    // Pre-allocated scratch colors for zero-GC per-frame lighting & weather blending
+    const tmpColorA = new THREE.Color();
+    const tmpColorB = new THREE.Color();
+    const baseColor1 = new THREE.Color(initPalette.particleColor);
+    const baseColor2 = new THREE.Color(initPalette.particleColor2);
+    const enrageFog = new THREE.Color(0x230812);
+    const enrageAmb = new THREE.Color(0xc4586a);
+    const enrageKey = new THREE.Color(0xff9aa8);
+    const enrageRim = new THREE.Color(0xff2e55);
+    const enrageRune = new THREE.Color(0xff3864);
+    const baseBackdrop = new THREE.Color(0xdbe0ec);
+    const enrageBackdrop = new THREE.Color(0xe2b2ba);
+    const enrageParticle = new THREE.Color(0xff5268);
+    const mistBaseColor = new THREE.Color(0x9cd4dc);
+    const mistEnrageColor = new THREE.Color(0xc78aa0);
 
     // ================= HERO GROUP =================
     const HERO_HOME = new THREE.Vector3(-2.35, 1.24, 0.15);
@@ -827,6 +994,7 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
     let prevPlayerHitSeq = propsRef.current.lastPlayerHitSeq;
     let prevHealSeq = propsRef.current.lastHealSeq;
     let prevPetSeq = propsRef.current.lastPetEventSeq;
+    let prevPerkSeq = propsRef.current.lastStylePerkSeq ?? 0;
     let prevKills = propsRef.current.killsThisSession;
 
     // Animation state
@@ -854,10 +1022,12 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
       shakeMag: 0,
       fovPunch: 0,
       magicCastTimer: 0,
+      phase2Blend: 0,
     };
 
     function applyPalette(zoneId: string) {
       const p = ZONE_PALETTES[zoneId] ?? ZONE_PALETTES.zone_woods;
+      anim.phase2Blend = 0;
       fog.color.setHex(p.fogColor);
       fog.density = p.fogDensity;
       (scene.background as THREE.Color).setHex(p.fogColor);
@@ -865,8 +1035,14 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
       ambient.intensity = p.ambientIntensity;
       keyLight.color.setHex(p.keyColor);
       rimLight.color.setHex(p.rimColor);
+      rimLight.intensity = 2.2;
+      backdropMat.color.copy(baseBackdrop);
       centerRuneMat.color.setHex(p.runeColor);
-      ambMat.color.setHex(p.particleColor);
+      centerRuneMat.opacity = 0.28;
+      baseColor1.setHex(p.particleColor);
+      baseColor2.setHex(p.particleColor2);
+      ambMat.size = p.particleSize;
+      ambMat.opacity = p.particleOpacity;
     }
 
     function syncAssets(p: BattleArena3DProps) {
@@ -1282,6 +1458,50 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
           spawnBurst(HERO_HOME.x, 1.1, HERO_HOME.z + 0.4, 0x7cf5ba, 8, 1.4, -1.5);
         }
       }
+      if ((p.lastStylePerkSeq ?? 0) > prevPerkSeq) {
+        prevPerkSeq = p.lastStylePerkSeq ?? 0;
+        const kind = p.lastStylePerkKind;
+        if (kind === 'sunder') {
+          spawnRing(ENEMY_HOME.x, 1.25, 0.35, 0xff944d, 0.3, 2.1, 0.34, false, 3.0);
+          spawnBurst(ENEMY_HOME.x, 1.2, 0.35, 0xff9666, 12, 3.2, 2.2, 0.26);
+        } else if (kind === 'execute') {
+          spawnSlash(ENEMY_HOME.x - 0.25, 1.35, 0.45, 0xff4f6e, 1.4, 0.28, false);
+          spawnSlash(ENEMY_HOME.x - 0.15, 1.35, 0.48, 0xffd261, 1.28, 0.28, true);
+          anim.shakeMag = Math.max(anim.shakeMag, 0.22);
+        } else if (kind === 'double_arrow') {
+          spawnProjectile({
+            isArrow: true,
+            startX: HERO_HOME.x + 0.78,
+            startY: HERO_HOME.y + 0.32,
+            startZ: HERO_HOME.z + 0.22,
+            endX: ENEMY_HOME.x - 0.1,
+            endY: 1.48,
+            endZ: ENEMY_HOME.z + 0.15,
+            duration: 0.22,
+            arcHeight: 0.38,
+            color: 0x6ceaa3,
+            onImpact: () => spawnBurst(ENEMY_HOME.x - 0.1, 1.48, 0.35, 0x6ceaa3, 10, 2.8),
+          });
+        } else if (kind === 'frost_chill') {
+          spawnRing(ENEMY_HOME.x, 0.08, ENEMY_HOME.z, 0x7cf6ff, 0.35, 2.2, 0.44, true, -1.8);
+          spawnBurst(ENEMY_HOME.x, 1.3, 0.35, 0xa8f5ff, 14, 2.4, 0.6, 0.28);
+        } else if (kind === 'chain_arc') {
+          spawnRing(ENEMY_HOME.x, 1.32, 0.4, 0xc29eff, 0.28, 2.7, 0.36, false, 5.2);
+          spawnProjectile({
+            isArrow: false,
+            startX: HERO_HOME.x + 0.65,
+            startY: HERO_HOME.y + 0.42,
+            startZ: HERO_HOME.z - 0.2,
+            endX: ENEMY_HOME.x - 0.05,
+            endY: 1.42,
+            endZ: ENEMY_HOME.z,
+            duration: 0.18,
+            arcHeight: 0.52,
+            color: 0x7cf6ff,
+            onImpact: () => spawnBurst(ENEMY_HOME.x, 1.35, 0.4, 0xc29eff, 18, 3.8, 0.8, 0.32),
+          });
+        }
+      }
       if (p.killsThisSession > prevKills) {
         prevKills = p.killsThisSession;
         anim.enemyDeathTimer = 0.48;
@@ -1488,36 +1708,188 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
 
         const isEnraged = p.enemy.phase === 2;
         const isShiny = p.enemy.isShiny;
-        enemyFloorHalo.visible = isShiny || isEnraged || p.enemy.isBoss;
+        const isElite = Boolean(p.enemy.isElite);
+        enemyFloorHalo.visible = isShiny || isElite || isEnraged || p.enemy.isBoss;
         enemyFloorHalo.position.set(ex, 0.032, ez);
-        enemyFloorHalo.rotation.z += dt * (isEnraged ? 2.4 : isShiny ? 1.5 : 0.6);
-        enemyHaloMat.color.setHex(isEnraged ? 0xff2e55 : isShiny ? 0xffd966 : 0xa064f0);
-        enemyHaloMat.opacity = (isEnraged ? 0.65 : isShiny ? 0.55 : 0.25) + Math.sin(t * 4) * 0.08;
-        enemyLight.color.setHex(isEnraged ? 0xff2e55 : isShiny ? 0xffd966 : 0x9b6cff);
-        enemyLight.intensity = isEnraged ? 3.2 : isShiny ? 2.6 : 1.75;
+        enemyFloorHalo.rotation.z += dt * (isEnraged ? 2.4 : isElite ? 2.0 : isShiny ? 1.5 : 0.6);
+        enemyHaloMat.color.setHex(isEnraged ? 0xff2e55 : isElite ? 0xff5e4d : isShiny ? 0xffd966 : 0xa064f0);
+        enemyHaloMat.opacity = (isEnraged ? 0.65 : isElite ? 0.62 : isShiny ? 0.55 : 0.25) + Math.sin(t * 4) * 0.08;
+        enemyLight.color.setHex(isEnraged ? 0xff2e55 : isElite ? 0xff6e4a : isShiny ? 0xffd966 : 0x9b6cff);
+        enemyLight.intensity = isEnraged ? 3.2 : isElite ? 2.9 : isShiny ? 2.6 : 1.75;
         enemyLight.position.set(ex, ey + 0.9, ez + 1.0);
       }
 
-      // ---- Center Rune & Ambient Particles ----
-      centerRune.rotation.z = t * 0.08;
+      // ---- Smooth Boss Phase 2 Lighting & Atmosphere Shift ----
       const pal = ZONE_PALETTES[p.zoneId] ?? ZONE_PALETTES.zone_woods;
-      const posAttr = ambGeo.getAttribute('position') as THREE.BufferAttribute;
-      for (let i = 0; i < AMBIENT_COUNT; i++) {
-        let px = posAttr.getX(i);
-        let py = posAttr.getY(i);
-        py += pal.particleRise * ambSpeeds[i] * dt;
-        px += Math.sin(t * 0.8 + ambPhases[i]) * 0.14 * dt;
-        if (py > 4.8) {
-          py = 0.1;
-          px = (Math.random() - 0.5) * particleSpreadX;
+      const targetPhase2 = p.enemy?.isBoss && p.enemy.phase === 2 && !p.respawning ? 1 : 0;
+      anim.phase2Blend = THREE.MathUtils.lerp(anim.phase2Blend, targetPhase2, Math.min(1, dt * 2.2));
+      const p2 = anim.phase2Blend;
+
+      tmpColorA.setHex(pal.fogColor).lerp(enrageFog, p2 * 0.65);
+      fog.color.copy(tmpColorA);
+      (scene.background as THREE.Color).copy(tmpColorA);
+      fog.density = pal.fogDensity * (1 + p2 * 0.28);
+
+      tmpColorA.setHex(pal.ambientColor).lerp(enrageAmb, p2 * 0.62);
+      ambient.color.copy(tmpColorA);
+      ambient.intensity = pal.ambientIntensity * (1 + p2 * 0.08);
+
+      tmpColorA.setHex(pal.keyColor).lerp(enrageKey, p2 * 0.55);
+      keyLight.color.copy(tmpColorA);
+
+      tmpColorA.setHex(pal.rimColor).lerp(enrageRim, p2 * 0.85);
+      rimLight.color.copy(tmpColorA);
+      rimLight.intensity = 2.2 + p2 * 1.4;
+
+      backdropMat.color.copy(baseBackdrop).lerp(enrageBackdrop, p2 * 0.72);
+
+      centerRune.rotation.z += (0.08 + p2 * 0.36) * dt;
+      tmpColorA.setHex(pal.runeColor).lerp(enrageRune, p2 * 0.85);
+      centerRuneMat.color.copy(tmpColorA);
+      centerRuneMat.opacity = 0.28 + p2 * 0.18 + Math.sin(t * 2.6) * (0.03 + p2 * 0.05);
+
+      // ---- Bespoke Zone Weather & Atmosphere ----
+      const weatherOn = p.weatherEnabled !== false;
+      ambientPoints.visible = weatherOn;
+      const showMist = weatherOn && pal.weatherMode === 'mist';
+      const rateMult = 1 + p2 * 0.45;
+      if (weatherOn) {
+        const posAttr = ambGeo.getAttribute('position') as THREE.BufferAttribute;
+        const colAttr = ambGeo.getAttribute('color') as THREE.BufferAttribute;
+        const halfSpread = particleSpreadX * 0.55;
+        const windGust = -0.45 - 0.35 * Math.sin(t * 0.55);
+        for (let i = 0; i < AMBIENT_COUNT; i++) {
+          let px = posAttr.getX(i);
+          let py = posAttr.getY(i);
+          const ph = ambPhases[i];
+          const sd = ambSeeds[i];
+          const sp = ambSpeeds[i] * rateMult;
+          let lum = 0.85;
+
+          switch (pal.weatherMode) {
+            case 'fireflies': {
+              px += Math.sin(t * (0.55 + sd * 0.5) + ph) * 0.34 * rateMult * dt;
+              py += Math.cos(t * (0.48 + sd * 0.4) + ph * 1.7) * 0.24 * rateMult * dt;
+              if (py > 3.4) py = 3.35;
+              if (py < 0.25) py = 0.3;
+              if (px > halfSpread) px = -halfSpread;
+              if (px < -halfSpread) px = halfSpread;
+              const wave = 0.5 + 0.5 * Math.sin(t * (1.2 + sd * 1.4) + ph * 2.3);
+              lum = 0.18 + 0.82 * Math.pow(wave, 2.4);
+              break;
+            }
+            case 'mist': {
+              py += pal.particleRise * sp * dt;
+              px += (0.28 + Math.sin(t * 0.45 + ph) * 0.12) * rateMult * dt;
+              if (py > 3.8) {
+                py = 0.15;
+                px = (Math.random() - 0.5) * particleSpreadX;
+              }
+              if (px > halfSpread) px = -halfSpread;
+              lum = 0.42 + 0.38 * (0.5 + 0.5 * Math.sin(t * 0.9 + ph));
+              break;
+            }
+            case 'cinders': {
+              py += (0.65 + sd * 0.9) * rateMult * dt;
+              px += (Math.sin(t * 2.1 + ph) * 0.45 + Math.cos(t * 0.9 + sd * 6.0) * 0.18) * rateMult * dt;
+              if (py > 4.9) {
+                py = 0.08;
+                px = (Math.random() - 0.5) * particleSpreadX;
+              }
+              lum = 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(t * (5.2 + sd * 3.0) + ph));
+              break;
+            }
+            case 'snow': {
+              py += (-0.55 - sd * 0.6) * rateMult * dt;
+              px += (windGust + Math.sin(t * 1.6 + ph) * 0.24) * rateMult * dt;
+              if (py < 0.05) {
+                py = 4.85;
+                px = (Math.random() - 0.5) * particleSpreadX + 1.5;
+              }
+              if (px < -halfSpread) px = halfSpread;
+              if (px > halfSpread) px = -halfSpread;
+              lum = 0.72 + 0.28 * (0.5 + 0.5 * Math.sin(t * 1.4 + ph));
+              break;
+            }
+            case 'void': {
+              py += (0.18 + sd * 0.28) * rateMult * dt;
+              px += Math.sin(t * (0.9 + sd * 0.6) + ph) * 0.52 * rateMult * dt;
+              if (py > 4.8) {
+                py = 0.1;
+                px = (Math.random() - 0.5) * particleSpreadX;
+              }
+              lum = 0.48 + 0.52 * (0.5 + 0.5 * Math.sin(t * 2.2 + ph));
+              break;
+            }
+            case 'eclipse': {
+              // Sundered Throne: rising golden-violet embers mixed with diagonal volcanic ash
+              py += (sd > 0.45 ? 0.48 + sd * 0.55 : -0.28 - sd * 0.32) * rateMult * dt;
+              px += (Math.sin(t * 1.4 + ph) * 0.36 - 0.16) * rateMult * dt;
+              if (py > 4.9) { py = 0.08; px = (Math.random() - 0.5) * particleSpreadX; }
+              if (py < 0.05) { py = 4.8; px = (Math.random() - 0.5) * particleSpreadX; }
+              const tw = 0.5 + 0.5 * Math.sin(t * (2.4 + sd * 2.2) + ph);
+              lum = 0.4 + 0.6 * tw;
+              break;
+            }
+            default: {
+              // cosmic (Astral Sanctum)
+              py += pal.particleRise * sp * dt;
+              px += Math.sin(t * 0.4 + ph) * 0.18 * rateMult * dt;
+              if (py > 4.8) {
+                py = 0.1;
+                px = (Math.random() - 0.5) * particleSpreadX;
+              }
+              const tw = 0.5 + 0.5 * Math.sin(t * (2.6 + sd * 1.6) + ph * 2.0);
+              lum = 0.25 + 0.75 * Math.pow(tw, 3.0);
+              break;
+            }
+          }
+
+          posAttr.setXY(i, px, py);
+          tmpColorB.copy(baseColor1).lerp(baseColor2, sd);
+          if (p2 > 0.01) tmpColorB.lerp(enrageParticle, p2 * 0.38);
+          colAttr.setXYZ(i, tmpColorB.r * lum, tmpColorB.g * lum, tmpColorB.b * lum);
         }
-        if (py < 0.05) {
-          py = 4.6;
-          px = (Math.random() - 0.5) * particleSpreadX;
-        }
-        posAttr.setXY(i, px, py);
+        posAttr.needsUpdate = true;
+        colAttr.needsUpdate = true;
       }
-      posAttr.needsUpdate = true;
+
+      // Drifting low ground mist clouds for Sunken Bone Crypts
+      for (let i = 0; i < MIST_COUNT; i++) {
+        const m = mistSprites[i];
+        m.sprite.visible = showMist;
+        if (!showMist) continue;
+        m.sprite.position.x += m.speed * rateMult * dt;
+        m.sprite.position.y = m.baseY + Math.sin(t * 0.5 + m.phase) * 0.08;
+        const wrap = particleSpreadX * 0.6;
+        if (m.sprite.position.x > wrap) m.sprite.position.x = -wrap;
+        m.sprite.material.color.copy(mistBaseColor).lerp(mistEnrageColor, p2 * 0.55);
+        m.sprite.material.opacity = m.baseOpacity + Math.sin(t * 0.65 + m.phase) * 0.035;
+      }
+
+      // ✦ Emberborn Golden Aura Motes orbiting rare spawned or Elite monsters
+      const showEmberborn = Boolean(weatherOn && (p.enemy?.isShiny || p.enemy?.isElite) && !p.respawning);
+      emberbornMat.color.setHex(p.enemy?.isElite && !p.enemy?.isShiny ? 0xff6e5e : 0xffe484);
+      emberbornPoints.visible = showEmberborn;
+      if (showEmberborn) {
+        const ebAttr = emberbornGeo.getAttribute('position') as THREE.BufferAttribute;
+        const baseEx = enemyGroup.position.x;
+        const baseEz = enemyGroup.position.z;
+        for (let i = 0; i < EMBERBORN_COUNT; i++) {
+          ebAngles[i] += ebSpeeds[i] * dt;
+          ebHeights[i] += (0.55 + ebSpeeds[i] * 0.25) * dt;
+          if (ebHeights[i] > 2.8) ebHeights[i] = 0.05;
+          const r = ebRadii[i] * (p.enemy?.isBoss ? 1.25 : 1);
+          ebAttr.setXYZ(
+            i,
+            baseEx + Math.cos(ebAngles[i]) * r,
+            0.25 + ebHeights[i],
+            baseEz + Math.sin(ebAngles[i]) * (r * 0.6),
+          );
+        }
+        ebAttr.needsUpdate = true;
+        emberbornMat.opacity = 0.68 + Math.sin(t * 4.2) * 0.2;
+      }
 
       // ---- Update Projectiles ----
       for (let i = projectiles.length - 1; i >= 0; i--) {
@@ -1654,6 +2026,9 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
       shadowGeo.dispose();
       ambGeo.dispose();
       ambMat.dispose();
+      for (const m of mistSprites) m.sprite.material.dispose();
+      emberbornGeo.dispose();
+      emberbornMat.dispose();
       heroAura.geometry.dispose();
       heroAuraMat.dispose();
       heroFrame.geometry.dispose();

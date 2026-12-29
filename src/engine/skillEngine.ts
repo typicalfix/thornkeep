@@ -2,6 +2,7 @@ import { ACTIONS_BY_ID } from '../data/actions';
 import { AGILITY_TRIALS_BY_ID, SHRINE_BLESSINGS, STANCE_CONFIG } from '../data/agilityTrials';
 import { getUnlockedCollectionMilestones } from '../data/collectionMilestones';
 import { advanceContracts } from '../data/contracts';
+import { recordTavernProgress } from '../data/tavernSystems';
 import { canBeShiny, ITEMS, MAX_INVENTORY_SLOTS, MAX_LOOT_BOX_SLOTS, toEternalId, toShinyId } from '../data/items';
 import { getMaxActivePrayers, PRAYERS_BY_ID } from '../data/supportSystems';
 import { getChestLuckyTriggerChance, rollLuckyDropTable } from '../data/luckyDropTable';
@@ -61,7 +62,7 @@ export interface TickEvents {
   eggsReady: number;
   notifications: Array<{ title: string; body?: string; tone: 'gold' | 'emerald' | 'violet' | 'crimson' | 'info'; spriteKey?: string }>;
   logEntries: Array<{ category: AdventureLogEntry['category']; title: string; body?: string; tone: AdventureLogEntry['tone']; spriteKey?: string }>;
-  sounds: Array<'tick' | 'levelup' | 'loot' | 'pet' | 'hit' | 'crit' | 'death' | 'heal' | 'chest' | 'rebirth' | 'pinnacle'>;
+  sounds: Array<'tick' | 'levelup' | 'loot' | 'pet' | 'hit' | 'crit' | 'death' | 'heal' | 'chest' | 'rebirth' | 'pinnacle' | 'boss_phase2'>;
 }
 
 export function createEmptyTickEvents(): TickEvents {
@@ -320,6 +321,7 @@ export function tryAutoHandleLootDrop(
   const { mastery, extraMatPct, extraUpgChance } = getSalvageBonuses(state, mods);
   const res = rollSalvageResult(itemId, count, mastery, rng, extraMatPct, extraUpgChance);
   state.totalItemsSalvaged = (state.totalItemsSalvaged ?? 0) + count;
+  recordTavernProgress(state, 'salvage', count);
   if (ev) ev.autoSalvagedCount += count;
   if (res.gold > 0) {
     state.gold += res.gold;
@@ -400,6 +402,7 @@ export function salvageItemInState(
   const { mastery, extraMatPct, extraUpgChance } = getSalvageBonuses(state, mods);
   const res = rollSalvageResult(itemId, count, mastery, rng, extraMatPct, extraUpgChance);
   state.totalItemsSalvaged = (state.totalItemsSalvaged ?? 0) + count;
+  recordTavernProgress(state, 'salvage', count);
   if (res.gold > 0) {
     state.gold += res.gold;
     state.totalGoldEarned += res.gold;
@@ -446,6 +449,7 @@ export function rollChestLoot(
 
   state.totalChestsOpened += count;
   advanceContracts(state, 'chest', count);
+  recordTavernProgress(state, 'chest', count);
   const totalWeight = chest.chestTable.reduce((s, r) => s + r.weight, 0);
   const highValueEntries = chest.chestTable.filter((e) => {
     const it = ITEMS[e.itemId];
@@ -738,7 +742,13 @@ export function eatFood(state: GameState, mods: ComputedModifiers, ev?: TickEven
   const item = ITEMS[foodId];
   if (!item || !item.healAmount) return false;
   if (state.currentHp >= mods.maxHp) return false;
+  if (state.activeCombat && state.activeCombat.mode === 'boss_rush') {
+    if ((state.activeCombat.bossRushFoodRemaining ?? 0) <= 0) return false;
+  }
   if (!consumeOwnedItem(state, foodId, 1, ev)) return false;
+  if (state.activeCombat && state.activeCombat.mode === 'boss_rush') {
+    state.activeCombat.bossRushFoodRemaining = Math.max(0, (state.activeCombat.bossRushFoodRemaining ?? 0) - 1);
+  }
   const heal = Math.floor(item.healAmount * mods.foodHealingMult);
   state.currentHp = Math.min(mods.maxHp, state.currentHp + heal);
   if (state.activeCombat) {
@@ -1602,6 +1612,7 @@ function runSingleStandardAction(
   }
 
   const xpGain = Math.floor(action.xp * mods.skillXpMult(skillId) * (isMasterwork ? 1.5 : 1));
+  if (isMasterwork) recordTavernProgress(state, 'masterwork', 1);
   addSkillXp(state, skillId, xpGain, ev);
   if (state.activeTask) state.activeTask.xpGainedSession += xpGain;
   grantPetBondXp(state, 2, ev);
@@ -1639,9 +1650,9 @@ function runSingleStandardAction(
   }
 
   // Contract progress
-  if (skillId === 'mining') advanceContracts(state, 'mine', 1);
-  else if (skillId === 'woodcutting') advanceContracts(state, 'chop', 1);
-  else if (skillId === 'fishing') advanceContracts(state, 'fish', 1);
+  if (skillId === 'mining') { advanceContracts(state, 'mine', 1); recordTavernProgress(state, 'gather', 1); }
+  else if (skillId === 'woodcutting') { advanceContracts(state, 'chop', 1); recordTavernProgress(state, 'gather', 1); }
+  else if (skillId === 'fishing') { advanceContracts(state, 'fish', 1); recordTavernProgress(state, 'gather', 1); }
   else if (skillId === 'cooking') advanceContracts(state, 'cook', 1);
   else if (skillId === 'smithing') {
     advanceContracts(state, action.category === 'Smelting' ? 'smelt' : 'craft', 1);
@@ -1868,6 +1879,7 @@ function tickSkillTaskBody(
       addSkillXp(state, 'salvaging', xpGain, ev);
       if (state.activeTask) state.activeTask.xpGainedSession += xpGain;
       state.totalItemsSalvaged = (state.totalItemsSalvaged ?? 0) + 1;
+      recordTavernProgress(state, 'salvage', 1);
       state.totalActionsCompleted += 1;
       state.totalCrafts += 1;
       advanceContracts(state, 'craft', 1);

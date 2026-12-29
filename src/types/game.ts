@@ -261,6 +261,7 @@ export type ViewId =
   | 'factions'
   | 'pets'
   | 'quests'
+  | 'tavern'
   | 'stats'
   | 'rebirth'
   | SkillId;
@@ -483,6 +484,7 @@ export interface MonsterDef {
   goldMax: number;
   xpReward: number;
   slayerReq?: number;
+  rebirthReq?: number;
   hazardType?: 'miasma' | 'frost' | 'inferno' | 'void';
   hazardDamagePct?: number;
   spriteKey: string;
@@ -502,6 +504,7 @@ export interface CombatZoneDef {
   backdrop: string;
   recommendedLevel: number;
   slayerReq?: number;
+  rebirthReq?: number;
   hazardType?: 'miasma' | 'frost' | 'inferno' | 'void';
   hazardLabel?: string;
   monsterIds: string[];
@@ -513,6 +516,7 @@ export interface DungeonDef {
   description: string;
   backdrop: string;
   baseRecommendedLevel: number;
+  rebirthReq?: number;
   monsterPool: string[];
   guardianId: string;
   guardianName: string;
@@ -605,6 +609,46 @@ export interface PersonalRecords {
   totalPlaytimeMs: number;
   rarestDropLabel?: string | null;
   rarestDropChancePct?: number | null;
+  bossRushStandardBestMs?: number | null;
+  bossRushApexBestMs?: number | null;
+  bossRushBestWave?: number;
+  elitesSlain?: number;
+  tavernBountiesCompleted?: number;
+  merchantTradesCompleted?: number;
+}
+
+export type EliteAffixId = 'vampiric' | 'armored' | 'hasted' | 'voltaic';
+export type BossRushTier = 'standard' | 'apex';
+export type StylePerkFxKind = 'sunder' | 'execute' | 'double_arrow' | 'frost_chill' | 'chain_arc';
+export type TavernTaskKind = 'kill' | 'elite' | 'dungeon_floor' | 'boss' | 'gather' | 'masterwork' | 'salvage' | 'bones' | 'chest';
+
+export interface TavernBountyRewards {
+  gold?: number;
+  seals?: number;
+  threads?: number;
+  bountyMarks?: number;
+  emberDust?: number;
+  itemId?: string;
+  itemQty?: number;
+}
+
+export interface TavernBountyState {
+  id: string;
+  cadence: 'daily' | 'weekly';
+  kind: TavernTaskKind;
+  title: string;
+  target: number;
+  progress: number;
+  claimed: boolean;
+  rewards: TavernBountyRewards;
+}
+
+export interface TavernBoardState {
+  dayKey: string;
+  weekKey: string;
+  dailies: TavernBountyState[];
+  weeklies: TavernBountyState[];
+  weeklyBonusClaimed: boolean;
 }
 
 export interface WorldTierDef {
@@ -890,10 +934,25 @@ export interface ActiveSkillTask {
 }
 
 export interface ActiveCombatState {
-  mode: 'zone' | 'dungeon' | 'boss';
+  mode: 'zone' | 'dungeon' | 'boss' | 'boss_rush';
   zoneId?: string;
   monsterId: string;
   enemyVariant?: MonsterVariant;
+  isEliteWanted?: boolean;
+  eliteAffixes?: EliteAffixId[];
+  eliteVoltaicCount?: number;
+  sunderStacks?: number;
+  momentumStacks?: number;
+  magicCastCount?: number;
+  enemyChilledHits?: number;
+  lastStylePerkSeq?: number;
+  lastStylePerkKind?: StylePerkFxKind;
+  bossRushTier?: BossRushTier;
+  bossRushIndex?: number;
+  bossRushTotal?: number;
+  bossRushRunStartMs?: number;
+  bossRushFoodRemaining?: number;
+  bossRushSealsEarned?: number;
   dungeonId?: string;
   dungeonFloor?: number;
   bossId?: string;
@@ -1024,6 +1083,7 @@ export interface GameSettings {
   adventureFeedHeightPx?: number;
   combatArenaMode?: '3d' | '2d';
   combatHeroDisplay?: 'fighter' | 'portrait';
+  arenaWeatherEnabled?: boolean;
   hideClaimedQuests?: boolean;
   hideCompletedChallenges?: boolean;
   hideFoundUniques?: boolean;
@@ -1149,6 +1209,12 @@ export interface GameState {
   slayerCoins: number;
   sovereignSeals?: number;
   sovereignUpgrades?: Record<string, number>;
+  unlockedStylePerks?: string[];
+  bossRushMilestonesClaimed?: number[];
+  wantedContractRemainingMs?: number;
+  tavernBoard?: TavernBoardState;
+  merchantPurchases?: Record<string, number>;
+  lastMerchantCycleNotified?: number;
   attunedBossId?: string | null;
   awakenedBossCharges?: number;
   emberbornLureCharges?: number;

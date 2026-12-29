@@ -63,6 +63,26 @@ export const COMBAT_ZONES: CombatZoneDef[] = [
     hazardLabel: 'Starlight Burn (9% HP/hit unwarded)',
     monsterIds: ['starbound_sentinel', 'eclipse_templar', 'cosmic_serpent', 'dawn_valkyrie', 'star_archon', 'celestial_colossus', 'solar_paladin', 'aether_phoenix', 'starlight_construct', 'comet_archer', 'nebula_oracle', 'radiant_seraph', 'eclipse_sentinel', 'astral_dragon'],
   },
+  {
+    id: 'zone_sundered_throne',
+    name: 'The Sundered Throne',
+    description: 'Post-Rebirth volcanic-astral obsidian citadel fractured by molten gold fissures and eclipse storms.',
+    backdrop: './assets/sprites/backdrops/zone_sundered_throne.webp',
+    recommendedLevel: 122,
+    slayerReq: 92,
+    rebirthReq: 1,
+    hazardType: 'void',
+    hazardLabel: 'Sundered Eclipse (10% HP/hit unwarded)',
+    monsterIds: [
+      'sundered_vanguard',
+      'obsidian_riftstalker',
+      'throne_pyromancer',
+      'sundered_abyssdrake',
+      'cataclysm_juggernaut',
+      'eclipse_inquisitor',
+      'throne_archon',
+    ],
+  },
 ];
 
 const MONSTER_LIST: MonsterDef[] = [
@@ -431,6 +451,15 @@ const MONSTER_LIST: MonsterDef[] = [
   { id: 'dawn_valkyrie', name: 'Dawn Valkyrie', zoneId: 'zone_sanctum', style: 'ranged', combatLevel: 110, maxHp: 7380, attack: 138, strength: 142, defence: 132, accuracy: 340, maxHit: 372, attackIntervalMs: 2200, damageReduction: 38, goldMin: 3840, goldMax: 6960, xpReward: 4200, slayerReq: 85, hazardType: 'void', hazardDamagePct: 9, spriteKey: 'mon_dawn_valkyrie', drops: [{ itemId: 'ore_celestial', min: 1, max: 4, chance: 0.46 }, { itemId: 'mat_hide_dragon', min: 2, max: 4, chance: 0.44 }, { itemId: 'mat_void_crystal', min: 2, max: 3, chance: 0.34 }, { itemId: 'food_leviathan', min: 1, max: 1, chance: 0.068 }, { itemId: 'amulet_phoenix_ember', min: 1, max: 1, chance: 0.022 }, { itemId: 'mat_refine_stone', min: 3, max: 5, chance: 0.3 }, { itemId: 'chest_void', min: 1, max: 1, chance: 0.09 }, { itemId: 'uniq_valkyrie_cape', min: 1, max: 1, chance: 0.014 }] },
   { id: 'star_archon', name: 'Star Archon', zoneId: 'zone_sanctum', style: 'magic', combatLevel: 114, maxHp: 8130, attack: 145, strength: 148, defence: 138, accuracy: 358, maxHit: 405, attackIntervalMs: 2250, damageReduction: 40, goldMin: 4440, goldMax: 7920, xpReward: 4860, slayerReq: 86, hazardType: 'void', hazardDamagePct: 9, spriteKey: 'mon_star_archon', drops: [{ itemId: 'bar_celestial', min: 1, max: 2, chance: 0.24 }, { itemId: 'mat_ruby', min: 2, max: 5, chance: 0.36 }, { itemId: 'mat_void_crystal', min: 2, max: 4, chance: 0.38 }, { itemId: 'mat_refine_stone', min: 3, max: 6, chance: 0.34 }, { itemId: 'cape_starlight_cloak', min: 1, max: 1, chance: 0.02 }, { itemId: 'pot_void_1', min: 1, max: 1, chance: 0.14 }, { itemId: 'chest_void', min: 1, max: 1, chance: 0.095 }, { itemId: 'uniq_archon_amulet', min: 1, max: 1, chance: 0.014 }] },
   { id: 'celestial_colossus', name: 'Celestial Colossus', zoneId: 'zone_sanctum', style: 'melee', combatLevel: 118, maxHp: 9250, attack: 152, strength: 156, defence: 144, accuracy: 375, maxHit: 430, attackIntervalMs: 2500, damageReduction: 42, goldMin: 5280, goldMax: 9360, xpReward: 5640, slayerReq: 88, hazardType: 'void', hazardDamagePct: 9, spriteKey: 'mon_celestial_colossus', drops: [{ itemId: 'bar_celestial', min: 2, max: 3, chance: 0.28 }, { itemId: 'mat_astral_bones', min: 2, max: 4, chance: 0.78 }, { itemId: 'mat_void_crystal', min: 3, max: 5, chance: 0.42 }, { itemId: 'mat_refine_stone', min: 4, max: 7, chance: 0.38 }, { itemId: 'cape_hunter_trophy', min: 1, max: 1, chance: 0.022 }, { itemId: 'food_leviathan', min: 1, max: 1, chance: 0.072 }, { itemId: 'chest_void', min: 1, max: 1, chance: 0.095 }, { itemId: 'uniq_colossus_legs', min: 1, max: 1, chance: 0.013 }] },
+
+  // Zone 7 (R1+): The Sundered Throne (7 bespoke obsidian-astral foes)
+  { id: 'sundered_vanguard', name: 'Sundered Vanguard', zoneId: 'zone_sundered_throne', style: 'melee', combatLevel: 122, maxHp: 11800, attack: 162, strength: 166, defence: 154, accuracy: 400, maxHit: 465, attackIntervalMs: 2350, damageReduction: 43, goldMin: 6400, goldMax: 11200, xpReward: 6850, slayerReq: 92, hazardType: 'void', hazardDamagePct: 10, spriteKey: 'mon_sundered_vanguard', drops: [{ itemId: 'ore_celestial', min: 2, max: 5, chance: 0.48 }, { itemId: 'mat_astral_bones', min: 2, max: 4, chance: 0.78 }, { itemId: 'mat_void_crystal', min: 3, max: 5, chance: 0.44 }, { itemId: 'mat_refine_stone', min: 4, max: 8, chance: 0.42 }, { itemId: 'chest_void', min: 1, max: 1, chance: 0.1 }, { itemId: 'egg_astral', min: 1, max: 1, chance: 0.008 }, { itemId: 'uniq_sundered_halberd', min: 1, max: 1, chance: 0.012 }] },
+  { id: 'obsidian_riftstalker', name: 'Obsidian Riftstalker', zoneId: 'zone_sundered_throne', style: 'ranged', combatLevel: 125, maxHp: 12900, attack: 168, strength: 172, defence: 158, accuracy: 420, maxHit: 490, attackIntervalMs: 2150, damageReduction: 44, goldMin: 6900, goldMax: 12100, xpReward: 7400, slayerReq: 92, hazardType: 'void', hazardDamagePct: 10, spriteKey: 'mon_obsidian_riftstalker', drops: [{ itemId: 'mat_hide_dragon', min: 3, max: 6, chance: 0.46 }, { itemId: 'mat_void_crystal', min: 3, max: 6, chance: 0.46 }, { itemId: 'food_leviathan', min: 1, max: 2, chance: 0.085 }, { itemId: 'mat_refine_stone', min: 4, max: 8, chance: 0.42 }, { itemId: 'chest_void', min: 1, max: 1, chance: 0.1 }, { itemId: 'egg_astral', min: 1, max: 1, chance: 0.009 }, { itemId: 'uniq_riftstalker_longbow', min: 1, max: 1, chance: 0.012 }] },
+  { id: 'throne_pyromancer', name: 'Throne Pyromancer', zoneId: 'zone_sundered_throne', style: 'magic', combatLevel: 128, maxHp: 14100, attack: 174, strength: 178, defence: 162, accuracy: 438, maxHit: 515, attackIntervalMs: 2200, damageReduction: 44, goldMin: 7500, goldMax: 13200, xpReward: 8050, slayerReq: 92, hazardType: 'void', hazardDamagePct: 10, spriteKey: 'mon_throne_pyromancer', drops: [{ itemId: 'herb_voidshade', min: 3, max: 6, chance: 0.44 }, { itemId: 'pot_void_1', min: 1, max: 1, chance: 0.16 }, { itemId: 'mat_void_crystal', min: 3, max: 6, chance: 0.48 }, { itemId: 'mat_refine_stone', min: 5, max: 9, chance: 0.44 }, { itemId: 'chest_void', min: 1, max: 1, chance: 0.11 }, { itemId: 'egg_astral', min: 1, max: 1, chance: 0.01 }, { itemId: 'uniq_throne_pyrestaff', min: 1, max: 1, chance: 0.012 }] },
+  { id: 'sundered_abyssdrake', name: 'Sundered Abyssdrake', zoneId: 'zone_sundered_throne', style: 'ranged', combatLevel: 131, maxHp: 15600, attack: 182, strength: 184, defence: 168, accuracy: 455, maxHit: 545, attackIntervalMs: 2150, damageReduction: 46, goldMin: 8300, goldMax: 14600, xpReward: 8900, slayerReq: 92, hazardType: 'void', hazardDamagePct: 10, spriteKey: 'mon_sundered_abyssdrake', drops: [{ itemId: 'bar_celestial', min: 2, max: 3, chance: 0.34 }, { itemId: 'mat_dragon_bones', min: 3, max: 6, chance: 0.72 }, { itemId: 'mat_void_crystal', min: 4, max: 6, chance: 0.48 }, { itemId: 'mat_refine_stone', min: 5, max: 9, chance: 0.44 }, { itemId: 'chest_void', min: 1, max: 1, chance: 0.11 }, { itemId: 'egg_astral', min: 1, max: 1, chance: 0.011 }, { itemId: 'uniq_abyssdrake_vest', min: 1, max: 1, chance: 0.011 }] },
+  { id: 'cataclysm_juggernaut', name: 'Cataclysm Juggernaut', zoneId: 'zone_sundered_throne', style: 'melee', combatLevel: 134, maxHp: 17400, attack: 188, strength: 194, defence: 176, accuracy: 472, maxHit: 575, attackIntervalMs: 2450, damageReduction: 48, goldMin: 9100, goldMax: 16200, xpReward: 9800, slayerReq: 92, hazardType: 'void', hazardDamagePct: 10, spriteKey: 'mon_cataclysm_juggernaut', drops: [{ itemId: 'bar_celestial', min: 2, max: 4, chance: 0.38 }, { itemId: 'mat_astral_bones', min: 3, max: 5, chance: 0.8 }, { itemId: 'mat_void_crystal', min: 4, max: 7, chance: 0.5 }, { itemId: 'mat_refine_stone', min: 5, max: 10, chance: 0.46 }, { itemId: 'chest_void', min: 1, max: 1, chance: 0.12 }, { itemId: 'egg_astral', min: 1, max: 1, chance: 0.012 }, { itemId: 'uniq_cataclysm_plate', min: 1, max: 1, chance: 0.011 }] },
+  { id: 'eclipse_inquisitor', name: 'Eclipse Inquisitor', zoneId: 'zone_sundered_throne', style: 'magic', combatLevel: 137, maxHp: 19200, attack: 196, strength: 202, defence: 182, accuracy: 492, maxHit: 605, attackIntervalMs: 2200, damageReduction: 48, goldMin: 10200, goldMax: 18000, xpReward: 10900, slayerReq: 92, hazardType: 'void', hazardDamagePct: 10, spriteKey: 'mon_eclipse_inquisitor', drops: [{ itemId: 'bar_celestial', min: 3, max: 4, chance: 0.4 }, { itemId: 'mat_void_crystal', min: 4, max: 8, chance: 0.52 }, { itemId: 'pot_void_1', min: 1, max: 2, chance: 0.18 }, { itemId: 'mat_refine_stone', min: 6, max: 11, chance: 0.48 }, { itemId: 'chest_void', min: 1, max: 1, chance: 0.12 }, { itemId: 'egg_astral', min: 1, max: 1, chance: 0.013 }, { itemId: 'uniq_inquisitor_crown', min: 1, max: 1, chance: 0.01 }] },
+  { id: 'throne_archon', name: 'Throne Archon', zoneId: 'zone_sundered_throne', style: 'melee', combatLevel: 140, maxHp: 22500, attack: 208, strength: 214, defence: 190, accuracy: 515, maxHit: 645, attackIntervalMs: 2300, damageReduction: 50, goldMin: 12000, goldMax: 21500, xpReward: 12500, slayerReq: 92, hazardType: 'void', hazardDamagePct: 10, spriteKey: 'mon_throne_archon', drops: [{ itemId: 'bar_celestial', min: 3, max: 5, chance: 0.45 }, { itemId: 'mat_astral_bones', min: 3, max: 6, chance: 0.85 }, { itemId: 'mat_void_crystal', min: 5, max: 8, chance: 0.56 }, { itemId: 'mat_refine_stone', min: 6, max: 12, chance: 0.5 }, { itemId: 'chest_void', min: 1, max: 1, chance: 0.12 }, { itemId: 'egg_astral', min: 1, max: 1, chance: 0.015 }, { itemId: 'uniq_archon_signet', min: 1, max: 1, chance: 0.0095 }] },
 
   // ============ MYTHIC WORLD BOSSES (2-Phase! 6 Total!) ============
   {
@@ -832,6 +861,32 @@ export const DUNGEONS: DungeonDef[] = [
       { floor: 10, gold: 38000, items: [{ itemId: 'chest_void', qty: 3 }, { itemId: 'bar_celestial', qty: 6 }] },
       { floor: 20, gold: 88000, items: [{ itemId: 'chest_void', qty: 4 }, { itemId: 'mat_void_crystal', qty: 12 }] },
       { floor: 30, gold: 185000, items: [{ itemId: 'chest_void', qty: 6 }, { itemId: 'mat_refine_stone', qty: 16 }] },
+    ],
+  },
+  {
+    id: 'dg_sundered_throne',
+    name: 'The Sundered Spire',
+    description: 'Post-Rebirth endless obsidian spire cycling all 7 foes of The Sundered Throne for Astral Eggs & Celestial relics.',
+    backdrop: './assets/sprites/backdrops/zone_sundered_throne.webp',
+    baseRecommendedLevel: 122,
+    rebirthReq: 1,
+    monsterPool: [
+      'sundered_vanguard',
+      'obsidian_riftstalker',
+      'throne_pyromancer',
+      'sundered_abyssdrake',
+      'cataclysm_juggernaut',
+      'eclipse_inquisitor',
+      'throne_archon',
+    ],
+    guardianId: 'throne_archon',
+    guardianName: 'Sundered Sovereign',
+    baseGoldPerFloor: 2800,
+    milestoneRewards: [
+      { floor: 10, gold: 65000, items: [{ itemId: 'chest_void', qty: 4 }, { itemId: 'bar_celestial', qty: 8 }] },
+      { floor: 20, gold: 145000, items: [{ itemId: 'chest_void', qty: 5 }, { itemId: 'egg_astral', qty: 1 }] },
+      { floor: 30, gold: 280000, items: [{ itemId: 'chest_void', qty: 7 }, { itemId: 'mat_void_crystal', qty: 18 }] },
+      { floor: 50, gold: 620000, items: [{ itemId: 'chest_void', qty: 10 }, { itemId: 'egg_astral', qty: 2 }] },
     ],
   },
 ];

@@ -144,6 +144,14 @@ export const SPRITE_PATHS: Record<string, string> = {
   mon_radiant_seraph: './assets/sprites/monsters/mon_radiant_seraph.webp',
   mon_eclipse_sentinel: './assets/sprites/monsters/mon_eclipse_sentinel.webp',
   mon_astral_dragon: './assets/sprites/monsters/mon_astral_dragon.webp',
+  // Zone 7 (R1+): The Sundered Throne
+  mon_sundered_vanguard: './assets/sprites/monsters/mon_sundered_vanguard.webp',
+  mon_obsidian_riftstalker: './assets/sprites/monsters/mon_obsidian_riftstalker.webp',
+  mon_throne_pyromancer: './assets/sprites/monsters/mon_throne_pyromancer.webp',
+  mon_sundered_abyssdrake: './assets/sprites/monsters/mon_sundered_abyssdrake.webp',
+  mon_cataclysm_juggernaut: './assets/sprites/monsters/mon_cataclysm_juggernaut.webp',
+  mon_eclipse_inquisitor: './assets/sprites/monsters/mon_eclipse_inquisitor.webp',
+  mon_throne_archon: './assets/sprites/monsters/mon_throne_archon.webp',
 
   // Pets (16)
   pet_ember_fox: './assets/sprites/pets/pet_ember_fox.webp',
@@ -158,6 +166,7 @@ export const SPRITE_PATHS: Record<string, string> = {
   pet_runic_toad: './assets/sprites/pets/pet_runic_toad.webp',
   pet_astral_cat: './assets/sprites/pets/pet_astral_cat.webp',
   pet_void_wisp: './assets/sprites/pets/pet_void_wisp.webp',
+  pet_obsidian_crownling: './assets/sprites/pets/pet_obsidian_crownling.webp',
   pet_golden_scarab: './assets/sprites/pets/pet_golden_scarab.webp',
   pet_venom_spider: './assets/sprites/pets/pet_venom_spider.webp',
   pet_storm_hawk: './assets/sprites/pets/pet_storm_hawk.webp',

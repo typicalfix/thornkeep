@@ -4,6 +4,28 @@ All notable changes to **Thornkeep: Age of Embers** are documented here. Release
 
 ---
 
+## [2.8.0-beta] — 2026-12-30
+
+> **The Sundered Throne, Boss Rush Gauntlet, Wanted Elites, Combat Style Perks, Tavern & Caravan, HD Arena Polish & Special Thanks:** Massive endgame, combat, and atmosphere update introducing Zone 7 (*The Sundered Throne*), back-to-back Boss Rush, affixed Elite mini-bosses, 9 stackable Combat Style Perks with custom 3D VFX, the Tavern Notice Board & Traveling Merchant Caravan, bespoke 7-zone arena weather, Boss Phase 2 shifts & callouts, 37 pets, 32 Hero Titles, and Special Thanks credits.
+
+### Highlights
+- **Boss Rush Gauntlet:** Challenge **Standard Rush** (Bosses 1–6, open pre-Rebirth) or **Full Apex Rush** (all 12 World Bosses, R1+) back-to-back on a single equipped food run for escalating **👑 Sovereign Seals** (up to 16 / 58 per clear), Personal Best timers, one-time Wave **3 / 6 / 9 / 12** milestone caches, and a Hardcore safety confirmation prompt.
+- **Elite "Wanted" Mini-Bosses & Wanted Contract:** Mutated zone foes (`3.5%` spawn chance) roll 1–2 combat affixes (**Vampiric**, **Armored**, **Hasted**, **Voltaic**), glow with a crimson-gold aura, and drop a **guaranteed Zone Chest**, **+4–12 Bounty Marks**, bonus Gold/XP, and **2× Unique odds**. Grab the new **Wanted Contract (30m)** in the Bounty Shop to double Elite spawns!
+- **Combat Style Perks (9 Stackable Mini-Talents):** Unlock 3 permanent Rebirth-safe perks per style at Lv 30 / 60 / 90 right inside the Combat bar — **Melee** (*Armor Sunder*, *Blade Momentum*, *Executioner*), **Ranged** (*Twin Volley*, *Hawkeye Focus*, *Armor-Piercing Shafts*), and **Magic** (*Frost Chill*, *Chain Arc*, *Astral Siphon*) — each with custom 3D arena VFX.
+- **Zone 7 (R1+): The Sundered Throne:** Venture beyond Astral Sanctum into a volcanic-astral obsidian citadel with **7 new hand-painted monsters** (Lv 122–140, 107 total enemies), a bespoke panoramic backdrop, **7 fresh `★ Unique` relics**, the 7th Endless Dungeon (**The Sundered Spire**), and the 37th companion pet (**Obsidian Crownling**).
+- **Tavern & Caravan Hub:** Visit the new **Tavern & Caravan** page for the **Tavern Notice Board** (3 Daily + 2 Weekly offline-clock bounties + Weekly Bonus Chest paying Seals, Threads & Chests) and the **Traveling Merchant** (visits every **2h 30m** for **60 min** with 5 rotating deals including discounted Refine Stones, rare seeds, missing Skilling Outfit pieces, and a **2× Gold Surplus Material Buyback**; Ironman locks gear/outfit/cache shortcuts while keeping buybacks & non-gear supplies open).
+- **6 New Hero Titles (32 Total) & Personal Records:** Unlock *Gauntlet Victor*, *Apex Gauntlet Lord*, *Most Wanted*, *Throne Conqueror*, *Tavern Regular*, and *Caravan Patron*, and track Boss Rush PBs, Elites Slain, Tavern Bounties & Caravan Trades under **Stats & Caps → Personal Records**.
+
+### HD Arena Polish
+- **Bespoke Zone Weather & Atmosphere:** Blinking fireflies in Whispering Woods, drifting ground-hugging mist clouds in Bone Crypts, rising cinders in Ashen Citadel, wind-swept snow flurries in Dreadspire Ridge, swirling wisps in Shattered Void, twinkling cosmic dust in Astral Sanctum, and eclipse ash/sparks in The Sundered Throne — plus orbiting golden aura motes on **✦ Emberborn** foes and an **Arena Weather** toggle in Settings.
+- **Boss Phase 2 Shift & Callout:** Smooth crimson-amber arena lighting, fog, and particle shift, a subtle pulsing crimson vignette, a procedural Phase 2 audio sting, and a clean click-through **Phase II · Enraged** banner displaying the boss's Phase 2 title in both 3D and Classic 2D modes.
+
+### Credits & Improvements
+- **Credits & Special Thanks (`?`):** Renamed *About & Hotkeys* to **Credits & Hotkeys**, added *Created by typicalfix*, and added a **Special Thanks** section honoring **Mayanethics** and **Vamury** for beta testing, balance, and feedback.
+- **Verification:** `131/131` unit & regression tests passing, `0` TypeScript errors, `0` WebGL renderer errors, clean Windows Portable `.exe` & Linux `x86_64 AppImage` builds.
+
+---
+
 ## [2.7.3-beta] — 2026-12-29
 
 > **Mystery Pet Eggs, 3-Slot Incubator, Pet Awakening, Cleaner Pre-Rebirth Quests & Normal Discord Alerts:** Introduces **Verdant**, **Ember**, and **Astral** Mystery Pet Eggs with a real-time & offline Incubator, **6 new Egg-Exclusive Hatchling pets** (36 total), permanent **Pet Awakening** (Bond Lv 5+), **2 new Hero Titles** (26 total), hides Rebirth-locked Quests & Challenges until eligible, and unsilences Discord release notifications.

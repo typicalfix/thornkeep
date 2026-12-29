@@ -2646,6 +2646,73 @@ dialog.thornkeep-dialog::backdrop {
   font-weight: 800;
 }
 
+.arena-phase2-vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  box-shadow: inset 0 0 85px rgba(220, 38, 82, 0.38), inset 0 0 28px rgba(255, 72, 108, 0.24);
+  animation: phase2VignettePulse 2.4s ease-in-out infinite;
+}
+
+@keyframes phase2VignettePulse {
+  0%, 100% { opacity: 0.72; }
+  50% { opacity: 1; }
+}
+
+.boss-phase2-callout {
+  position: absolute;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 7;
+  pointer-events: none;
+  text-align: center;
+  padding: 8px 22px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(38, 8, 18, 0.92), rgba(76, 16, 32, 0.88));
+  border: 1px solid rgba(255, 112, 138, 0.72);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.62), 0 0 22px rgba(255, 46, 85, 0.32);
+  backdrop-filter: blur(8px);
+  animation: bossPhase2Callout 3.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.boss-phase2-callout-eyebrow {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #ffb8c6;
+}
+
+.boss-phase2-callout-name {
+  margin-top: 2px;
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 800;
+  color: #ffe29a;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.75);
+}
+
+@keyframes bossPhase2Callout {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -10px) scale(0.94);
+  }
+  12% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+  80% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -6px) scale(0.98);
+  }
+}
+
 .battle-3d-hud-top {
   position: relative;
   z-index: 5;

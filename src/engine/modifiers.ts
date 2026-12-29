@@ -421,6 +421,18 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     acc.dropRatePct += capped * (hasSoulHarvest ? 1 : 0.5);
   }
 
+  // Combat Style Perks (Ranged Hawkeye passive + Melee Blade Momentum stacks)
+  if (state.unlockedStylePerks?.length) {
+    if (state.combatStyle === 'ranged' && state.unlockedStylePerks.includes('ranged_hawkeye')) {
+      acc.critChancePct += 10;
+      acc.critDamagePct += 20;
+    }
+    if (state.combatStyle === 'melee' && state.unlockedStylePerks.includes('melee_momentum')) {
+      const stacks = Math.max(0, Math.min(4, state.activeCombat?.momentumStacks ?? 0));
+      if (stacks > 0) acc.attackSpeedPct += stacks * 4;
+    }
+  }
+
   // Active Shrine Blessing (Random RNG micro-buff)
   if (state.activeBlessing && state.activeBlessing.remainingMs > 0) {
     merge(acc, state.activeBlessing.modifiers, 1);

@@ -452,16 +452,16 @@ export const TitleBar: React.FC = React.memo(() => {
           {soundEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
         </button>
         <Tooltip
-          title="About & Hotkeys"
-          subtitle="Keyboard shortcuts & credits"
+          title="Credits & Hotkeys"
+          subtitle="Credits, special thanks & shortcuts"
           accent="#f6d37f"
-          lines={['View keyboard shortcuts, version info, and technology credits (Hotkey: ?).']}
+          lines={['View credits, special thanks, version info, and keyboard shortcuts (Hotkey: ?).']}
         >
           <button
             type="button"
             className="titlebar-btn"
             onClick={() => setShowCreditsModal(true)}
-            aria-label="Open About and Hotkeys"
+            aria-label="Open Credits and Hotkeys"
             style={{ color: '#f6d37f', padding: '5px 8px' }}
           >
             <HelpCircle size={15} />
