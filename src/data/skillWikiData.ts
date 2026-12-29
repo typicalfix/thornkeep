@@ -164,7 +164,7 @@ export const SKILL_WIKI_GUIDES: Record<SkillId, SkillWikiGuide> = {
     howToTrain: [
       'Fish the highest unlocked spot and equip your best Fishing Rod.',
       'Cook every catch in Cooking to multiply its HP heal value for Auto-Heal.',
-      'Rarely reels in damped bonus treasure chests (12% cap) & Void Crystals at top tiers.',
+      'Rarely reels in damped bonus treasure chests (16% cap) & Void Crystals at top tiers.',
     ],
     synergies: 'Main source of high-tier healing food for Combat, Heisting, and Acrobatics.',
     tips: [
@@ -222,13 +222,13 @@ export const SKILL_WIKI_GUIDES: Record<SkillId, SkillWikiGuide> = {
   },
   firemaking: {
     howToTrain: [
-      'Burn chopped logs to earn fast XP and stack a timed Global XP Bonfire buff (up to 2h max!).',
+      'Burn chopped logs to earn fast XP and stack a timed Global XP Bonfire buff (up to 4h max!).',
       'Always keep a Bonfire running before long Combat or Skilling sessions for free +XP%.',
       'Higher-tier logs give stronger Global XP bonuses (up to +20% XP, +25% at Lv 100).',
     ],
     synergies: 'Directly boosts XP across all 22 skills and combat while the Bonfire burns.',
     tips: [
-      'Masterwork procs on Bonfires add +25% extra duration (still capped at 2h).',
+      'Masterwork procs on Bonfires add +35% extra duration (still capped at 4h).',
       'Lv 100 adds +5% permanent Global XP even with no Bonfire lit.',
     ],
     recommendedShopIds: ['qol_auto_bank_skill', 'qol_preserve_catalyst', 'qol_frenzy_duration'],
@@ -239,7 +239,7 @@ export const SKILL_WIKI_GUIDES: Record<SkillId, SkillWikiGuide> = {
     howToTrain: [
       'Smelt mined ores 1-for-1 into bars (uses 100% real ore; up to 35% Artisan Doubling!).',
       'Forge melee armor, blades, and upgradable tools across per-tier tabs.',
-      'Stack Masterwork (cap 50%) for pre-refined +1–+3 gear, +30% XP & 2× Golden Frenzy charge.',
+      'Stack Masterwork (cap 60%) for pre-refined +1–+3 gear, +50% XP & 2.5× Golden Frenzy charge.',
     ],
     synergies: 'Core supplier of Melee armor/weapons, Pickaxes, Hatchets, and Jewelry bars.',
     tips: [
@@ -253,7 +253,7 @@ export const SKILL_WIKI_GUIDES: Record<SkillId, SkillWikiGuide> = {
   cooking: {
     howToTrain: [
       'Cook raw catches from Fishing (100% real fish; up to 35% Double Meals).',
-      'Masterwork procs give +30% Cooking XP and 2× Golden Frenzy charge.',
+      'Masterwork procs give +50% Cooking XP and 2.5× Golden Frenzy charge.',
       'Equip your cooked stacks in the Food slot for Combat, Heisting, and Acrobatics.',
     ],
     synergies: 'Directly powers Auto-Heal survival across every dangerous activity.',
@@ -284,7 +284,7 @@ export const SKILL_WIKI_GUIDES: Record<SkillId, SkillWikiGuide> = {
     howToTrain: [
       'Switch between Jewelry, Staves, Ranged Sets, and Magic Sets tabs.',
       'Use Hunting hides for Ranged armor, Farming herbs for Magic gear, and bars/gems for Jewelry.',
-      'Stack Masterwork for pre-refined +1–+3 equipment and +30% XP procs.',
+      'Stack Masterwork for pre-refined +1–+3 equipment and +50% XP procs.',
     ],
     synergies: 'Equips Ranged, Magic, and all-style Ring/Amulet slots.',
     tips: [
@@ -299,7 +299,7 @@ export const SKILL_WIKI_GUIDES: Record<SkillId, SkillWikiGuide> = {
     howToTrain: [
       'Grow Moonleaf, Bloodroot, Frostbloom, and Voidshade herbs in parallel Farming plots.',
       'Brew charged XP, Gathering, Masterwork, Combat, and Sovereign Ambition potions.',
-      'Masterwork brews award +25% bonus potion charges right into your active reserve!',
+      'Masterwork brews award +1 bonus potion bottle, +50% XP & 2.5× Frenzy charge!',
     ],
     synergies: 'Multiplies efficiency across every skill and combat zone in Thornkeep.',
     tips: [

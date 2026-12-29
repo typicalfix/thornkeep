@@ -17,11 +17,13 @@ import { getLoadoutUpgrades, getRareVariantOdds } from '../engine/itemHelpers';
 import {
   ARTISAN_SKILL_IDS,
   BONFIRE_MAX_DURATION_MS,
+  CHEST_DROP_RATE_DAMPENING,
   formatFrenzySummary,
   getCachedUiModifiers,
   getDoublingCapForSkill,
   getEffectiveChestDropChance,
   MASTERWORK_CAP,
+  NON_BOSS_CHEST_CAP,
 } from '../engine/modifiers';
 import {
   calculateSkillingSafety,
@@ -186,7 +188,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
                   lines={[
                     `${mwPct}% chance on each Artisan action (cap ${mwCapPct}%).`,
                     'Gear crafts: pre-refined +1–+3 Forge rank & boosted Emberforged odds.',
-                    'All crafts: +30% XP, 2× Golden Frenzy charge, & bonus Alchemy potion charges.',
+                    'All crafts: +50% XP, 2.5× Golden Frenzy charge, & +1 bonus Alchemy bottle.',
                     'Every craft strictly consumes 100% of its ingredients.',
                   ]}
                   accent="#c4a4fa"
@@ -716,12 +718,12 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
                   <Tooltip
                     title={eff.isGearCraft ? 'Masterwork Gear Craft' : 'Artisan Craftsmanship'}
                     lines={[
-                      `Masterwork: ${mwPct}% (cap ${mwCapPct}%) → +30% XP, 2× Frenzy charge${eff.isGearCraft ? ', +1–+3 Forge rank & boosted Emberforged odds' : ', bonus potion charges / +25% Bonfire time'}.`,
+                      `Masterwork: ${mwPct}% (cap ${mwCapPct}%) → +50% XP, 2.5× Frenzy charge${eff.isGearCraft ? ', +1–+3 Forge rank & boosted Emberforged odds' : ', +1 bonus bottle / +35% Bonfire time'}.`,
                       eff.isGearCraft
                         ? 'Consumes 100% of ingredients · Gear crafts never double.'
                         : act.outputs.length > 0
                           ? `Consumes 100% of ingredients · Double Yield: ${Math.round(eff.doublingChance * 100)}% (cap ${dblCapPct}%) + 3% crit (2× max) → Avg ${eff.expectedOutputMult.toFixed(2)}×.`
-                          : 'Consumes 100% of logs · Masterwork adds +25% Bonfire time (2h cap).',
+                          : `Consumes 100% of logs · Masterwork adds +35% Bonfire time (${bonfireCapHours}h cap).`,
                     ]}
                   >
                     <div
@@ -748,7 +750,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
                       title={`Chest Drop: ${chestItem?.name ?? b.itemId}`}
                       lines={[
                         `Base chance: ${(b.chance * 100).toFixed(2)}%`,
-                        `Live damped chance: ${effPct.toFixed(2)}% (25% Drop Rate scaling · 12% cap)`,
+                        `Live damped chance: ${effPct.toFixed(2)}% (${Math.round(CHEST_DROP_RATE_DAMPENING * 100)}% Drop Rate scaling · ${Math.round(NON_BOSS_CHEST_CAP * 100)}% cap)`,
                       ]}
                       accent="#c4a4fa"
                     >

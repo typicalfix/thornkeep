@@ -4,6 +4,27 @@ All notable changes to **Thornkeep: Age of Embers** are documented here. Release
 
 ---
 
+## [2.7.1-beta] — 2026-12-29
+
+> **Fun & Pacing Tune-Up — Punchier Early/Mid Drops, Rewarding Artisan Masterwork & 4h Bonfires:** Brings back the exciting early/mid-game loot momentum of `v2.3` while keeping endgame/Pinnacle/Eternal rarities tight and preserving every anti-exploit safeguard.
+
+### Changed — Punchier Early/Mid Chests, `★ Uniques` & `✨ Emberforged`
+- **Early/Mid Non-Boss Chests Lifted:** `chest_wood` (`0.90×`, `4.5%–11%` base), `chest_crypt` (`0.90×`, `5.5%–12%` base), and `chest_ashen` (`0.78×`, `4.5%–11%` base); `chest_void` stays tight at `0.55×`. Chest Drop Rate scaling raised `25% → 35%` and non-boss chest cap raised `12% → 16%`.
+- **Chest Lucky Drop Triggers:** Lifted `chest_wood` (`1.15%`), `chest_crypt` (`1.25%`), and `chest_ashen` (`1.35%`); `chest_void` stays at `1.25%` (all strictly `<= 1.45%` cap).
+- **Tiered `★ Unique` Drop Rates & Caps:** Early zones (Whispering Woods & Sunken Bone Crypts) lifted to `1.2%–2.2%` base (`3.2%` cap), mid zones (Ashen Citadel & Dreadspire Ridge) to `0.75%–1.5%` base (`2.2%` cap on Ridge), and endgame (Shattered Void, Astral Sanctum & bosses) kept tight at `0.35%–0.85%` base (`1.25%` cap). **❖ Pinnacle** Ultra-Uniques remain untouched (`0.45%–0.55%`, `<1%`).
+- **Higher `✨ Emberforged` Odds (Tight `∞ Eternal`):** Raised Emberforged base odds to **`2.2%`** monsters (from `1.2%`), **`3.2%`** bosses (from `2.0%`), **`4.0%`** chests (from `2.5%`), and **`2.2%`** crafting (from `1.2%`) with an **`18%`** cap (from `14%`), and sped up *Emberforged Catalyst* pity (`140/100/70 → 90/65/45` rolls). Tuned `∞ Eternal` ratio (`0.055× → 0.042×`) so Eternal artifacts remain ultra-rare.
+
+### Changed — Rewarding Artisan Leveling & Masterwork (Zero Infinite Loops)
+- **Artisan XP Uplift:** **`+15%` XP** (Lv 1–39) and **`+30%` XP** (Lv 40+) across Smithing, Crafting, Bowcraft, Cooking, Alchemy, and Bonfires.
+- **Innate Masterwork & Higher Caps:** Every Artisan skill now starts with **`8%` innate Masterwork chance** from Lv 1; **`MASTERWORK_CAP`** raised `50% → 60%`; non-gear **`ARTISAN_DOUBLING_CAP`** raised `35% → 45%` (crafted gear remains `0%` doubling, `100%` input cost, and `0` raw materials returned from Salvaging).
+- **Stronger Masterwork Procs:** Upgraded from `+30% XP / 2× Frenzy / +25% Bonfire time` to **`+50% XP / 2.5× Frenzy charge / +35% Bonfire time`**, with improved pre-refined gear roll weights (`25% +3 / 40% +2 / 35% +1`).
+
+### Restored — 4-Hour Bonfire Stack Cap
+- **Bonfires Back to `4h`:** Raised `BONFIRE_MAX_DURATION_MS` from `2h → 4h` (retaining proportional tier-upgrade scaling and blocking weak logs from extending stronger Bonfires).
+- **Full Copy & Test Sync:** Synced every affected tooltip, drop table readout, `CollectionLogView`, `StatsView`, `SkillWikiModal`, and `skillWikiData.ts` entry; updated and verified all `122/122` unit & regression tests.
+
+---
+
 ## [2.7.0-beta] — 2026-12-29
 
 > **Salvaging Skill #22, Masterwork Overhaul, Buffed Chests, 5 Save Slots, Rich Wikis, Audio Expansion & Full Audit/Balance Pass:** Introduces **Salvaging** as skill #22 with Disassembly Queue & Ember Workbench, replaces Preservation with **Masterwork**, cuts chest drop frequency while buffing all 4 chest tiers, expands to **5 Save Slots**, adds **6 procedural music tracks**, **5 notification sound packs**, and **22 full Skill Wiki guides**, defaults High-Readability UI to ON, fixes all Wave 1–2 security/exploit/offline-parity bugs, rebalances the **Combat Triangle** to `5.3%–18.5%` DPS parity, and shrinks the main bundle from `953.5 KB` → `362.9 kB`.

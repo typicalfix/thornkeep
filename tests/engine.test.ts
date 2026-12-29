@@ -1377,10 +1377,10 @@ describe('Rebirth Retention, Offline Simulation & Save Serialization', () => {
     expect(Object.keys(lbState.inventory).length).toBe(0);
     expect(ev.logEntries.some((l) => l.title.includes('Collection Log'))).toBe(true);
 
-    // 6. Heavily nerfed chest (raw ×0.30, post-processed ×0.55 → 1.65%) and unique (halved: 0.2% floor, 1.25% base cap)
+    // 6. Punchier early-zone chest (4.5% floor on Wood Chest) and early unique (2.2% cap in Woods/Crypts)
     const wolfDrops = MONSTERS.dire_wolf.drops;
-    expect(wolfDrops.find((d) => d.itemId === 'chest_wood')!.chance).toBeCloseTo(0.0165, 4);
-    expect(wolfDrops.find((d) => d.itemId === 'uniq_wolf_fang_blade')!.chance).toBeCloseTo(0.0081, 4);
+    expect(wolfDrops.find((d) => d.itemId === 'chest_wood')!.chance).toBeCloseTo(0.045, 4);
+    expect(wolfDrops.find((d) => d.itemId === 'uniq_wolf_fang_blade')!.chance).toBeCloseTo(0.022, 4);
   });
 
   it('supports Eternal gear (+40% stats & Rebirth carry-over), Bank loadout edit isolation, and 1-to-1 unique monster sprites', () => {
@@ -2286,14 +2286,24 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     }
   });
 
-  it('enforces exact unique drop bounds (0.2%–1.25%), nerfed pet drops, and R1+ Eternal scaling', () => {
+  it('enforces tiered unique drop bounds (early punchy, endgame tight), nerfed pet drops, and R1+ Eternal scaling', () => {
     let uniqueCount = 0;
     for (const mon of ALL_MONSTERS) {
       for (const drop of mon.drops) {
         if (drop.itemId.startsWith('uniq_')) {
           uniqueCount++;
-          expect(drop.chance).toBeGreaterThanOrEqual(0.002);
-          expect(drop.chance).toBeLessThanOrEqual(0.0125);
+          const isEarlyZone = !mon.isBoss && (mon.zoneId === 'zone_woods' || mon.zoneId === 'zone_crypts');
+          const isMidZone = !mon.isBoss && (mon.zoneId === 'zone_citadel' || mon.zoneId === 'zone_drake_ridge');
+          if (isEarlyZone) {
+            expect(drop.chance).toBeGreaterThanOrEqual(0.012);
+            expect(drop.chance).toBeLessThanOrEqual(0.022);
+          } else if (isMidZone) {
+            expect(drop.chance).toBeGreaterThanOrEqual(0.0075);
+            expect(drop.chance).toBeLessThanOrEqual(0.015);
+          } else {
+            expect(drop.chance).toBeGreaterThanOrEqual(0.0035);
+            expect(drop.chance).toBeLessThanOrEqual(0.0085);
+          }
         }
       }
     }
@@ -2355,9 +2365,9 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     expect(affix20!.name.length).toBeGreaterThan(0);
   });
 
-  it('keeps APP_VERSION in sync with package.json (2.7.0-beta)', () => {
+  it('keeps APP_VERSION in sync with package.json (2.7.1-beta)', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8')) as { version: string };
-    expect(APP_VERSION).toBe('2.7.0-beta');
+    expect(APP_VERSION).toBe('2.7.1-beta');
     expect(pkg.version).toBe(APP_VERSION);
   });
 
@@ -3546,7 +3556,7 @@ describe('Monster-Style Painted Hero System & Custom Upload', () => {
     const r2 = getRareVariantOdds(os);
     expect(r2.eternalUnlocked).toBe(true);
     expect(r2.monster.eternalPct).toBeGreaterThan(0);
-    expect(r2.pityThreshold).toBe(100);
+    expect(r2.pityThreshold).toBe(65);
     expect(r2.pityCount).toBe(12);
     os.frenzyRemainingMs = 30_000;
     const r2Frenzy = getRareVariantOdds(os);
@@ -3785,7 +3795,7 @@ describe('Monster-Style Painted Hero System & Custom Upload', () => {
 
     expect(mods.masterworkChance('smithing')).toBeLessThanOrEqual(MASTERWORK_CAP);
     expect(mods.doublingChance('smithing')).toBeLessThanOrEqual(ARTISAN_DOUBLING_CAP);
-    expect(ARTISAN_DOUBLING_CAP).toBe(0.35);
+    expect(ARTISAN_DOUBLING_CAP).toBe(0.45);
     expect(mods.doublingChance('crafting')).toBeLessThanOrEqual(ARTISAN_DOUBLING_CAP);
     expect(mods.doublingChance('fletching')).toBeLessThanOrEqual(ARTISAN_DOUBLING_CAP);
     expect(mods.doublingChance('woodcutting')).toBeLessThanOrEqual(GATHERING_DOUBLING_CAP);
@@ -3810,11 +3820,11 @@ describe('Monster-Style Painted Hero System & Custom Upload', () => {
     expect(checked).toBeGreaterThan(20);
   });
 
-  it('caps Bonfire stacking at 2h and locks getEffectiveActionStats + tooltips to real engine math', () => {
+  it('caps Bonfire stacking at 4h and locks getEffectiveActionStats + tooltips to real engine math', () => {
     const fm = createInitialState(1, 'BonfireTest');
     fm.skills.firemaking.level = 100;
     fm.skills.firemaking.xp = xpForLevel(100);
-    fm.bank.log_yew = 20;
+    fm.bank.log_yew = 25;
     fm.activeTask = {
       skillId: 'firemaking',
       actionId: 'fm_yew',
@@ -3825,10 +3835,11 @@ describe('Monster-Style Painted Hero System & Custom Upload', () => {
     };
     const mods = computeModifiers(fm);
     const ev = createEmptyTickEvents();
-    // Burn enough logs to hit the cap
-    for (let i = 0; i < 12; i++) {
+    // Burn enough logs to hit the 4h cap
+    for (let i = 0; i < 20; i++) {
       tickSkillTask(fm, 5000, mods, ev, fixedRng(0.9));
     }
+    expect(BONFIRE_MAX_DURATION_MS).toBe(4 * 3600_000);
     expect(fm.bonfireRemainingMs).toBeLessThanOrEqual(BONFIRE_MAX_DURATION_MS);
     expect(fm.bonfireBonusPct).toBe(15); // 10% Duskwood + 5% Lv 100 Master Perk
 
@@ -3837,7 +3848,7 @@ describe('Monster-Style Painted Hero System & Custom Upload', () => {
     expect(yewStats.intervalMs).toBeGreaterThanOrEqual(ACTION_MIN_INTERVAL_MS);
     expect(yewStats.bonfireBonusPct).toBe(15);
     expect(yewStats.bonfireAddMinutes).toBe(20);
-    expect(yewStats.bonfireMaxHours).toBe(2);
+    expect(yewStats.bonfireMaxHours).toBe(4);
 
     // Refinement tooltip badges match exact modifiers.ts scaling (+2.5% Off, +4% Def/HP, +0.12% DR)
     const refBadges = buildItemStatBadges(ITEMS.iron_body, 10);
@@ -4044,24 +4055,24 @@ describe('Salvaging Skill #22, Anti-Exploit & 5 Save Slots', () => {
 });
 
 describe('Chest Drop Overhaul & Masterwork (Preservation Removal)', () => {
-  it('dampens chest drop-rate scaling (25% effect), enforces 12% non-boss cap, and removes nested chests', () => {
-    expect(CHEST_DROP_RATE_DAMPENING).toBe(0.25);
-    expect(NON_BOSS_CHEST_CAP).toBe(0.12);
+  it('dampens chest drop-rate scaling (35% effect), enforces 16% non-boss cap, and removes nested chests', () => {
+    expect(CHEST_DROP_RATE_DAMPENING).toBe(0.35);
+    expect(NON_BOSS_CHEST_CAP).toBe(0.16);
     expect(getChestDropRateMult(1.0)).toBeCloseTo(1.0, 5);
-    expect(getChestDropRateMult(3.0)).toBeCloseTo(1.5, 5);
+    expect(getChestDropRateMult(3.0)).toBeCloseTo(1.7, 5);
 
-    // Even with massive 4× dropRateMult, non-boss chests hard-cap at 12%
-    expect(getEffectiveChestDropChance(0.09, 4.0)).toBe(0.12);
+    // Even with massive 4× dropRateMult, non-boss chests hard-cap at 16%
+    expect(getEffectiveChestDropChance(0.11, 4.0)).toBe(0.16);
     // World Boss chests keep full guaranteed/uncapped scaling
     expect(getEffectiveChestDropChance(1.0, 2.0, { isBoss: true })).toBe(1.0);
 
-    // Every non-boss zone monster drops max 1 chest at <= 10% base chance
+    // Every non-boss zone monster drops max 1 chest at <= 12% base chance
     for (const mon of ALL_MONSTERS) {
       if (mon.isBoss) continue;
       for (const d of mon.drops) {
         if (ITEMS[d.itemId]?.kind === 'chest') {
           expect(d.max).toBe(1);
-          expect(d.chance).toBeLessThanOrEqual(0.10);
+          expect(d.chance).toBeLessThanOrEqual(0.12);
         }
       }
     }
@@ -4110,7 +4121,13 @@ describe('Chest Drop Overhaul & Masterwork (Preservation Removal)', () => {
     // Stopped or crafted exact integer multiples of 5 bar_iron — zero preserved!
     const remBars = state.bank.bar_iron ?? 0;
     expect(remBars % 5).toBe(0);
-    const craftedBodies = (state.inventory.iron_body ?? 0) + (state.bank.iron_body ?? 0);
+    const craftedBodies =
+      (state.inventory.iron_body ?? 0) +
+      (state.bank.iron_body ?? 0) +
+      (state.inventory[toShinyId('iron_body')] ?? 0) +
+      (state.bank[toShinyId('iron_body')] ?? 0) +
+      (state.inventory[toEternalId('iron_body')] ?? 0) +
+      (state.bank[toEternalId('iron_body')] ?? 0);
     const spentBars = 20 - remBars;
     // Each craft consumes EXACTLY 5 bars and produces EXACTLY 1 body (never doubled!)
     expect(craftedBodies).toBe(spentBars / 5);
@@ -4124,10 +4141,13 @@ describe('Chest Drop Overhaul & Masterwork (Preservation Removal)', () => {
     expect(maxRef).toBeGreaterThanOrEqual(1);
     expect(maxRef).toBeLessThanOrEqual(3);
 
-    // Alchemy Masterwork brew grants +1 bonus bottle (no phantom activePotionCharges stacking) & non-gear Artisan doubling caps at 35%
+    const freshArtisan = createInitialState(1, 'FreshArt');
+    expect(computeModifiers(freshArtisan, 0).masterworkChance('smithing')).toBeCloseTo(0.08, 4);
+
+    // Alchemy Masterwork brew grants +1 bonus bottle (no phantom activePotionCharges stacking) & non-gear Artisan doubling caps at 45%
     const alchStats = getEffectiveActionStats(state, ACTIONS_BY_ID.al_xp, mods);
     expect(alchStats.isGearCraft).toBe(false);
-    expect(alchStats.doublingCap).toBe(0.35);
+    expect(alchStats.doublingCap).toBe(0.45);
     const beforePots = (state.inventory.pot_xp_1 ?? 0) + (state.bank.pot_xp_1 ?? 0);
     state.activeTask = {
       skillId: 'alchemy',
@@ -4152,7 +4172,7 @@ describe('Chest Drop Overhaul & Masterwork (Preservation Removal)', () => {
 });
 
 describe('Buffed Chests, Universal Ember Dust, Rich Wikis, High Readability & Audio', () => {
-  it('buffs all 4 chest tiers (+1 roll, +40% gold, guaranteed high-value slot, 2.5% Emberforged base)', () => {
+  it('buffs all 4 chest tiers (+1 roll, +40% gold, guaranteed high-value slot, 4.0% Emberforged base)', () => {
     expect(ITEMS.chest_wood.chestRolls).toBe(3);
     expect(ITEMS.chest_crypt.chestRolls).toBe(4);
     expect(ITEMS.chest_ashen.chestRolls).toBe(4);
@@ -4163,7 +4183,7 @@ describe('Buffed Chests, Universal Ember Dust, Rich Wikis, High Readability & Au
     const st = createInitialState(1, 'ChestTester');
     // Pick deterministic timestamp slot with no bonus Drop Rate World Event
     const odds = getRareVariantOdds(st, computeModifiers(st, 0));
-    expect(odds.chest.shinyPct).toBeCloseTo(2.5, 2);
+    expect(odds.chest.shinyPct).toBeCloseTo(4.0, 2);
 
     // Every single opened chest guarantees at least 1 gear, outfit, Refine Stone, or Void Crystal!
     let seed = 999111;

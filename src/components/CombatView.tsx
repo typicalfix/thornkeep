@@ -40,7 +40,7 @@ import {
 import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../engine/gameStore';
 import { estimateCombatSuccess, estimatePotionRemainingMs, getRareVariantOdds } from '../engine/itemHelpers';
-import { getCachedUiModifiers, getEffectiveChestDropChance } from '../engine/modifiers';
+import { getCachedUiModifiers, getEffectiveChestDropChance, getUniqueDropCap, NON_BOSS_CHEST_CAP } from '../engine/modifiers';
 import { REBIRTH_TRIALS_BY_ID, EMBER_ECHOES_BY_ID } from '../data/rebirthMechanics';
 import { isSalvageableItem, ONE_TIME_BOUNTY_GEAR_IDS } from '../engine/salvageEngine';
 import { Tooltip } from './Tooltip';
@@ -1910,7 +1910,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                     : isChest
                       ? getEffectiveChestDropChance(d.chance, mods.dropRateMult, { isBoss: isBossModal }) * 100
                       : isUnique
-                        ? Math.min(1.25, d.chance * mods.dropRateMult * uniqueCompassMult * 100)
+                        ? Math.min(getUniqueDropCap(item) * 100, d.chance * mods.dropRateMult * uniqueCompassMult * 100)
                         : Math.min(100, d.chance * mods.dropRateMult * 100);
                   const owned = (state.bank[d.itemId] ?? 0) + (state.inventory?.[d.itemId] ?? 0);
                   const found = state.discoveredItems.includes(d.itemId);
@@ -1941,7 +1941,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                         <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>
                           Qty: {d.min === d.max ? d.min : `${d.min}–${d.max}`}
                           {owned > 0 ? ` · Owned: ${formatNumber(owned)}` : ''}
-                          {isChest && !isBossModal ? ' · Damped (12% cap)' : ''}
+                          {isChest && !isBossModal ? ` · Damped (${Math.round(NON_BOSS_CHEST_CAP * 100)}% cap)` : ''}
                         </div>
                         {isUnique && statsText && (
                           <div style={{ fontSize: 12, color: '#f6d37f', marginTop: 2 }}>{statsText}</div>

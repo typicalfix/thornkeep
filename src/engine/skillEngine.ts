@@ -195,19 +195,19 @@ export function rollShinyItemId(
   const frenzyBonus = state.frenzyRemainingMs > 0 && !mods.disableFrenzy ? 1.45 : 1;
   const lensBonus = (state.qolUpgrades.qol_shiny_lens ?? 0) * 0.004;
   const gearMult = mods.shinyGearChanceMult ?? 1;
-  // Rarer Emberforged gear (hard-capped at 14% instead of 25%) + optional Emberforged Catalyst pity guarantee!
+  // Punchier Emberforged gear (cap 18%) while keeping ∞ Eternal tight + faster Emberforged Catalyst pity!
   const shinyChance = Math.min(
-    0.14,
+    0.18,
     (baseChance + lensBonus) * frenzyBonus * Math.max(1, mods.dropRateMult * 0.5 + 0.5) * gearMult,
   );
   // Ultra-rare ∞ Eternal roll — unlocks automatically at Rebirth 1+ (cap scales to 4.5% at R12+!)
   const eternalCap = state.rebirthCount >= 12 ? 0.045 : 0.035;
   const eternalChance =
     state.rebirthCount >= 1
-      ? Math.min(eternalCap, shinyChance * 0.055 * (1 + Math.min(5, state.rebirthCount - 1) * 0.1))
+      ? Math.min(eternalCap, shinyChance * 0.042 * (1 + Math.min(5, state.rebirthCount - 1) * 0.1))
       : 0;
   const pityRank = state.qolUpgrades.qol_ember_pity ?? 0;
-  const pityThreshold = pityRank === 1 ? 140 : pityRank === 2 ? 100 : pityRank >= 3 ? 70 : 0;
+  const pityThreshold = pityRank === 1 ? 90 : pityRank === 2 ? 65 : pityRank >= 3 ? 45 : 0;
   const pityReady = pityThreshold > 0 && (state.emberforgedPityCounter ?? 0) + 1 >= pityThreshold;
   const roll = rng();
   if (roll < eternalChance) {
@@ -481,7 +481,7 @@ export function rollChestLoot(
             }
           } else if (baseIt?.slot && baseIt.kind !== 'potion') {
             for (let k = 0; k < q; k++) {
-              const finalId = rollShinyItemId(state, entry.itemId, 0.025, mods, rng, ev, `From ${chest.name}`);
+              const finalId = rollShinyItemId(state, entry.itemId, 0.04, mods, rng, ev, `From ${chest.name}`);
               const handled = tryAutoHandleLootDrop(state, finalId, 1, rng, ev, dest, false, mods);
               if (handled.handled) {
                 // tryAutoHandleLootDrop already credited state.gold/totalGoldEarned/ev.goldGained — track in autoGold only for modal display!
@@ -1222,7 +1222,7 @@ export function getEffectiveActionStats(
   const isGearCraft = isGearCraftAction(action);
   const masterworkChance = isArtisan ? mods.masterworkChance(skillId) : 0;
   const xpPerAction = Math.floor(action.xp * mods.skillXpMult(skillId));
-  const avgXpPerAction = xpPerAction * (1 + masterworkChance * 0.3);
+  const avgXpPerAction = xpPerAction * (1 + masterworkChance * 0.5);
   const xpPerHour = Math.round((avgXpPerAction / intervalMs) * 3_600_000);
   const doublingCap = isGearCraft ? 0 : getDoublingCapForSkill(skillId);
   const doublingChance = isGearCraft ? 0 : Math.min(doublingCap, mods.doublingChance(skillId));
@@ -1376,11 +1376,11 @@ function runSingleStandardAction(
     const outItem = ITEMS[out.itemId];
     if (canBeShiny(outItem)) {
       const total = out.qty * qtyMult;
-      const craftShinyBase = 0.012 * (1 + mwChance * 1.5) * (isMasterwork ? 1.35 : 1);
+      const craftShinyBase = 0.022 * (1 + mwChance * 1.5) * (isMasterwork ? 1.5 : 1);
       for (let i = 0; i < total; i++) {
         const finalId = rollShinyItemId(state, out.itemId, craftShinyBase, mods, rng, ev, isMasterwork ? 'Masterwork Craft' : 'Emberforged Craft');
         if (isMasterwork) {
-          const mwRank = rng() < 0.15 ? 3 : rng() < 0.45 ? 2 : 1;
+          const mwRank = rng() < 0.25 ? 3 : rng() < 0.65 ? 2 : 1;
           const cappedRank = Math.min(mods.maxRefinementRank, mwRank);
           if (cappedRank > (state.itemRefinement[finalId] ?? 0)) {
             state.itemRefinement[finalId] = cappedRank;
@@ -1389,7 +1389,7 @@ function runSingleStandardAction(
           ev.logEntries.push({
             category: 'skilling',
             title: `✨ Masterwork: ${ITEMS[finalId]?.name ?? finalId} (+${cappedRank})`,
-            body: `Pre-refined Forge rank +30% XP & 2× Frenzy charge`,
+            body: `Pre-refined Forge rank +50% XP & 2.5× Frenzy charge`,
             tone: 'gold',
             spriteKey: ITEMS[finalId]?.spriteKey ?? action.spriteKey,
           });
@@ -1407,7 +1407,7 @@ function runSingleStandardAction(
         ev.logEntries.push({
           category: 'skilling',
           title: `✨ Masterwork Brew: ${outItem.name}`,
-          body: `+1 bonus bottle, +30% XP & 2× Frenzy charge`,
+          body: `+1 bonus bottle, +50% XP & 2.5× Frenzy charge`,
           tone: 'emerald',
           spriteKey: outItem.spriteKey,
         });
@@ -1476,11 +1476,11 @@ function runSingleStandardAction(
   if (skillId === 'firemaking' && action.bonfireDurationMs && action.bonfireXpBonusPct) {
     const masterBonus = state.skills.firemaking.level >= 100 ? 5 : 0;
     const bonus = action.bonfireXpBonusPct + masterBonus;
-    const durAdd = Math.floor(action.bonfireDurationMs * (isMasterwork ? 1.25 : 1));
+    const durAdd = Math.floor(action.bonfireDurationMs * (isMasterwork ? 1.35 : 1));
     if (bonus === state.bonfireBonusPct) {
       state.bonfireRemainingMs = Math.min(BONFIRE_MAX_DURATION_MS, state.bonfireRemainingMs + durAdd);
     } else if (bonus > state.bonfireBonusPct) {
-      // Scale down weaker bonfire time proportionally so low-tier logs cannot charge a full 2h top-tier bonfire
+      // Scale down weaker bonfire time proportionally so low-tier logs cannot charge a full 4h top-tier bonfire
       const scaledPrev = state.bonfireBonusPct > 0
         ? Math.floor(state.bonfireRemainingMs * (state.bonfireBonusPct / bonus))
         : 0;
@@ -1501,7 +1501,7 @@ function runSingleStandardAction(
     }
   }
 
-  const xpGain = Math.floor(action.xp * mods.skillXpMult(skillId) * (isMasterwork ? 1.3 : 1));
+  const xpGain = Math.floor(action.xp * mods.skillXpMult(skillId) * (isMasterwork ? 1.5 : 1));
   addSkillXp(state, skillId, xpGain, ev);
   if (state.activeTask) state.activeTask.xpGainedSession += xpGain;
   grantPetBondXp(state, 2, ev);
@@ -1554,7 +1554,7 @@ function runSingleStandardAction(
   // Golden Frenzy Surge Meter (accelerated by Kinetic Catalyst & Chrono Surge Echo; disabled in Ascetic Rush!)
   if (!mods.disableFrenzy && state.frenzyRemainingMs <= 0) {
     const echoMult = mods.activeEchoes?.has('echo_chrono_surge') ? 1.35 : 1;
-    const chargeGain = Math.round(3.5 * (isMasterwork ? 2 : 1) * (1 + (state.qolUpgrades.qol_frenzy_charge ?? 0) * 0.2) * echoMult * 10) / 10;
+    const chargeGain = Math.round(3.5 * (isMasterwork ? 2.5 : 1) * (1 + (state.qolUpgrades.qol_frenzy_charge ?? 0) * 0.2) * echoMult * 10) / 10;
     state.surgeCharge = Math.min(100, Math.round(((state.surgeCharge ?? 0) + chargeGain) * 10) / 10);
     if (state.surgeCharge >= 100) {
       state.surgeCharge = 0;

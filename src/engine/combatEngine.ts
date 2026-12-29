@@ -27,7 +27,7 @@ import type {
   MonsterVariant,
   SlayerTierDef,
 } from '../types/game';
-import { getEffectiveChestDropChance } from './modifiers';
+import { getEffectiveChestDropChance, getUniqueDropCap } from './modifiers';
 import {
   addItemOrAutoOpenChest,
   addItemToBank,
@@ -798,7 +798,7 @@ function handleEnemyDefeat(
       const baseItem = ITEMS[drop.itemId];
       const isPin = Boolean(baseItem?.isPinnacle || isPinnacleItemId(drop.itemId));
       const isChest = baseItem?.kind === 'chest';
-      const maxEffChance = isPin ? 0.0095 : baseItem?.uniqueDropFrom ? 0.0125 : 1;
+      const maxEffChance = getUniqueDropCap(baseItem);
       const pinLuck = isPin ? mods.pinnacleLuckMult * (isAttunedBoss ? 1 : 0.85) : 1;
       const chance = isPin
         ? Math.min(0.0095, drop.chance * pinLuck)
@@ -816,7 +816,7 @@ function handleEnemyDefeat(
           qty = Math.max(qty, Math.round(qty * (1 + wt.voidCrystalBonusPct / 100)));
         }
         if (slDoubleDropChance > 0 && !(isChest && c.mode !== 'boss') && rng() < slDoubleDropChance) qty *= 2;
-        const shinyChance = (c.mode === 'boss' ? 0.02 : 0.012) * vStats.shinyGearMult;
+        const shinyChance = (c.mode === 'boss' ? 0.032 : 0.022) * vStats.shinyGearMult;
         if (isPin) {
           state.lockedItems[drop.itemId] = true;
           deliverCombatDrop(state, drop.itemId, 1, mods, rng, ev);
@@ -893,7 +893,7 @@ function handleEnemyDefeat(
         const baseItem = ITEMS[bonusDrop.itemId];
         const qty = bonusDrop.min + Math.floor(rng() * (bonusDrop.max - bonusDrop.min + 1));
         if (baseItem?.slot && baseItem.kind !== 'potion') {
-          const finalId = rollShinyItemId(state, bonusDrop.itemId, 0.022 * vStats.shinyGearMult, mods, rng, ev, `Bonus from ${displayEnemyName}`);
+          const finalId = rollShinyItemId(state, bonusDrop.itemId, 0.032 * vStats.shinyGearMult, mods, rng, ev, `Bonus from ${displayEnemyName}`);
           deliverCombatDrop(state, finalId, 1, mods, rng, ev);
           droppedSummary.push(`1× ${ITEMS[finalId]?.name ?? finalId}`);
         } else {

@@ -14,7 +14,7 @@ import { Tooltip } from './Tooltip';
 function formatEventEffects(mods: Record<string, number | undefined>): string[] {
   const lines: string[] = [];
   if (mods.globalXpPct) lines.push(`+${mods.globalXpPct}% Global XP for all skills & combat`);
-  if (mods.masterworkPct) lines.push(`+${mods.masterworkPct}% Artisan Masterwork Chance (pre-refined gear, +30% XP & 2× Frenzy)`);
+  if (mods.masterworkPct) lines.push(`+${mods.masterworkPct}% Artisan Masterwork Chance (pre-refined gear, +50% XP & 2.5× Frenzy)`);
   if (mods.goldPct) lines.push(`+${mods.goldPct}% Gold earned from all sources`);
   if (mods.doublingPct) lines.push(`+${mods.doublingPct}% Double Loot chance on gathering & drops`);
   if (mods.damagePct) lines.push(`+${mods.damagePct}% All Combat Damage`);

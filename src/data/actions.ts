@@ -80,14 +80,14 @@ export const ACTIONS: ActionDef[] = [
   { id: 'th_vault_crown', skillId: 'thieving', category: 'Vaults', name: 'Sovereign Treasury Vault', description: 'The crown heist: void chests, star-metal bars, and refinement stones.', levelReq: 95, xp: 1080, baseIntervalMs: 3700, goldMin: 1650, goldMax: 3100, spriteKey: 'item_chest', spriteFilter: F.celestial, outputs: [], bonusOutputs: [{ itemId: 'chest_void', qty: 1, chance: 0.035 }, { itemId: 'mat_void_crystal', qty: 1, chance: 0.16 }, { itemId: 'mat_refine_stone', qty: 1, chance: 0.18 }, { itemId: 'bar_celestial', qty: 1, chance: 0.1 }] },
 
   // ============ FIREMAKING (~25% faster) ============
-  { id: 'fm_oak', skillId: 'firemaking', name: 'Burn Alder Log', description: 'Kindles a +4% Global XP Bonfire (+10m/log, stacks up to 2h).', levelReq: 1, xp: 32, baseIntervalMs: 1350, bonfireDurationMs: 600_000, bonfireXpBonusPct: 4, spriteKey: 'skill_firemaking', inputs: [{ itemId: 'log_oak', qty: 1 }], outputs: [] },
-  { id: 'fm_willow', skillId: 'firemaking', name: 'Burn Briarwood Log', description: 'Kindles a +6% Global XP Bonfire (+12m/log, stacks up to 2h).', levelReq: 12, xp: 62, baseIntervalMs: 1500, bonfireDurationMs: 720_000, bonfireXpBonusPct: 6, spriteKey: 'skill_firemaking', spriteFilter: 'hue-rotate(20deg)', inputs: [{ itemId: 'log_willow', qty: 1 }], outputs: [] },
-  { id: 'fm_maple', skillId: 'firemaking', name: 'Burn Redwood Log', description: 'Kindles a +8% Global XP Bonfire (+15m/log, stacks up to 2h).', levelReq: 25, xp: 110, baseIntervalMs: 1650, bonfireDurationMs: 900_000, bonfireXpBonusPct: 8, spriteKey: 'skill_firemaking', spriteFilter: 'hue-rotate(-15deg) saturate(1.2)', inputs: [{ itemId: 'log_maple', qty: 1 }], outputs: [] },
-  { id: 'fm_yew', skillId: 'firemaking', name: 'Burn Duskwood Log', description: 'Kindles a +10% Global XP Bonfire (+20m/log, stacks up to 2h).', levelReq: 40, xp: 185, baseIntervalMs: 1850, bonfireDurationMs: 1_200_000, bonfireXpBonusPct: 10, spriteKey: 'skill_firemaking', spriteFilter: 'hue-rotate(45deg) saturate(1.3)', inputs: [{ itemId: 'log_yew', qty: 1 }], outputs: [] },
-  { id: 'fm_ironwood', skillId: 'firemaking', name: 'Burn Ironwood Log', description: 'Kindles a +12% Global XP Bonfire (+25m/log, stacks up to 2h).', levelReq: 55, xp: 290, baseIntervalMs: 2100, bonfireDurationMs: 1_500_000, bonfireXpBonusPct: 12, spriteKey: 'skill_firemaking', inputs: [{ itemId: 'log_ironwood', qty: 1 }], outputs: [] },
-  { id: 'fm_elder', skillId: 'firemaking', name: 'Burn Heartwood Log', description: 'Kindles a +15% Global XP Bonfire (+30m/log, stacks up to 2h).', levelReq: 70, xp: 460, baseIntervalMs: 2300, bonfireDurationMs: 1_800_000, bonfireXpBonusPct: 15, spriteKey: 'skill_firemaking', spriteFilter: 'hue-rotate(110deg) saturate(1.4)', inputs: [{ itemId: 'log_elder', qty: 1 }], outputs: [] },
-  { id: 'fm_emberwood', skillId: 'firemaking', name: 'Burn Emberwood Log', description: 'Kindles a +18% Global XP Bonfire (+36m/log, stacks up to 2h).', levelReq: 82, xp: 675, baseIntervalMs: 2450, bonfireDurationMs: 2_160_000, bonfireXpBonusPct: 18, spriteKey: 'skill_firemaking', spriteFilter: F.dragonite, inputs: [{ itemId: 'log_ashen', qty: 1 }], outputs: [] },
-  { id: 'fm_void', skillId: 'firemaking', name: 'Burn Voidwood Log', description: 'Kindles a +20% Global XP Bonfire (+45m/log, stacks up to 2h).', levelReq: 92, xp: 920, baseIntervalMs: 2600, bonfireDurationMs: 2_700_000, bonfireXpBonusPct: 20, spriteKey: 'skill_firemaking', spriteFilter: 'hue-rotate(255deg) saturate(1.7)', inputs: [{ itemId: 'log_void', qty: 1 }], outputs: [] },
+  { id: 'fm_oak', skillId: 'firemaking', name: 'Burn Alder Log', description: 'Kindles a +4% Global XP Bonfire (+10m/log, stacks up to 4h).', levelReq: 1, xp: 32, baseIntervalMs: 1350, bonfireDurationMs: 600_000, bonfireXpBonusPct: 4, spriteKey: 'skill_firemaking', inputs: [{ itemId: 'log_oak', qty: 1 }], outputs: [] },
+  { id: 'fm_willow', skillId: 'firemaking', name: 'Burn Briarwood Log', description: 'Kindles a +6% Global XP Bonfire (+12m/log, stacks up to 4h).', levelReq: 12, xp: 62, baseIntervalMs: 1500, bonfireDurationMs: 720_000, bonfireXpBonusPct: 6, spriteKey: 'skill_firemaking', spriteFilter: 'hue-rotate(20deg)', inputs: [{ itemId: 'log_willow', qty: 1 }], outputs: [] },
+  { id: 'fm_maple', skillId: 'firemaking', name: 'Burn Redwood Log', description: 'Kindles a +8% Global XP Bonfire (+15m/log, stacks up to 4h).', levelReq: 25, xp: 110, baseIntervalMs: 1650, bonfireDurationMs: 900_000, bonfireXpBonusPct: 8, spriteKey: 'skill_firemaking', spriteFilter: 'hue-rotate(-15deg) saturate(1.2)', inputs: [{ itemId: 'log_maple', qty: 1 }], outputs: [] },
+  { id: 'fm_yew', skillId: 'firemaking', name: 'Burn Duskwood Log', description: 'Kindles a +10% Global XP Bonfire (+20m/log, stacks up to 4h).', levelReq: 40, xp: 185, baseIntervalMs: 1850, bonfireDurationMs: 1_200_000, bonfireXpBonusPct: 10, spriteKey: 'skill_firemaking', spriteFilter: 'hue-rotate(45deg) saturate(1.3)', inputs: [{ itemId: 'log_yew', qty: 1 }], outputs: [] },
+  { id: 'fm_ironwood', skillId: 'firemaking', name: 'Burn Ironwood Log', description: 'Kindles a +12% Global XP Bonfire (+25m/log, stacks up to 4h).', levelReq: 55, xp: 290, baseIntervalMs: 2100, bonfireDurationMs: 1_500_000, bonfireXpBonusPct: 12, spriteKey: 'skill_firemaking', inputs: [{ itemId: 'log_ironwood', qty: 1 }], outputs: [] },
+  { id: 'fm_elder', skillId: 'firemaking', name: 'Burn Heartwood Log', description: 'Kindles a +15% Global XP Bonfire (+30m/log, stacks up to 4h).', levelReq: 70, xp: 460, baseIntervalMs: 2300, bonfireDurationMs: 1_800_000, bonfireXpBonusPct: 15, spriteKey: 'skill_firemaking', spriteFilter: 'hue-rotate(110deg) saturate(1.4)', inputs: [{ itemId: 'log_elder', qty: 1 }], outputs: [] },
+  { id: 'fm_emberwood', skillId: 'firemaking', name: 'Burn Emberwood Log', description: 'Kindles a +18% Global XP Bonfire (+36m/log, stacks up to 4h).', levelReq: 82, xp: 675, baseIntervalMs: 2450, bonfireDurationMs: 2_160_000, bonfireXpBonusPct: 18, spriteKey: 'skill_firemaking', spriteFilter: F.dragonite, inputs: [{ itemId: 'log_ashen', qty: 1 }], outputs: [] },
+  { id: 'fm_void', skillId: 'firemaking', name: 'Burn Voidwood Log', description: 'Kindles a +20% Global XP Bonfire (+45m/log, stacks up to 4h).', levelReq: 92, xp: 920, baseIntervalMs: 2600, bonfireDurationMs: 2_700_000, bonfireXpBonusPct: 20, spriteKey: 'skill_firemaking', spriteFilter: 'hue-rotate(255deg) saturate(1.7)', inputs: [{ itemId: 'log_void', qty: 1 }], outputs: [] },
 
   // ============ SMITHING: SMELTING (11 simple 1-ore → 1-bar recipes) ============
   { id: 'sm_bar_bronze', skillId: 'smithing', category: 'Smelting', name: 'Smelt Copper Bar', description: '1 Copper Ore → 1 Copper Bar.', levelReq: 1, xp: 22, baseIntervalMs: 1300, spriteKey: 'item_bar', spriteFilter: F.copper, inputs: [{ itemId: 'ore_bronze', qty: 1 }], outputs: [{ itemId: 'bar_bronze', qty: 1 }] },
@@ -353,6 +353,22 @@ export const ACTIONS: ActionDef[] = [
   { id: 'salv_wb_pot_combat', skillId: 'salvaging', category: 'Ember Workbench', name: 'Refill Fury Vial', description: 'Reconstitute a charged +12% Damage & +6% Crit combat potion.', levelReq: 62, xp: 480, baseIntervalMs: 2600, spriteKey: 'item_potion', spriteFilter: F.dragonite, inputs: [{ itemId: 'ess_ember_dust', qty: 24 }], outputs: [{ itemId: 'pot_combat_1', qty: 1 }] },
   { id: 'salv_wb_void_crystal', skillId: 'salvaging', category: 'Ember Workbench', name: 'Crystallize Void Crystal', description: 'Compress pure Ember Dust into a legendary Void Crystal.', levelReq: 75, xp: 520, baseIntervalMs: 3000, spriteKey: 'item_void_crystal', inputs: [{ itemId: 'ess_ember_dust', qty: 60 }], outputs: [{ itemId: 'mat_void_crystal', qty: 1 }] },
 ];
+
+// Lift Artisan leveling pace cleanly (100% input cost & 0% gear doubling prevent infinite loops):
+// Lv 1–39: +15% XP · Lv 40+: +30% XP across Smithing, Crafting, Bowcraft, Cooking, Alchemy & Bonfires.
+const ARTISAN_XP_LIFT_SKILLS = new Set<NonCombatSkillId>([
+  'smithing',
+  'crafting',
+  'fletching',
+  'cooking',
+  'alchemy',
+  'firemaking',
+]);
+for (const act of ACTIONS) {
+  if (ARTISAN_XP_LIFT_SKILLS.has(act.skillId)) {
+    act.xp = Math.round(act.xp * (act.levelReq >= 40 ? 1.3 : 1.15));
+  }
+}
 
 export const ACTIONS_BY_ID: Record<string, ActionDef> = Object.fromEntries(ACTIONS.map((a) => [a.id, a]));
 

@@ -94,9 +94,9 @@ export const LUCKY_DROP_TABLE: LuckyDropEntry[] = [
 ];
 
 export const CHEST_LUCKY_TRIGGER_CHANCE: Record<string, number> = {
-  chest_wood: 0.008,
-  chest_crypt: 0.0095,
-  chest_ashen: 0.011,
+  chest_wood: 0.0115,
+  chest_crypt: 0.0125,
+  chest_ashen: 0.0135,
   chest_void: 0.0125,
 };
 

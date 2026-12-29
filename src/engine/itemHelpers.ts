@@ -632,10 +632,10 @@ export function getRareVariantOdds(state: GameState, mods?: ComputedModifiers): 
   const gearMult = m.shinyGearChanceMult ?? 1;
   const eternalCap = state.rebirthCount >= 12 ? 0.045 : 0.035;
   const eternalScale =
-    state.rebirthCount >= 1 ? 0.055 * (1 + Math.min(5, state.rebirthCount - 1) * 0.1) : 0;
+    state.rebirthCount >= 1 ? 0.042 * (1 + Math.min(5, state.rebirthCount - 1) * 0.1) : 0;
 
   const calc = (baseChance: number) => {
-    const sc = Math.min(0.14, (baseChance + lensBonus) * frenzyMult * dropScaleMult * gearMult);
+    const sc = Math.min(0.18, (baseChance + lensBonus) * frenzyMult * dropScaleMult * gearMult);
     const ec = state.rebirthCount >= 1 ? Math.min(eternalCap, sc * eternalScale) : 0;
     return {
       shinyPct: Math.round(sc * 10000) / 100,
@@ -644,15 +644,15 @@ export function getRareVariantOdds(state: GameState, mods?: ComputedModifiers): 
   };
 
   const pityRank = state.qolUpgrades.qol_ember_pity ?? 0;
-  const pityThreshold = pityRank === 1 ? 140 : pityRank === 2 ? 100 : pityRank >= 3 ? 70 : 0;
+  const pityThreshold = pityRank === 1 ? 90 : pityRank === 2 ? 65 : pityRank >= 3 ? 45 : 0;
 
   const craftMwBoost = 1 + m.masterworkChance('smithing') * 1.5;
   return {
-    monster: calc(0.012),
-    emberborn: calc(0.012 * 3),
-    boss: calc(0.02),
-    chest: calc(0.025),
-    craft: calc(0.012 * craftMwBoost),
+    monster: calc(0.022),
+    emberborn: calc(0.022 * 3),
+    boss: calc(0.032),
+    chest: calc(0.04),
+    craft: calc(0.022 * craftMwBoost),
     eternalUnlocked: state.rebirthCount >= 1,
     eternalCapPct: eternalCap * 100,
     frenzyMult,

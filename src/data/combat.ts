@@ -690,13 +690,23 @@ const MONSTER_LIST: MonsterDef[] = [
   },
 ];
 
-// Rebalance drop rates: chests -45% (x0.55) + trimmed multi-chest stacks, monster logs -80% (capped 8%, max 2), unique drops halved (0.2% floor, 1.25% base cap), rare equipment -25% (x0.75)
+// Rebalance drop rates: early/mid chests & uniques punchier; Void/endgame chests & Pinnacle kept tight; monster logs -80% (capped 8%, max 2)
 const NON_EQUIP_DROP_PREFIXES = ['mat_', 'ore_', 'bar_', 'log_', 'fish_', 'food_', 'herb_', 'seed_', 'crop_', 'pot_'];
 for (const mon of MONSTER_LIST) {
   for (const drop of mon.drops) {
     if (drop.itemId.startsWith('pinnacle_')) continue; // Keep Pinnacle Ultra-Uniques at exact sub-1% rates!
     if (drop.itemId.startsWith('chest_')) {
-      drop.chance = Math.round(drop.chance * 0.55 * 10000) / 10000;
+      if (mon.isBoss) {
+        drop.chance = Math.round(drop.chance * 0.55 * 10000) / 10000;
+      } else if (drop.itemId === 'chest_wood') {
+        drop.chance = Math.min(0.11, Math.max(0.045, Math.round(drop.chance * 0.9 * 10000) / 10000));
+      } else if (drop.itemId === 'chest_crypt') {
+        drop.chance = Math.min(0.12, Math.max(0.055, Math.round(drop.chance * 0.9 * 10000) / 10000));
+      } else if (drop.itemId === 'chest_ashen') {
+        drop.chance = Math.min(0.11, Math.max(0.045, Math.round(drop.chance * 0.78 * 10000) / 10000));
+      } else {
+        drop.chance = Math.min(0.10, Math.round(drop.chance * 0.55 * 10000) / 10000);
+      }
       if (drop.max > 1) {
         drop.min = Math.max(1, Math.round(drop.min * 0.75));
         drop.max = Math.max(drop.min, Math.round(drop.max * 0.75));
@@ -706,9 +716,15 @@ for (const mon of MONSTER_LIST) {
       drop.min = 1;
       drop.max = Math.min(2, drop.max);
     } else if (drop.itemId.startsWith('uniq_')) {
-      const prev = Math.round(drop.chance * 0.75 * 10000) / 10000;
-      const oldRate = Math.min(0.025, Math.max(0.004, Math.round((prev - 0.01) * 10000) / 10000));
-      drop.chance = Math.min(0.0125, Math.max(0.002, Math.round(oldRate * 0.5 * 10000) / 10000));
+      const isEarlyZone = !mon.isBoss && (mon.zoneId === 'zone_woods' || mon.zoneId === 'zone_crypts');
+      const isMidZone = !mon.isBoss && (mon.zoneId === 'zone_citadel' || mon.zoneId === 'zone_drake_ridge');
+      if (isEarlyZone) {
+        drop.chance = Math.min(0.022, Math.max(0.012, Math.round(drop.chance * 0.85 * 10000) / 10000));
+      } else if (isMidZone) {
+        drop.chance = Math.min(0.015, Math.max(0.0075, Math.round(drop.chance * 0.65 * 10000) / 10000));
+      } else {
+        drop.chance = Math.min(0.0085, Math.max(0.0035, Math.round(drop.chance * 0.45 * 10000) / 10000));
+      }
     } else if (!NON_EQUIP_DROP_PREFIXES.some((p) => drop.itemId.startsWith(p)) && drop.chance <= 0.16) {
       drop.chance = Math.round(drop.chance * 0.75 * 10000) / 10000;
     }

@@ -1,6 +1,6 @@
 # Thornkeep: Age of Embers
 
-> **Beta Status (`v2.7.0-beta`):** *Thornkeep: Age of Embers* is currently in active **Beta**. Gameplay systems, tier balance, and drop rates are actively being tuned based on feedback, and existing saves remain compatible across updates.
+> **Beta Status (`v2.7.1-beta`):** *Thornkeep: Age of Embers* is currently in active **Beta**. Gameplay systems, tier balance, and drop rates are actively being tuned based on feedback, and existing saves remain compatible across updates.
 
 **Thornkeep: Age of Embers** is a **100% offline** dark-fantasy native Windows & Linux desktop idle RPG **inspired by RuneScape**, built with **Electron 35**, **Three.js (WebGL2)**, **React 18**, **Vite 6**, **Zustand 5**, and **TypeScript**.
 
@@ -44,17 +44,17 @@ When you download and run **`Thornkeep-Age-of-Embers-Portable.exe`**, Windows De
 ### Why this download is safe
 - **100% open source:** Every single line of game code, Electron shell logic, and packaging configuration is publicly auditable right here in this repository.
 - **Fully offline:** The game has **zero telemetry, zero ads, zero analytics, and zero external network requests**. All save data stays locally on your machine in `%APPDATA%\thornkeep-age-of-embers\saves\`.
-- **Verify the file hash (v2.7.0-beta):** Run this in PowerShell to confirm your download matches the official release asset:
+- **Verify the file hash (v2.7.1-beta):** Run this in PowerShell to confirm your download matches the official release asset:
   ```powershell
   Get-FileHash .\Thornkeep-Age-of-Embers-Portable.exe -Algorithm SHA256
   ```
   Expected SHA-256 (Windows `.exe`):
   ```text
-  47cfb65efe20d3a20f5026464089524e38de24b4b50db9f713c06c4aa9603ed1
+  64bb3ca8293bb90056a13a0326fd3453d3641ab54da9580245c1f68a05aa66fd
   ```
   Expected SHA-256 (Linux `.AppImage`):
   ```text
-  f65c0f6ac1cc5b6b1ffbcfd8e00e09a0ae62e72c4571ec6b869a95ef3b039642
+  Pending CI build — see GitHub Release v2.7.1-beta
   ```
 - **Or build it yourself:** You can inspect the code and run directly from source using `npm install && npm start`, or build your own executable with `npm run package:portable`.
 - **Patch Notes:** See [CHANGELOG.md](CHANGELOG.md) or browse every version on the [GitHub Releases](https://github.com/typicalfix/thornkeep/releases) page.
@@ -143,14 +143,14 @@ Every skill shows its **live scaling passives** at the top of its screen, culmin
 - **✦ Emberborn Monsters:** Rare glowing variants with higher HP/damage that drop `3×` Gold, `2.25×` XP, `2.5×` Drop Rate, `3×` Emberforged/Eternal gear odds, and `+2` bonus loot rolls.
 - **6 Zone-Cycling Endless Dungeons (F20+ Spire Affixes & Sovereign Seals):** Climb infinite scaled floors cycling **all monsters in each zone**, with floor-10 guardians, checkpoints, **Auto-Retry on KO**, **F20+ rotating Spire Affixes**, and bonus **👑 Sovereign Seals** on F30 / F50 / F100+ milestones.
 - **12 Two-Phase World Bosses & 29 Pets (Active 100% / Collection 30% Aura):** Including 3 apex set bosses (*Kaelor*, *Veyla*, *Thalor*) and 3 **❖ Pinnacle** bosses (*Malakor* R2+, *Nyxara* R3+, *Aurelion* R4+) — every single World Boss now drops a dedicated companion pet!
-- **Altar of Rebirth (R1–R20 Ascension Ladder), Ember Echoes & Ascended Trials:** Ascend once all 22 skills hit Lv 100 and eligible quests are claimed. Unlock **20 named Rebirth milestones** with tiered mechanics: **R1** *Ember Herald's Seal* (auto-claim Random Events) & *Artisan's Toolbelt Sigil* (Auto-Equip Best Tool), **R2** Overforge `+25`, **R3** **Dual Active Companion Pets**, **R4** **World Event Attunement (`+25%`)**, **R5** *Emberforged Infusion* & Rebirth Headstart (`Lv 10 → 30`), **R10** Overforge `+30`, **R12** `4.5%` Eternal cap, **R15** 5th Echo Slot, and **R20** `2×` Shards — alongside **4 stackable Ascended Trials**, **56 Quests**, **18 permanent Challenges**, a **16-node Talent Tree**, Pets (**Bond Ranks Lv 1–10**), Factions (up to Rank 20), and permanent **∞ Eternal Gear** carry-over.
+- **Altar of Rebirth (R1–R20 Ascension Ladder), Ember Echoes & Ascended Trials:** Ascend once all 22 skills hit Lv 100 and eligible quests are claimed. Unlock **20 named Rebirth milestones** with tiered mechanics: **R1** *Ember Herald's Seal* (auto-claim Random Events) & *Artisan's Toolbelt Sigil* (Auto-Equip Best Tool), **R2** Overforge `+25`, **R3** **Dual Active Companion Pets**, **R4** **World Event Attunement (`+25%`)**, **R5** *Emberforged Infusion* & Rebirth Headstart (`Lv 10 → 30`), **R10** Overforge `+30`, **R12** `4.5%` Eternal cap, **R15** 5th Echo Slot, and **R20** `2×` Shards — alongside **4 stackable Ascended Trials**, **80 Quests**, **32 permanent Challenges**, a **16-node Talent Tree**, Pets (**Bond Ranks Lv 1–10**), Factions (up to Rank 20), and permanent **∞ Eternal Gear** carry-over.
 
 ### Inventory, Bank, Gear Salvaging, Upgrade Forge & Rare Gear Chase
 
 - **32-Slot Stackable Inventory & Drag-Resizable Adventure Feed:** Tracks kills, drops, level-ups, and Collection Log entries directly above your bag — drag the feed height (`110px–560px`) and filter by category (`Combat`, `Drops`, `Skill`, `Events`), plus a full searchable Adventure Log page.
 - **64-Slot Monster Loot Box & Selective Auto-Loot Routing:** Dedicated drop tray under the enemy with global Auto-Loot Magnet routing (`Loot Box` / `→ Inv` / `→ Bank`), **per-category `Route Rules`** (e.g. *Mats/Food/Bones/Chests → Bank · Keep Gear in Box*), 1-click **Salvage Gear**, and loot-box chest auto-opening.
 - **Traditional Drag-and-Drop Bank (160 → 640 slots):** Starts with **160 slots** (expandable up to **640** via *Vault Expansion*). Custom player tabs with **18 Auto-Collect Item Tags** (`Melee`, `Ranged`, `Magic`, `Hybrid`, `Accessories`, `Tools`, `Metals`, `Crafting Mat`, `Logs`, `Bones`, `Raw Fish`, `Seeds & Herbs`, `Food`, `Potions`, `Chests`, `Unique`, `Emberforged`, `Eternal`), Placeholders, and sorting by Rarity, Tag/Style, Req Lv, Slot, Value, Type, Qty, or Name.
-- **Gear Salvaging & Auto-Sell / Auto-Salvage:** Choose between selling unwanted gear for Gold or salvaging it into crafting materials plus a chance at **Refinement Stones** and **Void Crystals**. Unlock *Merchant's Ledger* (Auto-Sell), *Runesmith's Crucible* (Auto-Salvage), and *Master Crucible* in the **Upgrade Shop**, then configure rarity rules, **`Normal Gear When ✨ Emberforged / ∞ Eternal Is Owned`**, safety guards, and per-item overrides inside **Auto-Rules** (never destroys locked, equipped, Master Mantle, or `∞ Eternal` gear).
+- **Salvaging Skill #22, Universal Ember Dust & Masterwork:** Train **Salvaging** via the **Disassembly Queue** (`100%` XP online & offline), **Auto-Disassemble Spare Gear**, or the **Ember Workbench** (spending universal **Ember Dust** on Refinement Stones, Void Crystals, Potion Refills & Artisan Threads — never returns raw crafting materials or ores). Preservation is replaced by **Masterwork (`8%` base → `60%` cap)**: pre-refined `+1–+3` gear, `+50%` XP, `2.5×` Frenzy charge, `+1` bonus Alchemy bottle, and `+35%` Bonfire time (up to `4h` cap). Configure **Auto-Sell / Auto-Salvage** rules, **`Normal Gear When ✨ Emberforged / ∞ Eternal Is Owned`**, safety guards, and per-item overrides inside **Auto-Rules** (never destroys locked, equipped, Master Mantle, Skilling Gear, Lucky Relics, Bounty Shop gear, or `∞ Eternal` gear).
 - **Upgrade Forge (Slot Empowering, Sort, Variant Filters & Overforge):** Refine any gear up to **+20** (**+25** at R2, **+30** at R10) for `+2.5%` Offense, `+4%` Defence/HP, and `+0.12%` DR per rank, or permanently **Empower Equipment Slots (`Lv 0 → 10`, Rebirth-safe)** for `+2%` base stats per rank across every loadout. Includes sorting (`Default` / `Rarity` / `Level` / `Power` / `Name`) and filters (`All` / `✨ Emberforged+` / `∞ Eternal` / `Unmaxed`).
 - **Four Rare Gear Tiers:**
   - **★ Unique Drops:** Monster-exclusive relics with special combat effects.
@@ -162,9 +162,9 @@ Every skill shows its **live scaling passives** at the top of its screen, culmin
 
 - **Hero Portrait & Fighter Studio (Classless):** 18 curated presets (10 warrior + 8 artisan/folk archetypes) assembled from **12 relaxed standing painted bodies** and **16 modular heads/helms**, with armor tints, backdrops, dual live **Portrait Bust + Combat Fighter** previews, **Auto-Outfit** by combat gear style (`Off / Fighter Only / Both`), and **offline custom portrait upload/cropper** — switch anytime from Overview or Bank.
 - **Collection Log (`L`) & Top-Bar Guide (`G`):** Quick-access buttons beside **Rebirth** tracking 10 permanent stacking milestone buffs, Bestiary kills, **Lucky Drop Table odds**, and **7 Skilling Outfits** (undiscovered pets stay hidden as `???`).
-- **11 UI Themes, OLED Black Mode & Live UI Scaling:** Switch across 11 curated dark & light themes, toggle true **`#000` OLED Black**, and scale `85%–140%` live from the top title bar.
+- **11 UI Themes, OLED Black Mode, High-Readability UI & Audio:** Switch across 11 curated dark & light themes, toggle true **`#000` OLED Black**, enjoy **High-Readability UI** (enabled by default), scale **`85%–180%` natively in Electron**, and pick from **6 procedural music tracks** (`auto_cycle` / `auto_zone` / `pinned`) and **5 notification sound packs**.
 - **Top-Center Click-Through Toasts:** Notifications stack cleanly at the top center with duplicate coalescing (`×N`) and full click-through so they never block buttons.
-- **Offline Simulation, Royal Treasury & Rolling Backups:** Simulates up to 24h (expandable to 72h) with a rich Welcome Back summary (**Sovereign Seals**, **Auto-Sold/Salvaged** totals, and **Rare Highlights**), **Royal Treasury** endgame Gold sink in Upgrade Shop, **3 rotating `.bak/.bak2/.bak3` save backups**, **Mute When Minimized**, **`❖ Pinnacle` drop fanfare**, **1-click `Collect All Ready`** on Overview, and an opt-in **Check for Updates** button in Settings.
+- **Offline Simulation, 5 Save Slots, Royal Treasury & Auto-Update:** Simulates up to 24h (expandable to 72h) with a rich Welcome Back summary (**Sovereign Seals**, **Auto-Sold/Salvaged** totals, and **Rare Highlights**), **Royal Treasury** endgame Gold sink in Upgrade Shop, **5 Save Slots with slot cloning** and **3 rotating `.bak/.bak2/.bak3` backups**, **Mute When Minimized**, **`❖ Pinnacle` drop fanfare**, **1-click `Collect All Ready`** on Overview, and opt-in **Download & Auto-Update with SHA-256 verification** in Settings.
 - **Right-Click Context Menu, Skill Wiki & 12 New QoL Upgrades:** Full right-click item menu in Inventory, Bank, and Loadout Picker (including **Ring 2**, 10s **Undo Last Sale**, green/red stat comparisons, material chips & rarity pips); a built-in **`Wiki`** modal on every skill page; **Match Helm Color** in the Hero Studio; 6-tier **Combat Success** estimates; and 12 new QoL upgrades including **Armory Attendant**, **Auto-Dash Reflex**, **Runeforged Arsenal**, **Phoenix Ward**, **Alchemist's Bandolier**, and **Emberforged Catalyst** pity.
 - **Interactive Gameplay Guide (`G`):** Built-in 10-step early-game roadmap and mechanics reference, plus horizontal Pinned Favorites bar and keyboard shortcuts (`H`, `G`, `C`, `B`, `F`, `M`, `S`).
 

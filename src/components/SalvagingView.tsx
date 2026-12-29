@@ -486,7 +486,7 @@ export const SalvagingView: React.FC = () => {
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
             <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>
-              Spend universal Ember Dust on Refinement Stones, Void Crystals, Potion Refills &amp; Artisan Threads. 100% Ember Dust cost · up to 50% Masterwork &amp; 35% Artisan Doubling.
+              Spend universal Ember Dust on Refinement Stones, Void Crystals, Potion Refills &amp; Artisan Threads. 100% Ember Dust cost · up to {Math.round(MASTERWORK_CAP * 100)}% Masterwork &amp; {Math.round(ARTISAN_DOUBLING_CAP * 100)}% Artisan Doubling.
             </div>
             <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, cursor: 'pointer' }}>
               <input type="checkbox" checked={hideLockedRecipes} onChange={(e) => setHideLockedRecipes(e.target.checked)} />

@@ -5,15 +5,16 @@ import { ARMOR_SETS, getBaseItemId, getEquippedSetCounts, ITEMS } from '../data/
 export const GLOBAL_XP_PACE = 0.54;
 
 // Shared skilling & drop economy caps (single source of truth for engine, tooltips, StatsView & tests!)
-export const MASTERWORK_CAP = 0.5;            // 50% max Artisan Masterwork chance
+export const BASE_ARTISAN_MASTERWORK_PCT = 8; // 8% innate Masterwork chance for all Artisan skills from Lv 1
+export const MASTERWORK_CAP = 0.6;            // 60% max Artisan Masterwork chance
 export const GATHERING_DOUBLING_CAP = 1.5;    // 150% max doubling for Gathering (guaranteed 2× + 50% 3×)
-export const ARTISAN_DOUBLING_CAP = 0.35;     // 35% max doubling for non-gear Artisan outputs (consumables/bars/essences)
+export const ARTISAN_DOUBLING_CAP = 0.45;     // 45% max doubling for non-gear Artisan outputs (consumables/bars/essences)
 export const ACTION_MIN_INTERVAL_MS = 350;
-export const BONFIRE_MAX_DURATION_MS = 2 * 3600_000; // 2h max bonfire stack
+export const BONFIRE_MAX_DURATION_MS = 4 * 3600_000; // 4h max bonfire stack
 
-// Chest drop dampening: only 25% of bonus Drop Rate scales chests, capped at 12% on non-boss monsters & skilling
-export const CHEST_DROP_RATE_DAMPENING = 0.25;
-export const NON_BOSS_CHEST_CAP = 0.12;
+// Chest drop dampening: 35% of bonus Drop Rate scales chests, capped at 16% on non-boss monsters & skilling
+export const CHEST_DROP_RATE_DAMPENING = 0.35;
+export const NON_BOSS_CHEST_CAP = 0.16;
 
 export function getChestDropRateMult(dropRateMult: number): number {
   return 1 + Math.max(0, dropRateMult - 1) * CHEST_DROP_RATE_DAMPENING;
@@ -26,6 +27,18 @@ export function getEffectiveChestDropChance(
 ): number {
   const scaled = baseChance * getChestDropRateMult(dropRateMult) * (opts?.extraMult ?? 1);
   return opts?.isBoss ? Math.min(1, scaled) : Math.min(NON_BOSS_CHEST_CAP, scaled);
+}
+
+export function getUniqueDropCap(
+  item: { isPinnacle?: boolean; uniqueDropFrom?: string; levelReq?: number } | undefined | null,
+): number {
+  if (!item) return 1;
+  if (item.isPinnacle) return 0.0095;
+  if (!item.uniqueDropFrom) return 1;
+  const lv = item.levelReq ?? 1;
+  if (lv <= 65) return 0.032; // Early/Mid uniques (Woods, Crypts, Citadel)
+  if (lv < 90) return 0.022;  // Late-mid uniques (Dreadspire Ridge)
+  return 0.0125;              // Endgame uniques (Void, Sanctum)
 }
 
 export const ARTISAN_SKILL_IDS = new Set<SkillId>([
@@ -739,8 +752,13 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
       const baseMult = Math.max(0.35, 1 - pct / 100);
       return baseMult * (frenzyActive ? 0.5 : 1);
     },
-    masterworkChance: (skillId) =>
-      Math.max(0, Math.min(MASTERWORK_CAP, (acc.masterworkPct + (acc.skillMasterworkPct[skillId] ?? 0)) / 100)),
+    masterworkChance: (skillId) => {
+      const basePct = ARTISAN_SKILL_IDS.has(skillId) ? BASE_ARTISAN_MASTERWORK_PCT : 0;
+      return Math.max(
+        0,
+        Math.min(MASTERWORK_CAP, (basePct + acc.masterworkPct + (acc.skillMasterworkPct[skillId] ?? 0)) / 100),
+      );
+    },
     doublingChance: (skillId) =>
       Math.max(0, Math.min(getDoublingCapForSkill(skillId), (acc.doublingPct + (acc.skillDoublingPct[skillId] ?? 0) + (toolYield[skillId] ?? 0)) / 100)),
     goldMult,
