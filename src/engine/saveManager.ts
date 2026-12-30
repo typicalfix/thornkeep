@@ -1,7 +1,9 @@
 import { ITEMS } from '../data/items';
 import { createInitialContracts } from '../data/contracts';
 import { createDefaultIncubatorSlots } from '../data/petSystems';
+import { getUnlockedBadges, HERO_BADGES_BY_ID } from '../data/badges';
 import { getUnlockedTitles } from '../data/titles';
+import { getAlreadyUnlockedProgressionIds } from '../data/progressionUnlocks';
 import { DEFAULT_PAINTED_HERO_CONFIG } from '../data/paintedHero';
 import { ALL_SKILL_IDS } from '../data/skills';
 import { getMaxActivePrayers } from '../data/supportSystems';
@@ -61,6 +63,7 @@ export interface SaveSlotSummary {
   gameMode?: GameModeId;
   hardcoreFallen?: boolean;
   activeTitleId?: string | null;
+  pinnedBadgeIds?: string[];
   characterAppearance?: CharacterAppearance | null;
 }
 
@@ -101,6 +104,7 @@ interface ThornkeepNativeBridge {
     cb: (p: { stage: string; receivedBytes: number; totalBytes: number; pct: number; message?: string }) => void,
   ) => () => void;
   setZoomFactor?: (factor: number) => void;
+  getZoomFactor?: () => number;
   openExternal?: (url: string) => Promise<{ ok: boolean; error?: string }>;
   onRequestSave: (cb: () => void) => () => void;
   notifySaveComplete?: () => void;
@@ -153,6 +157,9 @@ export function createInitialState(slot = 1, characterName = 'Wanderer', gameMod
     activeTitleId: null,
     notifiedTitleIds: [],
     unseenTitleIds: [],
+    pinnedBadgeIds: [],
+    notifiedBadgeIds: [],
+    unseenBadgeIds: [],
     personalRecords: createDefaultPersonalRecords(),
     petDryCounts: {},
     saveSlot: slot,
@@ -222,6 +229,9 @@ export function createInitialState(slot = 1, characterName = 'Wanderer', gameMod
     autoSpecialEnabled: true,
     autoSwitchLoadoutEnabled: true,
     activePrayers: [],
+    blessingPresets: {},
+    autoSwitchBlessingsEnabled: true,
+    notifiedProgressionUnlocks: [],
     activeTask: null,
     activeCombat: null,
     slayerTask: null,
@@ -327,6 +337,12 @@ export function createInitialState(slot = 1, characterName = 'Wanderer', gameMod
     settings: {
       theme: 'thornkeep',
       uiScale: 1,
+      autoFitUi: true,
+      shopSortMode: 'default',
+      shopHideMaxed: false,
+      showSkillStoppedPopup: true,
+      showCombatStoppedPopup: true,
+      showAllLockedContent: false,
       showTooltips: true,
       showSkillProgressBars: true,
       enableToasts: true,
@@ -490,6 +506,18 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
       ...base.settings,
       ...(parsed.settings ?? {}),
       uiScale: Math.max(0.85, Math.min(1.8, Number(parsed.settings?.uiScale) || 1)),
+      autoFitUi: parsed.settings?.autoFitUi !== false,
+      shopSortMode:
+        parsed.settings?.shopSortMode === 'price_asc' ||
+        parsed.settings?.shopSortMode === 'price_desc' ||
+        parsed.settings?.shopSortMode === 'affordable' ||
+        parsed.settings?.shopSortMode === 'name'
+          ? parsed.settings.shopSortMode
+          : 'default',
+      shopHideMaxed: Boolean(parsed.settings?.shopHideMaxed),
+      showSkillStoppedPopup: parsed.settings?.showSkillStoppedPopup !== false,
+      showCombatStoppedPopup: parsed.settings?.showCombatStoppedPopup !== false,
+      showAllLockedContent: Boolean(parsed.settings?.showAllLockedContent),
       pickerHideSupersededNormal: parsed.settings?.pickerHideSupersededNormal ?? true,
       pickerHideSupersededShiny: parsed.settings?.pickerHideSupersededShiny ?? false,
       pickerHideUnusable: parsed.settings?.pickerHideUnusable ?? false,
@@ -514,11 +542,18 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
         parsed.settings?.musicTrackId === 'crypts' ||
         parsed.settings?.musicTrackId === 'forge' ||
         parsed.settings?.musicTrackId === 'frostpeak' ||
-        parsed.settings?.musicTrackId === 'astral'
+        parsed.settings?.musicTrackId === 'astral' ||
+        parsed.settings?.musicTrackId === 'tavern' ||
+        parsed.settings?.musicTrackId === 'harbor' ||
+        parsed.settings?.musicTrackId === 'citadel' ||
+        parsed.settings?.musicTrackId === 'shadow' ||
+        parsed.settings?.musicTrackId === 'void' ||
+        parsed.settings?.musicTrackId === 'throne'
           ? parsed.settings.musicTrackId
           : 'hearth',
       musicPlayMode:
         parsed.settings?.musicPlayMode === 'auto_cycle' ||
+        parsed.settings?.musicPlayMode === 'shuffle' ||
         parsed.settings?.musicPlayMode === 'pinned' ||
         parsed.settings?.musicPlayMode === 'auto_zone'
           ? parsed.settings.musicPlayMode
@@ -533,6 +568,7 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
           : 'kalimba',
       loadoutPriorities: parsed.settings?.loadoutPriorities ? { ...parsed.settings.loadoutPriorities } : {},
       autoEquipExcludedSlots: Array.isArray(parsed.settings?.autoEquipExcludedSlots) ? parsed.settings.autoEquipExcludedSlots : [],
+      protectEternalPinnacle: parsed.settings?.protectEternalPinnacle ?? true,
       shopWishlist: Array.isArray(parsed.settings?.shopWishlist) ? parsed.settings.shopWishlist : [],
       lastCombatZoneId: typeof parsed.settings?.lastCombatZoneId === 'string' ? parsed.settings.lastCombatZoneId : undefined,
       lastCombatTab:
@@ -568,6 +604,10 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
     hardcoreFallenBy: typeof parsed.hardcoreFallenBy === 'string' ? parsed.hardcoreFallenBy : null,
     activeTitleId: typeof parsed.activeTitleId === 'string' ? parsed.activeTitleId : null,
     unseenTitleIds: Array.isArray(parsed.unseenTitleIds) ? [...parsed.unseenTitleIds] : [],
+    pinnedBadgeIds: Array.isArray(parsed.pinnedBadgeIds)
+      ? parsed.pinnedBadgeIds.filter((id) => typeof id === 'string' && Boolean(HERO_BADGES_BY_ID[id])).slice(0, 3)
+      : [],
+    unseenBadgeIds: Array.isArray(parsed.unseenBadgeIds) ? [...parsed.unseenBadgeIds] : [],
     petDryCounts: parsed.petDryCounts && typeof parsed.petDryCounts === 'object' ? { ...parsed.petDryCounts } : {},
     personalRecords: (() => {
       const def = createDefaultPersonalRecords();
@@ -626,6 +666,14 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
     merged.unseenTitleIds = [];
   }
 
+  // Seed notifiedBadgeIds for legacy saves so existing unlocked badges don't spam toasts on load
+  if (Array.isArray(parsed.notifiedBadgeIds)) {
+    merged.notifiedBadgeIds = [...parsed.notifiedBadgeIds];
+  } else {
+    merged.notifiedBadgeIds = getUnlockedBadges(merged).map((b) => b.id);
+    merged.unseenBadgeIds = [];
+  }
+
   // Clear any legacy active task referencing removed skills
   if (merged.activeTask && !ALL_SKILL_IDS.includes(merged.activeTask.skillId)) {
     merged.activeTask = null;
@@ -658,6 +706,16 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
       ? { ...parsed.eggDupeStreak }
       : {};
   merged.totalEggsHatched = Math.max(0, Math.floor(Number(parsed.totalEggsHatched) || 0));
+  merged.autoSwitchBlessingsEnabled = parsed.autoSwitchBlessingsEnabled !== false;
+  merged.blessingPresets =
+    parsed.blessingPresets && typeof parsed.blessingPresets === 'object'
+      ? Object.fromEntries(
+          Object.entries(parsed.blessingPresets).map(([k, v]) => [k, Array.isArray(v) ? [...v] : []]),
+        )
+      : {};
+  merged.notifiedProgressionUnlocks = Array.isArray(parsed.notifiedProgressionUnlocks)
+    ? [...parsed.notifiedProgressionUnlocks]
+    : getAlreadyUnlockedProgressionIds(merged);
   // Convert removed legacy rune items into Gold seamlessly on load
   const legacyRuneIds = ['mat_rune_air', 'mat_rune_fire', 'mat_rune_water', 'mat_rune_astral'];
   for (const rid of legacyRuneIds) {
@@ -861,6 +919,9 @@ export async function listSaveSlots(): Promise<SaveSlotSummary[]> {
             : 'standard',
         hardcoreFallen: Boolean(p.hardcoreFallen),
         activeTitleId: typeof p.activeTitleId === 'string' ? p.activeTitleId : null,
+        pinnedBadgeIds: Array.isArray(p.pinnedBadgeIds)
+          ? p.pinnedBadgeIds.filter((id) => typeof id === 'string' && Boolean(HERO_BADGES_BY_ID[id])).slice(0, 3)
+          : [],
         characterAppearance: p.characterAppearance ?? null,
       });
     } catch {

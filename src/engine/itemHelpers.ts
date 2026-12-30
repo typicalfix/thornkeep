@@ -1,10 +1,10 @@
-import { ACTIONS } from '../data/actions';
-import { ALL_MONSTERS, COMBAT_ZONES } from '../data/combat';
+import { ACTIONS, getActionsForSkill } from '../data/actions';
+import { ALL_MONSTERS, COMBAT_ZONES, WORLD_BOSSES } from '../data/combat';
 import { ALL_ITEMS, ARMOR_SETS, getEquippedSetCounts, getEquipmentStyleTag, ITEMS, SKILLING_SET_BY_SKILL } from '../data/items';
 import { getChestLuckyTriggerChance, LUCKY_DROP_TABLE } from '../data/luckyDropTable';
 import { SKILLS } from '../data/skills';
 import { computeModifiers } from './modifiers';
-import { computePlayerMaxHit, EQUIPMENT_SET_META, getCombatTriangle, isItemAllowedInSet } from './combatEngine';
+import { computePlayerMaxHit, EQUIPMENT_SET_META, getCombatTriangle, getLoadoutCombatStyle, isItemAllowedInSet } from './combatEngine';
 import type {
   ArmorSetId,
   CombatStyle,
@@ -179,10 +179,154 @@ export function canWearItem(state: GameState, item: ItemDef): boolean {
   return (state.skills[item.skillReq]?.level ?? 1) >= item.levelReq;
 }
 
+export const CRAFT_GEAR_SKILLS: ReadonlySet<NonCombatSkillId> = new Set<NonCombatSkillId>([
+  'smithing',
+  'fletching',
+  'crafting',
+]);
+
+export interface CraftUpgradeEvaluation {
+  isEquippable: boolean;
+  isUpgrade: boolean;
+  isWearable: boolean;
+  targetSetIdx: EquipmentSetIndex;
+  targetSetLabel: string;
+  wornItemId: string | null;
+  powerDelta: number;
+  comparisonLines: TooltipLine[];
+}
+
+export function evaluateCraftUpgrade(state: GameState, itemId: string): CraftUpgradeEvaluation {
+  const item = ITEMS[itemId];
+  const fallbackIdx = state.activeEquipmentSet;
+  if (!item || !item.slot || item.kind === 'potion') {
+    return {
+      isEquippable: false,
+      isUpgrade: false,
+      isWearable: false,
+      targetSetIdx: fallbackIdx,
+      targetSetLabel: EQUIPMENT_SET_META[fallbackIdx].label,
+      wornItemId: null,
+      powerDelta: 0,
+      comparisonLines: [],
+    };
+  }
+
+  const isTool = item.slot === 'toolPickaxe' || item.slot === 'toolHatchet' || item.slot === 'toolRod';
+  const unlockedSets = 1 + (state.qolUpgrades.qol_equip_sets ?? 0);
+  let targetSetIdx: EquipmentSetIndex = fallbackIdx;
+  let scoreStyle: CombatStyle | 'skilling' | 'flex' =
+    EQUIPMENT_SET_META[fallbackIdx].fixedStyle ?? state.combatStyle;
+  let targetSetLabel = isTool ? 'Tool Slot' : EQUIPMENT_SET_META[fallbackIdx].label;
+
+  if (isTool) {
+    scoreStyle = 'skilling';
+  } else {
+    const tag = getEquipmentStyleTag(item);
+    if (tag === 'melee' && unlockedSets > 0) {
+      targetSetIdx = 0;
+      scoreStyle = 'melee';
+      targetSetLabel = EQUIPMENT_SET_META[0].label;
+    } else if (tag === 'ranged' && unlockedSets > 1) {
+      targetSetIdx = 1;
+      scoreStyle = 'ranged';
+      targetSetLabel = EQUIPMENT_SET_META[1].label;
+    } else if (tag === 'magic' && unlockedSets > 2) {
+      targetSetIdx = 2;
+      scoreStyle = 'magic';
+      targetSetLabel = EQUIPMENT_SET_META[2].label;
+    }
+  }
+
+  const eq = state.equipmentSets[targetSetIdx];
+  let wornItemId: string | null = eq[item.slot] ?? null;
+  if (item.slot === 'ring') {
+    const r1 = eq.ring;
+    const r2 = eq.ring2;
+    if (!r1) wornItemId = null;
+    else if (!r2) wornItemId = null;
+    else {
+      const s1 = scoreItemPower(r1, scoreStyle, state.itemRefinement[r1] ?? 0);
+      const s2 = scoreItemPower(r2, scoreStyle, state.itemRefinement[r2] ?? 0);
+      wornItemId = s2 < s1 ? r2 : r1;
+    }
+  }
+
+  const isWearable = canWearItem(state, item);
+  const newPower = scoreItemPower(itemId, scoreStyle, state.itemRefinement[itemId] ?? 0, 'balanced', item.stats?.toolSkill);
+  const wornPower = scoreItemPower(
+    wornItemId,
+    scoreStyle,
+    wornItemId ? state.itemRefinement[wornItemId] ?? 0 : 0,
+    'balanced',
+    item.stats?.toolSkill,
+  );
+  const powerDelta = newPower - wornPower;
+
+  // Avoid false-positive upgrades when the exact same item (or its Shiny/Eternal variant) is already equipped
+  const wornBase = wornItemId ? wornItemId.replace(/^(eternal_|shiny_)/, '') : null;
+  const newBase = itemId.replace(/^(eternal_|shiny_)/, '');
+  const sameFamilyEquipped = Boolean(wornBase && wornBase === newBase && wornPower >= newPower - 0.01);
+
+  const isUpgrade = isWearable && !sameFamilyEquipped && powerDelta > 0.01;
+  const comparisonLines = buildItemComparisonLines(itemId, state, targetSetIdx);
+
+  return {
+    isEquippable: true,
+    isUpgrade,
+    isWearable,
+    targetSetIdx,
+    targetSetLabel,
+    wornItemId,
+    powerDelta,
+    comparisonLines,
+  };
+}
+
+export function getCraftableUpgradeSummary(
+  state: GameState,
+  skillId: NonCombatSkillId,
+): {
+  count: number;
+  actionIds: Set<string>;
+  categories: Set<string>;
+  evalByActionId: Record<string, CraftUpgradeEvaluation>;
+} {
+  const actionIds = new Set<string>();
+  const categories = new Set<string>();
+  const evalByActionId: Record<string, CraftUpgradeEvaluation> = {};
+  if (!CRAFT_GEAR_SKILLS.has(skillId)) {
+    return { count: 0, actionIds, categories, evalByActionId };
+  }
+  const skillLv = state.skills[skillId]?.level ?? 1;
+  const actions = getActionsForSkill(skillId);
+  for (const act of actions) {
+    const outId = act.outputs[0]?.itemId;
+    if (!outId) continue;
+    const ev = evaluateCraftUpgrade(state, outId);
+    evalByActionId[act.id] = ev;
+    if (!ev.isUpgrade) continue;
+    if (skillLv < act.levelReq) continue;
+    const hasAllInputs = !act.inputs || act.inputs.every(
+      (inp) => ((state.bank[inp.itemId] ?? 0) + (state.inventory?.[inp.itemId] ?? 0)) >= inp.qty,
+    );
+    if (!hasAllInputs) continue;
+    actionIds.add(act.id);
+    if (act.category) categories.add(act.category);
+  }
+  return { count: actionIds.size, actionIds, categories, evalByActionId };
+}
+
 export function getLoadoutUpgrades(
   state: GameState,
   setIdx: EquipmentSetIndex,
-  options?: { activeSkillId?: SkillId; forAutoEquip?: boolean },
+  options?: {
+    activeSkillId?: SkillId;
+    forAutoEquip?: boolean;
+    includeTools?: boolean;
+    respectExcludedSlots?: boolean;
+    protectEternalPinnacle?: boolean;
+  },
 ): { count: number; bySlot: Partial<Record<EquipmentSlot, string>> } {
   const eq = state.equipmentSets[setIdx];
   const meta = EQUIPMENT_SET_META[setIdx];
@@ -191,19 +335,24 @@ export function getLoadoutUpgrades(
   const priority: LoadoutStatPriority =
     state.settings.loadoutPriorities?.[setIdx] ?? (setIdx === 4 ? 'active_skill' : 'balanced');
   const activeSkillId = options?.activeSkillId ?? state.activeTask?.skillId;
-  const excluded = new Set(options?.forAutoEquip ? (state.settings.autoEquipExcludedSlots ?? []) : []);
+  const respectExcluded = options?.respectExcludedSlots !== false;
+  const includeTools = options?.includeTools !== false;
+  const protectEternalPinnacle =
+    options?.protectEternalPinnacle ?? (state.settings.protectEternalPinnacle !== false);
+  const excluded = new Set(respectExcluded ? (state.settings.autoEquipExcludedSlots ?? []) : []);
   const pool = getTotalOwnedPool(state);
   const bySlot: Partial<Record<EquipmentSlot, string>> = {};
-  const checkSlots: EquipmentSlot[] = [
-    ...COMBAT_EQUIP_SLOTS,
-    'toolPickaxe',
-    'toolHatchet',
-    'toolRod',
-  ];
+  const checkSlots: EquipmentSlot[] = includeTools
+    ? [...COMBAT_EQUIP_SLOTS, 'toolPickaxe', 'toolHatchet', 'toolRod']
+    : [...COMBAT_EQUIP_SLOTS];
 
   for (const slot of checkSlots) {
+    if (!includeTools && slot.startsWith('tool')) continue;
     if (excluded.has(slot)) continue;
     const curId = eq[slot];
+    const curItem = curId ? ITEMS[curId] : null;
+    const curIsProtected =
+      protectEternalPinnacle && Boolean(curItem?.isEternal || curItem?.isPinnacle);
     const slotStyle = slot.startsWith('tool') ? 'skilling' : style;
     const curScore = scoreItemPower(
       curId,
@@ -224,6 +373,7 @@ export function getLoadoutUpgrades(
       if (!slotMatch) continue;
       if (it.kind === 'potion') continue;
       if (id === curId) continue;
+      if (curIsProtected && !it.isEternal && !it.isPinnacle) continue;
       if (slot === 'ring2' && id === (bySlot.ring ?? eq.ring) && (state.bank[id] ?? 0) + (state.inventory?.[id] ?? 0) < 2) {
         continue;
       }
@@ -248,6 +398,74 @@ export function getLoadoutUpgrades(
   }
 
   return { count: Object.keys(bySlot).length, bySlot };
+}
+
+export function applyBestGearToLoadout(
+  state: GameState,
+  setIdx: EquipmentSetIndex,
+  options?: { activeSkillId?: SkillId; includeTools?: boolean },
+): Array<{ slot: EquipmentSlot; itemId: string; itemName: string }> {
+  const unlockedSets = 1 + (state.qolUpgrades.qol_equip_sets ?? 0);
+  if (setIdx >= unlockedSets) return [];
+  const includeTools = options?.includeTools !== false;
+  const { bySlot } = getLoadoutUpgrades(state, setIdx, {
+    activeSkillId: options?.activeSkillId,
+    includeTools,
+  });
+  const eq = state.equipmentSets[setIdx];
+  const orderedSlots: EquipmentSlot[] = includeTools
+    ? [...COMBAT_EQUIP_SLOTS, 'toolPickaxe', 'toolHatchet', 'toolRod']
+    : [...COMBAT_EQUIP_SLOTS];
+  const applied: Array<{ slot: EquipmentSlot; itemId: string; itemName: string }> = [];
+
+  for (const slot of orderedSlots) {
+    const bestId = bySlot[slot];
+    if (!bestId) continue;
+    const nextItem = ITEMS[bestId];
+    if (!nextItem) continue;
+    if (eq[slot] === bestId) continue;
+    if (slot === 'ring2' && eq.ring === bestId && (state.bank[bestId] ?? 0) + (state.inventory?.[bestId] ?? 0) < 2) {
+      continue;
+    }
+    if (slot === 'ring' && eq.ring2 === bestId && (state.bank[bestId] ?? 0) + (state.inventory?.[bestId] ?? 0) < 2) {
+      continue;
+    }
+    eq[slot] = bestId;
+    if (slot.startsWith('tool') && state.settings.syncToolsAcrossLoadouts !== false) {
+      for (const s of state.equipmentSets) s[slot] = bestId;
+    }
+    applied.push({ slot, itemId: bestId, itemName: nextItem.name });
+  }
+
+  if (applied.length > 0 && setIdx === state.activeEquipmentSet) {
+    state.combatStyle = getLoadoutCombatStyle(eq, setIdx);
+  }
+  return applied;
+}
+
+export function runAutoEquipBestSweep(state: GameState): string[] {
+  if ((state.qolUpgrades.qol_auto_equip_best ?? 0) < 1) return [];
+  if (state.autoEquipBestGearEnabled === false) return [];
+  const unlockedSets = 1 + (state.qolUpgrades.qol_equip_sets ?? 0);
+  const hasWardrobe =
+    (state.qolUpgrades.qol_auto_skilling_gear ?? 0) >= 1 &&
+    state.autoEquipSkillingGearEnabled !== false &&
+    unlockedSets >= 5;
+  const candidateSets: EquipmentSetIndex[] =
+    state.activeTask && unlockedSets >= 5 && !hasWardrobe ? [0, 1, 2, 4] : [0, 1, 2];
+  const upgradesApplied: string[] = [];
+
+  for (const sIdx of candidateSets) {
+    if (sIdx >= unlockedSets) continue;
+    const applied = applyBestGearToLoadout(state, sIdx, {
+      includeTools: false,
+      activeSkillId: sIdx === 4 ? state.activeTask?.skillId : undefined,
+    });
+    for (const entry of applied) {
+      upgradesApplied.push(`Set #${sIdx + 1} ${entry.slot}: ${entry.itemName}`);
+    }
+  }
+  return upgradesApplied;
 }
 
 export function buildItemComparisonLines(
@@ -400,6 +618,7 @@ export function autoEquipSkillingSetForSkill(
     if (wornId && ITEMS[wornId]) pool.add(wornId);
   }
   const excluded = new Set(state.settings.autoEquipExcludedSlots ?? []);
+  const protectEternalPinnacle = state.settings.protectEternalPinnacle !== false;
   const targetSetId = SKILLING_SET_BY_SKILL[skillId] ?? null;
   const swappedSlots: EquipmentSlot[] = [];
 
@@ -412,6 +631,10 @@ export function autoEquipSkillingSetForSkill(
   const outfitSlots: EquipmentSlot[] = ['helm', 'body', 'legs', 'offhand'];
   for (const slot of outfitSlots) {
     if (excluded.has(slot)) continue;
+    const curId = eq[slot];
+    const curItem = curId ? ITEMS[curId] : null;
+    const curIsProtected =
+      protectEternalPinnacle && Boolean(curItem?.isEternal || curItem?.isPinnacle);
     let bestId: string | null = null;
     if (targetSetId) {
       const setMatches: string[] = [];
@@ -431,8 +654,6 @@ export function autoEquipSkillingSetForSkill(
       }
     }
     if (!bestId) {
-      const curId = eq[slot];
-      const curItem = curId ? ITEMS[curId] : null;
       let bestScore = scoreItemPower(
         curId,
         'skilling',
@@ -444,7 +665,7 @@ export function autoEquipSkillingSetForSkill(
         const it = ITEMS[id];
         if (!it || it.slot !== slot || it.kind === 'potion') continue;
         if (!canWearItem(state, it) || !isItemAllowedInSet(it, 4)) continue;
-        if ((curItem?.isEternal || curItem?.isPinnacle) && !it.isEternal && !it.isPinnacle) continue;
+        if (curIsProtected && !it.isEternal && !it.isPinnacle) continue;
         const sc = scoreItemPower(id, 'skilling', state.itemRefinement[id] ?? 0, 'active_skill', skillId);
         if (sc > bestScore + 0.5) {
           bestScore = sc;
@@ -482,7 +703,7 @@ export function autoEquipSkillingSetForSkill(
       if (slot === 'ring2' && id === eq.ring && getTotalCopies(id) < 2) continue;
       if (slot === 'ring' && id === eq.ring2 && getTotalCopies(id) < 2) continue;
       if (!canWearItem(state, it) || !isItemAllowedInSet(it, 4)) continue;
-      if ((curItem?.isEternal || curItem?.isPinnacle) && !it.isEternal && !it.isPinnacle) continue;
+      if (protectEternalPinnacle && (curItem?.isEternal || curItem?.isPinnacle) && !it.isEternal && !it.isPinnacle) continue;
       const sc = scoreItemPower(id, 'skilling', state.itemRefinement[id] ?? 0, 'active_skill', skillId);
       if (sc <= 0) continue;
       if (!curId || sc > bestScore + 0.5) {
@@ -664,10 +885,77 @@ export function getRareVariantOdds(state: GameState, mods?: ComputedModifiers): 
   };
 }
 
+export interface ItemEnemyDropSource {
+  kind: 'monster' | 'boss';
+  monsterId: string;
+  bossId?: string;
+  zoneId?: string;
+  name: string;
+  locationName: string;
+  chance: number;
+  combatLevel: number;
+}
+
+const enemyDropCache = new Map<string, ItemEnemyDropSource[]>();
+
+export function findEnemyDropSources(itemId: string): ItemEnemyDropSource[] {
+  const cached = enemyDropCache.get(itemId);
+  if (cached) return cached;
+  const results: ItemEnemyDropSource[] = [];
+  const bossByMonsterId = new Map(WORLD_BOSSES.map((wb) => [wb.monsterId, wb]));
+
+  for (const m of ALL_MONSTERS) {
+    let bestChance = 0;
+    for (const d of m.drops) {
+      if (d.itemId === itemId && d.chance > bestChance) bestChance = d.chance;
+    }
+    if (bestChance <= 0) continue;
+    const wb = bossByMonsterId.get(m.id);
+    if (wb || m.isBoss) {
+      results.push({
+        kind: 'boss',
+        monsterId: m.id,
+        bossId: wb?.id,
+        name: wb?.name ?? m.name,
+        locationName: 'World Boss',
+        chance: bestChance,
+        combatLevel: m.combatLevel,
+      });
+    } else {
+      const zone = COMBAT_ZONES.find((z) => z.id === m.zoneId);
+      results.push({
+        kind: 'monster',
+        monsterId: m.id,
+        zoneId: m.zoneId,
+        name: m.name,
+        locationName: zone?.name ?? 'Combat Zone',
+        chance: bestChance,
+        combatLevel: m.combatLevel,
+      });
+    }
+  }
+
+  results.sort((a, b) => b.chance - a.chance);
+  enemyDropCache.set(itemId, results);
+  return results;
+}
+
+export function formatEnemyDropSourceLines(itemId: string, limit = 3): TooltipLine[] {
+  const sources = findEnemyDropSources(itemId).slice(0, limit);
+  return sources.map((src) => ({
+    text: `${src.kind === 'boss' ? '👑 ' : '⚔️ '}${src.name} (${src.locationName}) — ${(src.chance * 100).toFixed(src.chance < 0.01 ? 2 : 1)}%`,
+    color: src.kind === 'boss' ? '#c4a4fa' : '#f2cc76',
+  }));
+}
+
 export interface SeedSourceEntry {
   label: string;
   targetView: ViewId;
   detail: string;
+  monsterId?: string;
+  bossId?: string;
+  zoneId?: string;
+  chance?: number;
 }
 
 const seedSourceCache = new Map<string, SeedSourceEntry[]>();
@@ -676,27 +964,34 @@ export function findSeedSources(seedId: string): SeedSourceEntry[] {
   const cached = seedSourceCache.get(seedId);
   if (cached) return cached;
   const sources: SeedSourceEntry[] = [];
+  const bossByMonsterId = new Map(WORLD_BOSSES.map((wb) => [wb.monsterId, wb]));
 
   for (const act of ACTIONS) {
-    const match =
-      act.outputs.some((o) => o.itemId === seedId) ||
-      (act.bonusOutputs ?? []).some((b) => b.itemId === seedId);
-    if (match) {
+    const outMatch = act.outputs.find((o) => o.itemId === seedId);
+    const bonusMatch = (act.bonusOutputs ?? []).find((b) => b.itemId === seedId);
+    if (outMatch || bonusMatch) {
       sources.push({
         label: `${SKILLS[act.skillId].name}: ${act.name}`,
         targetView: act.skillId,
         detail: `Lv ${act.levelReq}`,
+        chance: bonusMatch?.chance,
       });
     }
   }
 
   for (const m of ALL_MONSTERS) {
-    if (m.drops.some((d) => d.itemId === seedId)) {
+    const drop = m.drops.find((d) => d.itemId === seedId);
+    if (drop) {
       const zone = COMBAT_ZONES.find((z) => z.id === m.zoneId);
+      const wb = bossByMonsterId.get(m.id);
       sources.push({
         label: m.isBoss ? `Boss: ${m.name}` : `${zone?.name ?? 'Combat'}: ${m.name}`,
         targetView: m.isBoss ? 'bosses' : 'combat',
         detail: `Lv ${m.combatLevel}`,
+        monsterId: m.id,
+        bossId: wb?.id,
+        zoneId: m.zoneId,
+        chance: drop.chance,
       });
     }
   }

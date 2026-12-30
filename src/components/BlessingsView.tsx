@@ -4,7 +4,8 @@ import { useShallow } from 'zustand/react/shallow';
 import { ITEMS } from '../data/items';
 import { getSkillPassiveSummary } from '../data/skillPassives';
 import { SKILLS } from '../data/skills';
-import { getBlessingSlotBreakdown, PRAYERS, PRAYERS_BY_ID } from '../data/supportSystems';
+import { BLESSING_PRESET_META, getBlessingSlotBreakdown, PRAYERS, PRAYERS_BY_ID } from '../data/supportSystems';
+import type { BlessingPresetKey } from '../types/game';
 import { formatDuration, formatNumber, skillProgressPct, xpForLevel } from '../data/xp';
 import { useGameStore } from '../engine/gameStore';
 import { getCachedUiModifiers } from '../engine/modifiers';
@@ -18,6 +19,10 @@ export const BlessingsView: React.FC = () => {
     state,
     setView,
     togglePrayer,
+    saveBlessingPreset,
+    applyBlessingPreset,
+    clearBlessingPreset,
+    toggleAutoSwitchBlessings,
     buryBones,
     toggleAutoBuryBones,
   } = useGameStore(
@@ -25,6 +30,10 @@ export const BlessingsView: React.FC = () => {
       state: s.state,
       setView: s.setView,
       togglePrayer: s.togglePrayer,
+      saveBlessingPreset: s.saveBlessingPreset,
+      applyBlessingPreset: s.applyBlessingPreset,
+      clearBlessingPreset: s.clearBlessingPreset,
+      toggleAutoSwitchBlessings: s.toggleAutoSwitchBlessings,
       buryBones: s.buryBones,
       toggleAutoBuryBones: s.toggleAutoBuryBones,
     })),
@@ -58,6 +67,71 @@ export const BlessingsView: React.FC = () => {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      {/* Blessing Presets & Auto-Switch */}
+      <div className="panel" style={{ padding: '12px 14px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+          <div>
+            <div style={{ fontWeight: 700, fontSize: 13.5, color: 'var(--gold-bright)' }}>
+              Blessing Presets &amp; Auto-Switch
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>
+              Automatically swaps to your saved <strong>Melee / Ranged / Magic</strong> preset in combat and your <strong>Skilling</strong> preset when training — always disabling opposite-category vows so points are never wasted.
+            </div>
+          </div>
+          <button
+            type="button"
+            className={`btn btn-sm ${state.autoSwitchBlessingsEnabled !== false ? 'btn-emerald' : ''}`}
+            onClick={toggleAutoSwitchBlessings}
+          >
+            Auto-Switch: {state.autoSwitchBlessingsEnabled !== false ? 'ON' : 'OFF'}
+          </button>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 8 }}>
+          {(['melee', 'ranged', 'magic', 'skilling'] as BlessingPresetKey[]).map((key) => {
+            const meta = BLESSING_PRESET_META[key];
+            const saved = state.blessingPresets?.[key] ?? [];
+            return (
+              <div
+                key={key}
+                className="card"
+                style={{ padding: '9px 11px', borderColor: `${meta.color}55`, display: 'flex', flexDirection: 'column', gap: 7 }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                  <strong style={{ color: meta.color, fontSize: 13 }}>{meta.label} Preset</strong>
+                  <span className="badge" style={{ fontSize: 10 }}>
+                    {saved.length > 0 ? `${saved.length} saved` : 'Auto-clear only'}
+                  </span>
+                </div>
+                <div style={{ fontSize: 11.5, color: 'var(--text-dim)', minHeight: 28 }}>
+                  {saved.length > 0
+                    ? saved.map((id) => PRAYERS_BY_ID[id]?.name ?? id).join(' · ')
+                    : `No ${meta.label} vows saved yet. Activate ${meta.category === 'skilling' ? 'Skilling' : 'Combat'} vows and click Save.`}
+                </div>
+                <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                  <button type="button" className="btn btn-sm btn-gold" style={{ flex: 1 }} onClick={() => saveBlessingPreset(key)}>
+                    Save Current
+                  </button>
+                  <button type="button" className="btn btn-sm" style={{ flex: 1 }} onClick={() => applyBlessingPreset(key)}>
+                    Apply
+                  </button>
+                  {saved.length > 0 && (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      style={{ padding: '2px 7px' }}
+                      onClick={() => clearBlessingPreset(key)}
+                      title={`Clear ${meta.label} Preset`}
+                    >
+                      <X size={12} />
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
       {/* Skill Banner */}
       <div className="page-header" style={{ padding: '12px 16px', marginBottom: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>

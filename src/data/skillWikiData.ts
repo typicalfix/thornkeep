@@ -178,7 +178,7 @@ export const SKILL_WIKI_GUIDES: Record<SkillId, SkillWikiGuide> = {
   hunting: {
     howToTrain: [
       'Track the highest unlocked beast to farm Hides, Bones, and Hunting Trophies.',
-      'Spend Hunting Trophies in the Upgrade Shop on permanent Rebirth-safe relics!',
+      'Spend Hunting Trophies in the Shop on permanent Rebirth-safe relics!',
       'Offer looted bones in Blessings or let Bonekeeper’s Urn auto-bury them.',
     ],
     synergies: 'Supplies hides for Crafting (ranged armor), bones for Blessings, and Trophy relics that survive Rebirth.',

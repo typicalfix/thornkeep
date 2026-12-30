@@ -98,7 +98,7 @@ export const AgilityView: React.FC = () => {
               lines={[
                 1 + (state.qolUpgrades.qol_equip_sets ?? 0) >= 5
                   ? 'Automatically equips Trailstrider & utility gear into Loadout #5 when starting Shadow Trials.'
-                  : 'Unlock all 4 ranks of Armory Loadouts in the Upgrade Shop to enable Loadout #5 auto-equipping.',
+                  : 'Unlock all 4 ranks of Armory Loadouts in the Shop to enable Loadout #5 auto-equipping.',
               ]}
             >
               <button
@@ -210,7 +210,7 @@ export const AgilityView: React.FC = () => {
             onClick={() => (mods.autoEatTier === 0 ? setView('shop') : toggleAutoEat())}
             title={
               mods.autoEatTier === 0
-                ? 'Requires Auto-Heal Mastery — click to open the Upgrade Shop'
+                ? 'Requires Auto-Heal Mastery — click to open the Shop'
                 : 'Toggle automatic food eating during Acrobatics trials'
             }
           >
@@ -243,7 +243,7 @@ export const AgilityView: React.FC = () => {
           <strong style={{ color: '#d8beff' }}>⚡ Quick Dash:</strong> Fires an instant bonus lap using your current <strong>{stCfg.label}</strong> Stance (4s cooldown) to build Combo faster and roll extra chests &amp; Refinement Stones.
         </span>
         {(state.qolUpgrades.qol_auto_quick_dash ?? 0) < 1 && (
-          <span style={{ color: 'var(--gold-bright)', fontSize: 12 }}>Unlock <strong>Auto-Dash Reflex</strong> in the Upgrade Shop to automate it (8s / 6s / 4s)!</span>
+          <span style={{ color: 'var(--gold-bright)', fontSize: 12 }}>Unlock <strong>Auto-Dash Reflex</strong> in the Shop to automate it (8s / 6s / 4s)!</span>
         )}
       </div>
 

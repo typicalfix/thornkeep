@@ -40,6 +40,34 @@ export function getRefinementCost(currentRank: number, tomeRank = 0): { stones: 
   return { stones, gold };
 }
 
+export function computeRefinePreview(
+  currentRank: number,
+  maxRank: number,
+  maxSteps: number,
+  availStones: number,
+  availGold: number,
+  tomeRank = 0,
+): { targetRank: number; steps: number; totalStones: number; totalGold: number } {
+  let rank = currentRank;
+  let stonesLeft = Math.max(0, availStones);
+  let goldLeft = Math.max(0, availGold);
+  let totalStones = 0;
+  let totalGold = 0;
+  let steps = 0;
+  const limit = Math.max(0, maxSteps);
+  while (steps < limit && rank < maxRank) {
+    const cost = getRefinementCost(rank, tomeRank);
+    if (stonesLeft < cost.stones || goldLeft < cost.gold) break;
+    stonesLeft -= cost.stones;
+    goldLeft -= cost.gold;
+    totalStones += cost.stones;
+    totalGold += cost.gold;
+    rank += 1;
+    steps += 1;
+  }
+  return { targetRank: rank, steps, totalStones, totalGold };
+}
+
 // ============ EMBER ECHOES (Slottable Post-Rebirth Powers — Unlocks R1+) ============
 export const EMBER_ECHOES: EmberEchoDef[] = [
   {
@@ -217,7 +245,7 @@ export const CHALLENGES: ChallengeDef[] = [
   {
     id: 'ch_refine_10',
     title: 'Tempered Steel',
-    description: 'Refine any piece of gear to +10 in the Upgrade Forge.',
+    description: 'Refine any piece of gear to +10 in the Forge.',
     category: 'skilling',
     target: 10,
     rewardLabel: '+5% Damage & +5% Defense Evasion',
@@ -230,7 +258,7 @@ export const CHALLENGES: ChallengeDef[] = [
   {
     id: 'ch_refine_20',
     title: 'Masterwork Forger',
-    description: 'Refine any piece of gear to max rank (+20) in the Upgrade Forge.',
+    description: 'Refine any piece of gear to max rank (+20) in the Forge.',
     category: 'economy',
     target: 20,
     rewardLabel: '+8% All Damage & +2.5% Damage Reduction',

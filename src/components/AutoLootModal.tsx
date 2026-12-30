@@ -219,7 +219,7 @@ const AutoLootModalContent: React.FC = () => {
                       type="button"
                       className={`btn btn-sm ${mode === 'sell' ? 'btn-gold' : ''}`}
                       disabled={!sellOwned}
-                      title={sellOwned ? `Auto-sell ${rarity} gear drops` : "Unlock Merchant's Ledger in Upgrade Shop"}
+                      title={sellOwned ? `Auto-sell ${rarity} gear drops` : "Unlock Merchant's Ledger in Shop"}
                       onClick={() => setAutoLootRarityMode(rarity, 'sell')}
                     >
                       {!sellOwned && <Lock size={10} />} Auto-Sell
@@ -228,7 +228,7 @@ const AutoLootModalContent: React.FC = () => {
                       type="button"
                       className={`btn btn-sm ${mode === 'salvage' ? 'btn-emerald' : ''}`}
                       disabled={!salvageOwned}
-                      title={salvageOwned ? `Auto-salvage ${rarity} gear drops` : "Unlock Runesmith's Crucible in Upgrade Shop"}
+                      title={salvageOwned ? `Auto-salvage ${rarity} gear drops` : "Unlock Runesmith's Crucible in Shop"}
                       onClick={() => setAutoLootRarityMode(rarity, 'salvage')}
                     >
                       {!salvageOwned && <Lock size={10} />} Auto-Salvage

@@ -4,6 +4,17 @@ import { CREATOR_INFO, GITHUB_REPO_URL, SPECIAL_THANKS, SPECIAL_THANKS_NOTE, TEC
 import { EARLY_GAME_STEPS } from '../data/guideSteps';
 import { getGameModeBadge } from '../data/gameModes';
 import {
+  BADGE_CATEGORIES,
+  getNextSkillMilestoneProgress,
+  getPinnedBadges,
+  getPinnedBadgesFromIds,
+  getUnlockedBadges,
+  HERO_BADGES,
+  isBadgeUnlocked,
+  PORTRAIT_FRAMES_BY_ID,
+  type BadgeCategory,
+} from '../data/badges';
+import {
   getEquippedTitle,
   getUnlockedTitleMilestones,
   getUnlockedTitles,
@@ -23,7 +34,10 @@ import { useGameStore } from '../engine/gameStore';
 import { useComposedHero } from '../engine/heroCompositor';
 import { exportSaveString, MAX_SAVE_SLOTS } from '../engine/saveManager';
 import { MUSIC_TRACKS, NOTIFICATION_SOUND_PACKS, soundEngine } from '../engine/soundEngine';
-import type { CharacterAppearance, MusicPlayMode, MusicTrackId, NotificationSoundPack } from '../types/game';
+import { EGG_PITY_THRESHOLD } from '../data/petSystems';
+import { computeEffectiveUiScale, readUnzoomedViewportSize } from '../engine/uiScale';
+import { findEnemyDropSources } from '../engine/itemHelpers';
+import type { CharacterAppearance, EggHatchRevealItem, MusicPlayMode, MusicTrackId, NotificationSoundPack } from '../types/game';
 import { Sprite } from './Sprite';
 
 const ComposedSlotPortrait: React.FC<{ appearance: CharacterAppearance }> = ({ appearance }) => {
@@ -242,6 +256,7 @@ const SaveSettingsDialogContent: React.FC = () => {
   const saveSlots = useGameStore((s) => s.saveSlots);
   const switchSaveSlot = useGameStore((s) => s.switchSaveSlot);
   const duplicateSaveSlot = useGameStore((s) => s.duplicateSaveSlot);
+  const convertSaveToTurbo = useGameStore((s) => s.convertSaveToTurbo);
   const resetSlot = useGameStore((s) => s.resetSlot);
   const importSave = useGameStore((s) => s.importSave);
   const updateSettings = useGameStore((s) => s.updateSettings);
@@ -255,6 +270,12 @@ const SaveSettingsDialogContent: React.FC = () => {
   const toggleAutoFaction = useGameStore((s) => s.toggleAutoFaction);
   const [importText, setImportText] = useState('');
   const [copied, setCopied] = useState(false);
+  const [viewport, setViewport] = useState(() => readUnzoomedViewportSize());
+  useEffect(() => {
+    const onResize = () => setViewport(readUnzoomedViewportSize());
+    window.addEventListener('resize', onResize, { passive: true });
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
   const [updateStatus, setUpdateStatus] = useState<{
     checking: boolean;
     message: string;
@@ -414,7 +435,11 @@ const SaveSettingsDialogContent: React.FC = () => {
                             ? (() => {
                                 const tId = isCurrent ? state.activeTitleId : info.activeTitleId;
                                 const tLabel = tId && HERO_TITLES_BY_ID[tId] ? ` «${HERO_TITLES_BY_ID[tId].label}»` : '';
-                                return `${info.characterName}${tLabel} · Total Lv ${info.totalLevel} · R${info.rebirthCount ?? 0} · ${formatNumber(info.gold ?? 0)}g`;
+                                const slotBadges = isCurrent
+                                  ? getPinnedBadges(state)
+                                  : getPinnedBadgesFromIds(info.pinnedBadgeIds);
+                                const bLabel = slotBadges.length > 0 ? ` · ${slotBadges.map((b) => b.icon).join(' ')}` : '';
+                                return `${info.characterName}${tLabel}${bLabel} · Total Lv ${info.totalLevel} · R${info.rebirthCount ?? 0} · ${formatNumber(info.gold ?? 0)}g`;
                               })()
                             : 'Empty Slot'}
                         </div>
@@ -429,6 +454,25 @@ const SaveSettingsDialogContent: React.FC = () => {
                           onClick={() => void duplicateSaveSlot(slot, firstEmptySlot)}
                         >
                           <Copy size={12} /> Clone → #{firstEmptySlot}
+                        </button>
+                      )}
+                      {info?.exists && (isCurrent ? state.gameMode : info.gameMode) !== 'turbo' && (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          style={{
+                            borderColor: 'rgba(106,210,245,0.55)',
+                            color: '#6ad2f5',
+                            background: 'rgba(106,210,245,0.1)',
+                          }}
+                          title="Convert this save permanently to Turbo Mode (2× XP, 1.5× speed, +50% Drop & Pet chance)"
+                          onClick={() => {
+                            if (window.confirm(`Convert Save Slot ${slot} to Turbo Mode?\n\nThis grants 2× XP, 1.5× speed, and +50% Drop/Pet chance (and clears Hardcore status).`)) {
+                              void convertSaveToTurbo(slot);
+                            }
+                          }}
+                        >
+                          ⚡ Turbo
                         </button>
                       )}
                       {!isCurrent && (
@@ -461,6 +505,7 @@ const SaveSettingsDialogContent: React.FC = () => {
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
               {([
                 ['auto_cycle', 'Auto-Cycle (3m)'],
+                ['shuffle', 'Shuffle'],
                 ['pinned', 'Pin Track'],
                 ['auto_zone', 'Match Zone'],
               ] as Array<[MusicPlayMode, string]>).map(([modeId, label]) => (
@@ -552,8 +597,23 @@ const SaveSettingsDialogContent: React.FC = () => {
               })}
             </div>
             <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--gold-bright)', marginBottom: 6 }}>
-              UI Size / Scale ({Math.round((state.settings.uiScale || 1) * 100)}%)
+              {(() => {
+                const autoFit = state.settings.autoFitUi !== false;
+                const manual = state.settings.uiScale || 1;
+                const eff = computeEffectiveUiScale(viewport.width, viewport.height, manual, autoFit);
+                return autoFit
+                  ? `UI Size / Scale — Effective: ${Math.round(eff * 100)}% (Auto-Fit × ${Math.round(manual * 100)}% offset)`
+                  : `UI Size / Scale (${Math.round(manual * 100)}%)`;
+              })()}
             </div>
+            <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12.5, marginBottom: 8 }}>
+              <span>Auto-Fit UI to Window Size (base 1440×900)</span>
+              <input
+                type="checkbox"
+                checked={state.settings.autoFitUi !== false}
+                onChange={(e) => updateSettings({ autoFitUi: e.target.checked })}
+              />
+            </label>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginBottom: 14 }}>
               <div className="scale-preset-row">
                 {[0.9, 1, 1.15, 1.3, 1.5, 1.75].map((s) => {
@@ -611,6 +671,30 @@ const SaveSettingsDialogContent: React.FC = () => {
                   type="checkbox"
                   checked={state.settings.showTooltips !== false}
                   onChange={(e) => updateSettings({ showTooltips: e.target.checked })}
+                />
+              </label>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>Show Pop-Up When Skill Stops</span>
+                <input
+                  type="checkbox"
+                  checked={state.settings.showSkillStoppedPopup !== false}
+                  onChange={(e) => updateSettings({ showSkillStoppedPopup: e.target.checked })}
+                />
+              </label>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>Show Pop-Up When Combat Halts</span>
+                <input
+                  type="checkbox"
+                  checked={state.settings.showCombatStoppedPopup !== false}
+                  onChange={(e) => updateSettings({ showCombatStoppedPopup: e.target.checked })}
+                />
+              </label>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>Show All Tabs &amp; Locked Shop Upgrades</span>
+                <input
+                  type="checkbox"
+                  checked={Boolean(state.settings.showAllLockedContent)}
+                  onChange={(e) => updateSettings({ showAllLockedContent: e.target.checked })}
                 />
               </label>
               <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -1098,7 +1182,7 @@ const CreditsDialogContent: React.FC = () => {
             <div><strong style={{ color: 'var(--text-main)' }}>L</strong> — Collection Log</div>
             <div><strong style={{ color: 'var(--text-main)' }}>C</strong> — Combat</div>
             <div><strong style={{ color: 'var(--text-main)' }}>B</strong> — Bank &amp; Loadouts</div>
-            <div><strong style={{ color: 'var(--text-main)' }}>F</strong> — Upgrade Forge</div>
+            <div><strong style={{ color: 'var(--text-main)' }}>F</strong> — Forge</div>
             <div><strong style={{ color: 'var(--text-main)' }}>M</strong> — Mining</div>
             <div><strong style={{ color: 'var(--text-main)' }}>S</strong> — Smithing</div>
             <div><strong style={{ color: 'var(--text-main)' }}>P</strong> — Blessings</div>
@@ -1155,7 +1239,7 @@ const WelcomeGuideDialog: React.FC = React.memo(() => {
         </div>
 
         <div className="card" style={{ fontSize: 12.5, color: 'var(--text-dim)', borderColor: 'rgba(105,194,242,0.4)' }}>
-          <strong style={{ color: '#a8dbf7' }}>Quick Tips:</strong> Follow the combat triangle (<strong>Melee &gt; Ranged &gt; Magic &gt; Melee</strong>), buy <strong>Auto-Heal Mastery</strong> early in the Upgrade Shop, and watch the glowing top banner for <strong>Random Events</strong>!
+          <strong style={{ color: '#a8dbf7' }}>Quick Tips:</strong> Follow the combat triangle (<strong>Melee &gt; Ranged &gt; Magic &gt; Melee</strong>), buy <strong>Auto-Heal Mastery</strong> early in the Shop, and watch the glowing top banner for <strong>Random Events</strong>!
         </div>
 
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
@@ -1210,15 +1294,29 @@ const ToastStack: React.FC = React.memo(() => {
 const TitlesDialogContent: React.FC = () => {
   const state = useGameStore((s) => s.state);
   const setActiveTitle = useGameStore((s) => s.setActiveTitle);
+  const togglePinnedBadge = useGameStore((s) => s.togglePinnedBadge);
   const setOpen = useGameStore((s) => s.setShowTitlesModal);
+  const activeTab = useGameStore((s) => s.titlesModalTab);
+  const setActiveTab = useGameStore((s) => s.setTitlesModalTab);
+  const sessionNewTitleIds = useGameStore((s) => s.sessionNewTitleIds);
+  const sessionNewBadgeIds = useGameStore((s) => s.sessionNewBadgeIds);
   const [cat, setCat] = useState<'all' | TitleCategory>('all');
+  const [badgeCat, setBadgeCat] = useState<'all' | BadgeCategory>('all');
   const [search, setSearch] = useState('');
   const [unlockedOnly, setUnlockedOnly] = useState(false);
+
+  const newTitleSet = new Set(sessionNewTitleIds);
+  const newBadgeSet = new Set(sessionNewBadgeIds);
 
   const unlockedTitles = getUnlockedTitles(state);
   const equippedTitle = getEquippedTitle(state);
   const unlockedMilestones = getUnlockedTitleMilestones(state);
   const unlockedMilestoneCounts = new Set(unlockedMilestones.map((m) => m.count));
+
+  const unlockedBadges = getUnlockedBadges(state);
+  const pinnedBadges = getPinnedBadges(state);
+  const pinnedBadgeSet = new Set(pinnedBadges.map((b) => b.id));
+  const milestoneSummary = getNextSkillMilestoneProgress(state);
   const q = search.trim().toLowerCase();
 
   const visibleTitles = HERO_TITLES.filter((t) => {
@@ -1227,7 +1325,28 @@ const TitlesDialogContent: React.FC = () => {
     if (unlockedOnly && !unlocked) return false;
     if (q && !t.label.toLowerCase().includes(q) && !t.requirement.toLowerCase().includes(q)) return false;
     return true;
+  }).sort((a, b) => {
+    const aNew = newTitleSet.has(a.id) ? 1 : 0;
+    const bNew = newTitleSet.has(b.id) ? 1 : 0;
+    return bNew - aNew;
   });
+
+  const visibleBadges = HERO_BADGES.filter((b) => {
+    if (badgeCat !== 'all' && b.category !== badgeCat) return false;
+    const unlocked = isBadgeUnlocked(state, b);
+    if (unlockedOnly && !unlocked) return false;
+    if (q && !b.label.toLowerCase().includes(q) && !b.requirement.toLowerCase().includes(q)) return false;
+    return true;
+  }).sort((a, b) => {
+    const aNew = newBadgeSet.has(a.id) ? 1 : 0;
+    const bNew = newBadgeSet.has(b.id) ? 1 : 0;
+    return bNew - aNew;
+  });
+
+  const titleCatHasNew = (cid: 'all' | TitleCategory) =>
+    HERO_TITLES.some((t) => newTitleSet.has(t.id) && (cid === 'all' || t.category === cid));
+  const badgeCatHasNew = (cid: 'all' | BadgeCategory) =>
+    HERO_BADGES.some((b) => newBadgeSet.has(b.id) && (cid === 'all' || b.category === cid));
 
   return (
     <DialogShell open onClose={() => setOpen(false)}>
@@ -1236,7 +1355,7 @@ const TitlesDialogContent: React.FC = () => {
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <Award size={20} color="var(--gold-bright)" />
             <h2 style={{ margin: 0, fontFamily: 'var(--font-display)', color: 'var(--gold-bright)' }}>
-              Hero Titles ({unlockedTitles.length}/{HERO_TITLES.length})
+              Titles &amp; Badges
             </h2>
             {equippedTitle && (
               <span
@@ -1248,12 +1367,12 @@ const TitlesDialogContent: React.FC = () => {
                   fontWeight: 700,
                 }}
               >
-                Active: «{equippedTitle.label}»
+                «{equippedTitle.label}»
               </span>
             )}
           </div>
           <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-            {equippedTitle && (
+            {activeTab === 'titles' && equippedTitle && (
               <button type="button" className="btn btn-sm" onClick={() => setActiveTitle(null)}>
                 Unequip Title
               </button>
@@ -1264,173 +1383,491 @@ const TitlesDialogContent: React.FC = () => {
           </div>
         </div>
 
-        <p style={{ margin: 0, fontSize: 12.5, color: 'var(--text-dim)' }}>
-          Equip any unlocked title to activate its <strong>tactical perk</strong> and display it in the top bar, Overview, Combat Arena, and Save Slot cards. Press <strong>T</strong> anytime to open or close.
-        </p>
-
-        {/* Active Title Perk & Collection Milestones */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <div
-            className="card"
-            style={{
-              padding: '9px 12px',
-              borderColor: equippedTitle ? `${equippedTitle.color}77` : 'var(--border-subtle)',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              flexWrap: 'wrap',
-              gap: 8,
-            }}
-          >
-            <div style={{ fontSize: 12.5 }}>
-              <span style={{ color: 'var(--text-muted)', fontWeight: 600 }}>Active Title Perk: </span>
-              {equippedTitle ? (
-                <strong style={{ color: equippedTitle.color }}>
-                  «{equippedTitle.label}» — {equippedTitle.perkLabel}
-                </strong>
-              ) : (
-                <span style={{ color: 'var(--text-dim)' }}>None equipped — pick any unlocked title below for a bonus perk!</span>
-              )}
-            </div>
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 6 }}>
-            {TITLE_COLLECTION_MILESTONES.map((ms) => {
-              const hit = unlockedMilestoneCounts.has(ms.count);
-              return (
-                <div
-                  key={ms.count}
-                  style={{
-                    padding: '6px 9px',
-                    borderRadius: 7,
-                    fontSize: 11,
-                    border: `1px solid ${hit ? 'rgba(92,224,157,0.55)' : 'var(--border-subtle)'}`,
-                    background: hit ? 'rgba(52,194,125,0.12)' : 'rgba(255,255,255,0.03)',
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, color: hit ? '#7ceab0' : 'var(--text-muted)' }}>
-                    <span>{ms.count} Titles</span>
-                    <span>{hit ? '✓ Active' : `${unlockedTitles.length}/${ms.count}`}</span>
-                  </div>
-                  <div style={{ color: hit ? 'var(--text-main)' : 'var(--text-dim)', marginTop: 2 }}>{ms.label}</div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Search & Unlocked Only Filter */}
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-          <div style={{ position: 'relative', flex: '1 1 210px', minWidth: 180 }}>
-            <Search
-              size={14}
-              color="var(--text-muted)"
-              style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }}
-            />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search titles or requirements..."
-              style={{
-                width: '100%',
-                padding: '7px 10px 7px 30px',
-                borderRadius: 7,
-                background: 'var(--bg-deep)',
-                border: '1px solid var(--border-subtle)',
-                color: 'var(--text-main)',
-                fontSize: 12.5,
-              }}
-            />
-          </div>
+        {/* Mode Tabs: Titles vs Badges & Milestones */}
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
           <button
             type="button"
-            className={`btn btn-sm ${unlockedOnly ? 'btn-gold' : ''}`}
-            onClick={() => setUnlockedOnly((v) => !v)}
+            className={`btn btn-sm ${activeTab === 'titles' ? 'btn-gold' : ''}`}
+            onClick={() => setActiveTab('titles')}
+            style={{ position: 'relative' }}
           >
-            {unlockedOnly ? '✓ Unlocked Only' : 'Unlocked Only'}
+            Titles ({unlockedTitles.length}/{HERO_TITLES.length})
+            {sessionNewTitleIds.length > 0 && (
+              <span className="badge" style={{ marginLeft: 5, fontSize: 9.5, padding: '0 5px', background: '#f2cc76', color: '#0e0c12', fontWeight: 800 }}>
+                {sessionNewTitleIds.length} NEW
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            className={`btn btn-sm ${activeTab === 'badges' ? 'btn-gold' : ''}`}
+            onClick={() => setActiveTab('badges')}
+            style={{ position: 'relative' }}
+          >
+            Badges &amp; Milestones ({unlockedBadges.length}/{HERO_BADGES.length})
+            {sessionNewBadgeIds.length > 0 && (
+              <span className="badge" style={{ marginLeft: 5, fontSize: 9.5, padding: '0 5px', background: '#f2cc76', color: '#0e0c12', fontWeight: 800 }}>
+                {sessionNewBadgeIds.length} NEW
+              </span>
+            )}
           </button>
         </div>
 
-        {/* Category Filter Pills */}
-        <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-          {TITLE_CATEGORIES.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              className={`btn btn-sm ${cat === c.id ? 'btn-gold' : ''}`}
-              onClick={() => setCat(c.id)}
-            >
-              {c.label}
-            </button>
-          ))}
-        </div>
+        {activeTab === 'titles' ? (
+          <>
+            {/* Active Title Perk & Collection Milestones */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div
+                className="card"
+                style={{
+                  padding: '9px 12px',
+                  borderColor: equippedTitle ? `${equippedTitle.color}77` : 'var(--border-subtle)',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: 8,
+                }}
+              >
+                <div style={{ fontSize: 12.5 }}>
+                  <span style={{ color: 'var(--text-muted)', fontWeight: 600 }}>Active Title Perk: </span>
+                  {equippedTitle ? (
+                    <strong style={{ color: equippedTitle.color }}>
+                      «{equippedTitle.label}» — {equippedTitle.perkLabel}
+                    </strong>
+                  ) : (
+                    <span style={{ color: 'var(--text-dim)' }}>None equipped — pick any unlocked title below for a bonus perk!</span>
+                  )}
+                </div>
+              </div>
 
-        {/* Scrollable Grid */}
-        <div style={{ maxHeight: '54vh', overflowY: 'auto', paddingRight: 2 }}>
-          {visibleTitles.length === 0 ? (
-            <div className="card" style={{ textAlign: 'center', padding: 20, color: 'var(--text-muted)', fontSize: 13 }}>
-              No titles match your current filter.
-            </div>
-          ) : (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 8 }}>
-              {visibleTitles.map((t) => {
-                const unlocked = isTitleUnlocked(state, t);
-                const equipped = state.activeTitleId === t.id && unlocked;
-                return (
-                  <div
-                    key={t.id}
-                    className={`card ${equipped ? 'active-card' : ''}`}
-                    style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      justifyContent: 'space-between',
-                      gap: 6,
-                      opacity: unlocked ? 1 : 0.62,
-                      borderColor: equipped ? t.color : undefined,
-                    }}
-                  >
-                    <div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                        <strong style={{ fontSize: 13.5, color: unlocked ? t.color : 'var(--text-muted)' }}>
-                          «{t.label}»
-                        </strong>
-                        <span className={`badge ${unlocked ? 'badge-safe' : ''}`} style={{ fontSize: 10, padding: '1px 6px' }}>
-                          {equipped ? 'Equipped' : unlocked ? 'Unlocked' : 'Locked'}
-                        </span>
-                      </div>
-                      <div style={{ fontSize: 11.5, color: 'var(--text-dim)', marginTop: 3 }}>
-                        {t.requirement}
-                      </div>
-                      <div
-                        style={{
-                          marginTop: 5,
-                          fontSize: 11,
-                          padding: '3px 6px',
-                          borderRadius: 5,
-                          background: equipped ? `${t.color}22` : unlocked ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.025)',
-                          border: `1px solid ${equipped ? `${t.color}66` : 'var(--border-subtle)'}`,
-                          color: unlocked ? (equipped ? t.color : '#dfe6f2') : 'var(--text-muted)',
-                          fontWeight: 600,
-                        }}
-                      >
-                        ✦ {t.perkLabel}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      className={`btn btn-sm ${equipped ? 'btn-emerald' : unlocked ? 'btn-gold' : ''}`}
-                      disabled={!unlocked}
-                      onClick={() => setActiveTitle(equipped ? null : t.id)}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 6 }}>
+                {TITLE_COLLECTION_MILESTONES.map((ms) => {
+                  const hit = unlockedMilestoneCounts.has(ms.count);
+                  return (
+                    <div
+                      key={ms.count}
+                      style={{
+                        padding: '6px 9px',
+                        borderRadius: 7,
+                        fontSize: 11,
+                        border: `1px solid ${hit ? 'rgba(92,224,157,0.55)' : 'var(--border-subtle)'}`,
+                        background: hit ? 'rgba(52,194,125,0.12)' : 'rgba(255,255,255,0.03)',
+                      }}
                     >
-                      {equipped ? 'Equipped ✓' : unlocked ? 'Equip Title' : 'Locked'}
-                    </button>
-                  </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, color: hit ? '#7ceab0' : 'var(--text-muted)' }}>
+                        <span>{ms.count} Titles</span>
+                        <span>{hit ? '✓ Active' : `${unlockedTitles.length}/${ms.count}`}</span>
+                      </div>
+                      <div style={{ color: hit ? 'var(--text-main)' : 'var(--text-dim)', marginTop: 2 }}>{ms.label}</div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Search & Unlocked Only Filter */}
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <div style={{ position: 'relative', flex: '1 1 210px', minWidth: 180 }}>
+                <Search
+                  size={14}
+                  color="var(--text-muted)"
+                  style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }}
+                />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search titles or requirements..."
+                  style={{
+                    width: '100%',
+                    padding: '7px 10px 7px 30px',
+                    borderRadius: 7,
+                    background: 'var(--bg-deep)',
+                    border: '1px solid var(--border-subtle)',
+                    color: 'var(--text-main)',
+                    fontSize: 12.5,
+                  }}
+                />
+              </div>
+              <button
+                type="button"
+                className={`btn btn-sm ${unlockedOnly ? 'btn-gold' : ''}`}
+                onClick={() => setUnlockedOnly((v) => !v)}
+              >
+                {unlockedOnly ? '✓ Unlocked Only' : 'Unlocked Only'}
+              </button>
+            </div>
+
+            {/* Category Filter Pills with NEW Dots */}
+            <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+              {TITLE_CATEGORIES.map((c) => {
+                const hasNew = titleCatHasNew(c.id);
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    className={`btn btn-sm ${cat === c.id ? 'btn-gold' : ''}`}
+                    onClick={() => setCat(c.id)}
+                    style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                  >
+                    {c.label}
+                    {hasNew && (
+                      <span
+                        style={{
+                          width: 7,
+                          height: 7,
+                          borderRadius: '50%',
+                          background: '#f2cc76',
+                          boxShadow: '0 0 6px #f2cc76',
+                        }}
+                      />
+                    )}
+                  </button>
                 );
               })}
             </div>
-          )}
-        </div>
+
+            {/* Scrollable Grid */}
+            <div style={{ maxHeight: '50vh', overflowY: 'auto', paddingRight: 2 }}>
+              {visibleTitles.length === 0 ? (
+                <div className="card" style={{ textAlign: 'center', padding: 20, color: 'var(--text-muted)', fontSize: 13 }}>
+                  No titles match your current filter.
+                </div>
+              ) : (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 8 }}>
+                  {visibleTitles.map((t) => {
+                    const unlocked = isTitleUnlocked(state, t);
+                    const equipped = state.activeTitleId === t.id && unlocked;
+                    const isNew = newTitleSet.has(t.id);
+                    return (
+                      <div
+                        key={t.id}
+                        className={`card ${equipped ? 'active-card' : ''}`}
+                        style={{
+                          display: 'flex',
+                          flexDirection: 'column',
+                          justifyContent: 'space-between',
+                          gap: 6,
+                          opacity: unlocked ? 1 : 0.62,
+                          borderColor: isNew ? '#f2cc76' : equipped ? t.color : undefined,
+                          boxShadow: isNew ? '0 0 14px rgba(242, 204, 118, 0.38)' : undefined,
+                        }}
+                      >
+                        <div>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                            <strong style={{ fontSize: 13.5, color: unlocked ? t.color : 'var(--text-muted)' }}>
+                              «{t.label}»
+                            </strong>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                              {isNew && (
+                                <span
+                                  className="badge"
+                                  style={{
+                                    fontSize: 9.5,
+                                    padding: '1px 5px',
+                                    background: '#f2cc76',
+                                    color: '#0e0c12',
+                                    fontWeight: 800,
+                                  }}
+                                >
+                                  NEW
+                                </span>
+                              )}
+                              <span className={`badge ${unlocked ? 'badge-safe' : ''}`} style={{ fontSize: 10, padding: '1px 6px' }}>
+                                {equipped ? 'Equipped' : unlocked ? 'Unlocked' : 'Locked'}
+                              </span>
+                            </span>
+                          </div>
+                          <div style={{ fontSize: 11.5, color: 'var(--text-dim)', marginTop: 3 }}>
+                            {t.requirement}
+                          </div>
+                          <div
+                            style={{
+                              marginTop: 5,
+                              fontSize: 11,
+                              padding: '3px 6px',
+                              borderRadius: 5,
+                              background: equipped ? `${t.color}22` : unlocked ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.025)',
+                              border: `1px solid ${equipped ? `${t.color}66` : 'var(--border-subtle)'}`,
+                              color: unlocked ? (equipped ? t.color : '#dfe6f2') : 'var(--text-muted)',
+                              fontWeight: 600,
+                            }}
+                          >
+                            ✦ {t.perkLabel}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          className={`btn btn-sm ${equipped ? 'btn-emerald' : unlocked ? 'btn-gold' : ''}`}
+                          disabled={!unlocked}
+                          onClick={() => setActiveTitle(equipped ? null : t.id)}
+                        >
+                          {equipped ? 'Equipped ✓' : unlocked ? 'Equip Title' : 'Locked'}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </>
+        ) : (
+          <>
+            {/* Pinned Badges Showcase (up to 3) */}
+            <div
+              className="card"
+              style={{
+                padding: '9px 12px',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: 8,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 12 }}>
+                <strong style={{ color: 'var(--gold-bright)' }}>Pinned Badges ({pinnedBadges.length}/3):</strong>
+                {pinnedBadges.length === 0 ? (
+                  <span style={{ color: 'var(--text-dim)' }}>Pin up to 3 earned badges to display in the Title Bar, Hero Card &amp; Save Slots.</span>
+                ) : (
+                  pinnedBadges.map((b) => (
+                    <button
+                      key={b.id}
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => togglePinnedBadge(b.id)}
+                      title="Click to unpin"
+                      style={{
+                        borderColor: `${b.color}99`,
+                        background: `${b.color}20`,
+                        color: b.color,
+                        fontWeight: 700,
+                        padding: '2px 8px',
+                        fontSize: 11.5,
+                      }}
+                    >
+                      {b.icon} {b.label} ✕
+                    </button>
+                  ))
+                )}
+              </div>
+            </div>
+
+            {/* Next All-Skills Milestone Banner */}
+            <div
+              className="card"
+              style={{
+                padding: '9px 12px',
+                borderColor: milestoneSummary.allCompleted ? 'rgba(124,246,255,0.6)' : 'rgba(242,204,118,0.45)',
+                background: milestoneSummary.allCompleted ? 'rgba(124,246,255,0.08)' : 'rgba(242,204,118,0.06)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 6,
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12.5, fontWeight: 700, color: milestoneSummary.allCompleted ? '#7cf6ff' : 'var(--gold-bright)' }}>
+                <span>
+                  {milestoneSummary.badge.icon}{' '}
+                  {milestoneSummary.allCompleted
+                    ? 'All 22 Skills at Level 100 — Omniscient Sovereign!'
+                    : `Next All-Skills Milestone: All Level ${milestoneSummary.targetLevel} (${milestoneSummary.badge.label})`}
+                </span>
+                <span className="tabular">{milestoneSummary.metCount}/{milestoneSummary.totalCount} skills</span>
+              </div>
+              <div style={{ height: 6, borderRadius: 999, background: 'rgba(255,255,255,0.1)', overflow: 'hidden' }}>
+                <div
+                  style={{
+                    width: `${Math.round((milestoneSummary.metCount / milestoneSummary.totalCount) * 100)}%`,
+                    height: '100%',
+                    background: milestoneSummary.allCompleted ? '#7cf6ff' : 'var(--gold-bright)',
+                  }}
+                />
+              </div>
+              {!milestoneSummary.allCompleted && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, fontSize: 11, color: 'var(--text-dim)' }}>
+                  <span>
+                    Holding you back: {milestoneSummary.lowestSkills.map((s) => `${s.name} ${s.level}`).join(' · ')}
+                  </span>
+                  <span style={{ color: '#7ceab0', fontWeight: 600 }}>Reward: {milestoneSummary.badge.perkLabel}</span>
+                </div>
+              )}
+            </div>
+
+            {/* Search & Filters */}
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <div style={{ position: 'relative', flex: '1 1 210px', minWidth: 180 }}>
+                <Search
+                  size={14}
+                  color="var(--text-muted)"
+                  style={{ position: 'absolute', left: 9, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }}
+                />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search badges or milestones..."
+                  style={{
+                    width: '100%',
+                    padding: '7px 10px 7px 30px',
+                    borderRadius: 7,
+                    background: 'var(--bg-deep)',
+                    border: '1px solid var(--border-subtle)',
+                    color: 'var(--text-main)',
+                    fontSize: 12.5,
+                  }}
+                />
+              </div>
+              <button
+                type="button"
+                className={`btn btn-sm ${unlockedOnly ? 'btn-gold' : ''}`}
+                onClick={() => setUnlockedOnly((v) => !v)}
+              >
+                {unlockedOnly ? '✓ Unlocked Only' : 'Unlocked Only'}
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+              {BADGE_CATEGORIES.map((c) => {
+                const hasNew = badgeCatHasNew(c.id);
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    className={`btn btn-sm ${badgeCat === c.id ? 'btn-gold' : ''}`}
+                    onClick={() => setBadgeCat(c.id)}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                  >
+                    {c.label}
+                    {hasNew && (
+                      <span
+                        style={{
+                          width: 7,
+                          height: 7,
+                          borderRadius: '50%',
+                          background: '#f2cc76',
+                          boxShadow: '0 0 6px #f2cc76',
+                        }}
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div style={{ maxHeight: '46vh', overflowY: 'auto', paddingRight: 2 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(225px, 1fr))', gap: 8 }}>
+                {visibleBadges.map((b) => {
+                  const unlocked = isBadgeUnlocked(state, b);
+                  const pinned = pinnedBadgeSet.has(b.id);
+                  const isNew = newBadgeSet.has(b.id);
+                  const prog = b.progress ? b.progress(state) : null;
+                  const frameDef = b.unlockFrameId ? PORTRAIT_FRAMES_BY_ID[b.unlockFrameId] : null;
+                  return (
+                    <div
+                      key={b.id}
+                      className={`card ${pinned ? 'active-card' : ''}`}
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        justifyContent: 'space-between',
+                        gap: 6,
+                        opacity: unlocked ? 1 : 0.66,
+                        borderColor: isNew ? '#f2cc76' : pinned ? b.color : undefined,
+                        boxShadow: isNew ? '0 0 14px rgba(242, 204, 118, 0.38)' : undefined,
+                      }}
+                    >
+                      <div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                            <span
+                              style={{
+                                width: 24,
+                                height: 24,
+                                borderRadius: 6,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                fontSize: 13,
+                                border: `1px solid ${b.color}99`,
+                                background: `${b.color}22`,
+                                color: unlocked ? b.color : 'var(--text-muted)',
+                              }}
+                            >
+                              {b.icon}
+                            </span>
+                            <strong style={{ fontSize: 13, color: unlocked ? b.color : 'var(--text-muted)' }}>
+                              {b.label}
+                            </strong>
+                          </span>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                            {isNew && (
+                              <span
+                                className="badge"
+                                style={{ fontSize: 9.5, padding: '1px 5px', background: '#f2cc76', color: '#0e0c12', fontWeight: 800 }}
+                              >
+                                NEW
+                              </span>
+                            )}
+                            <span className={`badge ${unlocked ? 'badge-safe' : ''}`} style={{ fontSize: 10, padding: '1px 6px' }}>
+                              {pinned ? 'Pinned' : unlocked ? 'Earned' : 'Locked'}
+                            </span>
+                          </span>
+                        </div>
+                        <div style={{ fontSize: 11.5, color: 'var(--text-dim)', marginTop: 4 }}>
+                          {b.requirement}
+                        </div>
+                        {prog && !unlocked && (
+                          <div style={{ marginTop: 5 }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10.5, color: 'var(--text-muted)' }}>
+                              <span>{prog.detail ?? 'Progress'}</span>
+                              <span className="tabular">{formatNumber(prog.current)} / {formatNumber(prog.target)}</span>
+                            </div>
+                            <div style={{ height: 4, borderRadius: 999, background: 'rgba(255,255,255,0.1)', overflow: 'hidden', marginTop: 2 }}>
+                              <div
+                                style={{
+                                  width: `${Math.min(100, Math.round((prog.current / Math.max(1, prog.target)) * 100))}%`,
+                                  height: '100%',
+                                  background: b.color,
+                                }}
+                              />
+                            </div>
+                          </div>
+                        )}
+                        {(b.perkLabel || frameDef) && (
+                          <div
+                            style={{
+                              marginTop: 5,
+                              fontSize: 10.5,
+                              padding: '3px 6px',
+                              borderRadius: 5,
+                              background: unlocked ? 'rgba(52,194,125,0.12)' : 'rgba(255,255,255,0.03)',
+                              border: `1px solid ${unlocked ? 'rgba(92,224,157,0.45)' : 'var(--border-subtle)'}`,
+                              color: unlocked ? '#7ceab0' : 'var(--text-muted)',
+                              fontWeight: 600,
+                            }}
+                          >
+                            {b.perkLabel ? `✦ ${b.perkLabel}` : ''}
+                            {b.perkLabel && frameDef ? ' · ' : ''}
+                            {frameDef ? `🖼 Frame: ${frameDef.label}` : ''}
+                          </div>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        className={`btn btn-sm ${pinned ? 'btn-emerald' : unlocked ? 'btn-gold' : ''}`}
+                        disabled={!unlocked}
+                        onClick={() => togglePinnedBadge(b.id)}
+                      >
+                        {pinned ? 'Pinned ✓' : unlocked ? 'Pin Badge' : 'Locked'}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </>
+        )}
       </div>
     </DialogShell>
   );
@@ -1442,10 +1879,565 @@ const TitlesDialog: React.FC = React.memo(() => {
   return <TitlesDialogContent />;
 });
 
+const SPARK_OFFSETS: Array<{ x: number; y: number; delay: string }> = [
+  { x: -58, y: -44, delay: '0s' },
+  { x: 54, y: -48, delay: '0.12s' },
+  { x: -66, y: 12, delay: '0.24s' },
+  { x: 64, y: 10, delay: '0.08s' },
+  { x: -28, y: -64, delay: '0.32s' },
+  { x: 30, y: -62, delay: '0.18s' },
+  { x: -38, y: 46, delay: '0.28s' },
+  { x: 40, y: 44, delay: '0.36s' },
+];
+
+const EggHatchCeremonyContent: React.FC<{ items: EggHatchRevealItem[] }> = ({ items }) => {
+  const dismiss = useGameStore((s) => s.dismissEggHatchReveal);
+  const setActivePet = useGameStore((s) => s.setActivePet);
+  const activePetId = useGameStore((s) => s.state.activePetId);
+  const [stage, setStage] = useState<'wobble' | 'crack' | 'burst' | 'reveal'>('wobble');
+
+  const lead = items[0];
+  const anyNewPet = items.some((it) => !it.isDuplicate);
+
+  useEffect(() => {
+    soundEngine.play('tick');
+    const t1 = window.setTimeout(() => {
+      setStage('crack');
+      soundEngine.play('hit');
+    }, 680);
+    const t2 = window.setTimeout(() => {
+      setStage('burst');
+      soundEngine.play('crit');
+    }, 1480);
+    const t3 = window.setTimeout(() => {
+      setStage('reveal');
+      soundEngine.play(anyNewPet ? 'levelup' : 'chest');
+    }, 1880);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      window.clearTimeout(t3);
+    };
+  }, [anyNewPet]);
+
+  const skipToReveal = () => {
+    if (stage === 'reveal') return;
+    setStage('reveal');
+    soundEngine.play(anyNewPet ? 'levelup' : 'chest');
+  };
+
+  if (stage !== 'reveal') {
+    const color = lead.eggColor;
+    return (
+      <div
+        onClick={skipToReveal}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') skipToReveal();
+        }}
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '28px 18px 20px',
+          minHeight: 280,
+          cursor: 'pointer',
+          position: 'relative',
+          overflow: 'hidden',
+          borderRadius: 12,
+          background: `radial-gradient(circle at 50% 48%, ${color}2a 0%, transparent 65%)`,
+          userSelect: 'none',
+        }}
+      >
+        <div
+          style={{
+            position: 'relative',
+            width: 148,
+            height: 148,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          {/* Tier glow halo */}
+          <div
+            style={{
+              position: 'absolute',
+              inset: 10,
+              borderRadius: '50%',
+              background: `radial-gradient(circle, ${color}55 0%, ${color}18 52%, transparent 74%)`,
+              filter: 'blur(6px)',
+              transform: stage === 'crack' ? 'scale(1.22)' : stage === 'burst' ? 'scale(1.55)' : 'scale(1)',
+              transition: 'transform 0.35s ease-out',
+            }}
+          />
+
+          {/* Orbiting sparks */}
+          {(stage === 'crack' || stage === 'burst') &&
+            SPARK_OFFSETS.map((sp, i) => (
+              <span
+                key={i}
+                className="hatch-spark"
+                style={
+                  {
+                    position: 'absolute',
+                    width: 8,
+                    height: 8,
+                    borderRadius: '50%',
+                    background: i % 2 === 0 ? '#fff6d6' : color,
+                    boxShadow: `0 0 10px ${color}`,
+                    '--sx': `${sp.x}px`,
+                    '--sy': `${sp.y}px`,
+                    animationDelay: sp.delay,
+                  } as React.CSSProperties
+                }
+              />
+            ))}
+
+          {/* Egg sprite */}
+          <div
+            className={stage === 'wobble' ? 'hatch-egg-wobble' : 'hatch-egg-crack'}
+            style={{ position: 'relative', zIndex: 2 }}
+          >
+            <Sprite spriteKey={lead.eggSpriteKey} size={104} />
+            {stage === 'crack' && (
+              <svg
+                viewBox="0 0 100 100"
+                width={104}
+                height={104}
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  pointerEvents: 'none',
+                  filter: `drop-shadow(0 0 6px #fff8d6) drop-shadow(0 0 10px ${color})`,
+                }}
+              >
+                <path
+                  d="M48 16 L40 34 L54 44 L42 62 L58 76"
+                  fill="none"
+                  stroke="#fffbe8"
+                  strokeWidth="3.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M54 44 L70 38 M42 62 L28 58"
+                  fill="none"
+                  stroke={color}
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                />
+              </svg>
+            )}
+          </div>
+
+          {/* Burst flash */}
+          {stage === 'burst' && (
+            <div
+              className="hatch-burst-ring"
+              style={{
+                position: 'absolute',
+                inset: 0,
+                borderRadius: '50%',
+                background: `radial-gradient(circle, #ffffff 0%, ${color} 45%, transparent 72%)`,
+                zIndex: 4,
+              }}
+            />
+          )}
+        </div>
+
+        <h2
+          style={{
+            margin: '12px 0 4px',
+            fontFamily: 'var(--font-display)',
+            color,
+            fontSize: 20,
+          }}
+        >
+          {items.length > 1
+            ? `Hatching ${items.length} Mystery Eggs...`
+            : stage === 'wobble'
+              ? `${lead.eggName} is stirring...`
+              : stage === 'crack'
+                ? 'The shell is cracking!'
+                : '✦ Hatching! ✦'}
+        </h2>
+        <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
+          Click anywhere to skip animation
+        </div>
+      </div>
+    );
+  }
+
+  // Reveal stage — Single egg rich showcase
+  if (items.length === 1) {
+    const it = items[0];
+    const isEquipped = !it.isDuplicate && Boolean(it.petId && activePetId === it.petId);
+    return (
+      <div
+        className="hatch-reveal-pop"
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          textAlign: 'center',
+          gap: 12,
+          padding: '12px 8px 6px',
+        }}
+      >
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'center' }}>
+          <span
+            className={`badge ${it.isDuplicate ? 'badge-gold' : 'badge-violet'}`}
+            style={{ fontSize: 11.5, padding: '2px 9px' }}
+          >
+            {it.isDuplicate ? 'Duplicate Hatch Bonus' : '✦ NEW COMPANION!'}
+          </span>
+          {it.pityTriggered && (
+            <span className="badge badge-gold" style={{ fontSize: 11.5, padding: '2px 9px' }}>
+              ✦ Pity Guarantee!
+            </span>
+          )}
+        </div>
+
+        <div
+          style={{
+            width: 128,
+            height: 128,
+            borderRadius: '50%',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            background: `radial-gradient(circle, ${it.eggColor}40 0%, ${it.eggColor}12 58%, transparent 74%)`,
+            border: `1px solid ${it.eggColor}55`,
+          }}
+        >
+          <Sprite
+            spriteKey={it.isDuplicate ? it.eggSpriteKey : it.petSpriteKey ?? it.eggSpriteKey}
+            filter={it.isDuplicate ? undefined : it.petSpriteFilter}
+            size={96}
+          />
+        </div>
+
+        {!it.isDuplicate ? (
+          <>
+            <div>
+              <h2 style={{ margin: 0, fontFamily: 'var(--font-display)', color: it.eggColor, fontSize: 24 }}>
+                {it.petName}
+              </h2>
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>
+                Hatched from {it.eggName}
+              </div>
+            </div>
+            {it.petPassiveLabel && (
+              <div className="card" style={{ width: '100%', padding: '9px 12px', fontSize: 12.5 }}>
+                <div style={{ color: '#5ce09d', fontWeight: 700 }}>{it.petPassiveLabel}</div>
+                {it.petSkillName && (
+                  <div style={{ color: 'var(--text-dim)', marginTop: 3 }}>
+                    Companion Skill: <strong>{it.petSkillName}</strong>
+                  </div>
+                )}
+              </div>
+            )}
+            <div style={{ display: 'flex', gap: 8, width: '100%', marginTop: 4 }}>
+              {it.petId && !isEquipped && (
+                <button
+                  type="button"
+                  className="btn btn-gold"
+                  style={{ flex: 1 }}
+                  onClick={() => {
+                    setActivePet(it.petId!);
+                    dismiss();
+                  }}
+                >
+                  Equip Companion
+                </button>
+              )}
+              <button
+                type="button"
+                className={`btn ${isEquipped || !it.petId ? 'btn-gold' : ''}`}
+                style={{ flex: 1 }}
+                onClick={dismiss}
+              >
+                {isEquipped ? 'Awesome! (Equipped)' : 'Continue'}
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <div>
+              <h2 style={{ margin: 0, fontFamily: 'var(--font-display)', color: 'var(--gold-bright)', fontSize: 22 }}>
+                {it.eggName} Bonus!
+              </h2>
+              <div style={{ fontSize: 12.5, color: 'var(--text-dim)', marginTop: 3 }}>
+                {(it.pityStreak ?? 0) >= EGG_PITY_THRESHOLD
+                  ? '✦ Next hatch of this tier is GUARANTEED NEW!'
+                  : `Pity streak: ${it.pityStreak ?? 1}/${EGG_PITY_THRESHOLD}`}
+              </div>
+            </div>
+            <div className="card" style={{ width: '100%', padding: '10px 12px', display: 'flex', justifyContent: 'space-around', flexWrap: 'wrap', gap: 8 }}>
+              <span className="badge badge-violet tabular">+{formatNumber(it.dupeBondXp ?? 0)} Bond XP</span>
+              <span className="badge badge-safe tabular">+{formatNumber(it.dupeDust ?? 0)} Ember Dust</span>
+              <span className="badge badge-gold tabular">+{formatNumber(it.dupeGold ?? 0)}g</span>
+            </div>
+            {it.dupeTargetPetName && (
+              <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                Bond XP applied to <strong>{it.dupeTargetPetName}</strong>
+              </div>
+            )}
+            <button type="button" className="btn btn-gold" style={{ width: '100%' }} onClick={dismiss}>
+              Claim Bonus
+            </button>
+          </>
+        )}
+      </div>
+    );
+  }
+
+  // Reveal stage — Multi-egg summary grid
+  return (
+    <div className="hatch-reveal-pop" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <h2 style={{ margin: 0, fontFamily: 'var(--font-display)', color: 'var(--gold-bright)' }}>
+          Hatched {items.length} Mystery Eggs!
+        </h2>
+        <button type="button" className="btn btn-sm" onClick={dismiss} aria-label="Close">
+          <X size={14} />
+        </button>
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 10 }}>
+        {items.map((it, idx) => (
+          <div
+            key={`${it.eggId}-${idx}`}
+            className="card"
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              textAlign: 'center',
+              gap: 6,
+              padding: 12,
+              borderColor: it.isDuplicate ? 'rgba(242,204,118,0.45)' : `${it.eggColor}88`,
+            }}
+          >
+            <Sprite
+              spriteKey={it.isDuplicate ? it.eggSpriteKey : it.petSpriteKey ?? it.eggSpriteKey}
+              filter={it.isDuplicate ? undefined : it.petSpriteFilter}
+              size={64}
+            />
+            {!it.isDuplicate ? (
+              <>
+                <span className="badge badge-violet" style={{ fontSize: 10 }}>
+                  {it.pityTriggered ? '✦ NEW (Pity!)' : '✦ NEW!'}
+                </span>
+                <strong style={{ color: it.eggColor, fontSize: 14 }}>{it.petName}</strong>
+                <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>{it.petPassiveLabel}</div>
+                {it.petId && activePetId !== it.petId && (
+                  <button type="button" className="btn btn-sm btn-gold" onClick={() => setActivePet(it.petId!)}>
+                    Equip
+                  </button>
+                )}
+              </>
+            ) : (
+              <>
+                <span className="badge badge-gold" style={{ fontSize: 10 }}>
+                  Bonus · Pity {Math.min(it.pityStreak ?? 1, EGG_PITY_THRESHOLD)}/{EGG_PITY_THRESHOLD}
+                </span>
+                <strong style={{ fontSize: 13 }}>{it.eggName}</strong>
+                <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>
+                  +{formatNumber(it.dupeBondXp ?? 0)} Bond · +{formatNumber(it.dupeDust ?? 0)} Dust · +{formatNumber(it.dupeGold ?? 0)}g
+                </div>
+              </>
+            )}
+          </div>
+        ))}
+      </div>
+      <button type="button" className="btn btn-gold" style={{ width: '100%' }} onClick={dismiss}>
+        Continue
+      </button>
+    </div>
+  );
+};
+
+const EggHatchDialog: React.FC = React.memo(() => {
+  const eggHatchReveal = useGameStore((s) => s.eggHatchReveal);
+  const dismiss = useGameStore((s) => s.dismissEggHatchReveal);
+  const key = eggHatchReveal ? `${eggHatchReveal.map((e) => e.eggId + (e.petId ?? 'd')).join('-')}-${eggHatchReveal.length}` : '';
+
+  return (
+    <DialogShell open={Boolean(eggHatchReveal && eggHatchReveal.length > 0)} onClose={dismiss}>
+      {eggHatchReveal && eggHatchReveal.length > 0 && <EggHatchCeremonyContent key={key} items={eggHatchReveal} />}
+    </DialogShell>
+  );
+});
+
+const ActivityStoppedDialog: React.FC = React.memo(() => {
+  const alert = useGameStore((s) => s.activityStoppedAlert);
+  const dismiss = useGameStore((s) => s.dismissActivityStoppedAlert);
+  const setView = useGameStore((s) => s.setView);
+  const focusCombatEnemy = useGameStore((s) => s.focusCombatEnemy);
+  const updateSettings = useGameStore((s) => s.updateSettings);
+
+  const isCombat = alert?.kind === 'combat_ko';
+  const isSuccess = alert?.kind === 'disassembly_done';
+  const isKo = alert?.kind === 'heist_ko' || alert?.kind === 'agility_ko' || alert?.kind === 'combat_ko';
+  const accent = isSuccess ? '#5ce09d' : '#ff7c8a';
+
+  return (
+    <DialogShell open={Boolean(alert)} onClose={dismiss}>
+      {alert && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <Sprite spriteKey={alert.spriteKey ?? 'app_icon'} size={42} />
+              <div>
+                <h2 style={{ margin: 0, fontFamily: 'var(--font-display)', color: accent, fontSize: 20 }}>
+                  {alert.title}
+                </h2>
+                {alert.skillId && (
+                  <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                    {SKILLS[alert.skillId]?.name}
+                    {alert.actionName ? ` · ${alert.actionName}` : ''}
+                  </div>
+                )}
+              </div>
+            </div>
+            <button type="button" className="btn btn-sm" onClick={dismiss} aria-label="Close">
+              <X size={14} />
+            </button>
+          </div>
+
+          <p style={{ margin: 0, fontSize: 13.5, color: 'var(--text-dim)', lineHeight: 1.45 }}>
+            {alert.reason}
+          </p>
+
+          {((alert.sessionXp ?? 0) > 0 || (alert.sessionItems ?? 0) > 0) && (
+            <div className="card" style={{ padding: '8px 12px', display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+              <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 600 }}>Session Summary:</span>
+              {(alert.sessionXp ?? 0) > 0 && (
+                <span className="badge badge-safe tabular">+{formatNumber(alert.sessionXp ?? 0)} XP</span>
+              )}
+              {(alert.sessionItems ?? 0) > 0 && (
+                <span className="badge badge-gold tabular">{formatNumber(alert.sessionItems ?? 0)} items / actions</span>
+              )}
+            </div>
+          )}
+
+          {alert.kind === 'out_of_materials' && alert.missingInputs && alert.missingInputs.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--gold-bright)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                Missing Materials
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {alert.missingInputs.map((mi) => {
+                  const item = ITEMS[mi.itemId];
+                  const srcSkill = mi.sourceSkill;
+                  const enemyDrop = !srcSkill ? findEnemyDropSources(mi.itemId)[0] : undefined;
+                  return (
+                    <div
+                      key={mi.itemId}
+                      className="card"
+                      style={{ padding: '7px 10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                        <Sprite spriteKey={item?.spriteKey ?? 'item_ore'} filter={item?.spriteFilter} size={26} />
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontWeight: 700, fontSize: 13 }}>{item?.name ?? mi.itemId}</div>
+                          <div className="tabular" style={{ fontSize: 11.5, color: '#ff8a96' }}>
+                            Need {formatNumber(mi.needed)} · Have {formatNumber(mi.have)}
+                          </div>
+                        </div>
+                      </div>
+                      {srcSkill ? (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-gold"
+                          onClick={() => {
+                            setView(srcSkill);
+                            dismiss();
+                          }}
+                        >
+                          → {SKILLS[srcSkill]?.name ?? srcSkill}
+                        </button>
+                      ) : enemyDrop ? (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-gold"
+                          onClick={() => {
+                            focusCombatEnemy({
+                              zoneId: enemyDrop.zoneId,
+                              monsterId: enemyDrop.monsterId,
+                              bossId: enemyDrop.bossId,
+                            });
+                            dismiss();
+                          }}
+                        >
+                          ⚔️ {enemyDrop.name} →
+                        </button>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {isKo && (
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn btn-sm btn-gold"
+                style={{ flex: 1 }}
+                onClick={() => {
+                  setView('bank');
+                  dismiss();
+                }}
+              >
+                Open Bank &amp; Gear
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                style={{ flex: 1 }}
+                onClick={() => {
+                  setView('shop');
+                  dismiss();
+                }}
+              >
+                Open Shop (Auto-Heal)
+              </button>
+            </div>
+          )}
+
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, paddingTop: 4, borderTop: '1px solid var(--border-muted)', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              style={{ fontSize: 11.5, color: 'var(--text-muted)' }}
+              onClick={() => {
+                updateSettings(isCombat ? { showCombatStoppedPopup: false } : { showSkillStoppedPopup: false });
+                dismiss();
+              }}
+            >
+              Don&apos;t show this pop-up again
+            </button>
+            <button type="button" className="btn btn-gold" onClick={dismiss}>
+              Continue
+            </button>
+          </div>
+        </div>
+      )}
+    </DialogShell>
+  );
+});
+
 export const ModalsAndToasts: React.FC = React.memo(() => (
   <>
     <OfflineReportDialog />
     <ChestResultDialog />
+    <EggHatchDialog />
+    <ActivityStoppedDialog />
     <SaveSettingsDialog />
     <CreditsDialog />
     <WelcomeGuideDialog />

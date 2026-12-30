@@ -69,6 +69,10 @@ export type PaintedHeadId =
   | 'coif'
   | 'tricorne'
   | 'bandana'
+  | 'valkyrie'
+  | 'crown'
+  | 'plague_mask'
+  | 'assassin_mask'
   | 'm_veteran'
   | 'm_paladin'
   | 'm_smith'
@@ -76,9 +80,13 @@ export type PaintedHeadId =
   | 'f_maiden'
   | 'f_huntress'
   | 'f_mystic'
-  | 'f_envoy';
+  | 'f_envoy'
+  | 'm_berserker'
+  | 'f_silver_mystic'
+  | 'm_nomad'
+  | 'm_dwarf_elder';
 
-export type PaintedOutfitId = 'plate' | 'leather' | 'robes' | 'apron' | 'noble' | 'shroud';
+export type PaintedOutfitId = 'plate' | 'leather' | 'robes' | 'apron' | 'noble' | 'shroud' | 'paladin' | 'assassin';
 
 export type ArmorTintId =
   | 'original'
@@ -88,7 +96,38 @@ export type ArmorTintId =
   | 'sapphire'
   | 'gilded'
   | 'amethyst'
-  | 'ash';
+  | 'ash'
+  | 'froststeel'
+  | 'copper'
+  | 'royal_purple'
+  | 'moss'
+  | 'ivory'
+  | 'rose_gold';
+
+export type PortraitBackdropStyle =
+  | 'keep'
+  | 'moon'
+  | 'ember'
+  | 'forest'
+  | 'sunburst'
+  | 'void'
+  | 'nebula'
+  | 'frostpeak'
+  | 'throne'
+  | 'eclipse';
+
+export type PortraitFrameId =
+  | 'none'
+  | 'iron'
+  | 'ember'
+  | 'frost'
+  | 'void'
+  | 'gilded'
+  | 'eternal'
+  | 'astral_sovereign'
+  | 'crimson_crown';
+
+export type PortraitAuraId = 'none' | 'embers' | 'frost' | 'arcane' | 'holy' | 'shadow';
 
 export type AutoOutfitMode = 'off' | 'fighter_only' | 'both';
 
@@ -96,10 +135,13 @@ export interface PaintedHeroConfig {
   headId: PaintedHeadId;
   outfitId: PaintedOutfitId;
   armorTint: ArmorTintId;
+  helmTint?: ArmorTintId;
   autoOutfitMode?: AutoOutfitMode;
-  bgStyle: 'keep' | 'moon' | 'ember' | 'forest' | 'sunburst' | 'void';
+  bgStyle: PortraitBackdropStyle;
   bgColor: string;
   matchHelmArmorTint?: boolean;
+  portraitFrame?: PortraitFrameId;
+  portraitAura?: PortraitAuraId;
 }
 
 export interface ModularPortraitConfig {
@@ -137,7 +179,15 @@ export type HeroPortraitId =
   | 'chronicler'
   | 'angler'
   | 'emissary'
-  | 'wayfarer';
+  | 'wayfarer'
+  | 'valkyrie'
+  | 'sovereign'
+  | 'plague_doc'
+  | 'nightblade'
+  | 'berserker'
+  | 'silver_oracle'
+  | 'nomad'
+  | 'runeforge_elder';
 
 export interface CharacterAppearance {
   bodyType: 'masculine' | 'feminine';
@@ -1055,9 +1105,64 @@ export type LoadoutStatPriority =
   | 'yield'
   | 'active_skill';
 
+export type BlessingPresetKey = 'melee' | 'ranged' | 'magic' | 'skilling';
+
+export interface CombatFocusTarget {
+  mode: 'zone' | 'boss';
+  zoneId?: string;
+  monsterId?: string;
+  bossId?: string;
+  nonce: number;
+}
+
+export type ShopSortMode = 'default' | 'price_asc' | 'price_desc' | 'affordable' | 'name';
+
+export interface ActivityStoppedAlert {
+  kind: 'out_of_materials' | 'disassembly_done' | 'heist_ko' | 'agility_ko' | 'combat_ko';
+  title: string;
+  reason: string;
+  skillId?: NonCombatSkillId;
+  actionName?: string;
+  spriteKey?: string;
+  sessionXp?: number;
+  sessionItems?: number;
+  missingInputs?: Array<{
+    itemId: string;
+    needed: number;
+    have: number;
+    sourceSkill: NonCombatSkillId | null;
+  }>;
+}
+
+export interface EggHatchRevealItem {
+  eggId: EggTierId;
+  eggName: string;
+  eggSpriteKey: string;
+  eggColor: string;
+  isDuplicate: boolean;
+  pityTriggered: boolean;
+  petId?: string;
+  petName?: string;
+  petSpriteKey?: string;
+  petSpriteFilter?: string;
+  petPassiveLabel?: string;
+  petSkillName?: string;
+  dupeBondXp?: number;
+  dupeTargetPetName?: string;
+  dupeDust?: number;
+  dupeGold?: number;
+  pityStreak?: number;
+}
+
 export interface GameSettings {
   theme: ThemeId;
   uiScale: number;
+  autoFitUi?: boolean;
+  shopSortMode?: ShopSortMode;
+  shopHideMaxed?: boolean;
+  showSkillStoppedPopup?: boolean;
+  showCombatStoppedPopup?: boolean;
+  showAllLockedContent?: boolean;
   showTooltips: boolean;
   showSkillProgressBars: boolean;
   enableToasts: boolean;
@@ -1094,6 +1199,7 @@ export interface GameSettings {
   highReadability?: boolean;
   loadoutPriorities?: Partial<Record<EquipmentSetIndex, LoadoutStatPriority>>;
   autoEquipExcludedSlots?: EquipmentSlot[];
+  protectEternalPinnacle?: boolean;
   shopWishlist?: string[];
   lastCombatZoneId?: string;
   lastCombatTab?: 'zones' | 'dungeons' | 'bosses' | 'slayer';
@@ -1117,8 +1223,20 @@ export interface EquipmentLoadout {
   potion: string | null;
 }
 
-export type MusicTrackId = 'hearth' | 'woods' | 'crypts' | 'forge' | 'frostpeak' | 'astral';
-export type MusicPlayMode = 'auto_cycle' | 'pinned' | 'auto_zone';
+export type MusicTrackId =
+  | 'hearth'
+  | 'woods'
+  | 'crypts'
+  | 'forge'
+  | 'frostpeak'
+  | 'astral'
+  | 'tavern'
+  | 'harbor'
+  | 'citadel'
+  | 'shadow'
+  | 'void'
+  | 'throne';
+export type MusicPlayMode = 'auto_cycle' | 'shuffle' | 'pinned' | 'auto_zone';
 export type NotificationSoundPack = 'kalimba' | 'crystal' | 'tavern' | 'woodblock' | 'arcane';
 
 export type SortMode = 'rarity' | 'style' | 'levelReq' | 'levelReqAsc' | 'slot' | 'value' | 'type' | 'qty' | 'name';
@@ -1198,6 +1316,9 @@ export interface GameState {
   activeTitleId?: string | null;
   notifiedTitleIds?: string[];
   unseenTitleIds?: string[];
+  pinnedBadgeIds?: string[];
+  notifiedBadgeIds?: string[];
+  unseenBadgeIds?: string[];
   personalRecords?: PersonalRecords;
   petDryCounts?: Record<string, number>;
   saveSlot: number;
@@ -1266,6 +1387,9 @@ export interface GameState {
   autoSpecialEnabled?: boolean;
   autoSwitchLoadoutEnabled?: boolean;
   activePrayers: string[];
+  blessingPresets?: Partial<Record<BlessingPresetKey, string[]>>;
+  autoSwitchBlessingsEnabled?: boolean;
+  notifiedProgressionUnlocks?: string[];
   activeTask: ActiveSkillTask | null;
   activeCombat: ActiveCombatState | null;
   slayerTask: SlayerTaskState | null;

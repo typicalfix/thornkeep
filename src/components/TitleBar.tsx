@@ -1,14 +1,18 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Award, BookOpen, Compass, HelpCircle, Minus, Music, Palette, Plus, Save, Settings, SkipForward, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import { ALL_ITEMS, ITEMS } from '../data/items';
+import { getPinnedBadges } from '../data/badges';
 import { getEquippedTitle, getUnlockedTitles, HERO_TITLES } from '../data/titles';
 import { getActiveWorldEvent, WORLD_EVENTS } from '../data/realmSystems';
 import { THEMES, THEMES_BY_ID } from '../data/themes';
 import { APP_VERSION } from '../data/version';
 import { formatDuration } from '../data/xp';
 import { useGameStore } from '../engine/gameStore';
-import { canRebirth } from '../engine/rebirthEngine';
-import { MUSIC_TRACKS_BY_ID } from '../engine/soundEngine';
+import { computeEffectiveUiScale, readUnzoomedViewportSize } from '../engine/uiScale';
+import { calculateRebirthShards, canRebirth, countOwnedEternalItems } from '../engine/rebirthEngine';
+import { isFeatureUnlocked } from '../data/progressionUnlocks';
+import { MUSIC_TRACKS, MUSIC_TRACKS_BY_ID } from '../engine/soundEngine';
+import type { MusicPlayMode } from '../types/game';
 import { Sprite } from './Sprite';
 import { Tooltip } from './Tooltip';
 
@@ -33,6 +37,7 @@ export const TitleBar: React.FC = React.memo(() => {
   const attunedWorldEventId = useGameStore((s) => s.state.attunedWorldEventId);
   const setAttunedWorldEvent = useGameStore((s) => s.setAttunedWorldEvent);
   const uiScale = useGameStore((s) => s.state.settings.uiScale);
+  const autoFitUi = useGameStore((s) => s.state.settings.autoFitUi !== false);
   const musicEnabled = useGameStore((s) => s.state.settings.musicEnabled);
   const musicTrackId = useGameStore((s) => s.state.settings.musicTrackId ?? 'hearth');
   const musicPlayMode = useGameStore((s) => s.state.settings.musicPlayMode ?? 'auto_cycle');
@@ -58,7 +63,28 @@ export const TitleBar: React.FC = React.memo(() => {
   const showTitlesModal = useGameStore((s) => s.showTitlesModal);
   const setShowTitlesModal = useGameStore((s) => s.setShowTitlesModal);
   const gameState = useGameStore((s) => s.state);
-  const unseenTitlesCount = gameState.unseenTitleIds?.length ?? 0;
+  const unseenTitlesCount = (gameState.unseenTitleIds?.length ?? 0) + (gameState.unseenBadgeIds?.length ?? 0);
+  const pinnedBadges = useMemo(() => getPinnedBadges(gameState), [gameState]);
+  const [showMusicPicker, setShowMusicPicker] = useState(false);
+  const musicPickerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!showMusicPicker) return;
+    const onDown = (e: MouseEvent) => {
+      if (musicPickerRef.current && !musicPickerRef.current.contains(e.target as Node)) {
+        setShowMusicPicker(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowMusicPicker(false);
+    };
+    window.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [showMusicPicker]);
   const unlockedTitlesCount = useMemo(
     () => getUnlockedTitles(gameState).length,
     [
@@ -88,10 +114,16 @@ export const TitleBar: React.FC = React.memo(() => {
   const activeRandomEvent = useGameStore((s) => s.state.activeRandomEvent);
   const claimRandomEvent = useGameStore((s) => s.claimRandomEvent);
   const [now, setNow] = useState(() => Date.now());
+  const [viewport, setViewport] = useState<{ width: number; height: number }>(() => readUnzoomedViewportSize());
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
+    const onResize = () => setViewport(readUnzoomedViewportSize());
+    window.addEventListener('resize', onResize, { passive: true });
+    return () => {
+      clearInterval(id);
+      window.removeEventListener('resize', onResize);
+    };
   }, []);
 
   const { event, remainingMs, attuned } = getActiveWorldEvent(now, worldEventSeedOffset, attunedWorldEventId, rebirthCount);
@@ -105,6 +137,7 @@ export const TitleBar: React.FC = React.memo(() => {
   };
 
   const curScale = Math.max(0.85, Math.min(1.8, Number(uiScale) || 1));
+  const effectiveScale = computeEffectiveUiScale(viewport.width, viewport.height, curScale, autoFitUi);
   const bumpScale = (delta: number) => {
     const next = Math.round(Math.max(0.85, Math.min(1.8, curScale + delta)) * 100) / 100;
     updateSettings({ uiScale: next });
@@ -113,6 +146,13 @@ export const TitleBar: React.FC = React.memo(() => {
     () => canRebirth(useGameStore.getState().state),
     [metaTotalLevel, claimedQuestsLen, rebirthCount],
   );
+  const rebirthDetails = useMemo(() => {
+    const st = useGameStore.getState().state;
+    return {
+      projectedShards: calculateRebirthShards(st),
+      eternalsKept: countOwnedEternalItems(st),
+    };
+  }, [metaTotalLevel, claimedQuestsLen, rebirthCount, gameState.bossKills, gameState.dungeonBestFloors, gameState.discoveredItems.length, gameState.bank, gameState.inventory]);
 
   return (
     <header className="titlebar">
@@ -192,13 +232,13 @@ export const TitleBar: React.FC = React.memo(() => {
 
       <div className="titlebar-right">
         <Tooltip
-          title={equippedTitle ? `Title: «${equippedTitle.label}»` : 'Hero Titles (T)'}
-          subtitle={`Unlocked ${unlockedTitlesCount} / ${HERO_TITLES.length} prestige titles`}
+          title={equippedTitle ? `Title: «${equippedTitle.label}»` : 'Hero Titles & Badges (T)'}
+          subtitle={`Unlocked ${unlockedTitlesCount} / ${HERO_TITLES.length} titles${pinnedBadges.length > 0 ? ` · ${pinnedBadges.length}/3 badges pinned` : ''}`}
           accent={equippedTitle?.color ?? '#f2cc76'}
           lines={[
-            equippedTitle ? `Active Perk: ${equippedTitle.perkLabel}` : 'Equip unlocked titles for tactical perks & collection milestones (5 / 12 / 20 / 28).',
-            equippedTitle ? equippedTitle.requirement : 'Unlock titles through combat, skilling, rebirths & game modes.',
-            unseenTitlesCount > 0 ? `★ ${unseenTitlesCount} new title${unseenTitlesCount === 1 ? '' : 's'} unlocked!` : 'Click or press T to browse & equip.',
+            equippedTitle ? `Active Perk: ${equippedTitle.perkLabel}` : 'Equip unlocked titles & pin up to 3 badges from Skill Milestones & prestige feats.',
+            ...(pinnedBadges.length > 0 ? [`Pinned Badges: ${pinnedBadges.map((b) => `${b.icon} ${b.label}`).join(' · ')}`] : []),
+            unseenTitlesCount > 0 ? `★ ${unseenTitlesCount} new unlock${unseenTitlesCount === 1 ? '' : 's'}!` : 'Click or press T to browse Titles & Badges.',
           ]}
         >
           <button
@@ -219,15 +259,38 @@ export const TitleBar: React.FC = React.memo(() => {
               color: equippedTitle ? equippedTitle.color : 'var(--text-main)',
               fontWeight: equippedTitle ? 700 : 600,
               position: 'relative',
-              maxWidth: 195,
+              maxWidth: 245,
             }}
-            aria-label="Open Hero Titles"
+            aria-label="Open Hero Titles and Badges"
           >
             <Award size={14} style={{ flexShrink: 0 }} />
             <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               {equippedTitle ? `«${equippedTitle.label}»` : 'Titles'}
             </span>
-            {!equippedTitle && (
+            {pinnedBadges.length > 0 && (
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2, flexShrink: 0 }}>
+                {pinnedBadges.map((b) => (
+                  <span
+                    key={b.id}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      width: 17,
+                      height: 17,
+                      borderRadius: 4,
+                      fontSize: 10.5,
+                      border: `1px solid ${b.color}99`,
+                      background: `${b.color}24`,
+                      color: b.color,
+                    }}
+                  >
+                    {b.icon}
+                  </span>
+                ))}
+              </span>
+            )}
+            {!equippedTitle && pinnedBadges.length === 0 && (
               <span className="badge tabular badge-gold" style={{ fontSize: 10.5, padding: '1px 5px', flexShrink: 0 }}>
                 {unlockedTitlesCount}/{HERO_TITLES.length}
               </span>
@@ -297,20 +360,34 @@ export const TitleBar: React.FC = React.memo(() => {
             </span>
           </button>
         </Tooltip>
+        {isFeatureUnlocked(gameState, 'rebirth') && (
         <Tooltip
           title="Altar of Rebirth"
           subtitle={
             rebirthCheck.ready
               ? 'READY TO ASCEND!'
-              : `Rebirth Tier R${rebirthCount} · ${rebirthShards} Shards`
+              : `Rebirth Tier R${rebirthCount} · ${rebirthShards.toLocaleString()} Shards`
           }
           accent="#c4a4fa"
           lines={[
-            rebirthCheck.ready
-              ? 'All skills maxed and all quests claimed — click to ascend for permanent Shards & multipliers!'
-              : rebirthCheck.reason,
-            'Keeps Pets, House Rep, Hunting Store, Rebirth Talents & Shards permanently.',
+            {
+              text: `Progress: Skills Lv 100 (${rebirthCheck.maxSkillsCount}/${rebirthCheck.totalSkillsCount}) · Quests (${rebirthCheck.questsDone}/${rebirthCheck.questsTotal})`,
+              color: rebirthCheck.ready ? '#6ef0b4' : '#f2cc76',
+            },
+            {
+              text: `Projected Ascend: +${rebirthDetails.projectedShards.toLocaleString()} Shards · +18% XP, +15% Gold, +10% Drop, +4% DMG, +5% Double / tier`,
+              color: '#c4a4fa',
+            },
+            `✓ Gear: ∞ Eternal & ❖ Pinnacle Gear (+ Forge ranks · ${rebirthDetails.eternalsKept} owned) & Slot Empowering`,
+            '✓ Companions & Titles: Pets, Bond, Incubator & Awakened Pets · Hero Titles & Records · Style Perks',
+            '✓ Stores & Currencies: Gold & Hunting Shop · Sovereign Seals & Vault · Artisan Threads · Talents & Shards',
+            '✓ World & Log: Factions & Rep · Bank Tabs · Achievements, Challenges & Collection Log · Checkpoints · Appearance',
+            {
+              text: '↺ Resets: 22 skill levels (or R5+ headstart), regular Gold & non-Eternal items — restarts with Care Package.',
+              color: '#f28b97',
+            },
           ]}
+          footer={rebirthCheck.ready ? 'Click to open Altar of Rebirth and ascend!' : 'Click to view Rebirth Altar & R1–R20 milestones.'}
         >
           <button
             type="button"
@@ -342,10 +419,22 @@ export const TitleBar: React.FC = React.memo(() => {
             )}
           </button>
         </Tooltip>
+        )}
         <Tooltip
-          title="UI Size / Scale"
-          subtitle={`Current scale: ${Math.round(curScale * 100)}%`}
-          lines={['Use − / + to shrink or enlarge all text, icons, sidebars, and buttons.']}
+          title={autoFitUi ? 'UI Size (Auto-Fit Active)' : 'UI Size / Scale'}
+          subtitle={
+            autoFitUi
+              ? `Effective: ${Math.round(effectiveScale * 100)}% (offset ${Math.round(curScale * 100)}%)`
+              : `Current scale: ${Math.round(curScale * 100)}%`
+          }
+          lines={
+            autoFitUi
+              ? [
+                  'Automatically fits the UI to your window size (base 1440×900).',
+                  'Use − / + to adjust your fine zoom offset. Toggle Auto-Fit in Settings.',
+                ]
+              : ['Use − / + to shrink or enlarge all text, icons, sidebars, and buttons.']
+          }
         >
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
             <button
@@ -362,10 +451,10 @@ export const TitleBar: React.FC = React.memo(() => {
               type="button"
               className="titlebar-btn tabular"
               onClick={() => updateSettings({ uiScale: 1 })}
-              aria-label="Reset UI size to 100%"
+              aria-label="Reset UI size offset to 100%"
               style={{ padding: '5px 7px' }}
             >
-              {Math.round(curScale * 100)}%
+              {autoFitUi ? `Auto ${Math.round(effectiveScale * 100)}%` : `${Math.round(curScale * 100)}%`}
             </button>
             <button
               type="button"
@@ -413,37 +502,115 @@ export const TitleBar: React.FC = React.memo(() => {
           <Save size={14} />
           <span className="tabular">{secsAgo < 5 ? 'Saved' : `Saved ${secsAgo}s`}</span>
         </button>
-        <Tooltip
-          title={musicEnabled ? `Now Playing: ${MUSIC_TRACKS_BY_ID[musicTrackId]?.name ?? 'Thornkeep Hearth'}` : 'Music Muted'}
-          subtitle={MUSIC_TRACKS_BY_ID[musicTrackId]?.moodLabel}
-          lines={[
-            `Mode: ${musicPlayMode === 'auto_cycle' ? 'Auto-Cycle (every 3m)' : musicPlayMode === 'auto_zone' ? 'Match Current Zone' : 'Pinned Track'}`,
-            'Click to mute/unmute, or press Next (⏭) to switch tracks.',
-          ]}
-        >
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
-            <button
-              type="button"
-              className="titlebar-btn"
-              onClick={() => updateSettings({ musicEnabled: !musicEnabled })}
-              aria-label="Toggle Ambient Music"
-              style={{ color: musicEnabled ? 'var(--gold-bright)' : undefined }}
+        <div ref={musicPickerRef} style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+          <button
+            type="button"
+            className="titlebar-btn"
+            onClick={() => setShowMusicPicker((v) => !v)}
+            aria-label="Open Music Track Picker"
+            title={musicEnabled ? `Now Playing: ${MUSIC_TRACKS_BY_ID[musicTrackId]?.name ?? 'Thornkeep Hearth'} — click to choose track` : 'Music Muted — click to open player'}
+            style={{ color: musicEnabled ? 'var(--gold-bright)' : undefined }}
+          >
+            <Music size={15} />
+            <span>{musicEnabled ? MUSIC_TRACKS_BY_ID[musicTrackId]?.shortName ?? 'Music' : 'Muted'}</span>
+          </button>
+          <button
+            type="button"
+            className="titlebar-btn"
+            onClick={cycleNextMusicTrack}
+            aria-label="Next music track"
+            title="Skip to next music track"
+            style={{ padding: '5px 6px' }}
+          >
+            <SkipForward size={13} />
+          </button>
+          {showMusicPicker && (
+            <div
+              className="panel"
+              style={{
+                position: 'absolute',
+                right: 0,
+                top: '100%',
+                marginTop: 6,
+                zIndex: 220,
+                width: 280,
+                padding: '10px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+                boxShadow: '0 14px 38px rgba(0,0,0,0.72)',
+              }}
             >
-              <Music size={15} />
-              <span>{musicEnabled ? MUSIC_TRACKS_BY_ID[musicTrackId]?.shortName ?? 'Music' : 'Muted'}</span>
-            </button>
-            <button
-              type="button"
-              className="titlebar-btn"
-              onClick={cycleNextMusicTrack}
-              aria-label="Next music track"
-              title="Skip to next music track"
-              style={{ padding: '5px 6px' }}
-            >
-              <SkipForward size={13} />
-            </button>
-          </div>
-        </Tooltip>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                <strong style={{ fontSize: 12, color: 'var(--gold-bright)' }}>Soundtrack ({MUSIC_TRACKS.length} Tracks)</strong>
+                <div style={{ display: 'flex', gap: 4 }}>
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${musicEnabled ? 'btn-emerald' : 'btn-crimson'}`}
+                    style={{ fontSize: 10.5, padding: '2px 7px' }}
+                    onClick={() => updateSettings({ musicEnabled: !musicEnabled })}
+                  >
+                    {musicEnabled ? 'ON' : 'Muted'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    style={{ fontSize: 10.5, padding: '2px 6px' }}
+                    onClick={() => setShowMusicPicker(false)}
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 4 }}>
+                {([
+                  ['auto_cycle', 'Cycle'],
+                  ['shuffle', 'Shuffle'],
+                  ['auto_zone', 'Zone'],
+                  ['pinned', 'Pin'],
+                ] as Array<[MusicPlayMode, string]>).map(([modeId, lbl]) => (
+                  <button
+                    key={modeId}
+                    type="button"
+                    className={`btn btn-sm ${(musicPlayMode ?? 'auto_cycle') === modeId ? 'btn-gold' : ''}`}
+                    style={{ fontSize: 10.5, padding: '3px 4px', justifyContent: 'center' }}
+                    onClick={() => updateSettings({ musicPlayMode: modeId })}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+              <div style={{ maxHeight: 260, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 3 }}>
+                {MUSIC_TRACKS.map((tr) => {
+                  const isActive = musicTrackId === tr.id && musicEnabled;
+                  return (
+                    <button
+                      key={tr.id}
+                      type="button"
+                      className={`btn btn-sm ${isActive ? 'btn-gold' : ''}`}
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'flex-start',
+                        padding: '5px 8px',
+                        textAlign: 'left',
+                        width: '100%',
+                        gap: 1,
+                      }}
+                      onClick={() => updateSettings({ musicTrackId: tr.id, musicEnabled: true })}
+                    >
+                      <span style={{ fontSize: 12, fontWeight: 700, display: 'flex', justifyContent: 'space-between', width: '100%' }}>
+                        <span>{tr.name}</span>
+                        <span style={{ fontSize: 10, opacity: 0.72, textTransform: 'uppercase' }}>{tr.pattern}</span>
+                      </span>
+                      <span style={{ fontSize: 10, opacity: 0.78 }}>{tr.moodLabel}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
         <button
           type="button"
           className="titlebar-btn"

@@ -469,3 +469,21 @@ if (args.faces) {
     kind: 'faces',
   });
 }
+if (args['extra-heads']) {
+  processSheet({
+    file: args['extra-heads'],
+    cols: 4,
+    rows: 2,
+    names: ['valkyrie', 'crown', 'plague_mask', 'assassin_mask', 'm_berserker', 'f_silver_mystic', 'm_nomad', 'm_dwarf_elder'],
+    kind: 'helms',
+  });
+}
+if (args['extra-bodies']) {
+  processSheet({
+    file: args['extra-bodies'],
+    cols: 2,
+    rows: 2,
+    names: ['m_paladin', 'f_paladin', 'm_assassin', 'f_assassin'],
+    kind: 'body-extra',
+  });
+}

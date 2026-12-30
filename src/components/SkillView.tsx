@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useMemo, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Award, BookOpen, Flame, Heart, TreePine, Zap } from 'lucide-react';
 import { findSourceSkillForItem, getActionsForSkill } from '../data/actions';
 import { ALL_ITEMS, canBeShiny, getPrimaryItemTag, ITEM_TAG_META, ITEMS } from '../data/items';
@@ -13,7 +13,7 @@ import {
 } from '../data/xp';
 import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../engine/gameStore';
-import { getLoadoutUpgrades, getRareVariantOdds } from '../engine/itemHelpers';
+import { CRAFT_GEAR_SKILLS, findEnemyDropSources, formatEnemyDropSourceLines, getCraftableUpgradeSummary, getLoadoutUpgrades, getRareVariantOdds } from '../engine/itemHelpers';
 import {
   ARTISAN_SKILL_IDS,
   BONFIRE_MAX_DURATION_MS,
@@ -50,6 +50,10 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
     equipFood,
     manualEat,
     togglePrayer,
+    saveBlessingPreset,
+    applyBlessingPreset,
+    toggleAutoSwitchBlessings,
+    focusCombatEnemy,
     toggleAutoEquipSkillingGear,
   } = useGameStore(
     useShallow((s) => ({
@@ -63,14 +67,23 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
       equipFood: s.equipFood,
       manualEat: s.manualEat,
       togglePrayer: s.togglePrayer,
+      saveBlessingPreset: s.saveBlessingPreset,
+      applyBlessingPreset: s.applyBlessingPreset,
+      toggleAutoSwitchBlessings: s.toggleAutoSwitchBlessings,
+      focusCombatEnemy: s.focusCombatEnemy,
       toggleAutoEquipSkillingGear: s.toggleAutoEquipSkillingGear,
     })),
   );
   const [category, setCategory] = useState<string>('All');
   const [craftableOnly, setCraftableOnly] = useState(false);
+  const [upgradesOnly, setUpgradesOnly] = useState(false);
   const [hideLocked, setHideLocked] = useState(false);
   const [showWiki, setShowWiki] = useState(false);
   const [showToolSwap, setShowToolSwap] = useState(false);
+
+  useEffect(() => {
+    setUpgradesOnly(false);
+  }, [skillId]);
 
   const mods = getCachedUiModifiers(state);
   const def = SKILLS[skillId];
@@ -107,17 +120,26 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
   const hasInputs = useMemo(() => actions.some((a) => a.inputs && a.inputs.length > 0), [actions]);
   const activeCat = categories.includes(category) ? category : 'All';
 
+  const isCraftGearSkill = CRAFT_GEAR_SKILLS.has(skillId);
+  const craftUpgradeSummary = useMemo(
+    () => getCraftableUpgradeSummary(state, skillId),
+    [state, skillId],
+  );
+
   const visibleActions = useMemo(() => {
     return actions.filter((act) => {
       if (activeCat !== 'All' && act.category !== activeCat) return false;
       if (hideLocked && s.level < act.levelReq) return false;
+      if (upgradesOnly && isCraftGearSkill && !craftUpgradeSummary.evalByActionId[act.id]?.isUpgrade) {
+        return false;
+      }
       if (craftableOnly && act.inputs && act.inputs.length > 0) {
         const enoughAll = act.inputs.every((inp) => getOwnedQty(state, inp.itemId) >= inp.qty);
         if (!enoughAll) return false;
       }
       return true;
     });
-  }, [actions, activeCat, hideLocked, craftableOnly, s.level, state.bank, state.inventory]);
+  }, [actions, activeCat, hideLocked, craftableOnly, upgradesOnly, isCraftGearSkill, craftUpgradeSummary, s.level, state.bank, state.inventory]);
 
   return (
     <div>
@@ -212,7 +234,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
                   lines={[
                     1 + (state.qolUpgrades.qol_equip_sets ?? 0) >= 5
                       ? 'Automatically equips the matching Skilling Outfit & best utility gear into Loadout #5 and activates it when you start a skill.'
-                      : 'Unlock all 4 ranks of Armory Loadouts in the Upgrade Shop to enable Loadout #5 auto-equipping.',
+                      : 'Unlock all 4 ranks of Armory Loadouts in the Shop to enable Loadout #5 auto-equipping.',
                   ]}
                 >
                   <button
@@ -353,6 +375,35 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
         <span style={{ fontSize: 12, fontWeight: 700, color: '#5ce09d', marginRight: 4 }}>
           Skilling Blessings ({state.activePrayers.length}/{getMaxActivePrayers(state)} active · {Math.floor(state.prayerPoints)}/{mods.maxPrayer} pts):
         </span>
+        <div style={{ display: 'inline-flex', gap: 4, marginLeft: 'auto', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className={`btn btn-sm ${state.autoSwitchBlessingsEnabled !== false ? 'btn-emerald' : ''}`}
+            style={{ fontSize: 10.5, padding: '2px 6px' }}
+            onClick={toggleAutoSwitchBlessings}
+            title="Auto-switch to your Skilling preset and turn off Combat vows when training"
+          >
+            Auto: {state.autoSwitchBlessingsEnabled !== false ? 'ON' : 'OFF'}
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            style={{ fontSize: 10.5, padding: '2px 6px' }}
+            onClick={() => saveBlessingPreset('skilling')}
+            title="Save active skilling vows to your Skilling preset"
+          >
+            Save Preset
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            style={{ fontSize: 10.5, padding: '2px 6px' }}
+            onClick={() => applyBlessingPreset('skilling')}
+            title="Apply your Skilling blessing preset"
+          >
+            Apply
+          </button>
+        </div>
         {PRAYERS.filter((p) => p.category === 'skilling').map((pr) => {
           const active = state.activePrayers.includes(pr.id);
           const locked = state.skills.prayer.level < pr.levelReq;
@@ -483,24 +534,43 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
       {/* Category & Usability Filter Toolbar */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
         <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-          {categories.map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              className={`tab-btn ${activeCat === cat ? 'active' : ''}`}
-              style={{
-                padding: '4px 10px',
-                fontSize: 13,
-                borderColor: cat === 'Smelting' && activeCat !== cat ? 'rgba(240,124,46,0.45)' : undefined,
-              }}
-              onClick={() => setCategory(cat)}
-            >
-              {cat === 'Smelting' ? '🔥 Smelting' : cat}
-            </button>
-          ))}
+          {categories.map((cat) => {
+            const catHasUpgrade = isCraftGearSkill && (cat === 'All' ? craftUpgradeSummary.count > 0 : craftUpgradeSummary.categories.has(cat));
+            return (
+              <button
+                key={cat}
+                type="button"
+                className={`tab-btn ${activeCat === cat ? 'active' : ''}`}
+                style={{
+                  padding: '4px 10px',
+                  fontSize: 13,
+                  borderColor: cat === 'Smelting' && activeCat !== cat
+                    ? 'rgba(240,124,46,0.45)'
+                    : catHasUpgrade && activeCat !== cat
+                      ? 'rgba(92,224,157,0.5)'
+                      : undefined,
+                }}
+                onClick={() => setCategory(cat)}
+                title={catHasUpgrade ? 'Contains craftable gear upgrade(s) ready with your current materials!' : undefined}
+              >
+                {cat === 'Smelting' ? '🔥 Smelting' : cat}
+                {catHasUpgrade && <span style={{ color: '#5ce09d', marginLeft: 4, fontWeight: 900 }}>▲</span>}
+              </button>
+            );
+          })}
         </div>
 
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          {isCraftGearSkill && (
+            <button
+              type="button"
+              className={`btn btn-sm ${upgradesOnly ? 'btn-emerald' : ''}`}
+              onClick={() => setUpgradesOnly((v) => !v)}
+              title="Show only craftable gear that improves over what you currently have equipped"
+            >
+              ▲ Upgrades Only{craftUpgradeSummary.count > 0 ? ` (${craftUpgradeSummary.count})` : ''} {upgradesOnly ? '✓' : ''}
+            </button>
+          )}
           {hasInputs && (
             <button
               type="button"
@@ -562,7 +632,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
                 lines={[
                   mods.autoEatTier > 0
                     ? `Auto-Heal threshold: ${safety.autoEatThresholdHp} HP (${Math.round(mods.autoEatThresholdPct * 100)}%)`
-                    : 'Buy Auto-Heal Mastery in the Upgrade Shop to auto-eat when caught.',
+                    : 'Buy Auto-Heal Mastery in the Shop to auto-eat when caught.',
                   safety.hasFood
                     ? `Equipped food: ${ITEMS[state.equippedFoodId!]?.name} (×${getOwnedQty(state, state.equippedFoodId!)})`
                     : 'No food equipped — equip food to prevent knockouts.',
@@ -588,7 +658,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
                 }}
                 title={
                   mods.autoEatTier <= 0
-                    ? 'Auto-Heal Mastery is locked — click to open the Upgrade Shop'
+                    ? 'Auto-Heal Mastery is locked — click to open the Shop'
                     : 'Toggle automatic food eating when HP drops below threshold during Heisting'
                 }
               >
@@ -648,9 +718,20 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
                 : 0;
             const respawnMs = state.miningOreRespawnMs[act.id] ?? 0;
             const oreHp = act.veinMaxHp ? state.miningOreHp[act.id] ?? act.veinMaxHp : null;
+            const craftEval = isCraftGearSkill ? craftUpgradeSummary.evalByActionId[act.id] : undefined;
 
             return (
-              <div key={act.id} className={`card ${isActive || isSecondary ? 'active-card' : ''}`} style={{ opacity: unlocked ? 1 : 0.58 }}>
+              <div
+                key={act.id}
+                className={`card ${isActive || isSecondary ? 'active-card' : ''}`}
+                style={{
+                  opacity: unlocked ? 1 : 0.58,
+                  borderColor:
+                    craftEval?.isUpgrade && !isActive && !isSecondary
+                      ? 'rgba(92,224,157,0.58)'
+                      : undefined,
+                }}
+              >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   <div style={{ width: 46, height: 46, borderRadius: 8, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid var(--border-muted)', flexShrink: 0 }}>
                     <Sprite spriteKey={act.spriteKey} filter={act.spriteFilter} size={36} />
@@ -677,6 +758,34 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
                           <span className="badge tabular" style={{ fontSize: 10.5, padding: '1px 5px', background: 'rgba(255,255,255,0.06)', color: outOwned > 0 ? '#7ceab0' : 'var(--text-muted)' }}>
                             Owned: {formatNumber(outOwned)}
                           </span>
+                          {craftEval?.isUpgrade && (
+                            <Tooltip
+                              title={`▲ Upgrade vs ${craftEval.targetSetLabel}`}
+                              accent="#5ce09d"
+                              lines={craftEval.comparisonLines}
+                            >
+                              <span
+                                className="badge badge-safe"
+                                style={{ fontSize: 10.5, padding: '1px 6px', fontWeight: 800, cursor: 'help' }}
+                              >
+                                ▲ UPGRADE
+                              </span>
+                            </Tooltip>
+                          )}
+                          {craftEval && craftEval.isEquippable && !craftEval.isUpgrade && craftEval.comparisonLines.length > 0 && (
+                            <Tooltip
+                              title={`Compare vs ${craftEval.targetSetLabel}`}
+                              accent="#9aa7bd"
+                              lines={craftEval.comparisonLines}
+                            >
+                              <span
+                                className="badge"
+                                style={{ fontSize: 10, padding: '1px 5px', cursor: 'help', color: 'var(--text-dim)' }}
+                              >
+                                Compare
+                              </span>
+                            </Tooltip>
+                          )}
                           {primaryTag && (
                             <span className={`equip-tag-badge tag-${primaryTag}`}>
                               {ITEM_TAG_META[primaryTag].label}
@@ -803,26 +912,49 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
                       const have = getOwnedQty(state, inp.itemId);
                       const enough = have >= inp.qty;
                       const srcSkill = findSourceSkillForItem(inp.itemId);
-                      return (
+                      const enemyDrops = findEnemyDropSources(inp.itemId);
+                      const topEnemy = enemyDrops[0];
+                      const clickable = Boolean(srcSkill || topEnemy);
+                      const tipLines = [
+                        ...(srcSkill ? [`Skill source: ${SKILLS[srcSkill].name} (click to jump)`] : []),
+                        ...formatEnemyDropSourceLines(inp.itemId, 3),
+                      ];
+                      const chip = (
                         <button
-                          key={inp.itemId}
                           type="button"
                           className="ingredient-chip-btn"
-                          onClick={() => srcSkill && setView(srcSkill)}
+                          onClick={() => {
+                            if (srcSkill) setView(srcSkill);
+                            else if (topEnemy) {
+                              focusCombatEnemy({
+                                zoneId: topEnemy.zoneId,
+                                monsterId: topEnemy.monsterId,
+                                bossId: topEnemy.bossId,
+                              });
+                            }
+                          }}
                           style={{
                             background: enough ? 'rgba(52,194,125,0.12)' : 'rgba(207,68,85,0.14)',
                             border: `1px solid ${enough ? 'rgba(52,194,125,0.35)' : 'rgba(207,68,85,0.4)'}`,
-                            cursor: srcSkill ? 'pointer' : 'default',
+                            cursor: clickable ? 'pointer' : 'default',
                           }}
-                          title={
-                            srcSkill
-                              ? `${item?.name ?? inp.itemId} — Click to go to ${SKILLS[srcSkill].name}`
-                              : item?.name ?? inp.itemId
-                          }
                         >
                           <Sprite spriteKey={item?.spriteKey ?? 'item_ore'} filter={item?.spriteFilter} size={14} />
                           <span className="tabular">{inp.qty} ({formatNumber(have)})</span>
                         </button>
+                      );
+                      return tipLines.length > 0 ? (
+                        <Tooltip
+                          key={inp.itemId}
+                          title={item?.name ?? inp.itemId}
+                          subtitle={`Owned: ${formatNumber(have)} / Need: ${inp.qty}`}
+                          accent={enough ? '#5ce09d' : '#ff8a96'}
+                          lines={tipLines}
+                        >
+                          {chip}
+                        </Tooltip>
+                      ) : (
+                        <React.Fragment key={inp.itemId}>{chip}</React.Fragment>
                       );
                     })}
                   </div>

@@ -174,7 +174,7 @@ export const SkillWikiModal: React.FC<SkillWikiModalProps> = ({ skillId, onClose
               <Sparkles size={13} /> Best Shop Upgrades, House &amp; Potions
             </h4>
             <button type="button" className="btn btn-sm btn-gold" onClick={() => { onClose(); setView('shop'); }}>
-              Open Upgrade Shop
+              Open Shop
             </button>
           </div>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', fontSize: 12 }}>

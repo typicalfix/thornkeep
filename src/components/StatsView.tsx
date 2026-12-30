@@ -3,6 +3,7 @@ import { Award, BarChart3, Shield, Sparkles, Swords, Trophy, Zap } from 'lucide-
 import { useShallow } from 'zustand/react/shallow';
 import { getWorldTierDef, WORLD_BOSSES } from '../data/combat';
 import { getGameModeBadge } from '../data/gameModes';
+import { getPinnedBadges, HERO_BADGES, isBadgeUnlocked } from '../data/badges';
 import { getEquippedTitle, getUnlockedTitles, HERO_TITLES } from '../data/titles';
 import { formatDuration, formatNumber } from '../data/xp';
 import {
@@ -149,14 +150,24 @@ export const StatsView: React.FC = () => {
                     «{equippedTitle.label}»
                   </span>
                 )}
+                {getPinnedBadges(state).map((b) => (
+                  <span
+                    key={b.id}
+                    className="badge"
+                    title={b.requirement}
+                    style={{ fontSize: 10.5, color: b.color, borderColor: `${b.color}88`, background: `${b.color}1e` }}
+                  >
+                    {b.icon} {b.label}
+                  </span>
+                ))}
               </div>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                 <button
                   type="button"
                   className="btn btn-sm btn-gold"
-                  onClick={() => setShowTitlesModal(true)}
+                  onClick={() => setShowTitlesModal(true, 'badges')}
                 >
-                  <Award size={13} /> Change Title ({unlockedTitles.length}/{HERO_TITLES.length})
+                  <Award size={13} /> Titles &amp; Badges ({unlockedTitles.length}/{HERO_TITLES.length})
                 </button>
                 <span
                   className="badge"
@@ -418,6 +429,49 @@ export const StatsView: React.FC = () => {
               <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>{row.note}</div>
             </div>
           ))}
+        </div>
+      </div>
+
+      {/* Skill Level Milestones Breakdown Card */}
+      <div className="panel">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Award size={18} color="var(--gold-bright)" />
+            <h3 style={{ margin: 0, color: 'var(--gold-bright)' }}>Skill Level Milestones</h3>
+          </div>
+          <button type="button" className="btn btn-sm" onClick={() => setShowTitlesModal(true, 'badges')}>
+            Manage Badges
+          </button>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))', gap: 8 }}>
+          {HERO_BADGES.filter((b) => b.isSkillMilestone).map((b) => {
+            const done = isBadgeUnlocked(state, b);
+            const prog = b.progress?.(state);
+            return (
+              <div
+                key={b.id}
+                className="card"
+                style={{
+                  padding: '8px 10px',
+                  borderColor: done ? `${b.color}88` : undefined,
+                  background: done ? `${b.color}14` : undefined,
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, fontWeight: 700, color: done ? b.color : 'var(--text-main)' }}>
+                  <span>{b.icon} {b.label} ({b.shortLabel})</span>
+                  <span className="tabular">{done ? '✓' : prog ? `${prog.current}/${prog.target}` : ''}</span>
+                </div>
+                {prog && !done && (
+                  <div style={{ fontSize: 10.5, color: 'var(--text-muted)', marginTop: 2 }}>{prog.detail}</div>
+                )}
+                {b.perkLabel && (
+                  <div style={{ fontSize: 10.5, color: done ? '#7ceab0' : 'var(--text-dim)', marginTop: 3 }}>
+                    ✦ {b.perkLabel}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       </div>
 

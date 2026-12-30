@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpDown,
   Bookmark,
@@ -23,6 +23,7 @@ import {
   getBankTabIcon,
   getOrderedBankTabItemIds,
 } from '../data/bankTabRules';
+import { getPinnedBadges } from '../data/badges';
 import {
   ARMOR_SETS,
   EQUIPMENT_TAG_META,
@@ -235,6 +236,25 @@ export const BankView: React.FC = () => {
   const [renameDraft, setRenameDraft] = useState('');
   const [showTagPicker, setShowTagPicker] = useState(false);
   const [showAutoSlots, setShowAutoSlots] = useState(false);
+  const autoSlotsRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!showAutoSlots) return;
+    const onDown = (e: MouseEvent) => {
+      if (autoSlotsRef.current && !autoSlotsRef.current.contains(e.target as Node)) {
+        setShowAutoSlots(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowAutoSlots(false);
+    };
+    window.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [showAutoSlots]);
 
   // Local Bank loadout editor index — changing gear or browsing sets in Bank NEVER changes the active combat loadout!
   const [editingSetIdx, setEditingSetIdx] = useState<EquipmentSetIndex>(state.activeEquipmentSet);
@@ -480,7 +500,7 @@ export const BankView: React.FC = () => {
                   }}
                   title={
                     meta.idx >= maxSets
-                      ? 'Unlock extra sets in the Upgrade Shop'
+                      ? 'Unlock extra sets in the Shop'
                       : `Inspect & edit Set #${meta.idx + 1} (${meta.label})${upCnt > 0 ? ` · ${upCnt} upgrade(s) owned!` : ''} — does not change active combat loadout`
                   }
                 >
@@ -516,7 +536,7 @@ export const BankView: React.FC = () => {
           </div>
           <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', alignItems: 'center' }}>
             <select
-              value={state.settings.loadoutPriorities?.[safeEditingIdx] ?? 'balanced'}
+              value={state.settings.loadoutPriorities?.[safeEditingIdx] ?? (safeEditingIdx === 4 ? 'active_skill' : 'balanced')}
               onChange={(e) => {
                 const nextPriority = e.target.value as LoadoutStatPriority;
                 updateSettings({
@@ -576,71 +596,103 @@ export const BankView: React.FC = () => {
               </button>
             )}
             {(state.qolUpgrades.qol_auto_equip_best ?? 0) >= 1 && (
-              <>
-                <button
-                  type="button"
-                  className={`btn btn-sm ${state.autoEquipBestGearEnabled !== false ? 'btn-violet' : ''}`}
-                  style={{ padding: '2px 8px', fontSize: 11.5 }}
-                  onClick={toggleAutoEquipBestGear}
-                >
-                  Auto-Equip: {state.autoEquipBestGearEnabled !== false ? 'ON' : 'OFF'}
-                </button>
-                <div style={{ position: 'relative' }}>
+              <button
+                type="button"
+                className={`btn btn-sm ${state.autoEquipBestGearEnabled !== false ? 'btn-violet' : ''}`}
+                style={{ padding: '2px 8px', fontSize: 11.5 }}
+                onClick={toggleAutoEquipBestGear}
+              >
+                Auto-Equip: {state.autoEquipBestGearEnabled !== false ? 'ON' : 'OFF'}
+              </button>
+            )}
+            <div ref={autoSlotsRef} style={{ position: 'relative' }}>
+              {(() => {
+                const lockedCount = (state.settings.autoEquipExcludedSlots ?? []).filter(
+                  (s) => s !== 'potion' && (state.autoEquipBestToolUnlocked || !s.startsWith('tool')),
+                ).length;
+                return (
                   <button
                     type="button"
                     className={`btn btn-sm ${showAutoSlots ? 'btn-gold' : ''}`}
                     style={{ padding: '2px 8px', fontSize: 11.5 }}
                     onClick={() => setShowAutoSlots((v) => !v)}
-                    title="Choose which equipment slots Armory Attendant is allowed to auto-swap"
+                    title="Configure slot locks & Eternal/Pinnacle protection for both Equip Best and Auto-Equip"
                   >
-                    <SlidersHorizontal size={11} /> Auto-Slots
+                    <SlidersHorizontal size={11} /> Auto-Slots{lockedCount > 0 ? ` (${lockedCount})` : ''}
                   </button>
-                  {showAutoSlots && (
-                    <div
-                      className="panel"
-                      style={{
-                        position: 'absolute',
-                        right: 0,
-                        top: '100%',
-                        marginTop: 4,
-                        zIndex: 140,
-                        minWidth: 195,
-                        padding: '8px 10px',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 5,
-                        boxShadow: '0 10px 30px rgba(0,0,0,0.65)',
-                      }}
-                    >
-                      <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--gold-bright)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span>Auto-Equip Slots</span>
-                        <button type="button" className="btn btn-sm" style={{ padding: '1px 5px', fontSize: 10.5 }} onClick={() => setShowAutoSlots(false)}>
-                          <X size={10} />
-                        </button>
-                      </div>
-                      {[...EQUIP_SLOTS, ...TOOL_SLOTS].filter((s) => s.key !== 'potion').map(({ key, label }) => {
-                        const excluded = (state.settings.autoEquipExcludedSlots ?? []).includes(key);
-                        return (
-                          <label key={key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, cursor: 'pointer' }}>
-                            <span style={{ color: excluded ? 'var(--text-muted)' : 'var(--text-main)' }}>{label}</span>
-                            <input
-                              type="checkbox"
-                              checked={!excluded}
-                              onChange={(e) => {
-                                const cur = new Set(state.settings.autoEquipExcludedSlots ?? []);
-                                if (e.target.checked) cur.delete(key);
-                                else cur.add(key);
-                                updateSettings({ autoEquipExcludedSlots: Array.from(cur) });
-                              }}
-                            />
-                          </label>
-                        );
-                      })}
-                    </div>
-                  )}
+                );
+              })()}
+              {showAutoSlots && (
+                <div
+                  className="panel"
+                  style={{
+                    position: 'absolute',
+                    right: 0,
+                    top: '100%',
+                    marginTop: 4,
+                    zIndex: 140,
+                    minWidth: 225,
+                    padding: '8px 10px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 5,
+                    boxShadow: '0 10px 30px rgba(0,0,0,0.65)',
+                  }}
+                >
+                  <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--gold-bright)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span>Auto-Equip &amp; Slot Locks</span>
+                    <button type="button" className="btn btn-sm" style={{ padding: '1px 5px', fontSize: 10.5 }} onClick={() => setShowAutoSlots(false)}>
+                      <X size={10} />
+                    </button>
+                  </div>
+                  <label
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'flex-start',
+                      gap: 8,
+                      fontSize: 12,
+                      cursor: 'pointer',
+                      paddingBottom: 6,
+                      marginBottom: 2,
+                      borderBottom: '1px solid var(--border-subtle, rgba(255,255,255,0.1))',
+                    }}
+                    title="Prevents both Auto-Equip and Manual Equip Best from replacing worn Eternal or Pinnacle gear with non-Eternal/non-Pinnacle items."
+                  >
+                    <span style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.25 }}>
+                      <span style={{ color: 'var(--gold-bright)', fontWeight: 600 }}>Protect Eternal / Pinnacle</span>
+                      <span style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>Applies to Auto &amp; Manual Equip Best</span>
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={state.settings.protectEternalPinnacle !== false}
+                      onChange={(e) => updateSettings({ protectEternalPinnacle: e.target.checked })}
+                      style={{ marginTop: 2 }}
+                    />
+                  </label>
+                  {[...EQUIP_SLOTS, ...(state.autoEquipBestToolUnlocked ? TOOL_SLOTS : [])]
+                    .filter((s) => s.key !== 'potion')
+                    .map(({ key, label }) => {
+                      const excluded = (state.settings.autoEquipExcludedSlots ?? []).includes(key);
+                      return (
+                        <label key={key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, cursor: 'pointer' }}>
+                          <span style={{ color: excluded ? 'var(--text-muted)' : 'var(--text-main)' }}>{label}</span>
+                          <input
+                            type="checkbox"
+                            checked={!excluded}
+                            onChange={(e) => {
+                              const cur = new Set(state.settings.autoEquipExcludedSlots ?? []);
+                              if (e.target.checked) cur.delete(key);
+                              else cur.add(key);
+                              updateSettings({ autoEquipExcludedSlots: Array.from(cur) });
+                            }}
+                          />
+                        </label>
+                      );
+                    })}
                 </div>
-              </>
-            )}
+              )}
+            </div>
           </div>
         </div>
 
@@ -651,7 +703,29 @@ export const BankView: React.FC = () => {
             style={{ width: 64, height: 64, borderRadius: 10, objectFit: 'cover', border: '1px solid var(--border-gold)', flexShrink: 0 }}
           />
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontWeight: 800, color: 'var(--gold-bright)', fontSize: 15 }}>{state.characterName}</div>
+            <div style={{ fontWeight: 800, color: 'var(--gold-bright)', fontSize: 15, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <span>{state.characterName}</span>
+              {getPinnedBadges(state).map((b) => (
+                <span
+                  key={b.id}
+                  title={`${b.label}: ${b.requirement}${b.perkLabel ? ` (${b.perkLabel})` : ''}`}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 3,
+                    fontSize: 10.5,
+                    fontWeight: 700,
+                    padding: '1px 5px',
+                    borderRadius: 5,
+                    border: `1px solid ${b.color}99`,
+                    background: `${b.color}22`,
+                    color: b.color,
+                  }}
+                >
+                  {b.icon} {b.shortLabel}
+                </span>
+              ))}
+            </div>
             <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>
               Cb Lv {state.metaCombatLevel} · Total Lv {state.metaTotalLevel}
             </div>
@@ -675,6 +749,7 @@ export const BankView: React.FC = () => {
             const isPicking = pickerSlot === key;
             const upgradeId = editingUpgrades.bySlot[key];
             const upgradeItem = upgradeId ? ITEMS[upgradeId] : null;
+            const isSlotExcluded = (state.settings.autoEquipExcludedSlots ?? []).includes(key);
             return (
               <Tooltip
                 key={key}
@@ -682,6 +757,7 @@ export const BankView: React.FC = () => {
                 lines={[
                   ...(item ? buildItemTooltipLines(item, 1, ref, loadout) : ['Click to browse available gear for this slot.']),
                   ...(upgradeItem ? [{ text: `▲ Upgrade owned: ${upgradeItem.name}`, color: '#6ef0b4' }] : []),
+                  ...(isSlotExcluded ? [{ text: '🔒 Slot locked in Auto-Slots (skipped by Equip Best & Auto-Equip)', color: '#f0b86c' }] : []),
                 ]}
                 footer="Click to choose equipment · Right-click to unequip."
               >
@@ -716,8 +792,9 @@ export const BankView: React.FC = () => {
                   )}
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
-                      <span style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)' }}>
+                      <span style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
                         {label}
+                        {isSlotExcluded && <Lock size={10} style={{ color: '#f0b86c' }} aria-label="Slot locked in Auto-Slots" />}
                       </span>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
                         {upgradeItem && <span className="upgrade-arrow-badge">▲</span>}
@@ -761,11 +838,18 @@ export const BankView: React.FC = () => {
               const ref = id ? state.itemRefinement[id] ?? 0 : 0;
               const tierKey = id ? getItemTierKey(id) : null;
               const isPicking = pickerSlot === key;
+              const upgradeId = editingUpgrades.bySlot[key];
+              const upgradeItem = upgradeId ? ITEMS[upgradeId] : null;
+              const isSlotExcluded = (state.settings.autoEquipExcludedSlots ?? []).includes(key);
               return (
                 <Tooltip
                   key={key}
                   title={item ? `${item.name}${ref > 0 ? ` +${ref}` : ''}` : `${label} (Empty)`}
-                  lines={item ? buildItemTooltipLines(item, 1, ref, loadout) : [`Click to equip a ${label}.`]}
+                  lines={[
+                    ...(item ? buildItemTooltipLines(item, 1, ref, loadout) : [`Click to equip a ${label}.`]),
+                    ...(upgradeItem ? [{ text: `▲ Upgrade owned: ${upgradeItem.name}`, color: '#6ef0b4' }] : []),
+                    ...(isSlotExcluded ? [{ text: '🔒 Slot locked in Auto-Slots (skipped by Equip Best & Auto-Equip)', color: '#f0b86c' }] : []),
+                  ]}
                   footer="Click to choose tool · Right-click to unequip."
                 >
                   <button
@@ -798,8 +882,12 @@ export const BankView: React.FC = () => {
                       <div style={{ width: 26, height: 26, borderRadius: 6, background: 'rgba(255,255,255,0.04)', flexShrink: 0 }} />
                     )}
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 10.5, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)' }}>
-                        {label}
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 3 }}>
+                        <span style={{ fontSize: 10.5, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                          {label}
+                          {isSlotExcluded && <Lock size={10} style={{ color: '#f0b86c' }} aria-label="Slot locked in Auto-Slots" />}
+                        </span>
+                        {upgradeItem && <span className="upgrade-arrow-badge">▲</span>}
                       </div>
                       <div style={{ fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: item ? (item.isEternal ? '#7cf6ff' : `var(--rarity-${item.rarity})`) : 'var(--text-muted)' }}>
                         {item ? `${item.isEternal ? '∞ ' : ''}${item.name}` : '—'}
@@ -1061,8 +1149,8 @@ export const BankView: React.FC = () => {
             <h3 style={{ margin: 0, color: 'var(--gold-bright)', fontSize: 18 }}>
               Bank ({totalItems}/{state.maxBankSlots})
             </h3>
-            <button type="button" className="btn btn-sm" onClick={() => setView('forge')} title="Open Upgrade Forge to refine gear up to +20">
-              <Hammer size={12} /> Upgrade Forge
+            <button type="button" className="btn btn-sm" onClick={() => setView('forge')} title="Open Forge to refine gear up to +20">
+              <Hammer size={12} /> Forge
             </button>
           </div>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -1680,7 +1768,7 @@ export const BankView: React.FC = () => {
                     type="button"
                     className="btn btn-sm btn-violet"
                     onClick={() => setView('forge')}
-                    title="Refine & temper this item in Upgrade Forge"
+                    title="Refine & temper this item in Forge"
                   >
                     <Hammer size={12} /> Forge
                   </button>

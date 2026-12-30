@@ -1,15 +1,18 @@
-// Soothing acoustic-inspired Web Audio SFX engine + 6 distinct procedural ambient tracks
+// Soothing acoustic-inspired Web Audio SFX engine + 12 distinct procedural tracks
+// with varied musical patterns (ambient, arpeggio, waltz, ostinato, stealth, march)
 // and 5 switchable notification sound packs. 100% offline, 0 MB asset bloat.
 
 import type { MusicPlayMode, MusicTrackId, NotificationSoundPack } from '../types/game';
 
 export type MusicMood = 'explore' | 'combat' | 'boss';
+export type MusicPattern = 'ambient' | 'arpeggio' | 'waltz' | 'ostinato' | 'stealth' | 'march';
 
 export interface MusicTrackDef {
   id: MusicTrackId;
   name: string;
   shortName: string;
   moodLabel: string;
+  pattern: MusicPattern;
   scale: number[];
   chords: number[][];
   chordIntervalMs: number;
@@ -19,6 +22,8 @@ export interface MusicTrackDef {
   leadOvertone: number;
   drumFreqHz: number;
   drumPeak: number;
+  bassPulse?: boolean;
+  shimmer?: boolean;
 }
 
 export const MUSIC_TRACKS: MusicTrackDef[] = [
@@ -27,6 +32,7 @@ export const MUSIC_TRACKS: MusicTrackDef[] = [
     name: 'Thornkeep Hearth',
     shortName: 'Hearth',
     moodLabel: 'D Dorian · Warm lute & pad',
+    pattern: 'ambient',
     scale: [146.83, 164.81, 174.61, 196.0, 220.0, 246.94, 261.63, 293.66, 329.63, 349.23, 392.0, 440.0, 493.88, 523.25],
     chords: [
       [146.83, 220.0, 261.63, 329.63], // Dm9
@@ -46,7 +52,8 @@ export const MUSIC_TRACKS: MusicTrackDef[] = [
     id: 'woods',
     name: 'Whispering Woods',
     shortName: 'Woods',
-    moodLabel: 'G Lydian · Airy woodland harp',
+    moodLabel: 'G Lydian · Rolling woodland harp',
+    pattern: 'arpeggio',
     scale: [196.0, 220.0, 246.94, 277.18, 293.66, 329.63, 369.99, 392.0, 440.0, 493.88, 554.37, 587.33],
     chords: [
       [196.0, 246.94, 293.66, 369.99], // Gmaj7
@@ -61,12 +68,14 @@ export const MUSIC_TRACKS: MusicTrackDef[] = [
     leadOvertone: 0.08,
     drumFreqHz: 86,
     drumPeak: 0.06,
+    shimmer: true,
   },
   {
     id: 'crypts',
     name: 'Sunken Crypts',
     shortName: 'Crypts',
     moodLabel: 'A Aeolian · Deep cello & hollow bells',
+    pattern: 'ambient',
     scale: [110.0, 123.47, 130.81, 146.83, 164.81, 174.61, 196.0, 220.0, 246.94, 261.63, 293.66, 329.63],
     chords: [
       [110.0, 164.81, 196.0, 246.94],  // Am9
@@ -87,6 +96,7 @@ export const MUSIC_TRACKS: MusicTrackDef[] = [
     name: 'Ashen Forge',
     shortName: 'Forge',
     moodLabel: 'E Phrygian · Ember pulse & anvil chimes',
+    pattern: 'ostinato',
     scale: [164.81, 174.61, 196.0, 220.0, 246.94, 261.63, 293.66, 329.63, 349.23, 392.0, 440.0, 493.88],
     chords: [
       [82.41, 123.47, 164.81, 196.0],  // Em
@@ -95,18 +105,20 @@ export const MUSIC_TRACKS: MusicTrackDef[] = [
       [82.41, 123.47, 164.81, 246.94], // E5
     ],
     chordIntervalMs: 7400,
-    melodyIntervalMs: 1650,
+    melodyIntervalMs: 1450,
     padCutoffHz: 520,
     leadType: 'triangle',
     leadOvertone: 0.16,
     drumFreqHz: 70,
     drumPeak: 0.12,
+    bassPulse: true,
   },
   {
     id: 'frostpeak',
     name: 'Frostpeak Vigil',
     shortName: 'Frost',
     moodLabel: 'C Minor 9 · Glassy celesta shimmer',
+    pattern: 'arpeggio',
     scale: [130.81, 146.83, 155.56, 174.61, 196.0, 207.65, 233.08, 261.63, 293.66, 311.13, 392.0, 466.16],
     chords: [
       [130.81, 196.0, 233.08, 293.66], // Cm9
@@ -115,18 +127,20 @@ export const MUSIC_TRACKS: MusicTrackDef[] = [
       [98.0, 146.83, 196.0, 233.08],   // Gm7
     ],
     chordIntervalMs: 8800,
-    melodyIntervalMs: 1950,
+    melodyIntervalMs: 1750,
     padCutoffHz: 690,
     leadType: 'sine',
     leadOvertone: 0.24,
     drumFreqHz: 74,
     drumPeak: 0.065,
+    shimmer: true,
   },
   {
     id: 'astral',
     name: 'Astral Sanctum',
     shortName: 'Astral',
     moodLabel: 'F# Lydian · Cosmic fifths & starlight',
+    pattern: 'arpeggio',
     scale: [185.0, 207.65, 233.08, 261.63, 277.18, 311.13, 349.23, 369.99, 415.3, 466.16, 523.25, 554.37],
     chords: [
       [185.0, 277.18, 349.23, 415.3],  // F#maj9
@@ -135,12 +149,143 @@ export const MUSIC_TRACKS: MusicTrackDef[] = [
       [123.47, 185.0, 233.08, 277.18],  // Bmaj7
     ],
     chordIntervalMs: 9200,
-    melodyIntervalMs: 1750,
+    melodyIntervalMs: 1700,
     padCutoffHz: 820,
     leadType: 'sine',
     leadOvertone: 0.20,
     drumFreqHz: 64,
     drumPeak: 0.08,
+    shimmer: true,
+  },
+  {
+    id: 'tavern',
+    name: 'Tavern Revelry',
+    shortName: 'Tavern',
+    moodLabel: 'G Mixolydian · 3/4 cozy lute waltz',
+    pattern: 'waltz',
+    scale: [196.0, 220.0, 246.94, 261.63, 293.66, 329.63, 349.23, 392.0, 440.0, 493.88, 523.25, 587.33],
+    chords: [
+      [196.0, 246.94, 293.66, 392.0], // G
+      [174.61, 220.0, 261.63, 349.23], // F
+      [130.81, 196.0, 261.63, 329.63], // C
+      [146.83, 220.0, 293.66, 392.0], // Dsus
+    ],
+    chordIntervalMs: 6000,
+    melodyIntervalMs: 1500,
+    padCutoffHz: 720,
+    leadType: 'triangle',
+    leadOvertone: 0.18,
+    drumFreqHz: 94,
+    drumPeak: 0.075,
+  },
+  {
+    id: 'harbor',
+    name: 'Saltwind Harbor',
+    shortName: 'Harbor',
+    moodLabel: 'C Major 9 · Gentle coastal harp waltz',
+    pattern: 'waltz',
+    scale: [130.81, 146.83, 164.81, 196.0, 220.0, 261.63, 293.66, 329.63, 392.0, 440.0, 493.88, 523.25],
+    chords: [
+      [130.81, 196.0, 246.94, 293.66], // Cmaj9
+      [110.0, 164.81, 196.0, 261.63],  // Am7
+      [87.31, 130.81, 164.81, 220.0],  // Fmaj7
+      [98.0, 146.83, 196.0, 246.94],   // G6
+    ],
+    chordIntervalMs: 7200,
+    melodyIntervalMs: 1800,
+    padCutoffHz: 780,
+    leadType: 'sine',
+    leadOvertone: 0.14,
+    drumFreqHz: 82,
+    drumPeak: 0.05,
+    shimmer: true,
+  },
+  {
+    id: 'citadel',
+    name: 'Dawn Citadel',
+    shortName: 'Citadel',
+    moodLabel: 'D Major · Heroic fifths & steady march',
+    pattern: 'march',
+    scale: [146.83, 164.81, 185.0, 196.0, 220.0, 246.94, 277.18, 293.66, 329.63, 369.99, 440.0, 493.88],
+    chords: [
+      [146.83, 220.0, 293.66, 369.99], // D
+      [123.47, 185.0, 246.94, 293.66], // Bm
+      [98.0, 146.83, 196.0, 246.94],   // G
+      [110.0, 164.81, 220.0, 277.18],  // A
+    ],
+    chordIntervalMs: 6800,
+    melodyIntervalMs: 1700,
+    padCutoffHz: 660,
+    leadType: 'triangle',
+    leadOvertone: 0.22,
+    drumFreqHz: 76,
+    drumPeak: 0.10,
+    bassPulse: true,
+  },
+  {
+    id: 'shadow',
+    name: 'Shadow Trials',
+    shortName: 'Shadow',
+    moodLabel: 'B Minor · Pizzicato pluck & stealth pulse',
+    pattern: 'stealth',
+    scale: [123.47, 138.59, 146.83, 164.81, 185.0, 196.0, 220.0, 246.94, 277.18, 293.66, 329.63, 369.99],
+    chords: [
+      [123.47, 185.0, 220.0, 293.66], // Bm7
+      [98.0, 146.83, 185.0, 246.94],  // Gmaj7
+      [110.0, 164.81, 196.0, 246.94], // A6
+      [92.5, 138.59, 185.0, 220.0],   // F#m7
+    ],
+    chordIntervalMs: 7000,
+    melodyIntervalMs: 1200,
+    padCutoffHz: 490,
+    leadType: 'triangle',
+    leadOvertone: 0.1,
+    drumFreqHz: 112,
+    drumPeak: 0.085,
+  },
+  {
+    id: 'void',
+    name: 'Shattered Void',
+    shortName: 'Void',
+    moodLabel: 'Eb Minor · Sub-drone & distant bells',
+    pattern: 'ambient',
+    scale: [155.56, 174.61, 185.0, 207.65, 233.08, 246.94, 277.18, 311.13, 349.23, 369.99, 415.3, 466.16],
+    chords: [
+      [77.78, 155.56, 233.08, 277.18], // Ebm7
+      [61.74, 123.47, 185.0, 233.08],  // Bmaj7
+      [69.3, 138.59, 207.65, 246.94],  // Dbmaj
+      [73.42, 146.83, 220.0, 261.63],  // Ddim-ish lift
+    ],
+    chordIntervalMs: 10200,
+    melodyIntervalMs: 2600,
+    padCutoffHz: 420,
+    leadType: 'sine',
+    leadOvertone: 0.28,
+    drumFreqHz: 52,
+    drumPeak: 0.12,
+    shimmer: true,
+  },
+  {
+    id: 'throne',
+    name: 'Sundered Throne',
+    shortName: 'Throne',
+    moodLabel: 'D Harmonic Minor · Driving boss ostinato',
+    pattern: 'ostinato',
+    scale: [146.83, 164.81, 174.61, 196.0, 220.0, 233.08, 277.18, 293.66, 329.63, 349.23, 440.0, 466.16],
+    chords: [
+      [73.42, 146.83, 220.0, 261.63], // Dm
+      [58.27, 116.54, 174.61, 220.0], // Bbmaj7
+      [65.41, 130.81, 196.0, 233.08], // C7
+      [55.0, 110.0, 164.81, 220.0],   // A7/5
+    ],
+    chordIntervalMs: 5600,
+    melodyIntervalMs: 1120,
+    padCutoffHz: 700,
+    leadType: 'triangle',
+    leadOvertone: 0.24,
+    drumFreqHz: 62,
+    drumPeak: 0.145,
+    bassPulse: true,
   },
 ];
 
@@ -289,6 +434,16 @@ class SoundEngine {
   }
 
   nextMusicTrack(): MusicTrackId {
+    if (this.playMode === 'shuffle' && MUSIC_TRACKS.length > 1) {
+      const candidates = MUSIC_TRACKS.filter((t) => t.id !== this.trackId);
+      const next = candidates[Math.floor(Math.random() * candidates.length)].id;
+      this.trackId = next;
+      this.chordIndex = 0;
+      if (this.musicEnabled && this.unlocked) {
+        this.restartMusicLoops();
+      }
+      return next;
+    }
     const idx = MUSIC_TRACKS.findIndex((t) => t.id === this.trackId);
     const next = MUSIC_TRACKS[(idx + 1) % MUSIC_TRACKS.length].id;
     this.trackId = next;
@@ -333,7 +488,14 @@ class SoundEngine {
       masterWarm.type = 'lowpass';
       masterWarm.frequency.value = 2850;
       masterWarm.Q.value = 0.45;
-      masterWarm.connect(ctx.destination);
+      const limiter = ctx.createDynamicsCompressor();
+      limiter.threshold.value = -6;
+      limiter.knee.value = 12;
+      limiter.ratio.value = 8;
+      limiter.attack.value = 0.003;
+      limiter.release.value = 0.12;
+      masterWarm.connect(limiter);
+      limiter.connect(ctx.destination);
 
       const echoIn = ctx.createGain();
       echoIn.gain.value = 0.22;
@@ -401,42 +563,84 @@ class SoundEngine {
 
     this.harpTimer = setInterval(() => {
       if (!this.musicEnabled || !this.ctx || this.ctx.state !== 'running') return;
-      if (Math.random() < 0.26) return;
       const tr = MUSIC_TRACKS_BY_ID[this.trackId] ?? MUSIC_TRACKS[0];
       const pool = tr.chords[(this.chordIndex + tr.chords.length - 1) % tr.chords.length];
-      const base = Math.random() < 0.68
-        ? pool[Math.floor(Math.random() * pool.length)]
-        : tr.scale[3 + Math.floor(Math.random() * Math.max(1, tr.scale.length - 4))];
-      const octave = Math.random() < 0.35 ? 2 : 1;
-      this.playLeadNote(base * octave, this.mood === 'boss' ? 0.11 : 0.085, 2.5, tr);
-      if (Math.random() < 0.3) {
-        const nextFreq = tr.scale[4 + Math.floor(Math.random() * Math.max(1, tr.scale.length - 5))];
+      const schedule = (fn: () => void, ms: number) => {
         const tid = setTimeout(() => {
           this.pendingTimeouts.delete(tid);
-          this.playLeadNote(nextFreq, 0.065, 2.1, tr);
-        }, 460);
+          if (this.musicEnabled && this.ctx && this.ctx.state === 'running') fn();
+        }, ms);
         this.pendingTimeouts.add(tid);
+      };
+
+      if (tr.pattern === 'waltz') {
+        // 3/4 strum: root bass -> middle -> high harmonic
+        const beat = Math.floor(tr.melodyIntervalMs / 3);
+        this.playLeadNote(pool[0], 0.085, 1.4, tr);
+        schedule(() => this.playLeadNote(pool[1] * 2, 0.06, 1.0, tr), beat);
+        schedule(() => this.playLeadNote(pool[2 % pool.length] * 2, 0.065, 1.1, tr), beat * 2);
+      } else if (tr.pattern === 'arpeggio') {
+        // Flowing 4-note ascending harp cascade
+        const step = Math.floor(tr.melodyIntervalMs / 4.2);
+        const dir = Math.random() < 0.72 ? pool : [...pool].reverse();
+        dir.forEach((f, i) => {
+          schedule(() => this.playLeadNote(f * (i === 3 && tr.shimmer ? 2 : 1.5), 0.062, 1.9, tr), i * step);
+        });
+      } else if (tr.pattern === 'ostinato') {
+        // Driving rhythmic bass/lead pulse
+        const step = Math.floor(tr.melodyIntervalMs / 4);
+        const root = pool[0] * 2;
+        const fifth = (pool[1] ?? root * 1.5);
+        this.playLeadNote(root, 0.095, 0.72, tr);
+        schedule(() => this.playLeadNote(fifth, 0.07, 0.65, tr), step);
+        schedule(() => this.playLeadNote(root * 1.189, 0.08, 0.7, tr), step * 2);
+        schedule(() => this.playLeadNote(tr.scale[3 + Math.floor(Math.random() * Math.max(1, tr.scale.length - 4))], 0.075, 0.9, tr), step * 3);
+      } else if (tr.pattern === 'stealth') {
+        // Crisp short-decay pizzicato plucks
+        if (Math.random() < 0.2) return;
+        const f1 = pool[Math.floor(Math.random() * pool.length)] * 2;
+        const f2 = tr.scale[2 + Math.floor(Math.random() * Math.max(1, tr.scale.length - 4))];
+        this.playLeadNote(f1, 0.078, 0.42, tr);
+        schedule(() => this.playLeadNote(f2 * 1.5, 0.055, 0.36, tr), Math.floor(tr.melodyIntervalMs * 0.45));
+      } else if (tr.pattern === 'march') {
+        // Regal fifths brass-like swell
+        this.playLeadNote(pool[0], 0.09, 1.7, tr);
+        schedule(() => this.playLeadNote(pool[1] ?? pool[0] * 1.5, 0.075, 1.5, tr), Math.floor(tr.melodyIntervalMs * 0.5));
+      } else {
+        // Ambient lyrical phrases
+        if (Math.random() < 0.26) return;
+        const base = Math.random() < 0.68
+          ? pool[Math.floor(Math.random() * pool.length)]
+          : tr.scale[3 + Math.floor(Math.random() * Math.max(1, tr.scale.length - 4))];
+        const octave = Math.random() < 0.35 ? 2 : 1;
+        this.playLeadNote(base * octave, this.mood === 'boss' ? 0.11 : 0.085, 2.5, tr);
+        if (Math.random() < 0.3) {
+          const nextFreq = tr.scale[4 + Math.floor(Math.random() * Math.max(1, tr.scale.length - 5))];
+          schedule(() => this.playLeadNote(nextFreq, 0.065, 2.1, tr), 460);
+        }
       }
     }, track.melodyIntervalMs);
 
     this.drumTimer = setInterval(() => {
       if (!this.musicEnabled || !this.ctx || this.ctx.state !== 'running') return;
-      if (this.mood === 'explore' && this.trackId !== 'forge') return;
       const tr = MUSIC_TRACKS_BY_ID[this.trackId] ?? MUSIC_TRACKS[0];
-      const peak = this.mood === 'boss' ? tr.drumPeak * 1.5 : tr.drumPeak;
+      const alwaysPerc = tr.pattern === 'ostinato' || tr.pattern === 'march' || tr.pattern === 'stealth' || tr.id === 'forge' || tr.id === 'throne';
+      if (this.mood === 'explore' && !alwaysPerc) return;
+      const peak = this.mood === 'boss' ? tr.drumPeak * 1.45 : tr.drumPeak;
       this.playSoftFrameDrum(peak, tr.drumFreqHz);
-      if (this.mood === 'boss') {
+      if (this.mood === 'boss' || tr.pattern === 'ostinato') {
         const tid = setTimeout(() => {
           this.pendingTimeouts.delete(tid);
-          this.playSoftFrameDrum(peak * 0.55, tr.drumFreqHz);
-        }, 460);
+          if (!this.musicEnabled || !this.ctx || this.ctx.state !== 'running') return;
+          this.playSoftFrameDrum(peak * 0.55, tr.drumFreqHz * 1.08);
+        }, tr.pattern === 'ostinato' ? 360 : 460);
         this.pendingTimeouts.add(tid);
       }
-    }, 2000);
+    }, track.pattern === 'ostinato' ? 1450 : 2000);
 
-    if (this.playMode === 'auto_cycle') {
+    if (this.playMode === 'auto_cycle' || this.playMode === 'shuffle') {
       this.cycleTimer = setInterval(() => {
-        if (!this.musicEnabled || this.playMode !== 'auto_cycle') return;
+        if (!this.musicEnabled || (this.playMode !== 'auto_cycle' && this.playMode !== 'shuffle')) return;
         const nextId = this.nextMusicTrack();
         this.notifyTrackChange(nextId);
       }, AUTO_CYCLE_INTERVAL_MS);

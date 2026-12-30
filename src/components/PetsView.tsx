@@ -34,6 +34,7 @@ export const PetsView: React.FC = () => {
     placeEggInIncubator,
     warmIncubatorSlot,
     hatchIncubatorSlot,
+    hatchAllReadyEggs,
     awakenPet,
     setView,
   } = useGameStore(
@@ -45,6 +46,7 @@ export const PetsView: React.FC = () => {
       placeEggInIncubator: s.placeEggInIncubator,
       warmIncubatorSlot: s.warmIncubatorSlot,
       hatchIncubatorSlot: s.hatchIncubatorSlot,
+      hatchAllReadyEggs: s.hatchAllReadyEggs,
       awakenPet: s.awakenPet,
       setView: s.setView,
     })),
@@ -56,6 +58,7 @@ export const PetsView: React.FC = () => {
     ? state.incubatorSlots
     : createDefaultIncubatorSlots();
   const unlockedIncubatorCount = getUnlockedIncubatorSlotCount(state);
+  const readyEggsCount = incubatorSlots.filter((sl) => sl.eggId && sl.ready).length;
   const dustOwned = getItemTotalOwned(state, 'ess_ember_dust');
   const awakenedCount = state.awakenedPets?.length ?? 0;
 
@@ -190,6 +193,15 @@ export const PetsView: React.FC = () => {
             <span className="badge badge-gold tabular" style={{ fontSize: 11.5 }}>
               Ember Dust: {formatNumber(dustOwned)}
             </span>
+            {readyEggsCount >= 2 && (
+              <button
+                type="button"
+                className="btn btn-sm btn-gold"
+                onClick={() => hatchAllReadyEggs()}
+              >
+                🥚 Hatch All Ready ({readyEggsCount})
+              </button>
+            )}
           </div>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(245px, 1fr))', gap: 10 }}>
@@ -216,7 +228,7 @@ export const PetsView: React.FC = () => {
                   </strong>
                   <span className={`badge ${slot.ready ? 'badge-gold' : unlocked ? '' : 'badge-violet'}`} style={{ fontSize: 10.5 }}>
                     {!unlocked
-                      ? idx === 1 ? 'Upgrade Shop' : 'Rebirth 2'
+                      ? idx === 1 ? 'Shop' : 'Rebirth 2'
                       : slot.ready
                         ? 'READY!'
                         : eggDef
@@ -229,12 +241,12 @@ export const PetsView: React.FC = () => {
                   <div style={{ fontSize: 12, color: 'var(--text-dim)', display: 'flex', flexDirection: 'column', gap: 6 }}>
                     <span>
                       {idx === 1
-                        ? 'Unlock Ember Incubator Chamber in the Upgrade Shop (Gold, Rebirth-safe).'
+                        ? 'Unlock Ember Incubator Chamber in the Shop (Gold, Rebirth-safe).'
                         : 'Automatically unlocks at Rebirth Tier 2.'}
                     </span>
                     {idx === 1 && (
                       <button type="button" className="btn btn-sm btn-gold" onClick={() => setView('shop')}>
-                        Open Upgrade Shop
+                        Open Shop
                       </button>
                     )}
                   </div>

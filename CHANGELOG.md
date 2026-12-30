@@ -4,6 +4,35 @@ All notable changes to **Thornkeep: Age of Embers** are documented here. Release
 
 ---
 
+## [2.9.0-beta] — 2026-12-30
+
+> **Badges & Skill Level Milestones, Expanded Hero Studio, 12-Track Soundtrack, Unified Equip Best & Major QoL Overhaul:** Introduces 26 collectible Badges with Rebirth-safe Skill Level Milestones, glowing `NEW` title/badge highlights, 12 new hand-painted Hero Studio pieces plus Frames & Auras, a 12-track procedural soundtrack with Shuffle & top-bar track picker, a unified Equip Best engine, a Shop & Smart Auto-Fit UI overhaul, Crafting upgrade indicators, Forge `Refine All`, Fishing Rod tier parity, gradual progression unlocks, direct enemy drop deep-links, and style-aware Blessing Presets.
+
+### Highlights
+- **Collectible Badges & Skill Level Milestones (26 Badges):** Pin up to **3 earned Badges** beside your hero across the Title Bar, Bank Hero Card, Stats view, and Save Slot cards. Earn permanent **Rebirth-safe perks** across the **All-Skills Milestone Ladder** (All 22 skills at Lv **10 / 25 / 50 / 75 / 90 / 100**) and **Category Milestones** (Combat, Gathering & Artisan at Lv **50 / 100**), tracked live by a new progress pill right above your skills sidebar showing the lowest skills holding you back.
+- **New Title & Badge Highlighting:** Newly unlocked Titles and Badges now pin to the top of the **Titles & Badges** modal with glowing golden borders, crisp **`NEW`** pills, and gold dots on category tabs (clearing automatically when you close the modal).
+- **Expanded Hero Portrait & Fighter Studio:** Added **8 new hand-painted heads & helms** (24 total: *Valkyrie Helm*, *Sovereign Crown*, *Plague Mask*, *Shadow Mask*, *Scarred Berserker*, *Silver Oracle*, *Desert Nomad*, *Runeforge Elder*), **4 new headless armor outfits** (16 total: Masculine & Feminine *Royal Paladin* and *Shadow Cloak*), **26 curated presets**, **6 new Armor Tints** (14 total) + **Separate Helm Tint**, **4 new Backdrops** (10 total), **6 Ambient Auras**, and **9 Portrait Frames** including 4 unlockable **Prestige Frames** (*Gilded Crown*, *Eternal*, *Astral Sovereign*, and *Crimson Crown*).
+- **12-Track Soundtrack, Shuffle & Top-Bar Music Picker:** Doubled the procedural soundtrack from 6 to **12 tracks** with 6 distinct musical styles (ambient, arpeggio, 3/4 waltz, driving ostinato, stealth pizzicato, and march), added **Shuffle** mode, routed audio through a soft master limiter to prevent fanfare clipping, and added a quick **Soundtrack Picker** dropdown right in the Title Bar.
+- **Unified Auto-Equip Best & Manual Equip Best:** Both buttons, Armory Attendant's purchase sweep, R1+ Auto-Tool, and the Bank's `▲` upgrade badges now share one exact ruleset — honoring **Auto-Slots locks** (with amber lock icons on the paper doll), a toggleable **Protect Eternal / Pinnacle** safeguard, accurate single-copy ring checks, and immediate re-sweeps whenever you toggle Auto-Equip ON, change Priority, unlock a slot, or refine/infuse gear.
+- **Shop Overhaul, Smart Auto-Fit UI & Animated Egg Hatching:** Reorganized Shop into **Upgrades**, **Caravan**, and **Treasury & Threads** sub-tabs with saved sorting, **Hide Maxed**, and **Hunting Wishlist** stars; renamed *Upgrade Forge* → **Forge** and *Upgrade Shop* → **Shop**; added **Smart Auto-Fit UI Scaling**; added an interactive **Egg Hatch Ceremony** modal + **Hatch All Ready**; and added **Convert Save to Turbo Mode**.
+- **Crafting Upgrade Indicators, Refine All & Activity Stopped Alerts:** Smithing, Bowcraft, and Crafting now show live gear comparisons, `▲` upgrade badges on tabs & sidebar, and an **Upgrades Only** filter. Added **Refine All** alongside `+5` with live cost/rank previews, a fuller top-bar **Rebirth Altar** tooltip, and an optional **Activity Stopped** pop-up with quick jumps to missing materials or enemies.
+- **Fishing Rod Parity, Gradual Unlocks, Enemy Deep-Links & Blessing Presets:** Completed the **6-tier Fishing Rod** ladder (*Silverite*, *Aetherite*, *Celestial*) across drops, chests, and Bowcraft recipes; added gradual Adventure tab & skill-gated Shop unlocks (with a Show All toggle); made enemy drop sources deep-link straight to the exact monster or boss with live `%` odds; and added **4 style-aware Blessing Presets** with Auto-Switch.
+
+### Balance & Progression
+- **Rebirth-Safe Earned Skill Milestones:** Once you unlock an All-Skills or Category Skill Milestone badge and its Prestige Frame, ascending at Rebirth preserves the badge, its perk, and the unlocked frame.
+- **Shop Unlock Enforcement:** Progression-gated Shop upgrades are now enforced in both the UI and game engine so locked upgrades cannot be purchased early.
+
+### Fixes & Polish
+- **Electron Save Slot Badges:** Fixed desktop save slots to return pinned badges and full hero metadata identically to browser mode.
+- **No More False KO Pop-Ups:** Completing **Boss Rush** or **Dungeon Auto-Exit** no longer triggers a false defeat pop-up.
+- **Mid-Combat Blessing & Skilling Sync:** Auto-switching combat styles mid-run and starting secondary Woodcutting trees now re-apply matching Blessing Presets automatically.
+- **Stats Breakdown Parity:** Added Skill Milestone badge bonuses to the **Stats & Caps** per-source modifier table so raw totals match live stats.
+- **Consistent Eternal/Pinnacle Protection:** Skilling Auto-Outfit now swaps skilling sets freely while respecting your *Protect Eternal / Pinnacle* toggle on utility & fallback slots.
+- **UI Polish:** Added click-outside and `Escape` dismissal to the Music Picker and Auto-Slots popovers, fixed Egg Hatch dropping Collection Milestone toasts, gated the Forge `F` hotkey behind unlock, kept the Settings Effective UI Scale label live while resizing, and cleaned up unused imports and stale shop labels.
+- **Verification:** `137/137` unit & regression tests passing, `0` TypeScript errors, `0` WebGL renderer errors, clean Windows Portable `.exe` & Linux `x86_64 AppImage` builds.
+
+---
+
 ## [2.8.1-beta] — 2026-12-30
 
 > **12 New Egg Pets, Egg Pity, Hero Title Perks & Milestones, Level-Scaled Heisting & Acrobatics, and 1:1 Fishing/Cooking XP:** Expands the Mystery Egg roster to 18 hand-painted exclusive pets (49 total), adds Egg Pity and Hatch Speed scaling, gives every Hero Title a tactical perk plus Collection Milestones, introduces smooth level-scaled difficulty curves for Heisting and Acrobatics with two new Shop upgrades and live breakdown tooltips, and aligns Fishing XP 1:1 with Cooking.

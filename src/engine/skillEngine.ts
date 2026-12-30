@@ -1,4 +1,4 @@
-import { ACTIONS_BY_ID } from '../data/actions';
+import { ACTIONS_BY_ID, findSourceSkillForItem } from '../data/actions';
 import { AGILITY_TRIALS_BY_ID, SHRINE_BLESSINGS, STANCE_CONFIG } from '../data/agilityTrials';
 import { getUnlockedCollectionMilestones } from '../data/collectionMilestones';
 import { advanceContracts } from '../data/contracts';
@@ -30,9 +30,11 @@ import {
   getEffectiveChestDropChance,
   GLOBAL_XP_PACE,
 } from './modifiers';
+import { canWearItem, scoreItemPower } from './itemHelpers';
 import { createDefaultIncubatorSlots, MYSTERY_EGGS_BY_ID } from '../data/petSystems';
 import type {
   ActionDef,
+  ActivityStoppedAlert,
   AdventureLogEntry,
   AgilityStance,
   CombatStyle,
@@ -60,6 +62,8 @@ export interface TickEvents {
   petsFound: string[];
   farmHarvests: number;
   eggsReady: number;
+  combatClearedCleanly?: boolean;
+  stoppedActivity?: ActivityStoppedAlert;
   notifications: Array<{ title: string; body?: string; tone: 'gold' | 'emerald' | 'violet' | 'crimson' | 'info'; spriteKey?: string }>;
   logEntries: Array<{ category: AdventureLogEntry['category']; title: string; body?: string; tone: AdventureLogEntry['tone']; spriteKey?: string }>;
   sounds: Array<'tick' | 'levelup' | 'loot' | 'pet' | 'hit' | 'crit' | 'death' | 'heal' | 'chest' | 'rebirth' | 'pinnacle' | 'boss_phase2'>;
@@ -681,33 +685,49 @@ export function grantPetBondXp(state: GameState, amount: number, ev?: TickEvents
 
 export function autoEquipBestTools(state: GameState): string[] {
   if (!state.autoEquipBestToolUnlocked || state.autoEquipBestToolEnabled === false) return [];
+  const excluded = new Set(state.settings.autoEquipExcludedSlots ?? []);
+  const protectEternalPinnacle = state.settings.protectEternalPinnacle !== false;
+  const activeSetIdx = state.activeEquipmentSet;
+  const priority =
+    state.settings.loadoutPriorities?.[activeSetIdx] ?? (activeSetIdx === 4 ? 'active_skill' : 'balanced');
   const slots: Array<{ slot: 'toolPickaxe' | 'toolHatchet' | 'toolRod'; skill: SkillId }> = [
     { slot: 'toolPickaxe', skill: 'mining' },
     { slot: 'toolHatchet', skill: 'woodcutting' },
     { slot: 'toolRod', skill: 'fishing' },
   ];
-  const scoreTool = (id: string | null | undefined): number => {
-    if (!id) return -1;
-    const it = ITEMS[id];
-    if (!it?.stats?.toolSkill) return -1;
-    if (it.levelReq && (state.skills[it.stats.toolSkill]?.level ?? 1) < it.levelReq) return -1;
-    const tierBonus = it.isEternal ? 1000 : it.isShiny ? 500 : 0;
-    return tierBonus + (it.stats.toolSpeedPct ?? 0) * 10 + (it.stats.toolYieldPct ?? 0);
-  };
   const equippedIds: string[] = [];
   const candidateIds = new Set<string>([
     ...Object.keys(state.bank).filter((id) => (state.bank[id] ?? 0) > 0),
     ...Object.keys(state.inventory ?? {}).filter((id) => (state.inventory[id] ?? 0) > 0),
   ]);
   for (const { slot, skill } of slots) {
-    const curId = state.equipmentSets[state.activeEquipmentSet][slot];
+    if (excluded.has(slot)) continue;
+    const curId = state.equipmentSets[activeSetIdx][slot];
+    const curItem = curId ? ITEMS[curId] : null;
+    const curIsProtected =
+      protectEternalPinnacle && Boolean(curItem?.isEternal || curItem?.isPinnacle);
     let bestId = curId;
-    let bestScore = scoreTool(curId);
+    let bestScore = scoreItemPower(
+      curId,
+      'skilling',
+      curId ? state.itemRefinement[curId] ?? 0 : 0,
+      priority,
+      skill,
+    );
     for (const cid of candidateIds) {
+      if (cid === curId) continue;
       const it = ITEMS[cid];
-      if (it?.slot !== slot || it.stats?.toolSkill !== skill) continue;
-      const sc = scoreTool(cid);
-      if (sc > bestScore) {
+      if (!it || it.slot !== slot || it.stats?.toolSkill !== skill) continue;
+      if (!canWearItem(state, it)) continue;
+      if (curIsProtected && !it.isEternal && !it.isPinnacle) continue;
+      const sc = scoreItemPower(
+        cid,
+        'skilling',
+        state.itemRefinement[cid] ?? 0,
+        priority,
+        skill,
+      );
+      if (sc > bestScore + 0.5) {
         bestScore = sc;
         bestId = cid;
       }
@@ -716,7 +736,7 @@ export function autoEquipBestTools(state: GameState): string[] {
       if (state.settings.syncToolsAcrossLoadouts !== false) {
         for (const eq of state.equipmentSets) eq[slot] = bestId;
       } else {
-        state.equipmentSets[state.activeEquipmentSet][slot] = bestId;
+        state.equipmentSets[activeSetIdx][slot] = bestId;
       }
       equippedIds.push(ITEMS[bestId]?.name ?? bestId);
     }
@@ -1493,6 +1513,8 @@ function runSingleStandardAction(
           spriteKey: 'skill_thieving',
         });
       } else {
+        const sessXp = state.activeTask?.xpGainedSession ?? 0;
+        const sessItems = state.activeTask?.itemsGainedSession ?? 0;
         state.activeTask = null;
         state.currentHp = Math.max(25, Math.floor(mods.maxHp * 0.35));
         ev.sounds.push('death');
@@ -1502,6 +1524,16 @@ function runSingleStandardAction(
           tone: 'crimson',
           spriteKey: 'skill_thieving',
         });
+        ev.stoppedActivity = {
+          kind: 'heist_ko',
+          title: 'Knocked Out in Heisting!',
+          reason: `Retreated safely from ${action.name}. Equip food and enable Auto-Heal to sustain high-tier targets.`,
+          skillId: 'thieving',
+          actionName: action.name,
+          spriteKey: 'skill_thieving',
+          sessionXp: sessXp,
+          sessionItems: sessItems,
+        };
         ev.logEntries.push({
           category: 'skilling',
           title: `Knocked out on ${action.name}`,
@@ -1883,6 +1915,8 @@ function tickSkillTaskBody(
     let disItemId = pickTargetId();
     let disItem = disItemId ? ITEMS[disItemId] : null;
     if (!disItemId || !disItem || !isSalvageableItem(disItem) || state.lockedItems?.[disItemId] || getOwnedQty(state, disItemId) <= 0) {
+      const sessXp = task.xpGainedSession;
+      const sessItems = task.itemsGainedSession;
       task.progressMs = 0;
       state.activeTask = null;
       if (isAutoSpare) {
@@ -1892,6 +1926,15 @@ function tickSkillTaskBody(
           tone: 'emerald',
           spriteKey: 'skill_salvaging',
         });
+        ev.stoppedActivity = {
+          kind: 'disassembly_done',
+          title: 'Auto-Disassembly Complete',
+          reason: 'All unlocked spare gear has been dismantled into Ember Dust.',
+          skillId: 'salvaging',
+          spriteKey: 'skill_salvaging',
+          sessionXp: sessXp,
+          sessionItems: sessItems,
+        };
       }
       return;
     }
@@ -1905,6 +1948,8 @@ function tickSkillTaskBody(
       disItemId = pickTargetId();
       disItem = disItemId ? ITEMS[disItemId] : null;
       if (!disItemId || !disItem || !isSalvageableItem(disItem) || state.lockedItems?.[disItemId] || getOwnedQty(state, disItemId) <= 0) {
+        const sessXp = task.xpGainedSession;
+        const sessItems = task.itemsGainedSession;
         task.progressMs = 0;
         state.activeTask = null;
         ev.notifications.push({
@@ -1913,6 +1958,15 @@ function tickSkillTaskBody(
           tone: 'emerald',
           spriteKey: 'skill_salvaging',
         });
+        ev.stoppedActivity = {
+          kind: 'disassembly_done',
+          title: isAutoSpare ? 'Auto-Disassembly Complete' : 'Disassembly Complete',
+          reason: isAutoSpare ? 'All unlocked spare gear has been dismantled into Ember Dust.' : 'Finished dismantling the entire stack.',
+          skillId: 'salvaging',
+          spriteKey: 'skill_salvaging',
+          sessionXp: sessXp,
+          sessionItems: sessItems,
+        };
         return;
       }
       const preview = getSalvagePreview(disItemId, mastery, extraMatPct, extraUpgChance);
@@ -1996,6 +2050,8 @@ function tickSkillTaskBody(
       consumeEquippedPotionCharge(state);
       rollPetDrop(state, 'skill', mods, ev, rng, { skillId: 'salvaging' });
       if (!isAutoSpare && getOwnedQty(state, disItemId) <= 0) {
+        const sessXp = task.xpGainedSession;
+        const sessItems = task.itemsGainedSession;
         task.progressMs = 0;
         state.activeTask = null;
         ev.notifications.push({
@@ -2004,6 +2060,16 @@ function tickSkillTaskBody(
           tone: 'emerald',
           spriteKey: disItem.spriteKey,
         });
+        ev.stoppedActivity = {
+          kind: 'disassembly_done',
+          title: 'Disassembly Complete',
+          reason: `Finished dismantling ${disItem.name}.`,
+          skillId: 'salvaging',
+          actionName: disItem.name,
+          spriteKey: disItem.spriteKey,
+          sessionXp: sessXp,
+          sessionItems: sessItems,
+        };
         return;
       }
     }
@@ -2033,6 +2099,16 @@ function tickSkillTaskBody(
     while (task.progressMs >= interval) {
       if (!state.activeTask) break;
       if (!hasIngredients(state, primaryAction.inputs)) {
+        const sessXp = task.xpGainedSession;
+        const sessItems = task.itemsGainedSession;
+        const missingInputs = (primaryAction.inputs ?? [])
+          .map((inp) => ({
+            itemId: inp.itemId,
+            needed: inp.qty,
+            have: getOwnedQty(state, inp.itemId),
+            sourceSkill: findSourceSkillForItem(inp.itemId),
+          }))
+          .filter((m) => m.have < m.needed);
         task.progressMs = 0;
         state.activeTask = null;
         ev.notifications.push({
@@ -2040,6 +2116,17 @@ function tickSkillTaskBody(
           body: `Stopped ${primaryAction.name}.`,
           tone: 'crimson',
         });
+        ev.stoppedActivity = {
+          kind: 'out_of_materials',
+          title: 'Out of Materials!',
+          reason: `Stopped ${primaryAction.name} because required ingredients ran out.`,
+          skillId: task.skillId,
+          actionName: primaryAction.name,
+          spriteKey: primaryAction.spriteKey,
+          sessionXp: sessXp,
+          sessionItems: sessItems,
+          missingInputs,
+        };
         return;
       }
       task.progressMs -= interval;
@@ -2180,6 +2267,8 @@ export function resolveAgilityTrialRun(
       spriteKey: 'skill_agility',
     });
   } else {
+    const sessXp = state.activeTask?.xpGainedSession ?? 0;
+    const sessItems = state.activeTask?.itemsGainedSession ?? 0;
     state.activeTask = null;
     state.currentHp = Math.max(25, Math.floor(mods.maxHp * 0.35));
     ev.sounds.push('death');
@@ -2189,6 +2278,16 @@ export function resolveAgilityTrialRun(
       tone: 'crimson',
       spriteKey: 'skill_agility',
     });
+    ev.stoppedActivity = {
+      kind: 'agility_ko',
+      title: 'Exhausted in Acrobatics!',
+      reason: `Stopped ${trial.name}. Equip food and enable Auto-Heal for Balanced or Reckless trials.`,
+      skillId: 'agility',
+      actionName: trial.name,
+      spriteKey: 'skill_agility',
+      sessionXp: sessXp,
+      sessionItems: sessItems,
+    };
     ev.logEntries.push({
       category: 'skilling',
       title: `Exhausted on ${trial.name}`,

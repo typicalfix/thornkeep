@@ -4,7 +4,7 @@ import {
   type ArmorTintDef,
   type ResolvedPaintedHero,
 } from '../data/paintedHero';
-import type { CharacterAppearance, CombatStyle, PaintedHeroConfig } from '../types/game';
+import type { CharacterAppearance, CombatStyle, PaintedHeroConfig, PortraitAuraId, PortraitFrameId } from '../types/game';
 
 export interface ComposedHeroUrls {
   portraitUrl: string;
@@ -183,12 +183,217 @@ function paintBackdrop(ctx: CanvasRenderingContext2D, size: number, cfg: Painted
     ctx.beginPath();
     ctx.arc(size * 0.5, size * 0.4, size * 0.3, 0, Math.PI * 2);
     ctx.stroke();
+  } else if (cfg.bgStyle === 'nebula') {
+    const n1 = ctx.createRadialGradient(size * 0.28, size * 0.3, size * 0.04, size * 0.3, size * 0.32, size * 0.52);
+    n1.addColorStop(0, 'rgba(130,90,235,0.42)');
+    n1.addColorStop(0.55, 'rgba(65,120,210,0.2)');
+    n1.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = n1;
+    ctx.fillRect(0, 0, size, size);
+    const n2 = ctx.createRadialGradient(size * 0.78, size * 0.65, size * 0.03, size * 0.76, size * 0.62, size * 0.46);
+    n2.addColorStop(0, 'rgba(92,224,255,0.28)');
+    n2.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = n2;
+    ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = 'rgba(235,244,255,0.72)';
+    const stars = [
+      [0.12, 0.16, 1.3], [0.24, 0.48, 1.0], [0.35, 0.14, 1.6], [0.68, 0.12, 1.2],
+      [0.82, 0.24, 1.8], [0.9, 0.44, 1.1], [0.16, 0.74, 1.2], [0.86, 0.78, 1.4],
+      [0.52, 0.09, 1.0], [0.74, 0.36, 0.9], [0.1, 0.38, 1.1],
+    ];
+    for (const [x, y, r] of stars) {
+      ctx.beginPath();
+      ctx.arc(size * x, size * y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (cfg.bgStyle === 'frostpeak') {
+    const sky = ctx.createLinearGradient(0, 0, 0, size);
+    sky.addColorStop(0, 'rgba(130,200,245,0.22)');
+    sky.addColorStop(0.65, 'rgba(28,52,74,0.1)');
+    sky.addColorStop(1, 'rgba(12,24,36,0.4)');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = shade(-0.34);
+    ctx.beginPath();
+    ctx.moveTo(0, size);
+    ctx.lineTo(0, size * 0.56);
+    ctx.lineTo(size * 0.18, size * 0.3);
+    ctx.lineTo(size * 0.36, size * 0.62);
+    ctx.lineTo(size * 0.72, size * 0.26);
+    ctx.lineTo(size, size * 0.58);
+    ctx.lineTo(size, size);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgba(220,244,255,0.48)';
+    for (const [x, y, r] of [[0.18, 0.22, 1.8], [0.82, 0.18, 2.0], [0.28, 0.52, 1.4], [0.76, 0.46, 1.6], [0.1, 0.68, 1.5], [0.9, 0.66, 1.3]]) {
+      ctx.beginPath();
+      ctx.arc(size * x, size * y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (cfg.bgStyle === 'throne') {
+    const glow = ctx.createRadialGradient(size * 0.5, size * 0.36, size * 0.06, size * 0.5, size * 0.45, size * 0.68);
+    glow.addColorStop(0, 'rgba(240,115,65,0.34)');
+    glow.addColorStop(0.55, 'rgba(110,28,36,0.2)');
+    glow.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, size, size);
+    // Shattered obsidian crown-pillars
+    ctx.fillStyle = shade(-0.48);
+    for (const [x0, w, top] of [[0.06, 0.1, 0.18], [0.84, 0.1, 0.22], [0.18, 0.06, 0.36], [0.76, 0.06, 0.34]]) {
+      ctx.fillRect(size * x0, size * top, size * w, size * (1 - top));
+    }
+    ctx.strokeStyle = 'rgba(242,196,102,0.28)';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(size * 0.5, size * 0.34, size * 0.32, Math.PI * 0.9, Math.PI * 0.1, false);
+    ctx.stroke();
+  } else if (cfg.bgStyle === 'eclipse') {
+    const halo = ctx.createRadialGradient(size * 0.5, size * 0.38, size * 0.2, size * 0.5, size * 0.38, size * 0.44);
+    halo.addColorStop(0, 'rgba(255,95,88,0.68)');
+    halo.addColorStop(0.42, 'rgba(205,46,62,0.26)');
+    halo.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = halo;
+    ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = '#0c080f';
+    ctx.beginPath();
+    ctx.arc(size * 0.5, size * 0.38, size * 0.24, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,148,112,0.45)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(size * 0.5, size * 0.38, size * 0.25, 0, Math.PI * 2);
+    ctx.stroke();
   } else {
     ctx.strokeStyle = 'rgba(180,155,220,0.16)';
     ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.arc(size * 0.5, size * 0.42, size * 0.34, 0, Math.PI * 2);
     ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function paintAura(ctx: CanvasRenderingContext2D, size: number, aura: PortraitAuraId): void {
+  if (aura === 'none') return;
+  ctx.save();
+  if (aura === 'embers') {
+    const g = ctx.createRadialGradient(size * 0.5, size * 0.72, size * 0.08, size * 0.5, size * 0.62, size * 0.56);
+    g.addColorStop(0, 'rgba(255,138,48,0.34)');
+    g.addColorStop(1, 'rgba(255,90,20,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = 'rgba(255,204,112,0.82)';
+    for (const [x, y, r] of [[0.14, 0.78, 2.2], [0.22, 0.42, 1.8], [0.84, 0.7, 2.4], [0.78, 0.3, 1.7], [0.3, 0.2, 1.5], [0.88, 0.46, 1.6]]) {
+      ctx.beginPath();
+      ctx.arc(size * x, size * y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (aura === 'frost') {
+    const g = ctx.createRadialGradient(size * 0.5, size * 0.45, size * 0.14, size * 0.5, size * 0.5, size * 0.55);
+    g.addColorStop(0, 'rgba(130,224,255,0.28)');
+    g.addColorStop(1, 'rgba(80,175,240,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = 'rgba(224,248,255,0.82)';
+    for (const [x, y, r] of [[0.16, 0.22, 2.0], [0.82, 0.18, 2.2], [0.12, 0.6, 1.5], [0.88, 0.58, 1.9], [0.28, 0.84, 1.6], [0.76, 0.82, 1.4]]) {
+      ctx.beginPath();
+      ctx.arc(size * x, size * y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (aura === 'arcane') {
+    const g = ctx.createRadialGradient(size * 0.5, size * 0.46, size * 0.1, size * 0.5, size * 0.46, size * 0.5);
+    g.addColorStop(0, 'rgba(182,130,255,0.34)');
+    g.addColorStop(1, 'rgba(110,60,210,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, size, size);
+    ctx.strokeStyle = 'rgba(205,175,255,0.48)';
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([6, 6]);
+    ctx.beginPath();
+    ctx.arc(size * 0.5, size * 0.42, size * 0.36, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  } else if (aura === 'holy') {
+    const g = ctx.createRadialGradient(size * 0.5, size * 0.36, size * 0.12, size * 0.5, size * 0.36, size * 0.46);
+    g.addColorStop(0, 'rgba(255,224,132,0.4)');
+    g.addColorStop(1, 'rgba(240,185,72,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, size, size);
+    ctx.strokeStyle = 'rgba(255,228,148,0.52)';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(size * 0.5, size * 0.36, size * 0.34, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (aura === 'shadow') {
+    const g = ctx.createRadialGradient(size * 0.5, size * 0.55, size * 0.08, size * 0.5, size * 0.55, size * 0.56);
+    g.addColorStop(0, 'rgba(110,68,168,0.36)');
+    g.addColorStop(1, 'rgba(10,6,18,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, size, size);
+  }
+  ctx.restore();
+}
+
+function paintPortraitFrame(ctx: CanvasRenderingContext2D, size: number, frameId: PortraitFrameId): void {
+  const palette: Record<PortraitFrameId, { outer: string; inner: string; corner: string; glow?: string; width?: number }> = {
+    none: { outer: 'rgba(18,14,20,0.92)', inner: 'rgba(199,154,68,0.28)', corner: 'transparent', width: 4 },
+    iron: { outer: '#5e6673', inner: '#a4b0c2', corner: '#c7d1e0', width: 6 },
+    ember: { outer: '#6e2e18', inner: '#f29544', corner: '#ffd285', glow: 'rgba(242,132,48,0.45)', width: 7 },
+    frost: { outer: '#224f6e', inner: '#7ed8ff', corner: '#d9f5ff', glow: 'rgba(115,212,255,0.45)', width: 7 },
+    void: { outer: '#321c4d', inner: '#a97ef2', corner: '#dfc7ff', glow: 'rgba(164,116,242,0.45)', width: 7 },
+    gilded: { outer: '#7a581c', inner: '#f5ce6e', corner: '#fff0bd', glow: 'rgba(245,204,108,0.52)', width: 8 },
+    eternal: { outer: '#145869', inner: '#7cf6ff', corner: '#e0fdff', glow: 'rgba(124,246,255,0.55)', width: 8 },
+    astral_sovereign: { outer: '#3a2268', inner: '#c4a4fa', corner: '#7cf6ff', glow: 'rgba(196,164,250,0.58)', width: 9 },
+    crimson_crown: { outer: '#5e1624', inner: '#ff6e7c', corner: '#ffd678', glow: 'rgba(255,96,120,0.55)', width: 8 },
+  };
+  const f = palette[frameId] ?? palette.none;
+  const w = f.width ?? 6;
+  ctx.save();
+  if (f.glow) {
+    ctx.strokeStyle = f.glow;
+    ctx.lineWidth = w + 5;
+    ctx.strokeRect(2, 2, size - 4, size - 4);
+  }
+  ctx.strokeStyle = f.outer;
+  ctx.lineWidth = w;
+  ctx.strokeRect(w / 2, w / 2, size - w, size - w);
+
+  ctx.strokeStyle = f.inner;
+  ctx.lineWidth = frameId === 'none' ? 1.2 : 2.2;
+  const inset = frameId === 'none' ? 5 : w + 1;
+  ctx.strokeRect(inset, inset, size - inset * 2, size - inset * 2);
+
+  if (frameId !== 'none') {
+    ctx.fillStyle = f.corner;
+    const cLen = frameId === 'iron' ? 14 : 20;
+    const cThick = 4;
+    // Four ornate corner brackets
+    const corners: Array<[number, number, number, number]> = [
+      [0, 0, 1, 1],
+      [size, 0, -1, 1],
+      [0, size, 1, -1],
+      [size, size, -1, -1],
+    ];
+    for (const [cx, cy, dx, dy] of corners) {
+      ctx.fillRect(cx, cy, dx * cLen, dy * cThick);
+      ctx.fillRect(cx, cy, dx * cThick, dy * cLen);
+    }
+    if (frameId === 'gilded' || frameId === 'eternal' || frameId === 'astral_sovereign' || frameId === 'crimson_crown') {
+      // Diamond gem accents on midpoints
+      const drawGem = (gx: number, gy: number) => {
+        ctx.beginPath();
+        ctx.moveTo(gx, gy - 5);
+        ctx.lineTo(gx + 5, gy);
+        ctx.lineTo(gx, gy + 5);
+        ctx.lineTo(gx - 5, gy);
+        ctx.closePath();
+        ctx.fill();
+      };
+      drawGem(size / 2, 7);
+      drawGem(size / 2, size - 7);
+      drawGem(7, size / 2);
+      drawGem(size - 7, size / 2);
+    }
   }
   ctx.restore();
 }
@@ -220,9 +425,9 @@ function renderFighterCanvas(
   ctx.restore();
 
   let headSource: CanvasImageSource = headImg;
-  if (res.head.category === 'helms' && res.config.matchHelmArmorTint !== false && res.tint.id !== 'original') {
-    // Match helm metal/cloth hue to the active armor tint automatically
-    headSource = applyPainterlyTint(headImg, res.tint, 192, 192);
+  if (res.head.category === 'helms' && res.helmTint.id !== 'original') {
+    // Match helm hue to armor tint OR apply custom separate helm tint
+    headSource = applyPainterlyTint(headImg, res.helmTint, 192, 192);
   } else if (res.head.category === 'faces') {
     const hCanvas = document.createElement('canvas');
     hCanvas.width = 192;
@@ -258,6 +463,7 @@ function renderPortraitDataUrl(fighterCanvas: HTMLCanvasElement, res: ResolvedPa
   if (!ctx) return '';
 
   paintBackdrop(ctx, size, res.config);
+  paintAura(ctx, size, res.portraitAura);
 
   const cropSide = 186;
   const sx = Math.max(0, Math.min(384 - cropSide, res.body.neckX - cropSide / 2 + 4));
@@ -270,12 +476,7 @@ function renderPortraitDataUrl(fighterCanvas: HTMLCanvasElement, res: ResolvedPa
   ctx.fillStyle = vig;
   ctx.fillRect(0, 0, size, size);
 
-  ctx.strokeStyle = 'rgba(18,14,20,0.92)';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(2, 2, size - 4, size - 4);
-  ctx.strokeStyle = 'rgba(199,154,68,0.28)';
-  ctx.lineWidth = 1.2;
-  ctx.strokeRect(5, 5, size - 10, size - 10);
+  paintPortraitFrame(ctx, size, res.portraitFrame);
 
   return encodeCanvas(canvas, true);
 }

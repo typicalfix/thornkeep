@@ -169,7 +169,7 @@ export const GuideView: React.FC = () => {
               <li><strong>Parallel Farming:</strong> Plant allotment, herb, and spirit seeds — they grow in the background while you do ANY other activity!</li>
               <li><strong>Golden Frenzy Surge:</strong> Every skilling action charges the gold Surge meter at the top of the screen. At 100%, <strong>Golden Frenzy</strong> erupts ({formatFrenzySummary()}, capped at 60s).</li>
               <li><strong>Skill Level Passives:</strong> Every skill shows its live passive bonuses and Lv 100 Master Perk + Master Mantle right at the top of its page!</li>
-              <li><strong>Offline Progress:</strong> Closing the app safely simulates up to 24h (expandable in the Upgrade Shop) of skilling, cultivating, and combat when you return.</li>
+              <li><strong>Offline Progress:</strong> Closing the app safely simulates up to 24h (expandable in the Shop) of skilling, cultivating, and combat when you return.</li>
             </ul>
           </div>
         </div>
@@ -197,7 +197,7 @@ export const GuideView: React.FC = () => {
             <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.65 }}>
               <li><strong>SAFE / RISKY / LETHAL Badge:</strong> Compares the monster&apos;s worst-case hit (including zone hazards &amp; boss specials) against your <strong>Auto-Heal</strong> threshold. Always aim for <span style={{ color: '#5ce09d' }}>SAFE</span> before leaving combat idle!</li>
               <li><strong>Battle Overdrive &amp; Specials:</strong> Fighting charges <strong>Battle Surge</strong>; at 100% you trigger <strong>Battle Overdrive</strong> (+ASPD, +DMG, +Crit, +Lifesteal). Your style Special Attack fires automatically when Auto-Special is ON.</li>
-              <li><strong>Blessings &amp; Auto-Bury:</strong> Bury bones (or buy <em>Bonekeeper&apos;s Urn</em> in the Upgrade Shop to auto-bury bones in combat!) to sustain vows like Ward of Steel, Ward of Gales, and Ward of Null.</li>
+              <li><strong>Blessings &amp; Auto-Bury:</strong> Bury bones (or buy <em>Bonekeeper&apos;s Urn</em> in the Shop to auto-bury bones in combat!) to sustain vows like Ward of Steel, Ward of Gales, and Ward of Null.</li>
               <li><strong>Zone Hazards:</strong> Crypts, Citadel, Dreadspire, Void, and Sanctum deal hazard damage unless countered with Warden&apos;s Ward Shield, Purifier Pendant, high-tier armor, or Aegis Sigils.</li>
             </ul>
           </div>
@@ -208,15 +208,15 @@ export const GuideView: React.FC = () => {
         <div className="grid-2">
           <div className="panel">
             <h3 style={{ margin: '0 0 8px', color: 'var(--gold-bright)', display: 'flex', alignItems: 'center', gap: 7 }}>
-              <Package size={16} /> Inventory, Loot Box, Bank Tags &amp; Upgrade Forge
+              <Package size={16} /> Inventory, Loot Box, Bank Tags &amp; Forge
             </h3>
             <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.65 }}>
               <li><strong>32-Slot Stackable Inventory (Right):</strong> Skilling items land here first (and overflow safely to Bank if full). Buy <em>Courier&apos;s Satchel</em> to send skilling items straight to Bank.</li>
               <li><strong>Monster Loot Box:</strong> Drops land in the glowing box beneath the enemy. Click to loot, or buy <em>Auto-Loot Magnet</em> (Lv 1 → Inv, Lv 2 → Bank).</li>
               <li><strong>Custom Bank Tabs + Auto-Tags:</strong> Click <strong>+</strong> (or drag any item onto <strong>+</strong>) to create a Bank Tab. Click <strong>+ Add Tags</strong> on any custom tab to auto-collect Metals, Melee, Ranged, Magic, Food, Bones, Chests, Emberforged, Eternal, and more!</li>
               <li><strong>Placeholders &amp; Sorting:</strong> Toggle <em>Placeholders</em> so withdrawn items keep their slot, and sort any tab by Rarity, Tag/Style, Req Level, or Slot.</li>
-              <li><strong>Upgrade Forge:</strong> Spend Refinement Stones &amp; Gold to temper gear up to <strong>+20 (+25 at R2 / +30 at R10; +2.5% Off, +4% Def/HP &amp; +0.12% DR per rank)</strong>.</li>
-              <li><strong>Salvage vs Sell:</strong> Choose to sell unwanted gear for instant Gold or <strong>Salvage</strong> it for universal <strong>Ember Dust</strong> plus a chance at <strong>Refinement Stones</strong> and <strong>Void Crystals</strong>! Unlock <em>Merchant&apos;s Ledger</em> (Auto-Sell) and <em>Runesmith&apos;s Crucible</em> (Auto-Salvage) in the Upgrade Shop, then customize exact rarity and per-item rules via <strong>Auto-Rules</strong>.</li>
+              <li><strong>Forge:</strong> Spend Refinement Stones &amp; Gold to temper gear up to <strong>+20 (+25 at R2 / +30 at R10; +2.5% Off, +4% Def/HP &amp; +0.12% DR per rank)</strong>.</li>
+              <li><strong>Salvage vs Sell:</strong> Choose to sell unwanted gear for instant Gold or <strong>Salvage</strong> it for universal <strong>Ember Dust</strong> plus a chance at <strong>Refinement Stones</strong> and <strong>Void Crystals</strong>! Unlock <em>Merchant&apos;s Ledger</em> (Auto-Sell) and <em>Runesmith&apos;s Crucible</em> (Auto-Salvage) in the Shop, then customize exact rarity and per-item rules via <strong>Auto-Rules</strong>.</li>
             </ul>
           </div>
 
@@ -241,10 +241,10 @@ export const GuideView: React.FC = () => {
               <Trophy size={16} /> Best Early Upgrades to Prioritize
             </h3>
             <ol style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.7 }}>
-              <li><strong>Auto-Heal Tier 1</strong> (Upgrade Shop) — enables safe idle combat immediately.</li>
-              <li><strong>Extra Equipment Sets</strong> (Upgrade Shop) — build Melee, Ranged, and Magic presets.</li>
-              <li><strong>Auto-Loot Magnet</strong> (Upgrade Shop) — routes monster drops cleanly into Inventory/Bank.</li>
-              <li><strong>Skeleton Key &amp; Bonekeeper&apos;s Urn</strong> (Upgrade Shop) — auto-opens chests and auto-buries bones for infinite Blessings!</li>
+              <li><strong>Auto-Heal Tier 1</strong> (Shop) — enables safe idle combat immediately.</li>
+              <li><strong>Extra Equipment Sets</strong> (Shop) — build Melee, Ranged, and Magic presets.</li>
+              <li><strong>Auto-Loot Magnet</strong> (Shop) — routes monster drops cleanly into Inventory/Bank.</li>
+              <li><strong>Skeleton Key &amp; Bonekeeper&apos;s Urn</strong> (Shop) — auto-opens chests and auto-buries bones for infinite Blessings!</li>
               <li><strong>Auto-Bounty Writ &amp; Tactical Loadout Signet</strong> (Bounty Shop) — fully automates Bounty farming &amp; triangle countering.</li>
             </ol>
           </div>
@@ -273,7 +273,7 @@ export const GuideView: React.FC = () => {
           <div><strong style={{ color: 'var(--text-main)' }}>L</strong> — Collection Log</div>
           <div><strong style={{ color: 'var(--text-main)' }}>C</strong> — Combat</div>
           <div><strong style={{ color: 'var(--text-main)' }}>B</strong> — Bank &amp; Loadouts</div>
-          <div><strong style={{ color: 'var(--text-main)' }}>F</strong> — Upgrade Forge</div>
+          <div><strong style={{ color: 'var(--text-main)' }}>F</strong> — Forge</div>
           <div><strong style={{ color: 'var(--text-main)' }}>M</strong> — Mining</div>
           <div><strong style={{ color: 'var(--text-main)' }}>S</strong> — Smithing</div>
           <div><strong style={{ color: 'var(--text-main)' }}>P</strong> — Blessings</div>

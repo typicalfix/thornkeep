@@ -1,5 +1,6 @@
 import { getUnlockedCollectionMilestones } from '../data/collectionMilestones';
 import { ARMOR_SETS, getBaseItemId, getEquippedSetCounts, ITEMS } from '../data/items';
+import { getUnlockedBadges } from '../data/badges';
 import { getEquippedTitle, getUnlockedTitleMilestones } from '../data/titles';
 
 // Global XP pace calibrated for steady early/mid progression
@@ -642,6 +643,12 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     merge(acc, tms.modifiers, 1);
   }
 
+  // 10d. Skill Level Milestone Badges (permanent stacking prestige perks)
+  const unlockedBadges = getUnlockedBadges(state);
+  for (const b of unlockedBadges) {
+    if (b.modifiers) merge(acc, b.modifiers, 1);
+  }
+
   // 11. Achievements & Claimed Challenges (O(1) lookup)
   for (const achId of state.unlockedAchievements) {
     const ach = ACHIEVEMENTS_BY_ID[achId];
@@ -1066,6 +1073,9 @@ export function computeStatBreakdown(state: GameState, nowMs = Date.now()): Stat
   const eqTitle = getEquippedTitle(state);
   if (eqTitle?.modifiers) addBundleToRow(rShop, eqTitle.modifiers, 1);
   for (const tms of getUnlockedTitleMilestones(state)) addBundleToRow(rShop, tms.modifiers, 1);
+  for (const b of getUnlockedBadges(state)) {
+    if (b.modifiers) addBundleToRow(rShop, b.modifiers, 1);
+  }
   for (const achId of state.unlockedAchievements) {
     const ach = ACHIEVEMENTS_BY_ID[achId];
     if (ach) addBundleToRow(rShop, ach.modifiers, 1);

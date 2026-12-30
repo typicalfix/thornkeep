@@ -9,7 +9,7 @@ import {
   ITEMS,
 } from '../data/items';
 import { buildItemModifierBadges, buildItemStatBadges, buildItemTooltipLines } from '../data/itemTooltip';
-import { getRefinementCost } from '../data/rebirthMechanics';
+import { computeRefinePreview, getRefinementCost } from '../data/rebirthMechanics';
 import { formatNumber } from '../data/xp';
 import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../engine/gameStore';
@@ -140,7 +140,7 @@ export const ForgeView: React.FC = () => {
             <Flame size={26} color="#f5a15a" />
           </div>
           <div>
-            <h1 className="page-title">Upgrade Forge</h1>
+            <h1 className="page-title">Forge</h1>
             <p className="page-subtitle">
               Temper weapons, armor, relics, and tools up to +{maxRef} (+2.5% Offense, +4% Defence/HP &amp; +0.12% DR per rank). <strong>∞ Eternal &amp; ❖ Pinnacle gear keep their Forge rank across Rebirth!</strong>
             </p>
@@ -231,10 +231,10 @@ export const ForgeView: React.FC = () => {
           {(state.qolUpgrades.qol_slot_empower ?? 0) < 1 && (
             <div className="card" style={{ borderColor: 'var(--border-gold)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
               <div style={{ fontSize: 13, color: 'var(--gold-bright)' }}>
-                Unlock <strong>Runeforged Arsenal</strong> in the Upgrade Shop to start empowering equipment slots.
+                Unlock <strong>Runeforged Arsenal</strong> in the Shop to start empowering equipment slots.
               </div>
               <button type="button" className="btn btn-sm btn-gold" onClick={() => setView('shop')}>
-                Go to Upgrade Shop →
+                Go to Shop →
               </button>
             </div>
           )}
@@ -546,17 +546,59 @@ export const ForgeView: React.FC = () => {
                         >
                           <Hammer size={12} /> Refine +1
                         </button>
-                        {ref <= maxRef - 2 && (
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-gold"
-                            disabled={!canAfford1}
-                            onClick={() => refineItem(id, 5)}
-                            title="Refine up to 5 ranks at once (stops early if materials run low)"
-                          >
-                            +5
-                          </button>
-                        )}
+                        {ref <= maxRef - 2 && (() => {
+                          const tomeRank = state.sovereignUpgrades?.sovOverforgeTome ?? 0;
+                          const preview5 = computeRefinePreview(ref, maxRef, 5, stones, state.gold, tomeRank);
+                          const previewAll = computeRefinePreview(ref, maxRef, maxRef - ref, stones, state.gold, tomeRank);
+                          return (
+                            <>
+                              <Tooltip
+                                title={`Refine +5 Preview (${preview5.steps > 0 ? `+${ref} → +${preview5.targetRank}` : 'Need Materials'})`}
+                                accent="#f2cc76"
+                                lines={
+                                  preview5.steps > 0
+                                    ? [
+                                        `Applies +${preview5.steps} rank${preview5.steps === 1 ? '' : 's'} (+${ref} → +${preview5.targetRank})`,
+                                        `Total Stones: ${formatNumber(preview5.totalStones)} (own ${formatNumber(stones)})`,
+                                        `Total Gold: ${formatNumber(preview5.totalGold)}g (own ${formatNumber(state.gold)}g)`,
+                                      ]
+                                    : ['Not enough Refinement Stones or Gold for the next rank.']
+                                }
+                              >
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-gold"
+                                  disabled={!canAfford1}
+                                  onClick={() => refineItem(id, 5)}
+                                >
+                                  +5
+                                </button>
+                              </Tooltip>
+                              <Tooltip
+                                title={`Refine All (${previewAll.steps > 0 ? `+${ref} → +${previewAll.targetRank}` : 'Need Materials'})`}
+                                accent="#5ce09d"
+                                lines={
+                                  previewAll.steps > 0
+                                    ? [
+                                        `Refines +${previewAll.steps} rank${previewAll.steps === 1 ? '' : 's'} up to max +${maxRef}`,
+                                        `Total Stones: ${formatNumber(previewAll.totalStones)} (own ${formatNumber(stones)})`,
+                                        `Total Gold: ${formatNumber(previewAll.totalGold)}g (own ${formatNumber(state.gold)}g)`,
+                                      ]
+                                    : ['Not enough Refinement Stones or Gold for the next rank.']
+                                }
+                              >
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-emerald"
+                                  disabled={!canAfford1}
+                                  onClick={() => refineItem(id, maxRef - ref)}
+                                >
+                                  Refine All
+                                </button>
+                              </Tooltip>
+                            </>
+                          );
+                        })()}
                         {canInfuse && (
                           <button
                             type="button"

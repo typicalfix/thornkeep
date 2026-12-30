@@ -336,7 +336,16 @@ export const HomeView: React.FC = () => {
                     <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>5 rotating deals &amp; 2× Gold buyback open now</div>
                   </div>
                 </div>
-                <button type="button" className="btn btn-sm btn-gold" onClick={() => setView('tavern')}>Visit</button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-gold"
+                  onClick={() => {
+                    useGameStore.getState().setShopTab('caravan');
+                    setView('shop');
+                  }}
+                >
+                  Visit
+                </button>
               </div>
             )}
 

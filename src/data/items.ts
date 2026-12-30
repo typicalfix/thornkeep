@@ -746,6 +746,8 @@ const ITEM_LIST: ItemDef[] = [
       { itemId: 'sk_cook_offhand', min: 1, max: 1, weight: 1.2 },
       { itemId: 'steel_helm', min: 1, max: 1, weight: 4 },
       { itemId: 'tool_pick_iron', min: 1, max: 1, weight: 4 },
+      { itemId: 'tool_axe_iron', min: 1, max: 1, weight: 4 },
+      { itemId: 'tool_rod_iron', min: 1, max: 1, weight: 4 },
       { itemId: 'ruby_ring', min: 1, max: 1, weight: 3 },
       { itemId: 'ring_greedy_goblin', min: 1, max: 1, weight: 3 },
       { itemId: 'egg_verdant', min: 1, max: 1, weight: 1 },
@@ -793,6 +795,8 @@ const ITEM_LIST: ItemDef[] = [
       { itemId: 'emerald_helm', min: 1, max: 1, weight: 4 },
       { itemId: 'emerald_ring', min: 1, max: 1, weight: 4 },
       { itemId: 'tool_pick_steel', min: 1, max: 1, weight: 3 },
+      { itemId: 'tool_axe_steel', min: 1, max: 1, weight: 3 },
+      { itemId: 'tool_rod_steel', min: 1, max: 1, weight: 3 },
       { itemId: 'shadow_ring', min: 1, max: 1, weight: 3 },
       { itemId: 'egg_verdant', min: 1, max: 1, weight: 1 },
     ],
@@ -838,6 +842,8 @@ const ITEM_LIST: ItemDef[] = [
       { itemId: 'sk_hunt_legs', min: 1, max: 1, weight: 1.8 },
       { itemId: 'sk_hunt_offhand', min: 1, max: 1, weight: 1.2 },
       { itemId: 'tool_pick_runite', min: 1, max: 1, weight: 3 },
+      { itemId: 'tool_axe_runite', min: 1, max: 1, weight: 3 },
+      { itemId: 'tool_rod_runite', min: 1, max: 1, weight: 3 },
       { itemId: 'egg_ember', min: 1, max: 1, weight: 1 },
     ],
   },
@@ -873,6 +879,8 @@ const ITEM_LIST: ItemDef[] = [
       { itemId: 'celestial_helm', min: 1, max: 1, weight: 1.5 },
       { itemId: 'celestial_blade', min: 1, max: 1, weight: 1 },
       { itemId: 'tool_pick_celestial', min: 1, max: 1, weight: 1.5 },
+      { itemId: 'tool_axe_celestial', min: 1, max: 1, weight: 1.5 },
+      { itemId: 'tool_rod_celestial', min: 1, max: 1, weight: 1.5 },
       { itemId: 'sk_thief_offhand', min: 1, max: 1, weight: 0.9 },
       { itemId: 'sk_mine_offhand', min: 1, max: 1, weight: 0.9 },
       { itemId: 'sk_alch_offhand', min: 1, max: 1, weight: 0.9 },
@@ -1231,8 +1239,11 @@ const ITEM_LIST: ItemDef[] = [
   { id: 'tool_axe_celestial', name: 'Celestial Hatchet', kind: 'tool', rarity: 'mythic', value: 32000, slot: 'toolHatchet', levelReq: 95, skillReq: 'woodcutting', description: '+48% Logging speed & +36% double logs.', spriteKey: 'item_hatchet', spriteFilter: T_FILTERS.celestial, stats: { toolSkill: 'woodcutting', toolSpeedPct: 48, toolYieldPct: 36 } },
 
   { id: 'tool_rod_iron', name: 'Reinforced Rod', kind: 'tool', rarity: 'common', value: 160, slot: 'toolRod', levelReq: 10, skillReq: 'fishing', description: '+12% Fishing speed & +5% double catch.', spriteKey: 'item_rod', stats: { toolSkill: 'fishing', toolSpeedPct: 12, toolYieldPct: 5 } },
+  { id: 'tool_rod_steel', name: 'Silverite Rod', kind: 'tool', rarity: 'common', value: 420, slot: 'toolRod', levelReq: 20, skillReq: 'fishing', description: '+18% Fishing speed & +9% double catch.', spriteKey: 'item_rod', spriteFilter: T_FILTERS.steel, stats: { toolSkill: 'fishing', toolSpeedPct: 18, toolYieldPct: 9 } },
   { id: 'tool_rod_emerald', name: 'Emerald Rod', kind: 'tool', rarity: 'rare', value: 1600, slot: 'toolRod', levelReq: 45, skillReq: 'fishing', description: '+25% Fishing speed & +15% double catch.', spriteKey: 'item_rod', spriteFilter: T_FILTERS.emerald, stats: { toolSkill: 'fishing', toolSpeedPct: 25, toolYieldPct: 15 } },
+  { id: 'tool_rod_runite', name: 'Aetherite Rod', kind: 'tool', rarity: 'rare', value: 4200, slot: 'toolRod', levelReq: 60, skillReq: 'fishing', description: '+32% Fishing speed & +20% double catch.', spriteKey: 'item_rod', spriteFilter: T_FILTERS.runite, stats: { toolSkill: 'fishing', toolSpeedPct: 32, toolYieldPct: 20 } },
   { id: 'tool_rod_void', name: 'Void Angler Rod', kind: 'tool', rarity: 'legendary', value: 14000, slot: 'toolRod', levelReq: 85, skillReq: 'fishing', description: '+40% Fishing speed & +28% double catch.', spriteKey: 'item_rod', spriteFilter: T_FILTERS.void, stats: { toolSkill: 'fishing', toolSpeedPct: 40, toolYieldPct: 28 } },
+  { id: 'tool_rod_celestial', name: 'Celestial Rod', kind: 'tool', rarity: 'mythic', value: 32000, slot: 'toolRod', levelReq: 95, skillReq: 'fishing', description: '+48% Fishing speed & +36% double catch.', spriteKey: 'item_rod', spriteFilter: T_FILTERS.celestial, stats: { toolSkill: 'fishing', toolSpeedPct: 48, toolYieldPct: 36 } },
 
   // ============ 7 BALANCED SKILLING OUTFITS (No Combat Damage Stats) ============
   // 1. Nightveil Cutpurse (Heisting)

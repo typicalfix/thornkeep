@@ -7,6 +7,9 @@ import type {
   PaintedHeadId,
   PaintedHeroConfig,
   PaintedOutfitId,
+  PortraitAuraId,
+  PortraitBackdropStyle,
+  PortraitFrameId,
 } from '../types/game';
 
 export interface PaintedHeadDef {
@@ -46,7 +49,7 @@ export interface ArmorTintDef {
 }
 
 export const PAINTED_HEADS: PaintedHeadDef[] = [
-  // Helms, Hoods & Hats (8)
+  // Helms, Hoods & Hats (12)
   { id: 'greathelm', label: 'Iron Greathelm', category: 'helms', recommendedBuild: 'masculine', src: './assets/sprites/hero_parts/head_greathelm.png', offsetX: 1, offsetY: 6, scale: 1.0 },
   { id: 'horned', label: 'Horned Helm', category: 'helms', recommendedBuild: 'masculine', src: './assets/sprites/hero_parts/head_horned.png', offsetX: 1, offsetY: 6, scale: 1.18 },
   { id: 'ranger_hood', label: 'Ranger Hood', category: 'helms', recommendedBuild: 'masculine', src: './assets/sprites/hero_parts/head_ranger_hood.png', offsetX: 1, offsetY: 8, scale: 1.06 },
@@ -55,21 +58,31 @@ export const PAINTED_HEADS: PaintedHeadDef[] = [
   { id: 'coif', label: 'Chain Coif', category: 'helms', recommendedBuild: 'masculine', src: './assets/sprites/hero_parts/head_coif.png', offsetX: 1, offsetY: 6, scale: 1.0 },
   { id: 'tricorne', label: 'Captain Tricorne', category: 'helms', recommendedBuild: 'masculine', src: './assets/sprites/hero_parts/head_tricorne.png', offsetX: 1, offsetY: 6, scale: 1.16 },
   { id: 'bandana', label: 'Rogue Bandana', category: 'helms', recommendedBuild: 'masculine', src: './assets/sprites/hero_parts/head_bandana.png', offsetX: 1, offsetY: 6, scale: 0.98 },
+  { id: 'valkyrie', label: 'Valkyrie Helm', category: 'helms', recommendedBuild: 'feminine', src: './assets/sprites/hero_parts/head_valkyrie.png', offsetX: 1, offsetY: 6, scale: 1.14 },
+  { id: 'crown', label: 'Sovereign Crown', category: 'helms', recommendedBuild: 'masculine', src: './assets/sprites/hero_parts/head_crown.png', offsetX: 2, offsetY: 8, scale: 1.08 },
+  { id: 'plague_mask', label: 'Plague Mask', category: 'helms', recommendedBuild: 'masculine', src: './assets/sprites/hero_parts/head_plague_mask.png', offsetX: 2, offsetY: 8, scale: 1.06 },
+  { id: 'assassin_mask', label: 'Shadow Mask', category: 'helms', recommendedBuild: 'masculine', src: './assets/sprites/hero_parts/head_assassin_mask.png', offsetX: 2, offsetY: 8, scale: 1.04 },
 
-  // Unhelmeted Faces (8)
+  // Unhelmeted Faces (12)
   { id: 'm_veteran', label: 'Veteran Warrior', category: 'faces', recommendedBuild: 'masculine', src: './assets/sprites/hero_parts/head_m_veteran.png', offsetX: 4, offsetY: 11, scale: 0.96 },
   { id: 'm_paladin', label: 'Dawn Templar', category: 'faces', recommendedBuild: 'masculine', src: './assets/sprites/hero_parts/head_m_paladin.png', offsetX: 4, offsetY: 11, scale: 0.98 },
   { id: 'm_smith', label: 'Forge Smith', category: 'faces', recommendedBuild: 'masculine', src: './assets/sprites/hero_parts/head_m_smith.png', offsetX: 4, offsetY: 11, scale: 0.98 },
   { id: 'm_elder', label: 'Elder Scholar', category: 'faces', recommendedBuild: 'masculine', src: './assets/sprites/hero_parts/head_m_elder.png', offsetX: 4, offsetY: 11, scale: 0.98 },
+  { id: 'm_berserker', label: 'Scarred Berserker', category: 'faces', recommendedBuild: 'masculine', src: './assets/sprites/hero_parts/head_m_berserker.png', offsetX: 4, offsetY: 11, scale: 0.98 },
+  { id: 'm_nomad', label: 'Desert Nomad', category: 'faces', recommendedBuild: 'masculine', src: './assets/sprites/hero_parts/head_m_nomad.png', offsetX: 3, offsetY: 10, scale: 1.0 },
+  { id: 'm_dwarf_elder', label: 'Runeforge Elder', category: 'faces', recommendedBuild: 'masculine', src: './assets/sprites/hero_parts/head_m_dwarf_elder.png', offsetX: 4, offsetY: 11, scale: 1.0 },
   { id: 'f_maiden', label: 'Shieldmaiden', category: 'faces', recommendedBuild: 'feminine', src: './assets/sprites/hero_parts/head_f_maiden.png', offsetX: 4, offsetY: 11, scale: 0.94 },
   { id: 'f_huntress', label: 'Grove Huntress', category: 'faces', recommendedBuild: 'feminine', src: './assets/sprites/hero_parts/head_f_huntress.png', offsetX: 4, offsetY: 11, scale: 0.96 },
   { id: 'f_mystic', label: 'Star Mystic', category: 'faces', recommendedBuild: 'feminine', src: './assets/sprites/hero_parts/head_f_mystic.png', offsetX: 4, offsetY: 11, scale: 0.96 },
   { id: 'f_envoy', label: 'Court Envoy', category: 'faces', recommendedBuild: 'feminine', src: './assets/sprites/hero_parts/head_f_envoy.png', offsetX: 4, offsetY: 11, scale: 0.94 },
+  { id: 'f_silver_mystic', label: 'Silver Oracle', category: 'faces', recommendedBuild: 'feminine', src: './assets/sprites/hero_parts/head_f_silver_mystic.png', offsetX: 4, offsetY: 11, scale: 0.96 },
 ];
 
 export const PAINTED_OUTFITS: PaintedOutfitMeta[] = [
   { id: 'plate', label: 'Iron Plate', desc: 'Fluted steel armor & battle cape' },
+  { id: 'paladin', label: 'Royal Paladin', desc: 'Gilded steel plate & crimson tabard' },
   { id: 'leather', label: 'Ranger Leather', desc: 'Forest jerkin & bandolier' },
+  { id: 'assassin', label: 'Shadow Cloak', desc: 'Dark brigandine & layered mantle' },
   { id: 'robes', label: 'Arcane Robes', desc: 'Layered battle-mage coat' },
   { id: 'apron', label: 'Forge Apron', desc: 'Heavy leather smithing garb' },
   { id: 'noble', label: 'Noble Coat', desc: 'Tailored oxblood court attire' },
@@ -77,16 +90,20 @@ export const PAINTED_OUTFITS: PaintedOutfitMeta[] = [
 ];
 
 export const PAINTED_BODIES: PaintedBodyDef[] = [
-  // Masculine
+  // Masculine (8)
   { key: 'masculine_plate', bodyType: 'masculine', outfitId: 'plate', src: './assets/sprites/hero_parts/body_m_plate.png', neckX: 201, neckY: 79, headScale: 0.46, weaponHand: { x: 256, y: 186 } },
+  { key: 'masculine_paladin', bodyType: 'masculine', outfitId: 'paladin', src: './assets/sprites/hero_parts/body_m_paladin.png', neckX: 201, neckY: 73, headScale: 0.46, weaponHand: { x: 256, y: 186 } },
   { key: 'masculine_leather', bodyType: 'masculine', outfitId: 'leather', src: './assets/sprites/hero_parts/body_m_leather.png', neckX: 201, neckY: 80, headScale: 0.46, weaponHand: { x: 256, y: 186 } },
+  { key: 'masculine_assassin', bodyType: 'masculine', outfitId: 'assassin', src: './assets/sprites/hero_parts/body_m_assassin.png', neckX: 201, neckY: 73, headScale: 0.46, weaponHand: { x: 256, y: 186 } },
   { key: 'masculine_robes', bodyType: 'masculine', outfitId: 'robes', src: './assets/sprites/hero_parts/body_m_robes.png', neckX: 193, neckY: 80, headScale: 0.45, weaponHand: { x: 256, y: 186 } },
   { key: 'masculine_apron', bodyType: 'masculine', outfitId: 'apron', src: './assets/sprites/hero_parts/body_m_apron.png', neckX: 191, neckY: 80, headScale: 0.46, weaponHand: { x: 256, y: 186 } },
   { key: 'masculine_noble', bodyType: 'masculine', outfitId: 'noble', src: './assets/sprites/hero_parts/body_m_noble.png', neckX: 194, neckY: 80, headScale: 0.45, weaponHand: { x: 256, y: 186 } },
   { key: 'masculine_shroud', bodyType: 'masculine', outfitId: 'shroud', src: './assets/sprites/hero_parts/body_m_shroud.png', neckX: 202, neckY: 80, headScale: 0.46, weaponHand: { x: 256, y: 186 } },
-  // Feminine
+  // Feminine (8)
   { key: 'feminine_plate', bodyType: 'feminine', outfitId: 'plate', src: './assets/sprites/hero_parts/body_f_plate.png', neckX: 201, neckY: 79, headScale: 0.44, weaponHand: { x: 250, y: 184 } },
+  { key: 'feminine_paladin', bodyType: 'feminine', outfitId: 'paladin', src: './assets/sprites/hero_parts/body_f_paladin.png', neckX: 205, neckY: 73, headScale: 0.44, weaponHand: { x: 250, y: 184 } },
   { key: 'feminine_leather', bodyType: 'feminine', outfitId: 'leather', src: './assets/sprites/hero_parts/body_f_leather.png', neckX: 196, neckY: 80, headScale: 0.44, weaponHand: { x: 250, y: 184 } },
+  { key: 'feminine_assassin', bodyType: 'feminine', outfitId: 'assassin', src: './assets/sprites/hero_parts/body_f_assassin.png', neckX: 204, neckY: 73, headScale: 0.44, weaponHand: { x: 250, y: 184 } },
   { key: 'feminine_robes', bodyType: 'feminine', outfitId: 'robes', src: './assets/sprites/hero_parts/body_f_robes.png', neckX: 195, neckY: 80, headScale: 0.43, weaponHand: { x: 250, y: 184 } },
   { key: 'feminine_apron', bodyType: 'feminine', outfitId: 'apron', src: './assets/sprites/hero_parts/body_f_apron.png', neckX: 189, neckY: 80, headScale: 0.44, weaponHand: { x: 250, y: 184 } },
   { key: 'feminine_noble', bodyType: 'feminine', outfitId: 'noble', src: './assets/sprites/hero_parts/body_f_noble.png', neckX: 192, neckY: 80, headScale: 0.43, weaponHand: { x: 250, y: 184 } },
@@ -102,16 +119,35 @@ export const ARMOR_TINTS: ArmorTintDef[] = [
   { id: 'gilded', label: 'Gilded', swatch: '#9c7835', tintHex: '#c29238', opacity: 0.46 },
   { id: 'amethyst', label: 'Hexed', swatch: '#5a3875', tintHex: '#734499', opacity: 0.52 },
   { id: 'ash', label: 'Ashen', swatch: '#7a756f', tintHex: '#807a73', opacity: 0.65 },
+  { id: 'froststeel', label: 'Froststeel', swatch: '#7aa4bf', tintHex: '#7ec4e8', opacity: 0.48 },
+  { id: 'copper', label: 'Copper', swatch: '#a35d3b', tintHex: '#c46a3e', opacity: 0.48 },
+  { id: 'royal_purple', label: 'Royal', swatch: '#6d3187', tintHex: '#8f3fb5', opacity: 0.50 },
+  { id: 'moss', label: 'Moss', swatch: '#536b3e', tintHex: '#6a8a49', opacity: 0.46 },
+  { id: 'ivory', label: 'Ivory', swatch: '#c9c2b2', tintHex: '#e6dfd0', opacity: 0.56 },
+  { id: 'rose_gold', label: 'Rose Gold', swatch: '#b87b75', tintHex: '#d98f86', opacity: 0.48 },
+];
+
+export const PORTRAIT_AURAS: Array<{ id: PortraitAuraId; label: string; color: string }> = [
+  { id: 'none', label: 'None', color: 'transparent' },
+  { id: 'embers', label: 'Embers', color: '#f28b3c' },
+  { id: 'frost', label: 'Frost', color: '#78d4ff' },
+  { id: 'arcane', label: 'Arcane', color: '#b487ff' },
+  { id: 'holy', label: 'Dawn Halo', color: '#ffd978' },
+  { id: 'shadow', label: 'Shadow Mist', color: '#6b4f96' },
 ];
 
 export const PORTRAIT_BACKDROPS = {
   styles: [
-    { id: 'keep' as const, label: 'Keep Arch' },
-    { id: 'moon' as const, label: 'Night Moon' },
-    { id: 'ember' as const, label: 'Forge Glow' },
-    { id: 'forest' as const, label: 'Pinewood' },
-    { id: 'sunburst' as const, label: 'Sunburst' },
-    { id: 'void' as const, label: 'Shadow Void' },
+    { id: 'keep' as PortraitBackdropStyle, label: 'Keep Arch' },
+    { id: 'moon' as PortraitBackdropStyle, label: 'Night Moon' },
+    { id: 'ember' as PortraitBackdropStyle, label: 'Forge Glow' },
+    { id: 'forest' as PortraitBackdropStyle, label: 'Pinewood' },
+    { id: 'sunburst' as PortraitBackdropStyle, label: 'Sunburst' },
+    { id: 'void' as PortraitBackdropStyle, label: 'Shadow Void' },
+    { id: 'nebula' as PortraitBackdropStyle, label: 'Astral Nebula' },
+    { id: 'frostpeak' as PortraitBackdropStyle, label: 'Frost Peak' },
+    { id: 'throne' as PortraitBackdropStyle, label: 'Sundered Throne' },
+    { id: 'eclipse' as PortraitBackdropStyle, label: 'Crimson Eclipse' },
   ],
   colors: [
     { label: 'Dungeon Slate', value: '#22242c' },
@@ -122,6 +158,10 @@ export const PORTRAIT_BACKDROPS = {
     { label: 'Hexed Violet', value: '#291d33' },
     { label: 'Aged Parchment', value: '#423628' },
     { label: 'Abyss', value: '#15151a' },
+    { label: 'Astral Navy', value: '#121830' },
+    { label: 'Glacier Slate', value: '#1b2a36' },
+    { label: 'Crimson Ash', value: '#2e161b' },
+    { label: 'Gilded Obsidian', value: '#1f1b16' },
   ],
 };
 
@@ -133,10 +173,13 @@ export const DEFAULT_PAINTED_HERO_CONFIG: PaintedHeroConfig = {
   headId: 'greathelm',
   outfitId: 'plate',
   armorTint: 'original',
+  helmTint: 'original',
   matchHelmArmorTint: true,
   autoOutfitMode: 'both',
   bgStyle: 'keep',
   bgColor: '#22242c',
+  portraitFrame: 'none',
+  portraitAura: 'none',
 };
 
 export function outfitForCombatStyle(style: CombatStyle): PaintedOutfitId {
@@ -200,21 +243,29 @@ export interface PaintedHeroPreset {
 }
 
 export const PAINTED_HERO_PRESETS: PaintedHeroPreset[] = [
-  // Warriors (10)
+  // Warriors (14)
   { id: 'male_melee', label: 'Vanguard Knight', archetype: 'Armored Warrior', group: 'warriors', bodyType: 'masculine', accent: '#d4a84f', config: { headId: 'greathelm', outfitId: 'plate', armorTint: 'original', bgStyle: 'keep', bgColor: '#22242c' } },
   { id: 'female_melee', label: 'Shieldmaiden', archetype: 'Steel Guardian', group: 'warriors', bodyType: 'feminine', accent: '#e07a5f', config: { headId: 'f_maiden', outfitId: 'plate', armorTint: 'obsidian', bgStyle: 'ember', bgColor: '#33201c' } },
+  { id: 'valkyrie', label: 'Dawn Valkyrie', archetype: 'Winged Champion', group: 'warriors', bodyType: 'feminine', accent: '#f2cc76', config: { headId: 'valkyrie', outfitId: 'paladin', armorTint: 'ivory', bgStyle: 'sunburst', bgColor: '#2e271c', portraitAura: 'holy', portraitFrame: 'iron' } },
+  { id: 'sovereign', label: 'High Sovereign', archetype: 'Crowned Monarch', group: 'warriors', bodyType: 'masculine', accent: '#ffd670', config: { headId: 'crown', outfitId: 'paladin', armorTint: 'original', bgStyle: 'throne', bgColor: '#2e161b', portraitAura: 'holy' } },
   { id: 'male_ranged', label: 'Wildland Ranger', archetype: 'Bowman', group: 'warriors', bodyType: 'masculine', accent: '#4fbf84', config: { headId: 'ranger_hood', outfitId: 'leather', armorTint: 'emerald', bgStyle: 'forest', bgColor: '#1b2922' } },
   { id: 'female_ranged', label: 'Grove Huntress', archetype: 'Sharpshooter', group: 'warriors', bodyType: 'feminine', accent: '#63d499', config: { headId: 'f_huntress', outfitId: 'leather', armorTint: 'original', bgStyle: 'forest', bgColor: '#1e2c24' } },
   { id: 'male_magic', label: 'Arcane Scholar', archetype: 'Spellweaver', group: 'warriors', bodyType: 'masculine', accent: '#a27ae8', config: { headId: 'wizard_hat', outfitId: 'robes', armorTint: 'sapphire', bgStyle: 'moon', bgColor: '#1d2030' } },
   { id: 'female_magic', label: 'Star Sorceress', archetype: 'Mystic', group: 'warriors', bodyType: 'feminine', accent: '#b89af5', config: { headId: 'f_mystic', outfitId: 'robes', armorTint: 'amethyst', bgStyle: 'moon', bgColor: '#241c33' } },
-  { id: 'paladin', label: 'Radiant Paladin', archetype: 'Dawn Templar', group: 'warriors', bodyType: 'masculine', accent: '#e8c468', config: { headId: 'm_paladin', outfitId: 'plate', armorTint: 'gilded', bgStyle: 'sunburst', bgColor: '#382b1a' } },
-  { id: 'rogue', label: 'Shadow Rogue', archetype: 'Nightblade', group: 'warriors', bodyType: 'masculine', accent: '#6fb5db', config: { headId: 'bandana', outfitId: 'leather', armorTint: 'obsidian', bgStyle: 'void', bgColor: '#181b24' } },
+  { id: 'paladin', label: 'Radiant Paladin', archetype: 'Dawn Templar', group: 'warriors', bodyType: 'masculine', accent: '#e8c468', config: { headId: 'm_paladin', outfitId: 'paladin', armorTint: 'gilded', bgStyle: 'sunburst', bgColor: '#382b1a' } },
+  { id: 'rogue', label: 'Shadow Rogue', archetype: 'Nightblade', group: 'warriors', bodyType: 'masculine', accent: '#6fb5db', config: { headId: 'bandana', outfitId: 'assassin', armorTint: 'obsidian', bgStyle: 'void', bgColor: '#181b24' } },
+  { id: 'nightblade', label: 'Silent Assassin', archetype: 'Veiled Blade', group: 'warriors', bodyType: 'feminine', accent: '#a87de8', config: { headId: 'assassin_mask', outfitId: 'assassin', armorTint: 'original', bgStyle: 'eclipse', bgColor: '#1a1521', portraitAura: 'shadow' } },
+  { id: 'berserker', label: 'Iron Berserker', archetype: 'Battle-Scarred', group: 'warriors', bodyType: 'masculine', accent: '#e06e5c', config: { headId: 'm_berserker', outfitId: 'plate', armorTint: 'crimson', bgStyle: 'ember', bgColor: '#361d22', portraitAura: 'embers' } },
   { id: 'druid', label: 'Wild Druid', archetype: 'Forest Warden', group: 'warriors', bodyType: 'masculine', accent: '#5bc794', config: { headId: 'horned', outfitId: 'shroud', armorTint: 'emerald', bgStyle: 'forest', bgColor: '#1a261e' } },
   { id: 'necromancer', label: 'Dread Necromancer', archetype: 'Grave Lord', group: 'warriors', bodyType: 'masculine', accent: '#b487ed', config: { headId: 'necro_cowl', outfitId: 'shroud', armorTint: 'obsidian', bgStyle: 'void', bgColor: '#1a1421' } },
 
-  // Artisans & Folk (8)
+  // Artisans & Folk (12)
   { id: 'blacksmith', label: 'Master Blacksmith', archetype: 'Forge Artisan', group: 'artisans', bodyType: 'masculine', accent: '#e0894f', config: { headId: 'm_smith', outfitId: 'apron', armorTint: 'original', bgStyle: 'ember', bgColor: '#362118' } },
+  { id: 'runeforge_elder', label: 'Runeforge Elder', archetype: 'Master Smith', group: 'artisans', bodyType: 'masculine', accent: '#d9985a', config: { headId: 'm_dwarf_elder', outfitId: 'apron', armorTint: 'copper', bgStyle: 'ember', bgColor: '#33231a' } },
   { id: 'alchemist', label: 'Apothecary', archetype: 'Alchemist', group: 'artisans', bodyType: 'feminine', accent: '#57cf98', config: { headId: 'f_envoy', outfitId: 'apron', armorTint: 'emerald', bgStyle: 'keep', bgColor: '#1f2b27' } },
+  { id: 'plague_doc', label: 'Plague Apothecary', archetype: 'Alchemist Mask', group: 'artisans', bodyType: 'masculine', accent: '#7fd69c', config: { headId: 'plague_mask', outfitId: 'assassin', armorTint: 'moss', bgStyle: 'void', bgColor: '#17211d' } },
+  { id: 'silver_oracle', label: 'Silver Oracle', archetype: 'Astral Seer', group: 'artisans', bodyType: 'feminine', accent: '#7cf6ff', config: { headId: 'f_silver_mystic', outfitId: 'robes', armorTint: 'froststeel', bgStyle: 'nebula', bgColor: '#121830', portraitAura: 'arcane' } },
+  { id: 'nomad', label: 'Dune Scout', archetype: 'Wayfarer', group: 'artisans', bodyType: 'masculine', accent: '#d9a76c', config: { headId: 'm_nomad', outfitId: 'leather', armorTint: 'copper', bgStyle: 'sunburst', bgColor: '#3b2b1d' } },
   { id: 'merchant', label: 'Guild Merchant', archetype: 'Trader & Broker', group: 'artisans', bodyType: 'masculine', accent: '#e0bc63', config: { headId: 'm_veteran', outfitId: 'noble', armorTint: 'crimson', bgStyle: 'sunburst', bgColor: '#33241c' } },
   { id: 'chef', label: 'Hearthkeeper', archetype: 'Tavern Chef', group: 'artisans', bodyType: 'masculine', accent: '#e3a268', config: { headId: 'm_smith', outfitId: 'apron', armorTint: 'gilded', bgStyle: 'ember', bgColor: '#3b271b' } },
   { id: 'chronicler', label: 'Royal Chronicler', archetype: 'Archivist', group: 'artisans', bodyType: 'masculine', accent: '#9eb2db', config: { headId: 'm_elder', outfitId: 'robes', armorTint: 'ash', bgStyle: 'keep', bgColor: '#232430' } },
@@ -231,6 +282,9 @@ export interface ResolvedPaintedHero {
   head: PaintedHeadDef;
   body: PaintedBodyDef;
   tint: ArmorTintDef;
+  helmTint: ArmorTintDef;
+  portraitFrame: PortraitFrameId;
+  portraitAura: PortraitAuraId;
   cacheKey: string;
 }
 
@@ -286,9 +340,15 @@ export function resolvePaintedHero(
     BODY_MAP.get(`${bodyType}_plate`) ??
     PAINTED_BODIES[0];
   const tint = TINT_MAP.get(config.armorTint) ?? ARMOR_TINTS[0];
+  const helmTint =
+    config.matchHelmArmorTint === false && config.helmTint
+      ? TINT_MAP.get(config.helmTint) ?? tint
+      : tint;
+  const portraitFrame: PortraitFrameId = config.portraitFrame ?? 'none';
+  const portraitAura: PortraitAuraId = config.portraitAura ?? 'none';
 
-  const cacheKey = `${body.key}|${head.id}|${tint.id}|${config.matchHelmArmorTint !== false ? 'mt' : 'nm'}|${config.bgStyle}|${config.bgColor}`;
-  return { bodyType, config, head, body, tint, cacheKey };
+  const cacheKey = `${body.key}|${head.id}|${tint.id}|${helmTint.id}|${config.matchHelmArmorTint !== false ? 'mt' : 'nm'}|${config.bgStyle}|${config.bgColor}|${portraitFrame}|${portraitAura}`;
+  return { bodyType, config, head, body, tint, helmTint, portraitFrame, portraitAura, cacheKey };
 }
 
 export function applyPaintedPreset(
@@ -317,6 +377,9 @@ export function randomizePaintedHero(current: CharacterAppearance): CharacterApp
   const tint = pick(ARMOR_TINTS);
   const bgStyle = pick(PORTRAIT_BACKDROPS.styles).id;
   const bgColor = pick(PORTRAIT_BACKDROPS.colors).value;
+  const starterFrames: PortraitFrameId[] = ['none', 'iron', 'ember', 'frost', 'void'];
+  const portraitFrame = pick(starterFrames);
+  const portraitAura = pick(PORTRAIT_AURAS).id;
 
   return {
     ...current,
@@ -326,9 +389,12 @@ export function randomizePaintedHero(current: CharacterAppearance): CharacterApp
       headId: head.id,
       outfitId: outfit.id,
       armorTint: tint.id,
+      helmTint: tint.id,
       matchHelmArmorTint: true,
       bgStyle,
       bgColor,
+      portraitFrame,
+      portraitAura,
     },
   };
 }

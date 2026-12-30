@@ -7,7 +7,9 @@ import { PinnedBar } from './components/PinnedBar';
 import { RandomEventBanner } from './components/RandomEventBanner';
 import { Sidebar } from './components/Sidebar';
 import { TitleBar } from './components/TitleBar';
+import { isFeatureUnlocked } from './data/progressionUnlocks';
 import { useGameStore } from './engine/gameStore';
+import { computeEffectiveUiScale, readUnzoomedViewportSize } from './engine/uiScale';
 import { soundEngine } from './engine/soundEngine';
 import type { NonCombatSkillId } from './types/game';
 
@@ -151,9 +153,30 @@ export const App: React.FC = () => {
   const compactMode = useGameStore((s) => s.state.settings.compactMode);
   const highReadability = useGameStore((s) => s.state.settings.highReadability);
   const uiScale = useGameStore((s) => s.state.settings.uiScale);
+  const autoFitUi = useGameStore((s) => s.state.settings.autoFitUi !== false);
   const lastDailyClaimDay = useGameStore((s) => s.state.lastDailyClaimDay);
   const setView = useGameStore((s) => s.setView);
   const initGame = useGameStore((s) => s.initGame);
+  const [viewport, setViewport] = React.useState<{ width: number; height: number }>(() => readUnzoomedViewportSize());
+
+  useEffect(() => {
+    let rafId = 0;
+    const onResize = () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        const next = readUnzoomedViewportSize();
+        setViewport((prev) =>
+          Math.abs(prev.width - next.width) < 4 && Math.abs(prev.height - next.height) < 4 ? prev : next,
+        );
+      });
+    };
+    window.addEventListener('resize', onResize, { passive: true });
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', onResize);
+    };
+  }, []);
 
   useEffect(() => {
     void initGame();
@@ -171,7 +194,7 @@ export const App: React.FC = () => {
     document.documentElement.dataset.oled = oledBlack ? 'true' : 'false';
     document.documentElement.dataset.compact = compactMode ? 'true' : 'false';
     document.documentElement.dataset.readability = highReadability ? 'large' : 'normal';
-    const scale = Math.max(0.85, Math.min(1.8, Number(uiScale) || 1));
+    const scale = computeEffectiveUiScale(viewport.width, viewport.height, uiScale, autoFitUi);
     document.documentElement.style.setProperty('--ui-scale', String(scale));
     if (window.thornkeepNative?.setZoomFactor) {
       window.thornkeepNative.setZoomFactor(scale);
@@ -179,7 +202,7 @@ export const App: React.FC = () => {
     } else {
       document.documentElement.style.zoom = String(scale);
     }
-  }, [theme, oledBlack, compactMode, highReadability, uiScale]);
+  }, [theme, oledBlack, compactMode, highReadability, uiScale, autoFitUi, viewport.width, viewport.height]);
 
   // Unlock Web Audio + start gentle ambient soundtrack on first user gesture; respect mute-when-minimized
   useEffect(() => {
@@ -240,7 +263,7 @@ export const App: React.FC = () => {
         case 'l': setView('collection'); break;
         case 'c': setView('combat'); break;
         case 'b': setView('bank'); break;
-        case 'f': setView('forge'); break;
+        case 'f': if (isFeatureUnlocked(useGameStore.getState().state, 'forge')) setView('forge'); break;
         case 'm': setView('mining'); break;
         case 's': setView('smithing'); break;
         case 'p': setView('prayer'); break;

@@ -123,9 +123,10 @@ export const RebirthView: React.FC = () => {
         <div className="panel" style={{ padding: '12px 14px', borderColor: 'rgba(52,194,125,0.45)' }}>
           <div style={{ fontWeight: 700, fontSize: 12.5, color: '#5ce09d', marginBottom: 4 }}>✓ Kept Forever</div>
           <div style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.55 }}>
-            <strong>∞ Eternal &amp; ❖ Pinnacle Gear</strong> (+ Forge ranks), <strong>Slot Empowering</strong>, <strong>Pets</strong>, <strong>Factions &amp; Rep</strong>,{' '}
-            <strong>Upgrade Shop</strong> (Gold &amp; Trophies), <strong>Bank Tabs</strong>, <strong>Achievements</strong>,{' '}
-            <strong>Appearance</strong>, <strong>Dungeon Checkpoints</strong> &amp; <strong>Rebirth Talents</strong>.
+            <strong>∞ Eternal &amp; ❖ Pinnacle Gear</strong> (+ Forge ranks), <strong>Slot Empowering</strong>, <strong>Pets, Bond, Incubator &amp; Awakened Pets</strong>,{' '}
+            <strong>Hero Titles &amp; Records</strong>, <strong>Combat Style Perks</strong>, <strong>Factions &amp; Rep</strong>, <strong>Shop</strong> (Gold &amp; Trophies),{' '}
+            <strong>Sovereign Seals &amp; Vault</strong>, <strong>Artisan Threads</strong>, <strong>Bank Tabs</strong>, <strong>Achievements, Challenges &amp; Collection Log</strong>,{' '}
+            <strong>Appearance</strong>, <strong>Dungeon Checkpoints</strong>, <strong>Rebirth Talents</strong> &amp; <strong>Shards</strong>.
           </div>
         </div>
         <div className="panel" style={{ padding: '12px 14px', borderColor: 'rgba(242,124,139,0.4)' }}>

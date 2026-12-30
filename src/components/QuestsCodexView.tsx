@@ -8,7 +8,9 @@ import { formatNumber } from '../data/xp';
 import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../engine/gameStore';
 import type { ItemDef } from '../types/game';
+import { findEnemyDropSources, formatEnemyDropSourceLines } from '../engine/itemHelpers';
 import { Sprite } from './Sprite';
+import { Tooltip } from './Tooltip';
 
 function uniqueStatsPreview(item: ItemDef): string {
   const parts: string[] = [];
@@ -391,14 +393,34 @@ export const QuestsCodexView: React.FC = () => {
                   ★ Standalone Unique Relic (mix freely with 2-pc / 3-pc set bonuses)
                 </div>
                 <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 4 }}>{item.description}</div>
-                <button
-                  type="button"
-                  className="btn btn-sm btn-gold"
-                  style={{ width: '100%', marginTop: 9 }}
-                  onClick={() => handleHuntSource(srcName)}
+                <Tooltip
+                  title={`Drop Sources: ${item.name}`}
+                  accent="#f2cc76"
+                  lines={[
+                    ...formatEnemyDropSourceLines(item.id, 3),
+                    'Click to jump straight to this enemy and highlight it.',
+                  ]}
                 >
-                  <Swords size={12} /> Hunt {srcName}
-                </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-gold"
+                    style={{ width: '100%', marginTop: 9 }}
+                    onClick={() => {
+                      const top = findEnemyDropSources(item.id)[0];
+                      if (top) {
+                        useGameStore.getState().focusCombatEnemy({
+                          zoneId: top.zoneId,
+                          monsterId: top.monsterId,
+                          bossId: top.bossId,
+                        });
+                      } else {
+                        handleHuntSource(srcName);
+                      }
+                    }}
+                  >
+                    <Swords size={12} /> Hunt {srcName}
+                  </button>
+                </Tooltip>
               </div>
             );
           })}

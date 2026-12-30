@@ -10,6 +10,10 @@ export interface SaveSlotSummary {
   combatLevel?: number;
   rebirthCount?: number;
   gold?: number;
+  gameMode?: string;
+  hardcoreFallen?: boolean;
+  activeTitleId?: string | null;
+  pinnedBadgeIds?: string[];
   characterAppearance?: unknown;
 }
 
@@ -95,9 +99,10 @@ const thornkeepNative = {
     return () => ipcRenderer.removeListener('thornkeep:update-progress', handler);
   },
   setZoomFactor: (factor: number) => {
-    const clamped = Math.max(0.85, Math.min(1.8, Number(factor) || 1));
+    const clamped = Math.max(0.65, Math.min(1.8, Number(factor) || 1));
     webFrame.setZoomFactor(clamped);
   },
+  getZoomFactor: () => webFrame.getZoomFactor(),
   openExternal: (url: string) =>
     ipcRenderer.invoke('thornkeep:open-external', url) as Promise<{
       ok: boolean;

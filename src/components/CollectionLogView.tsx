@@ -19,6 +19,7 @@ import { PETS } from '../data/realmSystems';
 import { formatNumber } from '../data/xp';
 import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../engine/gameStore';
+import { findEnemyDropSources, formatEnemyDropSourceLines } from '../engine/itemHelpers';
 import { getCachedUiModifiers } from '../engine/modifiers';
 import type { ItemKind } from '../types/game';
 import { Sprite } from './Sprite';
@@ -443,14 +444,34 @@ export const CollectionLogView: React.FC = () => {
                     </div>
                   </Tooltip>
                 )}
-                <button
-                  type="button"
-                  className="btn btn-sm btn-gold"
-                  style={{ width: '100%', marginTop: 9 }}
-                  onClick={() => handleHuntSource(src)}
+                <Tooltip
+                  title={`Drop Sources: ${item.name}`}
+                  accent="#f2cc76"
+                  lines={[
+                    ...formatEnemyDropSourceLines(item.id, 3),
+                    'Click to jump straight to this enemy and highlight it.',
+                  ]}
                 >
-                  <Swords size={12} /> Hunt {src}
-                </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-gold"
+                    style={{ width: '100%', marginTop: 9 }}
+                    onClick={() => {
+                      const top = findEnemyDropSources(item.id)[0];
+                      if (top) {
+                        useGameStore.getState().focusCombatEnemy({
+                          zoneId: top.zoneId,
+                          monsterId: top.monsterId,
+                          bossId: top.bossId,
+                        });
+                      } else {
+                        handleHuntSource(src);
+                      }
+                    }}
+                  >
+                    <Swords size={12} /> Hunt {src}
+                  </button>
+                </Tooltip>
               </div>
             );
           })}

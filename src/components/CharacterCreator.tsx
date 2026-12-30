@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Dices, Image as ImageIcon, Layers, Shuffle, Trash2, Upload, X } from 'lucide-react';
+import { Dices, Image as ImageIcon, Layers, Lock, Shuffle, Trash2, Upload, X } from 'lucide-react';
+import { isPortraitFrameUnlocked, PORTRAIT_FRAMES } from '../data/badges';
 import {
   applyPaintedPreset,
   ARMOR_TINTS,
@@ -7,13 +8,15 @@ import {
   PAINTED_HEADS,
   PAINTED_HERO_PRESETS,
   PAINTED_OUTFITS,
+  PORTRAIT_AURAS,
   PORTRAIT_BACKDROPS,
   randomizePaintedHero,
   resolvePaintedHero,
 } from '../data/paintedHero';
+import { useGameStore } from '../engine/gameStore';
 import { GAME_MODES, GAME_MODES_BY_ID } from '../data/gameModes';
 import { RANDOM_HERO_NAMES } from '../data/realmSystems';
-import { composePaintedHero, getCachedHeroComposite, useComposedHero } from '../engine/heroCompositor';
+import { getCachedHeroComposite, useComposedHero } from '../engine/heroCompositor';
 import type {
   ArmorTintId,
   AutoOutfitMode,
@@ -24,6 +27,8 @@ import type {
   PaintedHeadId,
   PaintedHeroConfig,
   PaintedOutfitId,
+  PortraitAuraId,
+  PortraitFrameId,
 } from '../types/game';
 
 export const HERO_PORTRAITS: Array<{
@@ -188,6 +193,8 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
   onConfirm,
   onCancel,
 }) => {
+  const gameState = useGameStore((s) => s.state);
+  const frameUnlockSource = mode === 'edit' ? gameState : null;
   const [name, setName] = useState(initialName);
   const [selectedMode, setSelectedMode] = useState<GameModeId>(initialGameMode);
   const [step, setStep] = useState<'setup' | 'customize'>(mode === 'create' ? 'setup' : 'customize');
@@ -846,6 +853,31 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
                     })}
                   </div>
                 </div>
+
+                {cfg.matchHelmArmorTint === false && (PAINTED_HEADS.find((h) => h.id === cfg.headId)?.category === 'helms') && (
+                  <div>
+                    <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--gold)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 8 }}>
+                      Separate Helm Tint
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
+                      {ARMOR_TINTS.map((t) => {
+                        const active = (cfg.helmTint ?? cfg.armorTint) === t.id;
+                        return (
+                          <button
+                            key={t.id}
+                            type="button"
+                            className={`btn btn-sm ${active ? 'btn-gold' : ''}`}
+                            style={{ display: 'flex', alignItems: 'center', gap: 7 }}
+                            onClick={() => patchCfg({ helmTint: t.id as ArmorTintId })}
+                          >
+                            <span style={{ width: 14, height: 14, borderRadius: 4, background: t.swatch, border: '1px solid rgba(255,255,255,0.28)' }} />
+                            {t.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -906,6 +938,64 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
                             border: active ? '2px solid var(--gold-bright)' : '1px solid rgba(255,255,255,0.22)',
                           }}
                         />
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--gold)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                    Ambient Aura
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    {PORTRAIT_AURAS.map((au) => {
+                      const active = (cfg.portraitAura ?? 'none') === au.id;
+                      return (
+                        <button
+                          key={au.id}
+                          type="button"
+                          className={`btn btn-sm ${active ? 'btn-violet' : ''}`}
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                          onClick={() => patchCfg({ portraitAura: au.id as PortraitAuraId })}
+                        >
+                          {au.id !== 'none' && (
+                            <span style={{ width: 9, height: 9, borderRadius: '50%', background: au.color, boxShadow: `0 0 6px ${au.color}` }} />
+                          )}
+                          {au.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--gold)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                    Portrait Frame &amp; Prestige Borders
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    {PORTRAIT_FRAMES.map((fr) => {
+                      const unlocked = isPortraitFrameUnlocked(frameUnlockSource, fr.id);
+                      const active = (cfg.portraitFrame ?? 'none') === fr.id;
+                      return (
+                        <button
+                          key={fr.id}
+                          type="button"
+                          disabled={!unlocked}
+                          title={unlocked ? fr.label : `Locked — ${fr.unlockHint ?? 'Earn badge to unlock'}`}
+                          className={`btn btn-sm ${active ? 'btn-gold' : ''}`}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 6,
+                            opacity: unlocked ? 1 : 0.55,
+                            borderColor: active ? fr.accent : `${fr.accent}55`,
+                          }}
+                          onClick={() => patchCfg({ portraitFrame: fr.id as PortraitFrameId })}
+                        >
+                          <span style={{ width: 10, height: 10, borderRadius: 2, border: `2px solid ${fr.accent}` }} />
+                          {fr.label}
+                          {!unlocked && <Lock size={10} />}
+                        </button>
                       );
                     })}
                   </div>

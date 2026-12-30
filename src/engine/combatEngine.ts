@@ -1126,6 +1126,7 @@ function handleEnemyDefeat(
     const autoExit = state.dungeonAutoExit[dg.id] ?? 0;
     if (autoExit > 0 && clearedFloor >= autoExit) {
       pushLog(state, `Auto-exited ${dg.name} after clearing Floor ${clearedFloor}.`);
+      ev.combatClearedCleanly = true;
       state.activeCombat = null;
       return;
     }
@@ -1224,6 +1225,7 @@ function handleEnemyDefeat(
         tone: 'gold',
         spriteKey: 'boss_aurelion',
       });
+      ev.combatClearedCleanly = true;
       state.activeCombat = null;
       return;
     }
@@ -1957,7 +1959,7 @@ export function tickCombat(
         return false;
       }
 
-      // Phoenix Ward (Upgrade Shop): survives a lethal hit at 40% HP (180s / 90s CD)
+      // Phoenix Ward (Shop): survives a lethal hit at 40% HP (180s / 90s CD)
       const phoenixRank = state.qolUpgrades.qol_phoenix_ward ?? 0;
       if (state.currentHp <= 0 && phoenixRank >= 1 && (state.phoenixWardCooldownMs ?? 0) <= 0) {
         state.phoenixWardCooldownMs = phoenixRank >= 2 ? 90_000 : 180_000;

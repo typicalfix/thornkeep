@@ -421,6 +421,7 @@ function registerIpcHandlers(): void {
       gameMode?: string;
       hardcoreFallen?: boolean;
       activeTitleId?: string | null;
+      pinnedBadgeIds?: string[];
       characterAppearance?: unknown;
     }> = [];
 
@@ -459,6 +460,9 @@ function registerIpcHandlers(): void {
               : 'standard',
           hardcoreFallen: Boolean(parsed.hardcoreFallen),
           activeTitleId: typeof parsed.activeTitleId === 'string' ? parsed.activeTitleId : null,
+          pinnedBadgeIds: Array.isArray(parsed.pinnedBadgeIds)
+            ? parsed.pinnedBadgeIds.filter((x: unknown) => typeof x === 'string').slice(0, 3)
+            : [],
           characterAppearance: parsed.characterAppearance ?? null,
         });
       } catch {

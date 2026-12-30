@@ -114,6 +114,15 @@ export function cloneTickState(s: GameState): GameState {
     petDryCounts: s.petDryCounts ? { ...s.petDryCounts } : undefined,
     notifiedTitleIds: s.notifiedTitleIds ? [...s.notifiedTitleIds] : undefined,
     unseenTitleIds: s.unseenTitleIds ? [...s.unseenTitleIds] : undefined,
+    pinnedBadgeIds: s.pinnedBadgeIds ? [...s.pinnedBadgeIds] : undefined,
+    notifiedBadgeIds: s.notifiedBadgeIds ? [...s.notifiedBadgeIds] : undefined,
+    unseenBadgeIds: s.unseenBadgeIds ? [...s.unseenBadgeIds] : undefined,
+    blessingPresets: s.blessingPresets
+      ? Object.fromEntries(
+          Object.entries(s.blessingPresets).map(([k, arr]) => [k, Array.isArray(arr) ? [...arr] : []]),
+        )
+      : undefined,
+    notifiedProgressionUnlocks: s.notifiedProgressionUnlocks ? [...s.notifiedProgressionUnlocks] : undefined,
     factionRep: { ...s.factionRep },
     challengeStats: { ...(s.challengeStats ?? {}) },
     ownedPets: [...s.ownedPets],
@@ -194,20 +203,32 @@ export function syncMusicMood(state: GameState): void {
   }
 
   if (state.settings.musicPlayMode === 'auto_zone') {
-    if (c?.zoneId === 'zone_woods') soundEngine.setMusicTrack('woods');
+    if (c?.mode === 'boss') soundEngine.setMusicTrack('throne');
+    else if (c?.zoneId === 'zone_woods') soundEngine.setMusicTrack('woods');
     else if (c?.zoneId === 'zone_crypts') soundEngine.setMusicTrack('crypts');
     else if (c?.zoneId === 'zone_citadel') soundEngine.setMusicTrack('forge');
     else if (c?.zoneId === 'zone_drake_ridge') soundEngine.setMusicTrack('frostpeak');
-    else if (c?.zoneId === 'zone_void' || c?.zoneId === 'zone_sanctum') soundEngine.setMusicTrack('astral');
-    else if (state.activeTask?.skillId === 'smithing' || state.activeTask?.skillId === 'firemaking' || state.activeTask?.skillId === 'salvaging') {
+    else if (c?.zoneId === 'zone_void') soundEngine.setMusicTrack('void');
+    else if (c?.zoneId === 'zone_sanctum') soundEngine.setMusicTrack('astral');
+    else if (c?.zoneId === 'zone_throne') soundEngine.setMusicTrack('throne');
+    else if (state.activeTask?.skillId === 'fishing') soundEngine.setMusicTrack('harbor');
+    else if (state.activeTask?.skillId === 'cooking') soundEngine.setMusicTrack('tavern');
+    else if (state.activeTask?.skillId === 'thieving' || state.activeTask?.skillId === 'agility') {
+      soundEngine.setMusicTrack('shadow');
+    } else if (
+      state.activeTask?.skillId === 'smithing' ||
+      state.activeTask?.skillId === 'firemaking' ||
+      state.activeTask?.skillId === 'salvaging'
+    ) {
       soundEngine.setMusicTrack('forge');
     } else if (
       state.activeTask?.skillId === 'woodcutting' ||
-      state.activeTask?.skillId === 'fishing' ||
       state.activeTask?.skillId === 'hunting' ||
       state.activeTask?.skillId === 'cultivating'
     ) {
       soundEngine.setMusicTrack('woods');
+    } else if (state.activeTask?.skillId === 'alchemy' || state.activePrayers.length > 0) {
+      soundEngine.setMusicTrack('citadel');
     } else {
       soundEngine.setMusicTrack('hearth');
     }

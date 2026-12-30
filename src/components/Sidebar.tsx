@@ -1,14 +1,17 @@
 import React, { useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, Pin, Search, X } from 'lucide-react';
-import { ALL_ITEMS, ITEMS } from '../data/items';
+import { ITEMS } from '../data/items';
 import { CHALLENGES, getChallengeProgress } from '../data/rebirthMechanics';
 import { canAwakenPet } from '../data/petSystems';
 import { countClaimableTavernBounties, getMerchantWindow } from '../data/tavernSystems';
-import { getQuestProgress, isQuestAvailableForRebirth, PETS, QUESTS } from '../data/realmSystems';
+import { getQuestProgress, isQuestAvailableForRebirth, PETS, QUESTS, SHOP_UPGRADES, upgradeCost } from '../data/realmSystems';
+import { getNextSkillMilestoneProgress } from '../data/badges';
+import { isFeatureUnlocked } from '../data/progressionUnlocks';
 import { SKILLS, SKILLS_BY_CATEGORY } from '../data/skills';
 import { getMaxActivePrayers } from '../data/supportSystems';
 import { skillProgressPct } from '../data/xp';
 import { getActiveCombatXpSkills } from '../engine/combatEngine';
+import { CRAFT_GEAR_SKILLS, getCraftableUpgradeSummary } from '../engine/itemHelpers';
 import { useGameStore } from '../engine/gameStore';
 import { getOwnedQty } from '../engine/skillEngine';
 import type { CombatXpSkill, SkillId, ViewId } from '../types/game';
@@ -20,7 +23,9 @@ export const Sidebar: React.FC = React.memo(() => {
   const state = useGameStore((s) => s.state);
   const view = useGameStore((s) => s.view);
   const setView = useGameStore((s) => s.setView);
+  const setShowTitlesModal = useGameStore((s) => s.setShowTitlesModal);
   const togglePinView = useGameStore((s) => s.togglePinView);
+  const milestoneSummary = useMemo(() => getNextSkillMilestoneProgress(state), [state.skills]);
   const [search, setSearch] = useState('');
   const [collapsed, setCollapsed] = useState<Partial<Record<GroupKey, boolean>>>({});
 
@@ -77,6 +82,23 @@ export const Sidebar: React.FC = React.memo(() => {
         : `${state.ownedPets.length}/${PETS.length}`;
   const petsBadgeClass = readyEggsCount > 0 ? 'badge-violet' : readyAwakenCount > 0 ? 'badge-gold' : 'badge-gold';
 
+  const merchantOpen = getMerchantWindow().isOpen;
+  const affordableWishlistCount = useMemo(() => {
+    const wishlist = state.settings.shopWishlist ?? [];
+    let count = 0;
+    for (const wid of wishlist) {
+      const wu = SHOP_UPGRADES.find((x) => x.id === wid);
+      if (!wu) continue;
+      const cur = (wu.store === 'qol' ? state.qolUpgrades : state.huntingUpgrades)[wid] ?? 0;
+      const bountyOwned = wid === 'qol_auto_switch_loadout' && (state.slayerUpgrades.autoSwitchLoadout ?? 0) >= 1;
+      if (cur >= wu.maxLevel || bountyOwned) continue;
+      const have = wu.currency === 'gold' ? state.gold : state.huntingTrophies;
+      if (have >= upgradeCost(wu, cur)) count += 1;
+    }
+    return count;
+  }, [state.settings.shopWishlist, state.qolUpgrades, state.huntingUpgrades, state.slayerUpgrades.autoSwitchLoadout, state.gold, state.huntingTrophies]);
+  const tavernClaims = countClaimableTavernBounties(state);
+
   const adventureItems: Array<{ id: ViewId; label: string; sprite: string; tip: string; badge?: string; badgeClass?: string }> = [
     { id: 'home', label: 'Overview', sprite: 'app_icon', tip: 'Summary dashboard, alerts, and next recommended steps (H)' },
     { id: 'combat', label: 'Combat Zones', sprite: 'skill_attack', tip: 'Fight monsters, complete Bounties, and use Combat Blessings (C)', badge: state.activeCombat?.mode === 'zone' ? 'LIVE' : undefined, badgeClass: 'badge-safe' },
@@ -104,24 +126,27 @@ export const Sidebar: React.FC = React.memo(() => {
     },
     {
       id: 'forge',
-      label: 'Upgrade Forge',
+      label: 'Forge',
       sprite: 'skill_smithing',
       tip: 'Refine gear up to +20 (+25 at R2 / +30 at R10) & empower slots (F)',
       badge: refineStones > 0 ? `${refineStones}` : undefined,
       badgeClass: 'badge-gold',
     },
-    { id: 'shop', label: 'Upgrade Shop', sprite: 'item_gold', tip: 'Buy permanent Gold QoL upgrades and Hunting Trophy relics' },
+    {
+      id: 'shop',
+      label: 'Shop',
+      sprite: 'item_gold',
+      tip: 'QoL Upgrades, Hunting Trophy relics, Traveling Merchant Caravan, Royal Treasury & Artisan Threads',
+      badge: merchantOpen ? 'OPEN' : affordableWishlistCount > 0 ? `★ ${affordableWishlistCount}` : undefined,
+      badgeClass: merchantOpen ? 'badge-safe' : 'badge-gold',
+    },
     {
       id: 'tavern',
-      label: 'Tavern & Caravan',
+      label: 'Tavern',
       sprite: 'item_chest',
-      tip: 'Daily & Weekly Notice Board bounties plus the Traveling Merchant caravan',
-      badge: (() => {
-        const claims = countClaimableTavernBounties(state);
-        if (claims > 0) return `✓ ${claims}`;
-        return getMerchantWindow().isOpen ? 'OPEN' : undefined;
-      })(),
-      badgeClass: countClaimableTavernBounties(state) > 0 ? 'badge-gold' : 'badge-safe',
+      tip: 'Daily & Weekly Notice Board bounties',
+      badge: tavernClaims > 0 ? `✓ ${tavernClaims}` : undefined,
+      badgeClass: 'badge-gold',
     },
     { id: 'factions', label: 'Factions', sprite: 'sys_factions', tip: 'Swear an Oath to 1 of 4 Great Houses and earn permanent Rank passives' },
     { id: 'pets', label: 'Pets', sprite: 'pet_ember_fox', tip: 'Hatch Mystery Eggs, Awaken Bond-10 pets & fight beside companions', badge: petsBadge, badgeClass: petsBadgeClass },
@@ -146,6 +171,10 @@ export const Sidebar: React.FC = React.memo(() => {
     const isActiveTask = state.activeTask?.skillId === sid;
     const isCombatSkill = def.category === 'combat' && Boolean(state.activeCombat);
     const isActivePrayer = sid === 'prayer' && state.activePrayers.length > 0;
+    const craftUpgradeCount =
+      CRAFT_GEAR_SKILLS.has(sid as 'smithing' | 'fletching' | 'crafting')
+        ? getCraftableUpgradeSummary(state, sid as 'smithing' | 'fletching' | 'crafting').count
+        : 0;
     return (
       <div key={sid} className="nav-item-wrap">
         <button
@@ -173,6 +202,15 @@ export const Sidebar: React.FC = React.memo(() => {
           {isActivePrayer && (
             <span className="badge badge-gold tabular" style={{ fontSize: 10.5, padding: '1px 5px' }} title="Active Blessings">
               {state.activePrayers.length}/{getMaxActivePrayers(state)}
+            </span>
+          )}
+          {craftUpgradeCount > 0 && (
+            <span
+              className="badge badge-safe tabular"
+              style={{ fontSize: 10.5, padding: '1px 5px', fontWeight: 800 }}
+              title={`${craftUpgradeCount} craftable gear upgrade${craftUpgradeCount === 1 ? '' : 's'} ready with your current materials!`}
+            >
+              ▲ {craftUpgradeCount}
             </span>
           )}
           {(isActiveTask || isActivePrayer || (isCombatSkill && activeCombatXpSkills.includes(sid as CombatXpSkill))) && <span className="active-dot" />}
@@ -209,7 +247,9 @@ export const Sidebar: React.FC = React.memo(() => {
     );
   };
 
-  const filteredAdventure = adventureItems.filter((it) => filterLabel(it.label));
+  const unlockedAdventure = adventureItems.filter((it) => isFeatureUnlocked(state, it.id));
+  const lockedAdventureCount = adventureItems.length - unlockedAdventure.length;
+  const filteredAdventure = unlockedAdventure.filter((it) => filterLabel(it.label));
   const combatSkills = SKILLS_BY_CATEGORY.combat.map(renderSkillNav).filter(Boolean);
   const gatheringSkills = SKILLS_BY_CATEGORY.gathering.map(renderSkillNav).filter(Boolean);
   const artisanSkills = SKILLS_BY_CATEGORY.artisan.map(renderSkillNav).filter(Boolean);
@@ -272,7 +312,66 @@ export const Sidebar: React.FC = React.memo(() => {
                 </button>
               </div>
             ))}
+          {isOpen('adventure') && !q && lockedAdventureCount > 0 && (
+            <div
+              style={{
+                padding: '4px 10px',
+                fontSize: 11,
+                color: 'var(--text-muted)',
+                fontStyle: 'italic',
+              }}
+              title="More Adventure features unlock automatically as you level up (or enable Show All in Settings)."
+            >
+              🔒 {lockedAdventureCount} more unlock as you level
+            </div>
+          )}
         </>
+      )}
+
+      {(combatSkills.length > 0 || gatheringSkills.length > 0 || artisanSkills.length > 0 || supportSkills.length > 0) && !q && (
+        <button
+          type="button"
+          className="card"
+          onClick={() => setShowTitlesModal(true, 'badges')}
+          title={
+            milestoneSummary.allCompleted
+              ? 'All 22 skills reached Level 100! Click to view Skill Milestones & Badges.'
+              : `Next All-Skills Milestone: All Lv ${milestoneSummary.targetLevel} (${milestoneSummary.metCount}/${milestoneSummary.totalCount})${milestoneSummary.lowestSkills.length > 0 ? `\nLowest: ${milestoneSummary.lowestSkills.map((s) => `${s.name} ${s.level}`).join(', ')}` : ''}\nReward: ${milestoneSummary.badge.perkLabel ?? milestoneSummary.badge.label}`
+          }
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 4,
+            margin: '8px 6px 2px',
+            padding: '6px 9px',
+            textAlign: 'left',
+            cursor: 'pointer',
+            borderColor: milestoneSummary.allCompleted ? 'rgba(124,246,255,0.55)' : 'rgba(212,168,79,0.32)',
+            background: milestoneSummary.allCompleted ? 'rgba(124,246,255,0.08)' : 'rgba(212,168,79,0.06)',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11, fontWeight: 700, color: milestoneSummary.allCompleted ? '#7cf6ff' : 'var(--gold-bright)' }}>
+            <span>
+              {milestoneSummary.badge.icon} {milestoneSummary.allCompleted ? 'All Lv 100 Complete!' : `All Lv ${milestoneSummary.targetLevel}`}
+            </span>
+            <span className="tabular">{milestoneSummary.metCount}/{milestoneSummary.totalCount}</span>
+          </div>
+          <div style={{ height: 4, borderRadius: 999, background: 'rgba(255,255,255,0.1)', overflow: 'hidden' }}>
+            <div
+              style={{
+                width: `${Math.round((milestoneSummary.metCount / milestoneSummary.totalCount) * 100)}%`,
+                height: '100%',
+                background: milestoneSummary.allCompleted ? '#7cf6ff' : 'var(--gold-bright)',
+                transition: 'width 0.3s ease',
+              }}
+            />
+          </div>
+          {!milestoneSummary.allCompleted && milestoneSummary.lowestSkills[0] && (
+            <div style={{ fontSize: 10, color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              Lowest: {milestoneSummary.lowestSkills[0].name} {milestoneSummary.lowestSkills[0].level}
+            </div>
+          )}
+        </button>
       )}
 
       {combatSkills.length > 0 && (

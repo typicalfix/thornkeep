@@ -65,19 +65,33 @@ import {
 } from '../data/petSystems';
 import { getUnlockedCollectionMilestones } from '../data/collectionMilestones';
 import { ITEMS, MAX_INVENTORY_SLOTS, toShinyId } from '../data/items';
+import { detectNewBadgeUnlocks, HERO_BADGES_BY_ID, isBadgeUnlocked } from '../data/badges';
 import { detectNewTitleUnlocks, HERO_TITLES_BY_ID, isTitleUnlocked } from '../data/titles';
+import { detectNewProgressionUnlocks, getShopUpgradeUnlockInfo } from '../data/progressionUnlocks';
 import { sortItemEntries, sortRecordByMode } from '../data/itemSort';
 import { SKILLS } from '../data/skills';
-import { AGILITY_OBSTACLES, getMaxActivePrayers, PRAYERS_BY_ID, SLAYER_SHOP, SOVEREIGN_SHOP } from '../data/supportSystems';
+import {
+  AGILITY_OBSTACLES,
+  applyBlessingPresetToState,
+  BLESSING_PRESET_META,
+  getMaxActivePrayers,
+  PRAYERS_BY_ID,
+  SLAYER_SHOP,
+  SOVEREIGN_SHOP,
+} from '../data/supportSystems';
 import type {
   AdventureLogEntry,
   AgilityStance,
   AutoFilterMode,
   AutoLootRules,
   BankTabRule,
+  BlessingPresetKey,
   BossRushTier,
   CharacterAppearance,
+  ActivityStoppedAlert,
   ChestOpenResult,
+  CombatFocusTarget,
+  EggHatchRevealItem,
   LootRouteCategory,
   WorldTier,
   CombatStyle,
@@ -120,7 +134,13 @@ import {
   triggerCombatSpecial,
 } from './combatEngine';
 import { computeModifiers, formatFrenzySummary } from './modifiers';
-import { autoEquipSkillingSetForSkill, getLoadoutUpgrades, getSlotEmpowerCost, scoreItemPower } from './itemHelpers';
+import {
+  applyBestGearToLoadout,
+  autoEquipSkillingSetForSkill,
+  getSlotEmpowerCost,
+  runAutoEquipBestSweep,
+  scoreItemPower,
+} from './itemHelpers';
 import { simulateOfflineProgress } from './offlineEngine';
 import { canRebirth, executeRebirth } from './rebirthEngine';
 import {
@@ -181,6 +201,78 @@ export { autoSwitchMatchingFaction } from './storeHelpers';
 let toastSeq = 1;
 const toastTimers = new Map<number, ReturnType<typeof setTimeout>>();
 let logSeq = 1;
+
+function hatchOneSlotInState(
+  state: GameState,
+  slotIndex: number,
+  evOut?: TickEvents,
+): EggHatchRevealItem | null {
+  const slot = state.incubatorSlots?.[slotIndex];
+  if (!slot || !slot.eggId || !slot.ready) return null;
+  const eggDef = MYSTERY_EGGS_BY_ID[slot.eggId];
+  if (!eggDef) return null;
+
+  const ev = evOut ?? createEmptyTickEvents();
+  const prevMs = getUnlockedCollectionMilestones(state).length;
+  if (!state.eggDupeStreak) state.eggDupeStreak = {};
+
+  const hatchResult = rollEggHatch(state, eggDef, PETS, Math.random);
+
+  // Clear incubator slot
+  slot.eggId = null;
+  slot.elapsedMs = 0;
+  slot.hatchTimeMs = 0;
+  slot.ready = false;
+  slot.warmed = false;
+  state.totalEggsHatched = (state.totalEggsHatched ?? 0) + 1;
+
+  if (!hatchResult.isDuplicate && hatchResult.petId) {
+    const pet = PETS.find((p) => p.id === hatchResult.petId)!;
+    state.ownedPets.push(pet.id);
+    if (!state.activePetId) state.activePetId = pet.id;
+    if (state.petDryCounts) delete state.petDryCounts[pet.id];
+    state.eggDupeStreak[eggDef.id] = 0;
+    checkCollectionMilestoneUnlock(state, prevMs, ev);
+    return {
+      eggId: eggDef.id,
+      eggName: eggDef.name,
+      eggSpriteKey: eggDef.spriteKey,
+      eggColor: eggDef.color,
+      isDuplicate: false,
+      pityTriggered: hatchResult.pityTriggered,
+      petId: pet.id,
+      petName: pet.name,
+      petSpriteKey: pet.spriteKey,
+      petSpriteFilter: pet.spriteFilter,
+      petPassiveLabel: pet.passiveLabel,
+      petSkillName: pet.companionSkillName,
+    };
+  }
+
+  const nextStreak = (state.eggDupeStreak[eggDef.id] ?? 0) + 1;
+  state.eggDupeStreak[eggDef.id] = nextStreak;
+  if (!state.petBondXp) state.petBondXp = {};
+  const targetPetId = state.activePetId ?? state.ownedPets[0];
+  if (targetPetId) {
+    state.petBondXp[targetPetId] = (state.petBondXp[targetPetId] ?? 0) + eggDef.dupeBondXp;
+  }
+  addItemToBank(state, 'ess_ember_dust', eggDef.dupeDust, ev);
+  state.gold += eggDef.dupeGold;
+  state.totalGoldEarned += eggDef.dupeGold;
+  return {
+    eggId: eggDef.id,
+    eggName: eggDef.name,
+    eggSpriteKey: eggDef.spriteKey,
+    eggColor: eggDef.color,
+    isDuplicate: true,
+    pityTriggered: false,
+    dupeBondXp: eggDef.dupeBondXp,
+    dupeTargetPetName: targetPetId ? PETS.find((p) => p.id === targetPetId)?.name : undefined,
+    dupeDust: eggDef.dupeDust,
+    dupeGold: eggDef.dupeGold,
+    pityStreak: nextStreak,
+  };
+}
 let tickInterval: ReturnType<typeof setInterval> | null = null;
 let lastTickWallMs = Date.now();
 let lastSaveWallMs = Date.now();
@@ -199,6 +291,10 @@ export interface GameStore {
   lastSavedAtUi: number;
   offlineReport: OfflineReport | null;
   chestResult: ChestOpenResult | null;
+  eggHatchReveal: EggHatchRevealItem[] | null;
+  activityStoppedAlert: ActivityStoppedAlert | null;
+  focusedCombatTarget: CombatFocusTarget | null;
+  shopTab: 'upgrades' | 'caravan' | 'treasury';
   toasts: ToastItem[];
   saveSlots: SaveSlotSummary[];
   showSaveModal: boolean;
@@ -207,6 +303,9 @@ export interface GameStore {
   showCreditsModal: boolean;
   showWelcomeGuideModal: boolean;
   showTitlesModal: boolean;
+  titlesModalTab: 'titles' | 'badges';
+  sessionNewTitleIds: string[];
+  sessionNewBadgeIds: string[];
   previousSaveSlot: number | null;
   showEmptySlotLanding: boolean;
 
@@ -216,11 +315,18 @@ export interface GameStore {
   setShowAutoLootModal: (open: boolean) => void;
   setShowCreditsModal: (open: boolean) => void;
   setShowWelcomeGuideModal: (open: boolean) => void;
-  setShowTitlesModal: (open: boolean) => void;
+  setShowTitlesModal: (open: boolean, tab?: 'titles' | 'badges') => void;
+  setTitlesModalTab: (tab: 'titles' | 'badges') => void;
+  togglePinnedBadge: (badgeId: string) => void;
   cancelCharacterCreation: () => Promise<void>;
   resumeCharacterCreation: () => void;
   dismissOfflineReport: () => void;
   dismissChestResult: () => void;
+  dismissEggHatchReveal: () => void;
+  dismissActivityStoppedAlert: () => void;
+  focusCombatEnemy: (opts: { zoneId?: string; monsterId?: string; bossId?: string }) => void;
+  clearFocusedCombatTarget: () => void;
+  setShopTab: (tab: 'upgrades' | 'caravan' | 'treasury') => void;
   dismissToast: (id: number) => void;
   pushToast: (title: string, body?: string, tone?: ToastItem['tone'], spriteKey?: string) => void;
   clearAdventureLog: () => void;
@@ -236,6 +342,7 @@ export interface GameStore {
   saveNow: () => Promise<void>;
   switchSaveSlot: (slot: number) => Promise<void>;
   duplicateSaveSlot: (fromSlot: number, toSlot: number) => Promise<void>;
+  convertSaveToTurbo: (slot: number) => Promise<void>;
   resetSlot: (slot: number) => Promise<void>;
   importSave: (b64: string) => Promise<boolean>;
   updateSettings: (partial: Partial<GameSettings>) => void;
@@ -278,6 +385,10 @@ export interface GameStore {
   manualEat: () => void;
   equipFood: (itemId: string) => void;
   togglePrayer: (prayerId: string) => void;
+  saveBlessingPreset: (presetKey: BlessingPresetKey) => void;
+  applyBlessingPreset: (presetKey: BlessingPresetKey) => void;
+  clearBlessingPreset: (presetKey: BlessingPresetKey) => void;
+  toggleAutoSwitchBlessings: () => void;
   buryBones: (itemId: string, qty: number) => void;
   setDungeonAutoExit: (dungeonId: string, floor: number) => void;
   toggleDungeonHardcore: (dungeonId: string) => void;
@@ -364,6 +475,7 @@ export interface GameStore {
   placeEggInIncubator: (slotIndex: number, eggId: EggTierId) => void;
   warmIncubatorSlot: (slotIndex: number) => void;
   hatchIncubatorSlot: (slotIndex: number) => void;
+  hatchAllReadyEggs: () => void;
   awakenPet: (petId: string) => void;
   setAttunedWorldEvent: (eventId: string | null) => void;
   toggleAutoEquipPet: () => void;
@@ -390,6 +502,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
   lastSavedAtUi: Date.now(),
   offlineReport: null,
   chestResult: null,
+  eggHatchReveal: null,
+  activityStoppedAlert: null,
+  focusedCombatTarget: null,
+  shopTab: 'upgrades',
   toasts: [],
   saveSlots: [],
   showSaveModal: false,
@@ -398,10 +514,35 @@ export const useGameStore = create<GameStore>((set, get) => ({
   showCreditsModal: false,
   showWelcomeGuideModal: false,
   showTitlesModal: false,
+  titlesModalTab: 'titles',
+  sessionNewTitleIds: [],
+  sessionNewBadgeIds: [],
   previousSaveSlot: null,
   showEmptySlotLanding: false,
 
   setView: (view) => set({ view }),
+  setShopTab: (shopTab) => set({ shopTab }),
+  dismissEggHatchReveal: () => set({ eggHatchReveal: null }),
+  dismissActivityStoppedAlert: () => set({ activityStoppedAlert: null }),
+  focusCombatEnemy: (opts) => {
+    const isBoss = Boolean(opts.bossId);
+    const cur = get().state;
+    const nextState = !isBoss && opts.zoneId && cur.settings.lastCombatZoneId !== opts.zoneId
+      ? { ...cur, settings: { ...cur.settings, lastCombatZoneId: opts.zoneId, lastCombatTab: 'zones' as const } }
+      : cur;
+    set({
+      state: nextState,
+      view: isBoss ? 'bosses' : 'combat',
+      focusedCombatTarget: {
+        mode: isBoss ? 'boss' : 'zone',
+        zoneId: opts.zoneId,
+        monsterId: opts.monsterId,
+        bossId: opts.bossId,
+        nonce: Date.now(),
+      },
+    });
+  },
+  clearFocusedCombatTarget: () => set({ focusedCombatTarget: null }),
   setShowSaveModal: (open) => {
     set({ showSaveModal: open });
     if (open) {
@@ -412,14 +553,72 @@ export const useGameStore = create<GameStore>((set, get) => ({
   setShowAutoLootModal: (open) => set({ showAutoLootModal: open }),
   setShowCreditsModal: (open) => set({ showCreditsModal: open }),
   setShowWelcomeGuideModal: (open) => set({ showWelcomeGuideModal: open }),
-  setShowTitlesModal: (open) => {
-    if (open && (get().state.unseenTitleIds?.length ?? 0) > 0) {
-      const state = structuredClone(get().state);
-      state.unseenTitleIds = [];
-      set({ state, showTitlesModal: true });
+  setTitlesModalTab: (tab) => set({ titlesModalTab: tab }),
+  setShowTitlesModal: (open, tab) => {
+    if (open) {
+      const cur = get().state;
+      const newTitleIds = [...(cur.unseenTitleIds ?? [])];
+      const newBadgeIds = [...(cur.unseenBadgeIds ?? [])];
+      const nextTab = tab ?? (newBadgeIds.length > 0 && newTitleIds.length === 0 ? 'badges' : 'titles');
+      if (newTitleIds.length > 0 || newBadgeIds.length > 0) {
+        const state = structuredClone(cur);
+        state.unseenTitleIds = [];
+        state.unseenBadgeIds = [];
+        set({
+          state,
+          showTitlesModal: true,
+          titlesModalTab: nextTab,
+          sessionNewTitleIds: newTitleIds,
+          sessionNewBadgeIds: newBadgeIds,
+        });
+        return;
+      }
+      set({
+        showTitlesModal: true,
+        titlesModalTab: nextTab,
+        sessionNewTitleIds: [],
+        sessionNewBadgeIds: [],
+      });
       return;
     }
-    set({ showTitlesModal: open });
+    set({
+      showTitlesModal: false,
+      sessionNewTitleIds: [],
+      sessionNewBadgeIds: [],
+    });
+  },
+  togglePinnedBadge: (badgeId) => {
+    const state = structuredClone(get().state);
+    const def = HERO_BADGES_BY_ID[badgeId];
+    if (!def || !isBadgeUnlocked(state, def)) {
+      get().pushToast('Badge Locked', 'Complete its requirement to pin this badge.', 'crimson');
+      return;
+    }
+    const cur = Array.isArray(state.pinnedBadgeIds) ? [...state.pinnedBadgeIds] : [];
+    const existingIdx = cur.indexOf(badgeId);
+    if (existingIdx >= 0) {
+      cur.splice(existingIdx, 1);
+      state.pinnedBadgeIds = cur;
+      set({ state });
+      void saveGameState(state);
+      get().pushToast('Badge Unpinned', def.label, 'info');
+      return;
+    }
+    let replacedLabel: string | null = null;
+    if (cur.length >= 3) {
+      const oldest = cur.shift()!;
+      replacedLabel = HERO_BADGES_BY_ID[oldest]?.label ?? oldest;
+    }
+    cur.push(badgeId);
+    state.pinnedBadgeIds = cur;
+    soundEngine.play('loot');
+    set({ state });
+    void saveGameState(state);
+    get().pushToast(
+      `Badge Pinned: ${def.label}`,
+      replacedLabel ? `Replaced «${replacedLabel}» (${cur.length}/3 pinned).` : `${cur.length}/3 badges pinned.`,
+      'gold',
+    );
   },
   dismissOfflineReport: () => set({ offlineReport: null }),
   dismissChestResult: () => set({ chestResult: null }),
@@ -582,12 +781,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const state = loaded ?? createInitialState(targetSlot, targetSlot === 1 ? 'Kaelen' : `Warden #${targetSlot}`);
     if (loaded?.characterCreated) setLastActiveSaveSlot(targetSlot);
     refreshMetaLevels(state);
-    soundEngine.setTrackChangeListener((trackId) => {
-      const cur = get().state;
-      if (cur.settings.musicTrackId !== trackId) {
-        set({ state: { ...cur, settings: { ...cur.settings, musicTrackId: trackId } } });
-      }
-    });
     soundEngine.setConfig(
       state.settings.soundEnabled,
       state.settings.soundVolume,
@@ -599,7 +792,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
       state.settings.notificationSoundPack,
     );
     syncMusicMood(state);
-    window.thornkeepNative?.setMinimizeToTray(state.settings.minimizeToTray);
+    if (typeof window !== 'undefined') {
+      window.thornkeepNative?.setMinimizeToTray(state.settings.minimizeToTray);
+    }
 
     let offlineReport: OfflineReport | null = null;
     if (loaded && loaded.characterCreated) {
@@ -656,6 +851,14 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
         const state = cloneTickState(cur);
         const ev = createEmptyTickEvents();
+        const prevCombat = state.activeCombat
+          ? {
+              mode: state.activeCombat.mode,
+              monsterId: state.activeCombat.monsterId,
+              bossId: state.activeCombat.bossId,
+              dungeonFloor: state.activeCombat.dungeonFloor,
+            }
+          : null;
 
         const clampedDt = Math.min(rawDt, 4_000);
         const steps = clampedDt > 1500 ? Math.min(4, Math.ceil(clampedDt / 1000)) : 1;
@@ -666,7 +869,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
           tickSkillTask(state, dtPerStep, mods, ev, Math.random);
           tickIncubatorSlots(state, dtPerStep, ev, mods.eggHatchSpeedMult ?? 1);
           if (state.activeCombat) {
+            const styleBeforeTick = state.combatStyle;
             tickCombat(state, dtPerStep, mods, ev, Math.random);
+            if (state.activeCombat && state.combatStyle !== styleBeforeTick && state.autoSwitchBlessingsEnabled) {
+              applyBlessingPresetToState(state, state.combatStyle);
+            }
           }
           if ((state.phoenixWardCooldownMs ?? 0) > 0) {
             state.phoenixWardCooldownMs = Math.max(0, (state.phoenixWardCooldownMs ?? 0) - dtPerStep);
@@ -727,7 +934,37 @@ export const useGameStore = create<GameStore>((set, get) => ({
             tone: 'gold',
           });
         }
+        const newBadges = detectNewBadgeUnlocks(state);
+        for (const b of newBadges) {
+          ev.sounds.push(b.isSkillMilestone ? 'levelup' : 'loot');
+          const extras: string[] = [];
+          if (b.perkLabel) extras.push(b.perkLabel);
+          if (b.unlockFrameId) extras.push('New Portrait Frame unlocked!');
+          ev.notifications.push({
+            title: b.isSkillMilestone
+              ? `🌟 Skill Milestone: ${b.shortLabel} — ${b.label}!`
+              : `🎖 Badge Unlocked: ${b.label}!`,
+            body: extras.length > 0 ? extras.join(' · ') : 'Open Titles & Badges (T) to pin up to 3.',
+            tone: 'gold',
+          });
+          ev.logEntries.push({
+            category: 'event',
+            title: `${b.icon} Badge Unlocked: ${b.label}`,
+            body: extras.length > 0 ? extras.join(' · ') : b.requirement,
+            tone: 'gold',
+          });
+        }
         refreshMetaLevels(state);
+        const newUnlocks = detectNewProgressionUnlocks(state);
+        for (const u of newUnlocks) {
+          ev.sounds.push(u.kind === 'feature' ? 'levelup' : 'loot');
+          ev.notifications.push({
+            title: u.title,
+            body: u.body,
+            tone: u.kind === 'feature' ? 'gold' : 'emerald',
+            spriteKey: u.spriteKey,
+          });
+        }
         syncMusicMood(state);
         const liveTrack = soundEngine.getTrackId();
         if (state.settings.musicTrackId !== liveTrack) {
@@ -809,7 +1046,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
           state.lastMerchantCycleNotified = mWin.cycleId;
           ev.notifications.push({
             title: '🛒 Traveling Merchant Arrived!',
-            body: 'Visit Tavern & Caravan for 5 rotating deals (stays 60 min).',
+            body: 'Visit Shop → Caravan for 5 rotating deals (stays 60 min).',
             tone: 'gold',
             spriteKey: 'item_gold',
           });
@@ -871,7 +1108,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
           }
         }
 
-        // Auto-equip best style-matched gear into Sets #1–#3 (never downgrading Eternal/Pinnacle or touching Flex/Skilling)
+        // Auto-equip best style-matched gear into Sets #1–#3 (never downgrading Eternal/Pinnacle or touching Flex/Skilling when Wardrobe is active)
         if (
           (state.qolUpgrades.qol_auto_equip_best ?? 0) >= 1 &&
           state.autoEquipBestGearEnabled !== false &&
@@ -881,36 +1118,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
               return Boolean(it?.slot && it.kind !== 'potion' && !it.slot.startsWith('tool'));
             }))
         ) {
-          const upgradesApplied: string[] = [];
-          const unlockedSets = 1 + (state.qolUpgrades.qol_equip_sets ?? 0);
-          const candidateSets: EquipmentSetIndex[] =
-            state.activeTask && unlockedSets >= 5 && !hasWardrobe ? [0, 1, 2, 4] : [0, 1, 2];
-          for (const sIdx of candidateSets) {
-            if (sIdx >= unlockedSets) continue;
-            const eq = state.equipmentSets[sIdx];
-            const { bySlot } = getLoadoutUpgrades(state, sIdx, {
-              forAutoEquip: true,
-              activeSkillId: sIdx === 4 ? state.activeTask?.skillId : undefined,
-            });
-            for (const [slotKey, bestId] of Object.entries(bySlot)) {
-              const slot = slotKey as EquipmentSlot;
-              if (!bestId || slot.startsWith('tool')) continue;
-              const curId = eq[slot];
-              const curItem = curId ? ITEMS[curId] : null;
-              const nextItem = ITEMS[bestId];
-              if (!nextItem) continue;
-              if ((curItem?.isEternal || curItem?.isPinnacle) && !nextItem.isEternal && !nextItem.isPinnacle) {
-                continue;
-              }
-              if (slot === 'ring2' && eq.ring === bestId && getOwnedQty(state, bestId) < 2) continue;
-              if (slot === 'ring' && eq.ring2 === bestId && getOwnedQty(state, bestId) < 2) continue;
-              eq[slot] = bestId;
-              upgradesApplied.push(`Set #${sIdx + 1} ${slot}: ${nextItem.name}`);
-            }
-            if (sIdx === state.activeEquipmentSet) {
-              state.combatStyle = getLoadoutCombatStyle(eq, sIdx);
-            }
-          }
+          const upgradesApplied = runAutoEquipBestSweep(state);
           if (upgradesApplied.length > 0) {
             ev.logEntries.push({
               category: 'event',
@@ -970,17 +1178,37 @@ export const useGameStore = create<GameStore>((set, get) => ({
           state.adventureLog = state.adventureLog.slice(-400);
         }
 
+        let nextStoppedAlert: ActivityStoppedAlert | undefined;
+        if (ev.stoppedActivity && state.settings.showSkillStoppedPopup !== false) {
+          nextStoppedAlert = ev.stoppedActivity;
+        } else if (prevCombat && !state.activeCombat && !ev.combatClearedCleanly && state.settings.showCombatStoppedPopup !== false) {
+          const foeName =
+            MONSTERS[prevCombat.monsterId]?.name ??
+            (prevCombat.bossId ? WORLD_BOSSES_BY_ID[prevCombat.bossId]?.name : undefined) ??
+            'Combat';
+          nextStoppedAlert = {
+            kind: 'combat_ko',
+            title: 'Combat Halted!',
+            reason: `Defeated or retreated from ${foeName}${prevCombat.dungeonFloor ? ` (Floor ${prevCombat.dungeonFloor})` : ''}. Check your food, Auto-Heal, or loadout safety.`,
+            spriteKey: MONSTERS[prevCombat.monsterId]?.spriteKey ?? 'skill_attack',
+          };
+        }
+
         if (newToasts.length > 0) {
           const toastIds = new Set(newToasts.map((t) => t.id));
           set((s) => ({
             state,
+            ...(nextStoppedAlert ? { activityStoppedAlert: nextStoppedAlert } : {}),
             toasts: [...newToasts.slice().reverse(), ...s.toasts].slice(0, 5),
           }));
           setTimeout(() => {
             set((s) => ({ toasts: s.toasts.filter((t) => !toastIds.has(t.id)) }));
           }, 4500);
         } else {
-          set({ state });
+          set({
+            state,
+            ...(nextStoppedAlert ? { activityStoppedAlert: nextStoppedAlert } : {}),
+          });
         }
 
         if (window.thornkeepNative && now - lastTrayUpdateMs > 3000) {
@@ -1057,7 +1285,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
     );
     syncMusicMood(state);
     state.settings.musicTrackId = soundEngine.getTrackId();
-    window.thornkeepNative?.setMinimizeToTray(state.settings.minimizeToTray);
+    if (typeof window !== 'undefined') {
+      window.thornkeepNative?.setMinimizeToTray(state.settings.minimizeToTray);
+    }
     const offlineReport =
       loaded && loaded.characterCreated ? simulateOfflineProgress(state, Date.now() - loaded.lastSavedAt, Date.now()) : null;
     const slots = await listSaveSlots();
@@ -1115,6 +1345,41 @@ export const useGameStore = create<GameStore>((set, get) => ({
     } else {
       get().pushToast('Clone Failed', `Could not duplicate Slot #${fromSlot} into Slot #${toSlot}.`, 'crimson');
     }
+  },
+
+  convertSaveToTurbo: async (slot) => {
+    const isActive = get().state.saveSlot === slot;
+    if (isActive) {
+      const cur = get().state;
+      if (cur.gameMode === 'turbo') return;
+      const state = structuredClone(cur);
+      state.gameMode = 'turbo';
+      state.hardcoreFallen = false;
+      state.hardcoreFallenAt = null;
+      state.hardcoreFallenBy = null;
+      set({ state });
+      await saveGameState(state);
+      const slots = await listSaveSlots();
+      set({ saveSlots: slots });
+      soundEngine.play('levelup');
+      get().pushToast('⚡ Converted to Turbo Mode!', '2× XP, 1.5× speed & +50% Drop/Pet chance are now active.', 'gold');
+      return;
+    }
+    const loaded = await loadGameState(slot);
+    if (!loaded) {
+      get().pushToast('Conversion Failed', `Could not load Save Slot #${slot}.`, 'crimson');
+      return;
+    }
+    if (loaded.gameMode === 'turbo') return;
+    loaded.gameMode = 'turbo';
+    loaded.hardcoreFallen = false;
+    loaded.hardcoreFallenAt = null;
+    loaded.hardcoreFallenBy = null;
+    await saveGameState(loaded);
+    const slots = await listSaveSlots();
+    set({ saveSlots: slots });
+    soundEngine.play('levelup');
+    get().pushToast(`⚡ Slot #${slot} Converted to Turbo!`, 'Load it anytime to enjoy 2× XP, 1.5× speed & +50% Drop/Pet chance.', 'gold');
   },
 
   resetSlot: async (slot) => {
@@ -1182,13 +1447,25 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   updateSettings: (partial) => {
     const state = structuredClone(get().state);
+    const prevExcluded = new Set(state.settings.autoEquipExcludedSlots ?? []);
+    const priorityChanged = partial.loadoutPriorities !== undefined;
+    const protectionRelaxed =
+      partial.protectEternalPinnacle === false && state.settings.protectEternalPinnacle !== false;
+    const unlockedSlots =
+      partial.autoEquipExcludedSlots !== undefined
+        ? Array.from(prevExcluded).filter((s) => !partial.autoEquipExcludedSlots!.includes(s))
+        : [];
     state.settings = { ...state.settings, ...partial };
-    soundEngine.setTrackChangeListener((trackId) => {
-      const cur = get().state;
-      if (cur.settings.musicTrackId !== trackId) {
-        set({ state: { ...cur, settings: { ...cur.settings, musicTrackId: trackId } } });
-      }
-    });
+    if (priorityChanged || protectionRelaxed || unlockedSlots.some((s) => !s.startsWith('tool'))) {
+      runAutoEquipBestSweep(state);
+    }
+    if (
+      (protectionRelaxed || unlockedSlots.some((s) => s.startsWith('tool')) || priorityChanged) &&
+      state.autoEquipBestToolUnlocked &&
+      state.autoEquipBestToolEnabled !== false
+    ) {
+      autoEquipBestTools(state);
+    }
     soundEngine.setConfig(
       state.settings.soundEnabled,
       state.settings.soundVolume,
@@ -1203,7 +1480,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
       syncMusicMood(state);
       state.settings.musicTrackId = soundEngine.getTrackId();
     }
-    window.thornkeepNative?.setMinimizeToTray(state.settings.minimizeToTray);
+    if (typeof window !== 'undefined') {
+      window.thornkeepNative?.setMinimizeToTray(state.settings.minimizeToTray);
+    }
     set({ state });
     void saveGameState(state);
   },
@@ -1215,6 +1494,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   // ============ SKILLING ============
   startSkillAction: (skillId, actionId) => {
+    set({ activityStoppedAlert: null });
     const state = structuredClone(get().state);
     if (skillId === 'woodcutting' && state.activeTask?.skillId === 'woodcutting' && state.activeTask.actionId === actionId) {
       state.activeTask = null;
@@ -1264,6 +1544,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
     const petName = autoEquipMatchingPet(state, { skillId });
     const switchedFaction = autoSwitchMatchingFaction(state, { skillId });
+    if (state.autoSwitchBlessingsEnabled !== false) {
+      applyBlessingPresetToState(state, 'skilling');
+    }
     syncMusicMood(state);
     set({ state });
     if (wardrobeToast) get().pushToast(wardrobeToast.title, wardrobeToast.body, 'emerald');
@@ -1273,6 +1556,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 
   startDisassemblyQueue: (itemId) => {
+    set({ activityStoppedAlert: null });
     const item = ITEMS[itemId];
     if (!item || !isSalvageableItem(item)) return;
     const cur = get().state;
@@ -1288,6 +1572,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 
   startAutoDisassembleSpare: () => {
+    set({ activityStoppedAlert: null });
     const cur = get().state;
     if (!findNextSpareGearToDisassemble(cur)) {
       get().pushToast('No Spare Gear Found', 'No unlocked, unequipped Common–Epic gear to auto-disassemble.', 'info');
@@ -1299,7 +1584,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   toggleSecondaryTree: (actionId) => {
     const state = structuredClone(get().state);
     if ((state.qolUpgrades.qol_dual_wc ?? 0) < 1) {
-      get().pushToast('Multi-Tree Axe Required', 'Purchase in the QoL Shop to chop 2 trees at once.', 'gold');
+      get().pushToast('Multi-Tree Axe Required', 'Purchase in the Shop to chop 2 trees at once.', 'gold');
       return;
     }
     if (!state.activeTask || state.activeTask.skillId !== 'woodcutting') {
@@ -1312,6 +1597,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
         xpGainedSession: 0,
         itemsGainedSession: 0,
       };
+      if (state.autoSwitchBlessingsEnabled) {
+        applyBlessingPresetToState(state, 'skilling');
+      }
     } else if (state.activeTask.secondaryActionId === actionId) {
       state.activeTask.secondaryActionId = undefined;
       state.activeTask.secondaryProgressMs = 0;
@@ -1391,7 +1679,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   toggleAutoReplant: () => {
     const state = structuredClone(get().state);
     if ((state.qolUpgrades.qol_auto_replant ?? 0) < 1) {
-      get().pushToast('Sprinkler Rune Required', 'Unlock in the Upgrade Shop first.', 'gold');
+      get().pushToast('Sprinkler Rune Required', 'Unlock in the Shop first.', 'gold');
       return;
     }
     state.autoReplantEnabled = !state.autoReplantEnabled;
@@ -1429,6 +1717,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   // ============ COMBAT ============
   startZoneCombat: (zoneId, monsterId) => {
+    set({ activityStoppedAlert: null });
     const state = structuredClone(get().state);
     const mon = MONSTERS[monsterId];
     if (!mon) return;
@@ -1438,6 +1727,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
     const mods = computeModifiers(state);
     autoSwitchEquipmentSetForEnemy(state, mon.style);
+    if (state.autoSwitchBlessingsEnabled !== false) {
+      applyBlessingPresetToState(state, state.combatStyle);
+    }
     state.settings.lastCombatZoneId = zoneId;
     state.settings.lastCombatTab = 'zones';
     const wt = getWorldTierDef(state.worldTier, state.rebirthCount);
@@ -1506,6 +1798,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 
   startDungeon: (dungeonId, startFloor) => {
+    set({ activityStoppedAlert: null });
     const state = structuredClone(get().state);
     const dg = DUNGEONS_BY_ID[dungeonId];
     if (!dg) return;
@@ -1518,6 +1811,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const enemy = buildScaledDungeonEnemy(dg, floor);
     const mods = computeModifiers(state);
     autoSwitchEquipmentSetForEnemy(state, enemy.style);
+    if (state.autoSwitchBlessingsEnabled !== false) {
+      applyBlessingPresetToState(state, state.combatStyle);
+    }
     const floorAffix = getDungeonFloorAffix(dungeonId, floor);
     const dgMods = floorAffix && floorAffix.shinyMonsterMult > 1
       ? { ...mods, shinyMonsterChance: Math.min(0.45, mods.shinyMonsterChance * floorAffix.shinyMonsterMult) }
@@ -1566,6 +1862,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 
   startWorldBoss: (bossId) => {
+    set({ activityStoppedAlert: null });
     const state = structuredClone(get().state);
     const wb = WORLD_BOSSES_BY_ID[bossId];
     if (!wb) return;
@@ -1576,6 +1873,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const mon = MONSTERS[wb.monsterId];
     const mods = computeModifiers(state);
     autoSwitchEquipmentSetForEnemy(state, mon.style);
+    if (state.autoSwitchBlessingsEnabled !== false) {
+      applyBlessingPresetToState(state, state.combatStyle);
+    }
     state.settings.lastCombatTab = 'bosses';
     const wt = getWorldTierDef(state.worldTier, state.rebirthCount);
     const awkMult = (state.awakenedBossCharges ?? 0) > 0 ? 1.5 : 1;
@@ -1621,6 +1921,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 
   startBossRush: (tier) => {
+    set({ activityStoppedAlert: null });
     const state = structuredClone(get().state);
     const tierDef = BOSS_RUSH_TIERS[tier];
     if (!tierDef) return;
@@ -1635,6 +1936,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const foodQty = state.equippedFoodId ? getOwnedQty(state, state.equippedFoodId) : 0;
     const mods = computeModifiers(state);
     autoSwitchEquipmentSetForEnemy(state, mon.style);
+    if (state.autoSwitchBlessingsEnabled !== false) {
+      applyBlessingPresetToState(state, state.combatStyle);
+    }
     const wt = getWorldTierDef(state.worldTier, state.rebirthCount);
     const scaledHp = Math.round(mon.maxHp * (mods.trialEnemyHpMult ?? 1) * wt.enemyHpMult);
     state.activeTask = null;
@@ -1809,6 +2113,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
   setCombatStyle: (style) => {
     const state = structuredClone(get().state);
     state.combatStyle = style;
+    if (state.activeCombat && state.autoSwitchBlessingsEnabled !== false) {
+      applyBlessingPresetToState(state, style);
+    }
     set({ state });
   },
 
@@ -1937,6 +2244,64 @@ export const useGameStore = create<GameStore>((set, get) => ({
       }
     }
     set({ state });
+  },
+
+  saveBlessingPreset: (presetKey) => {
+    const state = structuredClone(get().state);
+    const meta = BLESSING_PRESET_META[presetKey];
+    const wantSkilling = meta.category === 'skilling';
+    const matching = state.activePrayers.filter((id) => {
+      const pr = PRAYERS_BY_ID[id];
+      if (!pr) return false;
+      return wantSkilling ? pr.category === 'skilling' : pr.category !== 'skilling';
+    });
+    if (matching.length === 0) {
+      get().pushToast(
+        `No ${meta.label} Blessings Active`,
+        `Activate ${wantSkilling ? 'Skilling' : 'Combat'} blessings first before saving to the ${meta.label} preset.`,
+        'info',
+      );
+      return;
+    }
+    if (!state.blessingPresets) state.blessingPresets = {};
+    state.blessingPresets[presetKey] = matching.slice(0, getMaxActivePrayers(state));
+    set({ state });
+    void saveGameState(state);
+    get().pushToast(`Saved ${meta.label} Preset`, `${matching.map((id) => PRAYERS_BY_ID[id]?.name).join(', ')}`, 'emerald', 'skill_prayer');
+  },
+
+  applyBlessingPreset: (presetKey) => {
+    const state = structuredClone(get().state);
+    const meta = BLESSING_PRESET_META[presetKey];
+    const res = applyBlessingPresetToState(state, presetKey);
+    set({ state });
+    if (res.usedPreset) {
+      get().pushToast(`Applied ${meta.label} Preset`, `${res.appliedIds.map((id) => PRAYERS_BY_ID[id]?.name).join(', ')}`, 'gold', 'skill_prayer');
+    } else {
+      get().pushToast(`${meta.label} Mode`, `Cleared opposite-category vows (no ${meta.label} preset saved yet).`, 'info', 'skill_prayer');
+    }
+  },
+
+  clearBlessingPreset: (presetKey) => {
+    const state = structuredClone(get().state);
+    if (!state.blessingPresets?.[presetKey]) return;
+    delete state.blessingPresets[presetKey];
+    set({ state });
+    void saveGameState(state);
+    get().pushToast(`Cleared ${BLESSING_PRESET_META[presetKey].label} Preset`, 'Saved vows removed.', 'info');
+  },
+
+  toggleAutoSwitchBlessings: () => {
+    const state = structuredClone(get().state);
+    state.autoSwitchBlessingsEnabled = state.autoSwitchBlessingsEnabled === false;
+    set({ state });
+    get().pushToast(
+      `Blessing Auto-Switch: ${state.autoSwitchBlessingsEnabled ? 'ON' : 'OFF'}`,
+      state.autoSwitchBlessingsEnabled
+        ? 'Automatically swaps Combat/Skilling presets and disables opposite vows.'
+        : 'Blessings will stay active until toggled manually.',
+      state.autoSwitchBlessingsEnabled ? 'emerald' : 'info',
+    );
   },
 
   buryBones: (itemId, qty) => {
@@ -2115,7 +2480,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const unlocked = 1 + (state.qolUpgrades.qol_equip_sets ?? 0);
     const targetSetIdx = setIdx ?? state.activeEquipmentSet;
     if (targetSetIdx >= unlocked) {
-      get().pushToast('Loadout Locked', 'Unlock extra Equipment Sets in the Upgrade Shop.', 'gold');
+      get().pushToast('Loadout Locked', 'Unlock extra Equipment Sets in the Shop.', 'gold');
       return;
     }
     if (!isItemAllowedInSet(item, targetSetIdx)) {
@@ -2200,11 +2565,14 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const state = structuredClone(get().state);
     const unlocked = 1 + (state.qolUpgrades.qol_equip_sets ?? 0);
     if (idx >= unlocked) {
-      get().pushToast('Loadout Locked', 'Unlock extra Equipment Sets in the Upgrade Shop.', 'gold');
+      get().pushToast('Loadout Locked', 'Unlock extra Equipment Sets in the Shop.', 'gold');
       return;
     }
     state.activeEquipmentSet = idx;
     state.combatStyle = getLoadoutCombatStyle(state.equipmentSets[idx], idx);
+    if (state.activeCombat && state.autoSwitchBlessingsEnabled !== false) {
+      applyBlessingPresetToState(state, state.combatStyle);
+    }
     const petName = autoEquipMatchingPet(state, { combatStyle: state.combatStyle });
     set({ state });
     if (petName) get().pushToast(`Auto-Equipped: ${petName}`, `Best owned pet for ${state.combatStyle.toUpperCase()}.`, 'violet');
@@ -2625,7 +2993,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   toggleAutoOpenChests: () => {
     const state = structuredClone(get().state);
     if ((state.qolUpgrades.qol_auto_open_chests ?? 0) < 1) {
-      get().pushToast('Skeleton Key Required', 'Buy Skeleton Key in the QoL Shop to auto-open chests.', 'gold');
+      get().pushToast('Skeleton Key Required', 'Buy Skeleton Key in the Shop to auto-open chests.', 'gold');
       return;
     }
     state.autoOpenChestsEnabled = !state.autoOpenChestsEnabled;
@@ -2665,7 +3033,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   empowerEquipmentSlot: (slot) => {
     const state = structuredClone(get().state);
     if ((state.qolUpgrades.qol_slot_empower ?? 0) < 1) {
-      get().pushToast('Runeforged Arsenal Required', 'Unlock Runeforged Arsenal in the Upgrade Shop first.', 'gold');
+      get().pushToast('Runeforged Arsenal Required', 'Unlock Runeforged Arsenal in the Shop first.', 'gold');
       return;
     }
     if (!state.slotEmpowerLevels) state.slotEmpowerLevels = {};
@@ -2702,43 +3070,40 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const idx = setIdx ?? state.activeEquipmentSet;
     const unlocked = 1 + (state.qolUpgrades.qol_equip_sets ?? 0);
     if (idx >= unlocked) return;
-    const { bySlot } = getLoadoutUpgrades(state, idx);
-    const eq = state.equipmentSets[idx];
-    const entries = Object.entries(bySlot).filter(([, id]) => Boolean(id)) as Array<[EquipmentSlot, string]>;
-    if (entries.length === 0) {
+    const applied = applyBestGearToLoadout(state, idx, { includeTools: true });
+    if (applied.length === 0) {
       get().pushToast('Loadout Already Optimal', `Set #${idx + 1} has no stronger wearable upgrades owned.`, 'info');
       return;
     }
-    for (const [slot, bestId] of entries) {
-      if (slot === 'ring2' && eq.ring === bestId && getOwnedQty(state, bestId) < 2) continue;
-      if (slot === 'ring' && eq.ring2 === bestId && getOwnedQty(state, bestId) < 2) continue;
-      eq[slot] = bestId;
-      if ((slot === 'toolPickaxe' || slot === 'toolHatchet' || slot === 'toolRod') && state.settings.syncToolsAcrossLoadouts !== false) {
-        for (const s of state.equipmentSets) s[slot] = bestId;
-      }
-    }
-    if (idx === state.activeEquipmentSet) {
-      state.combatStyle = getLoadoutCombatStyle(eq, idx);
-    }
     soundEngine.play('chest');
-    get().pushToast(`Equipped ${entries.length} Upgrade${entries.length === 1 ? '' : 's'}!`, `Updated Set #${idx + 1}.`, 'emerald');
+    get().pushToast(`Equipped ${applied.length} Upgrade${applied.length === 1 ? '' : 's'}!`, `Updated Set #${idx + 1}.`, 'emerald');
     set({ state });
   },
 
   toggleAutoEquipBestGear: () => {
     const state = structuredClone(get().state);
     if ((state.qolUpgrades.qol_auto_equip_best ?? 0) < 1) {
-      get().pushToast('Armory Attendant Required', 'Unlock Armory Attendant in the Upgrade Shop first.', 'gold');
+      get().pushToast('Armory Attendant Required', 'Unlock Armory Attendant in the Shop first.', 'gold');
       return;
     }
     state.autoEquipBestGearEnabled = !(state.autoEquipBestGearEnabled !== false);
+    if (state.autoEquipBestGearEnabled) {
+      const upgrades = runAutoEquipBestSweep(state);
+      if (upgrades.length > 0) {
+        get().pushToast(
+          `Auto-Equipped ${upgrades.length} Upgrade${upgrades.length === 1 ? '' : 's'}!`,
+          upgrades.slice(0, 3).join(', ') + (upgrades.length > 3 ? ` (+${upgrades.length - 3})` : ''),
+          'emerald',
+        );
+      }
+    }
     set({ state });
   },
 
   toggleAutoEquipSkillingGear: () => {
     const state = structuredClone(get().state);
     if ((state.qolUpgrades.qol_auto_skilling_gear ?? 0) < 1) {
-      get().pushToast("Artisan's Wardrobe Required", "Unlock Artisan's Wardrobe in the Upgrade Shop first.", 'gold');
+      get().pushToast("Artisan's Wardrobe Required", "Unlock Artisan's Wardrobe in the Shop first.", 'gold');
       return;
     }
     state.autoEquipSkillingGearEnabled = !(state.autoEquipSkillingGearEnabled !== false);
@@ -2751,7 +3116,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (unlockedSets < 5) {
       get().pushToast(
         'Loadout #5 Required',
-        'Unlock all 4 ranks of Armory Loadouts in the Upgrade Shop to use Set #5 (Skilling).',
+        'Unlock all 4 ranks of Armory Loadouts in the Shop to use Set #5 (Skilling).',
         'gold',
       );
       return;
@@ -2774,7 +3139,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   toggleAutoQuickDash: () => {
     const state = structuredClone(get().state);
     if ((state.qolUpgrades.qol_auto_quick_dash ?? 0) < 1) {
-      get().pushToast('Auto-Dash Reflex Required', 'Unlock Auto-Dash Reflex in the Upgrade Shop first.', 'gold');
+      get().pushToast('Auto-Dash Reflex Required', 'Unlock Auto-Dash Reflex in the Shop first.', 'gold');
       return;
     }
     state.autoQuickDashEnabled = !(state.autoQuickDashEnabled !== false);
@@ -2784,7 +3149,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   toggleAutoRestockPotion: () => {
     const state = structuredClone(get().state);
     if ((state.qolUpgrades.qol_auto_potion ?? 0) < 1) {
-      get().pushToast("Alchemist's Bandolier Required", "Unlock Alchemist's Bandolier in the Upgrade Shop first.", 'gold');
+      get().pushToast("Alchemist's Bandolier Required", "Unlock Alchemist's Bandolier in the Shop first.", 'gold');
       return;
     }
     state.autoRestockPotionEnabled = !(state.autoRestockPotionEnabled !== false);
@@ -2794,7 +3159,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   toggleAutoBuryBones: () => {
     const state = structuredClone(get().state);
     if ((state.qolUpgrades.qol_auto_bury ?? 0) < 1) {
-      get().pushToast("Bonekeeper's Urn Required", "Buy Bonekeeper's Urn in the QoL Shop to auto-bury bones.", 'gold');
+      get().pushToast("Bonekeeper's Urn Required", "Buy Bonekeeper's Urn in the Shop to auto-bury bones.", 'gold');
       return;
     }
     state.autoBuryBonesEnabled = !state.autoBuryBonesEnabled;
@@ -2810,7 +3175,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   toggleAutoBankSkilling: () => {
     const state = structuredClone(get().state);
     if ((state.qolUpgrades.qol_auto_bank_skill ?? 0) < 1) {
-      get().pushToast("Courier's Satchel Required", "Buy Courier's Satchel in the QoL Shop to auto-bank skilling loot.", 'gold');
+      get().pushToast("Courier's Satchel Required", "Buy Courier's Satchel in the Shop to auto-bank skilling loot.", 'gold');
       return;
     }
     state.autoBankSkillingEnabled = !state.autoBankSkillingEnabled;
@@ -2820,7 +3185,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   toggleAutoFaction: () => {
     const state = structuredClone(get().state);
     if ((state.qolUpgrades.qol_auto_faction ?? 0) < 1) {
-      get().pushToast("Envoy's Signet Required", "Buy Envoy's Signet in the QoL Shop to auto-switch Great Houses.", 'gold');
+      get().pushToast("Envoy's Signet Required", "Buy Envoy's Signet in the Shop to auto-switch Great Houses.", 'gold');
       return;
     }
     state.autoFactionEnabled = !state.autoFactionEnabled;
@@ -2961,6 +3326,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
       applied += 1;
     }
     if (applied > 0) {
+      runAutoEquipBestSweep(state);
+      if (ITEMS[itemId]?.slot?.startsWith('tool') && state.autoEquipBestToolUnlocked && state.autoEquipBestToolEnabled !== false) {
+        autoEquipBestTools(state);
+      }
       soundEngine.play('levelup');
       get().pushToast(`Refined to +${cur}!`, `${ITEMS[itemId]?.name} (+${(cur * 2.5).toFixed(1)}% Off / +${cur * 4}% Def & HP).`, 'gold', ITEMS[itemId]?.spriteKey);
       set({ state });
@@ -3002,6 +3371,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
       for (const eq of state.equipmentSets) {
         if (eq.ring === itemId && eq.ring2 === itemId) eq.ring2 = null;
       }
+    }
+    runAutoEquipBestSweep(state);
+    if (ITEMS[shinyId]?.slot?.startsWith('tool') && state.autoEquipBestToolUnlocked && state.autoEquipBestToolEnabled !== false) {
+      autoEquipBestTools(state);
     }
     soundEngine.play('rebirth');
     get().pushToast(`✨ Infused ${ITEMS[shinyId].name}!`, '+20% stats & set-bonus compatible.', 'violet', base.spriteKey);
@@ -3304,11 +3677,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const state = structuredClone(get().state);
     const autoLvl = state.qolUpgrades.qol_auto_loot ?? 0;
     if (mode === 'inventory' && autoLvl < 1) {
-      get().pushToast('Upgrade Required', 'Buy Auto-Loot Magnet Lv 1 in the QoL Shop.', 'gold');
+      get().pushToast('Upgrade Required', 'Buy Auto-Loot Magnet Lv 1 in the Shop.', 'gold');
       return;
     }
     if (mode === 'bank' && autoLvl < 2) {
-      get().pushToast('Upgrade Required', 'Upgrade Auto-Loot Magnet to Lv 2 in the QoL Shop.', 'gold');
+      get().pushToast('Upgrade Required', 'Upgrade Auto-Loot Magnet to Lv 2 in the Shop.', 'gold');
       return;
     }
     state.lootRouteMode = mode;
@@ -3319,7 +3692,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const state = structuredClone(get().state);
     const autoLvl = state.qolUpgrades.qol_auto_loot ?? 0;
     if (enabled && autoLvl < 1) {
-      get().pushToast('Upgrade Required', 'Buy Auto-Loot Magnet Lv 1 in the Upgrade Shop.', 'gold');
+      get().pushToast('Upgrade Required', 'Buy Auto-Loot Magnet Lv 1 in the Shop.', 'gold');
       return;
     }
     state.lootCategoryRoutingEnabled = enabled;
@@ -3334,7 +3707,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const state = structuredClone(get().state);
     const autoLvl = state.qolUpgrades.qol_auto_loot ?? 0;
     if (preset !== 'all_box' && autoLvl < 1) {
-      get().pushToast('Upgrade Required', 'Buy Auto-Loot Magnet Lv 1+ in the Upgrade Shop.', 'gold');
+      get().pushToast('Upgrade Required', 'Buy Auto-Loot Magnet Lv 1+ in the Shop.', 'gold');
       return;
     }
     const dest: LootRouteMode = autoLvl >= 2 ? 'bank' : 'inventory';
@@ -3418,6 +3791,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const state = structuredClone(get().state);
     const def = SHOP_UPGRADES_BY_ID[upgradeId];
     if (!def) return;
+    const lockInfo = getShopUpgradeUnlockInfo(state, upgradeId);
+    if (!lockInfo.unlocked) {
+      get().pushToast('Upgrade Locked', lockInfo.requirementLabel ?? 'Level up to unlock this upgrade.', 'crimson');
+      return;
+    }
     const bucket = def.store === 'qol' ? state.qolUpgrades : state.huntingUpgrades;
     const cur = bucket[upgradeId] ?? 0;
     if (cur >= def.maxLevel) return;
@@ -3470,22 +3848,14 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
     if (upgradeId === 'qol_auto_equip_best') {
       state.autoEquipBestGearEnabled = true;
-      const unlockedSets = 1 + (state.qolUpgrades.qol_equip_sets ?? 0);
-      for (const sIdx of [0, 1, 2] as EquipmentSetIndex[]) {
-        if (sIdx >= unlockedSets) continue;
-        const eq = state.equipmentSets[sIdx];
-        const { bySlot } = getLoadoutUpgrades(state, sIdx);
-        for (const [slotKey, bestId] of Object.entries(bySlot)) {
-          const slot = slotKey as EquipmentSlot;
-          if (!bestId || slot.startsWith('tool')) continue;
-          const curItem = eq[slot] ? ITEMS[eq[slot]!] : null;
-          const nextItem = ITEMS[bestId];
-          if ((curItem?.isEternal || curItem?.isPinnacle) && !nextItem?.isEternal && !nextItem?.isPinnacle) continue;
-          eq[slot] = bestId;
-        }
-        if (sIdx === state.activeEquipmentSet) state.combatStyle = getLoadoutCombatStyle(eq, sIdx);
-      }
-      get().pushToast('Armory Attendant Active', 'Auto-equipping strongest wearable gear for Sets #1–#3.', 'emerald');
+      const upgrades = runAutoEquipBestSweep(state);
+      get().pushToast(
+        'Armory Attendant Active',
+        upgrades.length > 0
+          ? `Auto-equipped ${upgrades.length} upgrade${upgrades.length === 1 ? '' : 's'} for Sets #1–#3.`
+          : 'Auto-equipping strongest wearable gear for Sets #1–#3.',
+        'emerald',
+      );
     }
     if (upgradeId === 'qol_auto_skilling_gear') {
       state.autoEquipSkillingGearEnabled = true;
@@ -3519,11 +3889,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
     if (upgradeId === 'qol_auto_sell') {
       state.autoLootRules.autoSellEnabled = true;
-      get().pushToast("Merchant's Ledger Active", 'Configure what to auto-sell via Auto-Rules in Bank or Upgrade Shop.', 'gold');
+      get().pushToast("Merchant's Ledger Active", 'Configure what to auto-sell via Auto-Rules in Bank or Shop.', 'gold');
     }
     if (upgradeId === 'qol_auto_salvage') {
       state.autoLootRules.autoSalvageEnabled = true;
-      get().pushToast("Runesmith's Crucible Active", 'Configure what to auto-salvage via Auto-Rules in Bank or Upgrade Shop.', 'emerald');
+      get().pushToast("Runesmith's Crucible Active", 'Configure what to auto-salvage via Auto-Rules in Bank or Shop.', 'emerald');
     }
     soundEngine.play('chest');
     get().pushToast(`Upgraded: ${def.name}`, `Level ${cur + 1}/${def.maxLevel}`, 'gold');
@@ -3649,7 +4019,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const state = structuredClone(get().state);
     const unlockedCount = getUnlockedIncubatorSlotCount(state);
     if (slotIndex < 0 || slotIndex >= unlockedCount) {
-      get().pushToast('Chamber Locked', 'Unlock more Incubator chambers in the Upgrade Shop or at Rebirth 2.', 'crimson');
+      get().pushToast('Chamber Locked', 'Unlock more Incubator chambers in the Shop or at Rebirth 2.', 'crimson');
       return;
     }
     if (!Array.isArray(state.incubatorSlots) || state.incubatorSlots.length !== 3) {
@@ -3700,66 +4070,33 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   hatchIncubatorSlot: (slotIndex) => {
     const state = structuredClone(get().state);
-    const slot = state.incubatorSlots?.[slotIndex];
-    if (!slot || !slot.eggId || !slot.ready) return;
-    const eggDef = MYSTERY_EGGS_BY_ID[slot.eggId];
-    if (!eggDef) return;
-
     const ev = createEmptyTickEvents();
-    const prevMs = getUnlockedCollectionMilestones(state).length;
-    if (!state.eggDupeStreak) state.eggDupeStreak = {};
-
-    const hatchResult = rollEggHatch(state, eggDef, PETS, Math.random);
-
-    // Clear incubator slot
-    slot.eggId = null;
-    slot.elapsedMs = 0;
-    slot.hatchTimeMs = 0;
-    slot.ready = false;
-    slot.warmed = false;
-    state.totalEggsHatched = (state.totalEggsHatched ?? 0) + 1;
-
-    if (!hatchResult.isDuplicate && hatchResult.petId) {
-      const pet = PETS.find((p) => p.id === hatchResult.petId)!;
-      state.ownedPets.push(pet.id);
-      if (!state.activePetId) state.activePetId = pet.id;
-      if (state.petDryCounts) delete state.petDryCounts[pet.id];
-      state.eggDupeStreak[eggDef.id] = 0;
-      checkCollectionMilestoneUnlock(state, prevMs, ev);
-      soundEngine.play('levelup');
-      set({ state });
-      void saveGameState(state);
-      get().pushToast(
-        `🐣 Hatched: ${pet.name}!`,
-        `New companion unlocked from ${eggDef.name}!${hatchResult.pityTriggered ? ' (✦ Pity Guarantee!)' : ''}`,
-        'violet',
-        pet.spriteKey,
-      );
-    } else {
-      // Duplicate fallback: huge Pet Bond XP burst + Ember Dust + Gold + Pity streak
-      const nextStreak = (state.eggDupeStreak[eggDef.id] ?? 0) + 1;
-      state.eggDupeStreak[eggDef.id] = nextStreak;
-      if (!state.petBondXp) state.petBondXp = {};
-      const targetPetId = state.activePetId ?? state.ownedPets[0];
-      if (targetPetId) {
-        state.petBondXp[targetPetId] = (state.petBondXp[targetPetId] ?? 0) + eggDef.dupeBondXp;
-      }
-      addItemToBank(state, 'ess_ember_dust', eggDef.dupeDust, ev);
-      state.gold += eggDef.dupeGold;
-      state.totalGoldEarned += eggDef.dupeGold;
-      soundEngine.play('chest');
-      set({ state });
-      void saveGameState(state);
-      const dupeNote = nextStreak >= EGG_PITY_THRESHOLD
-        ? ' · ✦ Next hatch guaranteed NEW!'
-        : ` · Pity ${nextStreak}/${EGG_PITY_THRESHOLD}`;
-      get().pushToast(
-        `Egg Hatch Bonus! (${eggDef.shortLabel})`,
-        `+${eggDef.dupeBondXp} Bond XP${targetPetId ? ` (${PETS.find((p) => p.id === targetPetId)?.name})` : ''}, +${eggDef.dupeDust} Ember Dust & +${eggDef.dupeGold.toLocaleString()}g${dupeNote}`,
-        'gold',
-        eggDef.spriteKey,
-      );
+    const reveal = hatchOneSlotInState(state, slotIndex, ev);
+    if (!reveal) return;
+    set({ state, eggHatchReveal: [reveal] });
+    for (const n of ev.notifications) {
+      get().pushToast(n.title, n.body, n.tone, n.spriteKey);
     }
+    void saveGameState(state);
+  },
+
+  hatchAllReadyEggs: () => {
+    const state = structuredClone(get().state);
+    const slots = state.incubatorSlots ?? [];
+    const ev = createEmptyTickEvents();
+    const reveals: EggHatchRevealItem[] = [];
+    for (let i = 0; i < slots.length; i++) {
+      if (slots[i]?.eggId && slots[i]?.ready) {
+        const rev = hatchOneSlotInState(state, i, ev);
+        if (rev) reveals.push(rev);
+      }
+    }
+    if (reveals.length === 0) return;
+    set({ state, eggHatchReveal: reveals });
+    for (const n of ev.notifications) {
+      get().pushToast(n.title, n.body, n.tone, n.spriteKey);
+    }
+    void saveGameState(state);
   },
 
   awakenPet: (petId) => {
@@ -3799,7 +4136,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   toggleAutoEquipPet: () => {
     const state = structuredClone(get().state);
     if ((state.qolUpgrades.qol_auto_pet ?? 0) < 1) {
-      get().pushToast("Beastcaller's Collar Required", 'Buy it in the Upgrade Shop to auto-equip matching pets.', 'gold');
+      get().pushToast("Beastcaller's Collar Required", 'Buy it in the Shop to auto-equip matching pets.', 'gold');
       return;
     }
     state.autoEquipPetEnabled = !state.autoEquipPetEnabled;

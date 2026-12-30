@@ -1,4 +1,5 @@
 import type {
+  BlessingPresetKey,
   GameState,
   ObstacleDef,
   PrayerDef,
@@ -95,11 +96,58 @@ export function getBlessingSlotBreakdown(
   const masteryOk = (state.skills?.prayer?.level ?? 1) >= 100 || (state.rebirthCount ?? 0) >= 5;
   const slots = [
     { label: 'Slot 1 (Base)', unlocked: true, requirement: 'Always unlocked' },
-    { label: 'Slot 2 (Shop)', unlocked: shopOk, requirement: 'Buy Sanctified Altar in Upgrade Shop' },
+    { label: 'Slot 2 (Shop)', unlocked: shopOk, requirement: 'Buy Sanctified Altar in Shop' },
     { label: 'Slot 3 (Rebirth)', unlocked: r1Ok, requirement: 'Reach Rebirth 1 (R1)' },
     { label: 'Slot 4 (Mastery)', unlocked: masteryOk, requirement: 'Reach Blessings Lv 100 or Rebirth 5' },
   ];
   return { max: slots.filter((s) => s.unlocked).length, slots };
+}
+
+export const BLESSING_PRESET_META: Record<
+  BlessingPresetKey,
+  { label: string; color: string; category: 'combat' | 'skilling' }
+> = {
+  melee: { label: 'Melee', color: '#f0826b', category: 'combat' },
+  ranged: { label: 'Ranged', color: '#5ce09d', category: 'combat' },
+  magic: { label: 'Magic', color: '#b88aff', category: 'combat' },
+  skilling: { label: 'Skilling', color: '#7cc2f5', category: 'skilling' },
+};
+
+export function applyBlessingPresetToState(
+  state: GameState,
+  presetKey: BlessingPresetKey,
+): { changed: boolean; appliedIds: string[]; usedPreset: boolean } {
+  const meta = BLESSING_PRESET_META[presetKey];
+  const wantSkilling = meta.category === 'skilling';
+  const maxSlots = getMaxActivePrayers(state);
+  const prayerLv = state.skills.prayer?.level ?? 1;
+  const rawPreset = state.blessingPresets?.[presetKey] ?? [];
+  const validPreset = rawPreset
+    .filter((id) => {
+      const pr = PRAYERS_BY_ID[id];
+      if (!pr || prayerLv < pr.levelReq) return false;
+      return wantSkilling ? pr.category === 'skilling' : pr.category !== 'skilling';
+    })
+    .slice(0, maxSlots);
+
+  const prev = Array.isArray(state.activePrayers) ? state.activePrayers : [];
+  let next: string[];
+  let usedPreset = false;
+  if (validPreset.length > 0) {
+    next = validPreset;
+    usedPreset = true;
+  } else {
+    // No saved preset for this mode — strip opposite-category vows so points/slots are never wasted
+    next = prev.filter((id) => {
+      const pr = PRAYERS_BY_ID[id];
+      if (!pr) return false;
+      return wantSkilling ? pr.category === 'skilling' : pr.category !== 'skilling';
+    });
+  }
+
+  const changed = next.length !== prev.length || next.some((id, idx) => id !== prev[idx]);
+  if (changed) state.activePrayers = next;
+  return { changed, appliedIds: next, usedPreset };
 }
 
 // ============ SLAYER TIERS & SHOP (Rebalanced: -40% Marks, ~2.2× Shop Prices + Boss Contracts & Bounty Gear!) ============
@@ -135,7 +183,7 @@ export const SLAYER_SHOP: SlayerShopItemDef[] = [
   { id: 'sl_ward_shield', name: "Warden's Ward Shield", description: '+60% Hazard Resist shield for dangerous zones.', cost: 2000, maxPurchases: 1, itemRewardId: 'slayer_ward_shield' },
   { id: 'sl_miasma_amulet', name: 'Purifier Pendant', description: '+40% Hazard Resist & +10% Bounty Marks amulet.', cost: 1550, maxPurchases: 1, itemRewardId: 'miasma_amulet' },
   { id: 'sl_auto', name: 'Auto-Bounty Writ', description: 'Automatically accept & jump to the next Bounty contract upon completion.', cost: 2650, maxPurchases: 1, upgradeKey: 'autoSlayer' },
-  { id: 'sl_auto_loadout', name: 'Tactical Loadout Signet', description: 'Automatically switches between your 3 main Equipment Sets (Melee / Ranged / Magic) to counter enemy weaknesses (never overrides your 4th Flex loadout). Shared with Tactical Loadout Codex in Upgrade Shop.', cost: 3300, maxPurchases: 1, upgradeKey: 'autoSwitchLoadout' },
+  { id: 'sl_auto_loadout', name: 'Tactical Loadout Signet', description: 'Automatically switches between your 3 main Equipment Sets (Melee / Ranged / Magic) to counter enemy weaknesses (never overrides your 4th Flex loadout). Shared with Tactical Loadout Codex in Shop.', cost: 3300, maxPurchases: 1, upgradeKey: 'autoSwitchLoadout' },
   { id: 'sl_surge_charge', name: 'Battle Surge Conduit', description: '+20% Battle Surge charge rate per rank (triggers Battle Overdrive much faster!).', cost: 2100, maxPurchases: 5, upgradeKey: 'slayerSurgeCharge' },
   { id: 'sl_overdrive_dur', name: 'Overdrive Resonator', description: '+3s Battle Overdrive duration per rank (14s up to 29s!).', cost: 2750, maxPurchases: 5, upgradeKey: 'slayerOverdriveDur' },
   { id: 'sl_overdrive_pow', name: 'Apex Overdrive Core', description: '+6% DMG, +4% ASPD, +2% Crit & +1% Lifesteal while Battle Overdrive is active per rank.', cost: 3500, maxPurchases: 4, upgradeKey: 'slayerOverdrivePow' },

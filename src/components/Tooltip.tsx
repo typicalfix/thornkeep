@@ -45,13 +45,11 @@ export const Tooltip: React.FC<TooltipProps> = ({
 
       let top = rBottom + 8;
       if (top + tipH > vh - pad) {
-        top = Math.max(pad, rTop - tipH - 8);
+        top = rTop - tipH - 8;
       }
+      top = Math.max(pad, Math.min(Math.max(pad, vh - tipH - pad), top));
       let left = rLeft + rWidth / 2 - tipW / 2;
-      if (left < pad) left = pad;
-      if (left + tipW > vw - pad) {
-        left = Math.max(pad, vw - tipW - pad);
-      }
+      left = Math.max(pad, Math.min(Math.max(pad, vw - tipW - pad), left));
       setPos({ top, left });
     };
     const raf = requestAnimationFrame(update);

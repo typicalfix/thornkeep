@@ -348,7 +348,17 @@ export const CultivatingView: React.FC = () => {
                               <button
                                 key={`${sd.id}-${src.label}`}
                                 type="button"
-                                onClick={() => setView(src.targetView)}
+                                onClick={() => {
+                                  if (src.monsterId || src.bossId) {
+                                    useGameStore.getState().focusCombatEnemy({
+                                      zoneId: src.zoneId,
+                                      monsterId: src.monsterId,
+                                      bossId: src.bossId,
+                                    });
+                                  } else {
+                                    setView(src.targetView);
+                                  }
+                                }}
                                 style={{
                                   padding: '1px 6px',
                                   borderRadius: 999,
@@ -358,9 +368,9 @@ export const CultivatingView: React.FC = () => {
                                   fontSize: 10.5,
                                   cursor: 'pointer',
                                 }}
-                                title={`Click to jump to ${src.label} (${src.detail})`}
+                                title={`Click to jump to ${src.label} (${src.detail})${src.chance ? ` · ${(src.chance * 100).toFixed(1)}% drop` : ''}`}
                               >
-                                {src.label} ({src.detail})
+                                {src.label} ({src.detail}{src.chance ? ` · ${(src.chance * 100).toFixed(src.chance < 0.01 ? 2 : 1)}%` : ''})
                               </button>
                             ))}
                           </div>

@@ -191,8 +191,47 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
   const [bossRushTier, setBossRushTier] = useState<'standard' | 'apex'>('standard');
   const [hcConfirmTier, setHcConfirmTier] = useState<'standard' | 'apex' | null>(null);
   const [phase2Banner, setPhase2Banner] = useState<{ key: number; phaseTwoName: string; enragePct: number } | null>(null);
+  const focusedCombatTarget = useGameStore((s) => s.focusedCombatTarget);
+  const clearFocusedCombatTarget = useGameStore((s) => s.clearFocusedCombatTarget);
+  const saveBlessingPreset = useGameStore((s) => s.saveBlessingPreset);
+  const applyBlessingPreset = useGameStore((s) => s.applyBlessingPreset);
+  const toggleAutoSwitchBlessings = useGameStore((s) => s.toggleAutoSwitchBlessings);
   const prevBossPhaseRef = useRef<{ enemyId: string; phase: 1 | 2 }>({ enemyId: '', phase: 1 });
   const dropDialogRef = useRef<HTMLDialogElement>(null);
+
+  // Sync deep-linked enemy highlight, zone switch & smooth scroll
+  useEffect(() => {
+    if (!focusedCombatTarget) return;
+    if (focusedCombatTarget.mode === 'boss') {
+      setTabState('bosses');
+    } else {
+      setTabState('zones');
+      if (focusedCombatTarget.zoneId && COMBAT_ZONES.some((z) => z.id === focusedCombatTarget.zoneId)) {
+        setSelectedZoneId(focusedCombatTarget.zoneId);
+      }
+    }
+    const scrollTimer = window.setTimeout(() => {
+      const sel =
+        focusedCombatTarget.mode === 'boss' && focusedCombatTarget.bossId
+          ? `[data-boss-id="${focusedCombatTarget.bossId}"]`
+          : focusedCombatTarget.monsterId
+            ? `[data-monster-id="${focusedCombatTarget.monsterId}"]`
+            : null;
+      if (sel) {
+        const el = document.querySelector(sel);
+        if (el && typeof el.scrollIntoView === 'function') {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      }
+    }, 120);
+    const clearTimer = window.setTimeout(() => {
+      clearFocusedCombatTarget();
+    }, 5500);
+    return () => {
+      window.clearTimeout(scrollTimer);
+      window.clearTimeout(clearTimer);
+    };
+  }, [focusedCombatTarget, clearFocusedCombatTarget]);
 
   useEffect(() => {
     const dlg = dropDialogRef.current;
@@ -1060,7 +1099,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                   className={`btn btn-sm ${state.lootRouteMode === 'inventory' ? 'btn-emerald' : ''}`}
                   style={{ fontSize: 12, padding: '2px 7px' }}
                   onClick={() => setLootRouteMode('inventory')}
-                  title={autoLvl < 1 ? 'Buy Auto-Loot Magnet Lv 1 in Upgrade Shop' : 'Send drops straight to Inventory'}
+                  title={autoLvl < 1 ? 'Buy Auto-Loot Magnet Lv 1 in Shop' : 'Send drops straight to Inventory'}
                 >
                   {autoLvl < 1 ? '🔒 Inv' : '→ Inv'}
                 </button>
@@ -1069,7 +1108,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                   className={`btn btn-sm ${state.lootRouteMode === 'bank' ? 'btn-violet' : ''}`}
                   style={{ fontSize: 12, padding: '2px 7px' }}
                   onClick={() => setLootRouteMode('bank')}
-                  title={autoLvl < 2 ? 'Buy Auto-Loot Magnet Lv 2 in Upgrade Shop' : 'Send drops straight to Bank & Gear'}
+                  title={autoLvl < 2 ? 'Buy Auto-Loot Magnet Lv 2 in Shop' : 'Send drops straight to Bank & Gear'}
                 >
                   {autoLvl < 2 ? '🔒 Bank' : '→ Bank'}
                 </button>
@@ -1238,7 +1277,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                 title={
                   unlocked
                     ? `Set #${idx + 1}: ${meta.label}${weapon ? ` · ${weapon.name}` : ' · Unarmed'} — ${meta.fixedStyle ? `Locked to ${meta.label} + Hybrid gear (auto-switch enabled).` : 'Unrestricted Flex loadout (never overridden by Auto-Switch).'}`
-                    : 'Unlock extra Equipment Sets in the Upgrade Shop'
+                    : 'Unlock extra Equipment Sets in the Shop'
                 }
               >
                 {unlocked && weapon ? (
@@ -1398,7 +1437,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
               mods.disableCombatFood
                 ? 'Food is disabled by the Ironclad Rebirth Trial.'
                 : mods.autoEatTier <= 0
-                  ? 'Auto-Heal Mastery is locked — click to open the Upgrade Shop'
+                  ? 'Auto-Heal Mastery is locked — click to open the Shop'
                   : 'Toggle automatic food eating in combat'
             }
           >
@@ -1600,14 +1639,43 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
               </Tooltip>
             );
           })}
-        <button
-          type="button"
-          className="btn btn-sm"
-          style={{ fontSize: 11, padding: '2px 8px', marginLeft: 'auto' }}
-          onClick={() => setView('prayer')}
-        >
-          Manage Blessings →
-        </button>
+        <div style={{ display: 'inline-flex', gap: 4, marginLeft: 'auto', flexWrap: 'wrap', alignItems: 'center' }}>
+          <button
+            type="button"
+            className={`btn btn-sm ${state.autoSwitchBlessingsEnabled !== false ? 'btn-emerald' : ''}`}
+            style={{ fontSize: 10.5, padding: '2px 6px' }}
+            onClick={toggleAutoSwitchBlessings}
+            title="Auto-switch between Combat & Skilling Blessing presets and turn off opposite vows"
+          >
+            Auto: {state.autoSwitchBlessingsEnabled !== false ? 'ON' : 'OFF'}
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            style={{ fontSize: 10.5, padding: '2px 6px' }}
+            onClick={() => saveBlessingPreset(state.combatStyle)}
+            title={`Save active combat blessings to your ${state.combatStyle.toUpperCase()} preset`}
+          >
+            Save {state.combatStyle.slice(0, 1).toUpperCase() + state.combatStyle.slice(1)}
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            style={{ fontSize: 10.5, padding: '2px 6px' }}
+            onClick={() => applyBlessingPreset(state.combatStyle)}
+            title={`Apply your ${state.combatStyle.toUpperCase()} blessing preset`}
+          >
+            Apply
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            style={{ fontSize: 11, padding: '2px 8px' }}
+            onClick={() => setView('prayer')}
+          >
+            Manage →
+          </button>
+        </div>
       </div>
 
       {/* Sub-navigation Tabs */}
@@ -1663,8 +1731,19 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                     const locked = Boolean((zone.rebirthReq && state.rebirthCount < zone.rebirthReq) || (m.slayerReq && state.skills.slayer.level < m.slayerReq));
                     const uniqDrop = m.drops.map((d) => ITEMS[d.itemId]).find((it) => it?.uniqueDropFrom);
                     const uniqFound = uniqDrop ? state.discoveredItems.includes(uniqDrop.id) : false;
+                    const isFocused = focusedCombatTarget?.mode === 'zone' && focusedCombatTarget.monsterId === mid;
                     return (
-                      <div key={mid} className={`card ${c?.monsterId === mid ? 'active-card' : ''}`} style={{ opacity: locked ? 0.58 : 1 }}>
+                      <div
+                        key={mid}
+                        data-monster-id={mid}
+                        className={`card ${c?.monsterId === mid ? 'active-card' : ''} ${isFocused ? 'combat-focus-card' : ''}`}
+                        style={{ opacity: locked ? 0.58 : 1 }}
+                      >
+                        {isFocused && (
+                          <div style={{ fontSize: 10.5, fontWeight: 800, color: '#ffe484', marginBottom: 4 }}>
+                            ★ Targeted Drop Source
+                          </div>
+                        )}
                         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                           <Sprite spriteKey={m.spriteKey} size={58} />
                           <div style={{ flex: 1, minWidth: 0 }}>
@@ -1912,8 +1991,14 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
             const bossPetOwned = bossPet ? state.ownedPets.includes(bossPet.id) : false;
             const bossPetDry = bossPet ? state.petDryCounts?.[bossPet.id] ?? 0 : 0;
             const bossPetEff = bossPet ? getEffectivePetChance(bossPet.dropChance, mods.petChanceMult, bossPetDry, true) : null;
+            const isBossFocused = focusedCombatTarget?.mode === 'boss' && focusedCombatTarget.bossId === wb.id;
             return (
-              <div key={wb.id} className="card rarity-mythic">
+              <div key={wb.id} data-boss-id={wb.id} className={`card rarity-mythic ${isBossFocused ? 'combat-focus-card' : ''}`}>
+                {isBossFocused && (
+                  <div style={{ fontSize: 10.5, fontWeight: 800, color: '#ffe484', marginBottom: 4 }}>
+                    ★ Targeted Drop Source
+                  </div>
+                )}
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                   <Sprite spriteKey={mon.spriteKey} filter={mon.spriteFilter} size={80} />
                   <div>

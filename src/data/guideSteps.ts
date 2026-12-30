@@ -62,10 +62,10 @@ export const EARLY_GAME_STEPS: GuideStep[] = [
   {
     id: 'step_autoeat',
     title: '6. Buy Auto-Heal Tier 1',
-    tip: 'The #1 early upgrade! Visit Upgrade Shop to unlock automatic healing so you can safely idle Combat, Heisting & Acrobatics.',
+    tip: 'The #1 early upgrade! Visit Shop to unlock automatic healing so you can safely idle Combat, Heisting & Acrobatics.',
     sprite: 'item_gold',
     targetView: 'shop',
-    actionLabel: 'Upgrade Shop',
+    actionLabel: 'Shop',
     done: (s) => (s.qolUpgrades.qol_autoeat ?? 0) >= 1,
   },
   {
@@ -97,11 +97,11 @@ export const EARLY_GAME_STEPS: GuideStep[] = [
   },
   {
     id: 'step_slayer_forge',
-    title: '10. Start Bounty or Refine Gear at Upgrade Forge',
-    tip: 'Bounty unlocks tactical upgrades (like Auto-Switch Loadout) while Upgrade Forge tempers any gear up to +20 (+100% stats!).',
+    title: '10. Start Bounty or Refine Gear at Forge',
+    tip: 'Bounty unlocks tactical upgrades (like Auto-Switch Loadout) while Forge tempers any gear up to +20 (+100% stats!).',
     sprite: 'skill_slayer',
     targetView: 'forge',
-    actionLabel: 'Upgrade Forge',
+    actionLabel: 'Forge',
     done: (s) =>
       Boolean(s.slayerTask) ||
       s.slayerCoins > 0 ||
