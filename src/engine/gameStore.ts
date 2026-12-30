@@ -28,6 +28,7 @@ import {
   DEFAULT_STARTER_KIT,
   FACTIONS,
   factionRankFromRep,
+  getMaxHuntingUpgradeRank,
   getQuestProgress,
   getTreasuryOfferCost,
   PETS,
@@ -65,6 +66,7 @@ import {
 } from '../data/petSystems';
 import { getUnlockedCollectionMilestones } from '../data/collectionMilestones';
 import { ITEMS, MAX_INVENTORY_SLOTS, toShinyId } from '../data/items';
+import { matchExclusiveCode } from '../data/exclusiveCodes';
 import { detectNewBadgeUnlocks, HERO_BADGES_BY_ID, isBadgeUnlocked } from '../data/badges';
 import { detectNewTitleUnlocks, HERO_TITLES_BY_ID, isTitleUnlocked } from '../data/titles';
 import { detectNewProgressionUnlocks, getShopUpgradeUnlockInfo } from '../data/progressionUnlocks';
@@ -137,6 +139,7 @@ import { computeModifiers, formatFrenzySummary } from './modifiers';
 import {
   applyBestGearToLoadout,
   autoEquipSkillingSetForSkill,
+  getMaxSlotEmpowerRank,
   getSlotEmpowerCost,
   runAutoEquipBestSweep,
   scoreItemPower,
@@ -158,7 +161,10 @@ import {
   getLastActiveSaveSlot,
   importSaveString,
   listSaveSlots,
+  loadAccountExclusives,
   loadGameState,
+  mergeAccountExclusivesIntoState,
+  saveAccountExclusives,
   saveGameState,
   setLastActiveSaveSlot,
   type SaveSlotSummary,
@@ -273,6 +279,33 @@ function hatchOneSlotInState(
     pityStreak: nextStreak,
   };
 }
+function runAllAutoEquips(state: GameState): string[] {
+  const results: string[] = [];
+  if (state.autoEquipBestToolUnlocked && state.autoEquipBestToolEnabled !== false) {
+    const tools = autoEquipBestTools(state);
+    for (const t of tools) results.push(t);
+  }
+  const unlockedSets = 1 + (state.qolUpgrades.qol_equip_sets ?? 0);
+  const hasWardrobe =
+    (state.qolUpgrades.qol_auto_skilling_gear ?? 0) >= 1 &&
+    state.autoEquipSkillingGearEnabled !== false &&
+    unlockedSets >= 5;
+  if (hasWardrobe && state.activeTask) {
+    const res = autoEquipSkillingSetForSkill(state, state.activeTask.skillId);
+    if (res.swappedSlots.length > 0) {
+      results.push(
+        res.setName && res.setPiecesEquipped > 0
+          ? `${res.setName} (${res.setPiecesEquipped}/4)`
+          : res.swappedSlots.join(', '),
+      );
+    }
+  }
+  if ((state.qolUpgrades.qol_auto_equip_best ?? 0) >= 1 && state.autoEquipBestGearEnabled !== false) {
+    results.push(...runAutoEquipBestSweep(state));
+  }
+  return results;
+}
+
 let tickInterval: ReturnType<typeof setInterval> | null = null;
 let lastTickWallMs = Date.now();
 let lastSaveWallMs = Date.now();
@@ -318,6 +351,7 @@ export interface GameStore {
   setShowTitlesModal: (open: boolean, tab?: 'titles' | 'badges') => void;
   setTitlesModalTab: (tab: 'titles' | 'badges') => void;
   togglePinnedBadge: (badgeId: string) => void;
+  redeemExclusiveCode: (rawCode: string) => Promise<{ ok: boolean; message: string; packName?: string }>;
   cancelCharacterCreation: () => Promise<void>;
   resumeCharacterCreation: () => void;
   dismissOfflineReport: () => void;
@@ -620,6 +654,45 @@ export const useGameStore = create<GameStore>((set, get) => ({
       'gold',
     );
   },
+  redeemExclusiveCode: async (rawCode) => {
+    const pack = matchExclusiveCode(rawCode);
+    if (!pack) {
+      return { ok: false, message: 'Invalid or unrecognized code.' };
+    }
+    const curState = get().state;
+    const accountIds = await loadAccountExclusives();
+    const alreadyOwned =
+      Boolean(curState.unlockedExclusiveIds?.includes(pack.id)) &&
+      accountIds.includes(pack.id);
+    if (alreadyOwned) {
+      return { ok: true, message: `«${pack.label}» is already unlocked on your account!`, packName: pack.label };
+    }
+    const mergedAccount = Array.from(new Set([...accountIds, ...(curState.unlockedExclusiveIds ?? []), pack.id]));
+    await saveAccountExclusives(mergedAccount);
+
+    const state = structuredClone(curState);
+    state.unlockedExclusiveIds = mergedAccount;
+    if (!Array.isArray(state.notifiedTitleIds)) state.notifiedTitleIds = [];
+    if (!state.notifiedTitleIds.includes(pack.titleId)) state.notifiedTitleIds.push(pack.titleId);
+    if (!Array.isArray(state.notifiedBadgeIds)) state.notifiedBadgeIds = [];
+    if (!state.notifiedBadgeIds.includes(pack.badgeId)) state.notifiedBadgeIds.push(pack.badgeId);
+
+    const nextNewTitles = Array.from(new Set([...get().sessionNewTitleIds, pack.titleId]));
+    const nextNewBadges = Array.from(new Set([...get().sessionNewBadgeIds, pack.badgeId]));
+    soundEngine.play('rebirth');
+    set({ state, sessionNewTitleIds: nextNewTitles, sessionNewBadgeIds: nextNewBadges });
+    void saveGameState(state);
+    get().pushToast(
+      `✨ Exclusive Unlocked: «${pack.label}»!`,
+      'Unlocked Title, Badge & Prestige Frame across all 5 save slots.',
+      'gold',
+    );
+    return {
+      ok: true,
+      message: `Unlocked «${pack.label}» (Title, Badge & Portrait Frame) across all save slots!`,
+      packName: pack.label,
+    };
+  },
   dismissOfflineReport: () => set({ offlineReport: null }),
   dismissChestResult: () => set({ chestResult: null }),
   dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
@@ -779,6 +852,13 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
     const loaded = await loadGameState(targetSlot);
     const state = loaded ?? createInitialState(targetSlot, targetSlot === 1 ? 'Kaelen' : `Warden #${targetSlot}`);
+    const accountExcl = await loadAccountExclusives();
+    if (mergeAccountExclusivesIntoState(state, accountExcl) && loaded?.characterCreated) {
+      void saveGameState(state);
+    }
+    if ((state.unlockedExclusiveIds?.length ?? 0) > accountExcl.length) {
+      void saveAccountExclusives(state.unlockedExclusiveIds ?? []);
+    }
     if (loaded?.characterCreated) setLastActiveSaveSlot(targetSlot);
     refreshMetaLevels(state);
     soundEngine.setConfig(
@@ -800,6 +880,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (loaded && loaded.characterCreated) {
       const elapsed = Date.now() - loaded.lastSavedAt;
       offlineReport = simulateOfflineProgress(state, elapsed, Date.now());
+      runAllAutoEquips(state);
       refreshMetaLevels(state);
     }
 
@@ -1271,6 +1352,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (curState.characterCreated) await get().saveNow();
     const loaded = await loadGameState(slot);
     const state = loaded ?? createInitialState(slot, `Warden #${slot}`);
+    const accountExcl = await loadAccountExclusives();
+    if (mergeAccountExclusivesIntoState(state, accountExcl) && loaded?.characterCreated) {
+      void saveGameState(state);
+    }
     if (loaded?.characterCreated) setLastActiveSaveSlot(slot);
     refreshMetaLevels(state);
     soundEngine.setConfig(
@@ -1290,6 +1375,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
     const offlineReport =
       loaded && loaded.characterCreated ? simulateOfflineProgress(state, Date.now() - loaded.lastSavedAt, Date.now()) : null;
+    if (loaded && loaded.characterCreated) {
+      runAllAutoEquips(state);
+    }
     const slots = await listSaveSlots();
     set({
       state,
@@ -1390,6 +1478,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
         .filter((s) => s.exists && s.slot !== slot)
         .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
       const fresh = createInitialState(slot, slot === 1 ? 'Kaelen' : `Warden #${slot}`);
+      const accountExcl = await loadAccountExclusives();
+      mergeAccountExclusivesIntoState(fresh, accountExcl);
       soundEngine.setConfig(
         fresh.settings.soundEnabled,
         fresh.settings.soundVolume,
@@ -1420,6 +1510,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
     try {
       const curSlot = get().state.saveSlot;
       const imported = importSaveString(b64, curSlot);
+      const accountExcl = await loadAccountExclusives();
+      mergeAccountExclusivesIntoState(imported, accountExcl);
+      if ((imported.unlockedExclusiveIds?.length ?? 0) > accountExcl.length) {
+        await saveAccountExclusives(imported.unlockedExclusiveIds ?? []);
+      }
       await saveGameState(imported);
       setLastActiveSaveSlot(curSlot);
       refreshMetaLevels(imported);
@@ -1625,6 +1720,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const seed = ITEMS[seedId];
     if (!plot || !plot.unlocked || plot.seedId || !seed || seed.kind !== 'seed') return;
     if (seed.cropType !== plot.plotType) return;
+    const reqLv = seed.levelReq ?? 1;
+    if ((state.skills.cultivating?.level ?? 1) < reqLv) {
+      get().pushToast('Cultivating Level Required', `Requires Cultivating Lv ${reqLv} to plant ${seed.name}.`, 'crimson');
+      return;
+    }
     if (!consumeOwnedItem(state, seedId, 1)) return;
     if (applyCompost && state.gold >= 75) {
       state.gold -= 75;
@@ -2020,6 +2120,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (r.threads) addItemToBank(state, 'mat_artisan_thread', r.threads, ev);
     if (r.emberDust) addItemToBank(state, 'ess_ember_dust', r.emberDust, ev);
     if (r.itemId && r.itemQty) addItemToBank(state, r.itemId, r.itemQty, ev);
+    runAllAutoEquips(state);
     if (!state.personalRecords) {
       state.personalRecords = {
         biggestHit: 0, highestDps: 0, longestKillStreak: 0, fastestBossKillMs: {}, highestDungeonFloor: 0, bestSingleGoldDrop: 0, totalPlaytimeMs: 0,
@@ -2094,6 +2195,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       state.gold -= gCost;
       if (tCost > 0) consumeOwnedItem(state, 'mat_artisan_thread', tCost, ev);
       addItemToBank(state, deal.itemId, deal.qty, ev);
+      runAllAutoEquips(state);
       get().pushToast('🛒 Caravan Deal Purchased!', `Received ${deal.qty}× ${ITEMS[deal.itemId]?.name ?? deal.itemId}.`, 'gold', ITEMS[deal.itemId]?.spriteKey ?? 'item_gold');
     }
 
@@ -2383,6 +2485,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
               ? 15
               : 1;
       addItemToBank(state, def.itemRewardId, perPack * count);
+      runAllAutoEquips(state);
     }
     soundEngine.play('chest');
     get().pushToast(`Purchased: ${def.name}${count > 1 ? ` (×${count})` : ''}`, undefined, 'gold');
@@ -2985,6 +3088,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
     const ev = createEmptyTickEvents();
     const res = rollChestLoot(state, chestId, count, mods, Math.random, ev, 'bank', 0);
+    runAllAutoEquips(state);
     soundEngine.play('chest');
     for (const n of ev.notifications) get().pushToast(n.title, n.body, n.tone, n.spriteKey);
     set({ state, chestResult: { chestId, opened: count, gold: res.gold, items: res.items } });
@@ -3039,6 +3143,15 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (!state.slotEmpowerLevels) state.slotEmpowerLevels = {};
     const cur = state.slotEmpowerLevels[slot] ?? 0;
     if (cur >= 10) return;
+    const maxRank = getMaxSlotEmpowerRank(state.rebirthCount);
+    if (cur >= maxRank) {
+      get().pushToast(
+        'Rebirth Cap Reached',
+        `Reach Rebirth ${state.rebirthCount + 1} to empower slots up to +${Math.min(10, maxRank + 2)}.`,
+        'gold',
+      );
+      return;
+    }
     const cost = getSlotEmpowerCost(cur);
     if (state.gold < cost.gold) {
       get().pushToast('Not Enough Gold', `Need ${cost.gold.toLocaleString()}g.`, 'crimson');
@@ -3645,6 +3758,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const mods = computeModifiers(state);
     const ev = createEmptyTickEvents();
     addItemOrAutoOpenChest(state, itemId, qty, mods, Math.random, ev, 'inventory');
+    runAllAutoEquips(state);
     soundEngine.play('loot');
     for (const n of ev.notifications) get().pushToast(n.title, n.body, n.tone, n.spriteKey);
     set({ state });
@@ -3662,6 +3776,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       if (qty <= 0) continue;
       addItemOrAutoOpenChest(state, id, qty, mods, Math.random, ev, dest);
     }
+    runAllAutoEquips(state);
     soundEngine.play('loot');
     for (const n of ev.notifications) get().pushToast(n.title, n.body, n.tone, n.spriteKey);
     set({ state });
@@ -3799,6 +3914,15 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const bucket = def.store === 'qol' ? state.qolUpgrades : state.huntingUpgrades;
     const cur = bucket[upgradeId] ?? 0;
     if (cur >= def.maxLevel) return;
+    const maxAllowed = getMaxHuntingUpgradeRank(def, state.rebirthCount);
+    if (cur >= maxAllowed) {
+      get().pushToast(
+        'Rebirth Cap Reached',
+        `Reach Rebirth ${state.rebirthCount + 1} to unlock Rank ${Math.min(def.maxLevel, maxAllowed + 1)}.`,
+        'gold',
+      );
+      return;
+    }
     const cost = upgradeCost(def, cur);
     if (def.currency === 'gold') {
       if (state.gold < cost) return;
@@ -3843,6 +3967,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       sweep(state.inventory, false);
       sweep(state.bank, true);
       if (totalOpened > 0) {
+        runAllAutoEquips(state);
         get().pushToast(`Auto-Opened ${totalOpened} Stored Chest${totalOpened === 1 ? '' : 's'}!`, 'Loot delivered to Bank.', 'gold', 'sys_chest');
       }
     }
@@ -3894,6 +4019,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (upgradeId === 'qol_auto_salvage') {
       state.autoLootRules.autoSalvageEnabled = true;
       get().pushToast("Runesmith's Crucible Active", 'Configure what to auto-salvage via Auto-Rules in Bank or Shop.', 'emerald');
+    }
+    if (upgradeId === 'qol_equip_sets') {
+      runAllAutoEquips(state);
     }
     soundEngine.play('chest');
     get().pushToast(`Upgraded: ${def.name}`, `Level ${cur + 1}/${def.maxLevel}`, 'gold');
@@ -4162,6 +4290,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (ch.rewardRebirthShards) state.rebirthShards += ch.rewardRebirthShards;
     if (ch.rewardItems) {
       for (const r of ch.rewardItems) addItemToBank(state, r.itemId, r.qty);
+      runAllAutoEquips(state);
     }
     soundEngine.play('levelup');
     get().pushToast(`Challenge Complete: ${ch.title}`, `${ch.rewardLabel}`, 'gold', 'sys_rebirth');
@@ -4261,6 +4390,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (q.rewardSlayerCoins) state.slayerCoins += q.rewardSlayerCoins;
     if (q.rewardRebirthShards) state.rebirthShards += q.rewardRebirthShards;
     for (const r of q.rewardItems) addItemToBank(state, r.itemId, r.qty);
+    if (q.rewardItems.length > 0) runAllAutoEquips(state);
     soundEngine.play('levelup');
     get().pushToast(
       `Quest Complete: ${q.title}`,

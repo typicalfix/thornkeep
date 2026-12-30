@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Award, Compass, Copy, Download, ExternalLink, FolderOpen, Heart, HelpCircle, Keyboard, Music, Search, ShieldCheck, SkipForward, User, UserCog, Volume2, X } from 'lucide-react';
+import { Award, Compass, Copy, Download, ExternalLink, FolderOpen, Heart, HelpCircle, Keyboard, KeyRound, Music, Search, ShieldCheck, SkipForward, User, UserCog, Volume2, X } from 'lucide-react';
 import { CREATOR_INFO, GITHUB_REPO_URL, SPECIAL_THANKS, SPECIAL_THANKS_NOTE, TECH_CREDITS } from '../data/credits';
 import { EARLY_GAME_STEPS } from '../data/guideSteps';
 import { getGameModeBadge } from '../data/gameModes';
@@ -8,19 +8,21 @@ import {
   getNextSkillMilestoneProgress,
   getPinnedBadges,
   getPinnedBadgesFromIds,
-  getUnlockedBadges,
-  HERO_BADGES,
+  getUnlockedPublicBadges,
+  getVisibleBadges,
   isBadgeUnlocked,
   PORTRAIT_FRAMES_BY_ID,
+  PUBLIC_HERO_BADGES,
   type BadgeCategory,
 } from '../data/badges';
 import {
   getEquippedTitle,
+  getUnlockedPublicTitles,
   getUnlockedTitleMilestones,
-  getUnlockedTitles,
-  HERO_TITLES,
+  getVisibleHeroTitles,
   HERO_TITLES_BY_ID,
   isTitleUnlocked,
+  PUBLIC_HERO_TITLES,
   TITLE_CATEGORIES,
   TITLE_COLLECTION_MILESTONES,
   type TitleCategory,
@@ -616,7 +618,7 @@ const SaveSettingsDialogContent: React.FC = () => {
             </label>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginBottom: 14 }}>
               <div className="scale-preset-row">
-                {[0.9, 1, 1.15, 1.3, 1.5, 1.75].map((s) => {
+                {[0.85, 0.9, 0.95, 1, 1.1, 1.25, 1.5, 1.75].map((s) => {
                   const active = Math.abs((state.settings.uiScale || 1) - s) < 0.01;
                   return (
                     <button
@@ -630,15 +632,40 @@ const SaveSettingsDialogContent: React.FC = () => {
                   );
                 })}
               </div>
-              <input
-                type="range"
-                min={0.85}
-                max={1.8}
-                step={0.05}
-                value={state.settings.uiScale || 1}
-                aria-label="UI scale slider"
-                onChange={(e) => updateSettings({ uiScale: Number(e.target.value) })}
-              />
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={(state.settings.uiScale || 1) <= 0.85}
+                  onClick={() => {
+                    const next = Math.round(Math.max(0.85, Math.min(1.8, (state.settings.uiScale || 1) - 0.05)) * 20) / 20;
+                    updateSettings({ uiScale: next });
+                  }}
+                >
+                  −5%
+                </button>
+                <input
+                  type="range"
+                  style={{ flex: 1 }}
+                  min={0.85}
+                  max={1.8}
+                  step={0.05}
+                  value={state.settings.uiScale || 1}
+                  aria-label="UI scale slider"
+                  onChange={(e) => updateSettings({ uiScale: Math.round(Number(e.target.value) * 20) / 20 })}
+                />
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={(state.settings.uiScale || 1) >= 1.8}
+                  onClick={() => {
+                    const next = Math.round(Math.max(0.85, Math.min(1.8, (state.settings.uiScale || 1) + 0.05)) * 20) / 20;
+                    updateSettings({ uiScale: next });
+                  }}
+                >
+                  +5%
+                </button>
+              </div>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5 }}>
               <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -1295,6 +1322,7 @@ const TitlesDialogContent: React.FC = () => {
   const state = useGameStore((s) => s.state);
   const setActiveTitle = useGameStore((s) => s.setActiveTitle);
   const togglePinnedBadge = useGameStore((s) => s.togglePinnedBadge);
+  const redeemExclusiveCode = useGameStore((s) => s.redeemExclusiveCode);
   const setOpen = useGameStore((s) => s.setShowTitlesModal);
   const activeTab = useGameStore((s) => s.titlesModalTab);
   const setActiveTab = useGameStore((s) => s.setTitlesModalTab);
@@ -1304,22 +1332,30 @@ const TitlesDialogContent: React.FC = () => {
   const [badgeCat, setBadgeCat] = useState<'all' | BadgeCategory>('all');
   const [search, setSearch] = useState('');
   const [unlockedOnly, setUnlockedOnly] = useState(false);
+  const [showRedeem, setShowRedeem] = useState(false);
+  const [redeemInput, setRedeemInput] = useState('');
+  const [redeemMsg, setRedeemMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [redeeming, setRedeeming] = useState(false);
 
   const newTitleSet = new Set(sessionNewTitleIds);
   const newBadgeSet = new Set(sessionNewBadgeIds);
 
-  const unlockedTitles = getUnlockedTitles(state);
+  const allVisibleTitles = getVisibleHeroTitles(state);
+  const unlockedPublicTitles = getUnlockedPublicTitles(state);
+  const unlockedExclusiveTitlesCount = allVisibleTitles.filter((t) => t.exclusive).length;
   const equippedTitle = getEquippedTitle(state);
   const unlockedMilestones = getUnlockedTitleMilestones(state);
   const unlockedMilestoneCounts = new Set(unlockedMilestones.map((m) => m.count));
 
-  const unlockedBadges = getUnlockedBadges(state);
+  const allVisibleBadges = getVisibleBadges(state);
+  const unlockedPublicBadges = getUnlockedPublicBadges(state);
+  const unlockedExclusiveBadgesCount = allVisibleBadges.filter((b) => b.exclusive).length;
   const pinnedBadges = getPinnedBadges(state);
   const pinnedBadgeSet = new Set(pinnedBadges.map((b) => b.id));
   const milestoneSummary = getNextSkillMilestoneProgress(state);
   const q = search.trim().toLowerCase();
 
-  const visibleTitles = HERO_TITLES.filter((t) => {
+  const visibleTitles = allVisibleTitles.filter((t) => {
     if (cat !== 'all' && t.category !== cat) return false;
     const unlocked = isTitleUnlocked(state, t);
     if (unlockedOnly && !unlocked) return false;
@@ -1331,7 +1367,7 @@ const TitlesDialogContent: React.FC = () => {
     return bNew - aNew;
   });
 
-  const visibleBadges = HERO_BADGES.filter((b) => {
+  const visibleBadges = allVisibleBadges.filter((b) => {
     if (badgeCat !== 'all' && b.category !== badgeCat) return false;
     const unlocked = isBadgeUnlocked(state, b);
     if (unlockedOnly && !unlocked) return false;
@@ -1343,10 +1379,27 @@ const TitlesDialogContent: React.FC = () => {
     return bNew - aNew;
   });
 
+  const visibleTitleCategories = TITLE_CATEGORIES.filter(
+    (c) => c.id !== 'exclusive' || unlockedExclusiveTitlesCount > 0,
+  );
+  const visibleBadgeCategories = BADGE_CATEGORIES.filter(
+    (c) => c.id !== 'exclusive' || unlockedExclusiveBadgesCount > 0,
+  );
+
   const titleCatHasNew = (cid: 'all' | TitleCategory) =>
-    HERO_TITLES.some((t) => newTitleSet.has(t.id) && (cid === 'all' || t.category === cid));
+    allVisibleTitles.some((t) => newTitleSet.has(t.id) && (cid === 'all' || t.category === cid));
   const badgeCatHasNew = (cid: 'all' | BadgeCategory) =>
-    HERO_BADGES.some((b) => newBadgeSet.has(b.id) && (cid === 'all' || b.category === cid));
+    allVisibleBadges.some((b) => newBadgeSet.has(b.id) && (cid === 'all' || b.category === cid));
+
+  const handleRedeem = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!redeemInput.trim() || redeeming) return;
+    setRedeeming(true);
+    const res = await redeemExclusiveCode(redeemInput);
+    setRedeeming(false);
+    setRedeemMsg({ ok: res.ok, text: res.message });
+    if (res.ok) setRedeemInput('');
+  };
 
   return (
     <DialogShell open onClose={() => setOpen(false)}>
@@ -1359,7 +1412,7 @@ const TitlesDialogContent: React.FC = () => {
             </h2>
             {equippedTitle && (
               <span
-                className="badge"
+                className={`badge ${equippedTitle.exclusive ? 'exclusive-shimmer' : ''}`}
                 style={{
                   color: equippedTitle.color,
                   borderColor: `${equippedTitle.color}88`,
@@ -1372,6 +1425,17 @@ const TitlesDialogContent: React.FC = () => {
             )}
           </div>
           <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            <button
+              type="button"
+              className={`btn btn-sm ${showRedeem ? 'btn-violet' : ''}`}
+              onClick={() => {
+                setShowRedeem((v) => !v);
+                setRedeemMsg(null);
+              }}
+              title="Enter an exclusive redeem code"
+            >
+              <KeyRound size={12} /> Redeem Code
+            </button>
             {activeTab === 'titles' && equippedTitle && (
               <button type="button" className="btn btn-sm" onClick={() => setActiveTitle(null)}>
                 Unequip Title
@@ -1383,6 +1447,47 @@ const TitlesDialogContent: React.FC = () => {
           </div>
         </div>
 
+        {showRedeem && (
+          <form
+            onSubmit={(e) => void handleRedeem(e)}
+            className="card"
+            style={{
+              padding: '9px 12px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 6,
+              borderColor: 'rgba(196,164,250,0.45)',
+            }}
+          >
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+              <input
+                type="text"
+                value={redeemInput}
+                onChange={(e) => setRedeemInput(e.target.value)}
+                placeholder="Enter secret code (e.g. THORN-XXXX-XXXX-XXXX)"
+                style={{
+                  flex: '1 1 220px',
+                  padding: '6px 10px',
+                  borderRadius: 6,
+                  background: 'var(--bg-deep)',
+                  border: '1px solid var(--border-subtle)',
+                  color: 'var(--text-main)',
+                  fontSize: 12.5,
+                  letterSpacing: '0.04em',
+                }}
+              />
+              <button type="submit" className="btn btn-sm btn-gold" disabled={!redeemInput.trim() || redeeming}>
+                {redeeming ? 'Checking...' : 'Redeem'}
+              </button>
+            </div>
+            {redeemMsg && (
+              <div style={{ fontSize: 11.5, fontWeight: 600, color: redeemMsg.ok ? '#7ceab0' : '#ff8c8c' }}>
+                {redeemMsg.text}
+              </div>
+            )}
+          </form>
+        )}
+
         {/* Mode Tabs: Titles vs Badges & Milestones */}
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
           <button
@@ -1391,7 +1496,8 @@ const TitlesDialogContent: React.FC = () => {
             onClick={() => setActiveTab('titles')}
             style={{ position: 'relative' }}
           >
-            Titles ({unlockedTitles.length}/{HERO_TITLES.length})
+            Titles ({unlockedPublicTitles.length}/{PUBLIC_HERO_TITLES.length}
+            {unlockedExclusiveTitlesCount > 0 ? ` +${unlockedExclusiveTitlesCount}` : ''})
             {sessionNewTitleIds.length > 0 && (
               <span className="badge" style={{ marginLeft: 5, fontSize: 9.5, padding: '0 5px', background: '#f2cc76', color: '#0e0c12', fontWeight: 800 }}>
                 {sessionNewTitleIds.length} NEW
@@ -1404,7 +1510,8 @@ const TitlesDialogContent: React.FC = () => {
             onClick={() => setActiveTab('badges')}
             style={{ position: 'relative' }}
           >
-            Badges &amp; Milestones ({unlockedBadges.length}/{HERO_BADGES.length})
+            Badges &amp; Milestones ({unlockedPublicBadges.length}/{PUBLIC_HERO_BADGES.length}
+            {unlockedExclusiveBadgesCount > 0 ? ` +${unlockedExclusiveBadgesCount}` : ''})
             {sessionNewBadgeIds.length > 0 && (
               <span className="badge" style={{ marginLeft: 5, fontSize: 9.5, padding: '0 5px', background: '#f2cc76', color: '#0e0c12', fontWeight: 800 }}>
                 {sessionNewBadgeIds.length} NEW
@@ -1457,7 +1564,7 @@ const TitlesDialogContent: React.FC = () => {
                     >
                       <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, color: hit ? '#7ceab0' : 'var(--text-muted)' }}>
                         <span>{ms.count} Titles</span>
-                        <span>{hit ? '✓ Active' : `${unlockedTitles.length}/${ms.count}`}</span>
+                        <span>{hit ? '✓ Active' : `${unlockedPublicTitles.length}/${ms.count}`}</span>
                       </div>
                       <div style={{ color: hit ? 'var(--text-main)' : 'var(--text-dim)', marginTop: 2 }}>{ms.label}</div>
                     </div>
@@ -1501,7 +1608,7 @@ const TitlesDialogContent: React.FC = () => {
 
             {/* Category Filter Pills with NEW Dots */}
             <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-              {TITLE_CATEGORIES.map((c) => {
+              {visibleTitleCategories.map((c) => {
                 const hasNew = titleCatHasNew(c.id);
                 return (
                   <button
@@ -1543,7 +1650,7 @@ const TitlesDialogContent: React.FC = () => {
                     return (
                       <div
                         key={t.id}
-                        className={`card ${equipped ? 'active-card' : ''}`}
+                        className={`card ${equipped ? 'active-card' : ''} ${t.shimmer ? 'exclusive-shimmer' : ''}`}
                         style={{
                           display: 'flex',
                           flexDirection: 'column',
@@ -1560,6 +1667,20 @@ const TitlesDialogContent: React.FC = () => {
                               «{t.label}»
                             </strong>
                             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                              {t.exclusive && (
+                                <span
+                                  className="badge"
+                                  style={{
+                                    fontSize: 9.5,
+                                    padding: '1px 5px',
+                                    background: 'linear-gradient(90deg, #d28cff, #ffd76b)',
+                                    color: '#110d17',
+                                    fontWeight: 800,
+                                  }}
+                                >
+                                  EXCLUSIVE
+                                </span>
+                              )}
                               {isNew && (
                                 <span
                                   className="badge"
@@ -1728,7 +1849,7 @@ const TitlesDialogContent: React.FC = () => {
             </div>
 
             <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-              {BADGE_CATEGORIES.map((c) => {
+              {visibleBadgeCategories.map((c) => {
                 const hasNew = badgeCatHasNew(c.id);
                 return (
                   <button
@@ -1766,7 +1887,7 @@ const TitlesDialogContent: React.FC = () => {
                   return (
                     <div
                       key={b.id}
-                      className={`card ${pinned ? 'active-card' : ''}`}
+                      className={`card ${pinned ? 'active-card' : ''} ${b.shimmer ? 'exclusive-shimmer' : ''}`}
                       style={{
                         display: 'flex',
                         flexDirection: 'column',
@@ -1801,6 +1922,20 @@ const TitlesDialogContent: React.FC = () => {
                             </strong>
                           </span>
                           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                            {b.exclusive && (
+                              <span
+                                className="badge"
+                                style={{
+                                  fontSize: 9.5,
+                                  padding: '1px 5px',
+                                  background: 'linear-gradient(90deg, #d28cff, #ffd76b)',
+                                  color: '#110d17',
+                                  fontWeight: 800,
+                                }}
+                              >
+                                EXCLUSIVE
+                              </span>
+                            )}
                             {isNew && (
                               <span
                                 className="badge"

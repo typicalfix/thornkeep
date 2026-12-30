@@ -484,6 +484,37 @@ function registerIpcHandlers(): void {
     }
   });
 
+  // Account-wide exclusive title/badge/frame unlocks shared across all 5 save slots
+  const getExclusivesPath = () => path.join(getSavesDir(), 'account-exclusives.json');
+  ipcMain.handle('thornkeep:load-exclusives', async () => {
+    try {
+      const p = getExclusivesPath();
+      if (!fs.existsSync(p)) return { ok: true, ids: [] as string[] };
+      const parsed = JSON.parse(fs.readFileSync(p, 'utf8')) as { ids?: unknown };
+      const ids = Array.isArray(parsed?.ids)
+        ? parsed.ids.filter((x): x is string => typeof x === 'string')
+        : [];
+      return { ok: true, ids };
+    } catch {
+      return { ok: true, ids: [] as string[] };
+    }
+  });
+
+  ipcMain.handle('thornkeep:save-exclusives', async (_event, ids: string[]) => {
+    try {
+      const p = getExclusivesPath();
+      const tmp = `${p}.tmp`;
+      const clean = Array.isArray(ids)
+        ? Array.from(new Set(ids.filter((x): x is string => typeof x === 'string')))
+        : [];
+      fs.writeFileSync(tmp, JSON.stringify({ ids: clean, updatedAt: Date.now() }), 'utf8');
+      fs.renameSync(tmp, p);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: String(err) };
+    }
+  });
+
   ipcMain.handle('thornkeep:update-tray-status', async (_event, tooltip: string) => {
     lastTrayTooltip = String(tooltip || 'Thornkeep: Age of Embers').slice(0, 127);
     tray?.setToolTip(lastTrayTooltip);

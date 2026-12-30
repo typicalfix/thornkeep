@@ -345,6 +345,12 @@ function paintPortraitFrame(ctx: CanvasRenderingContext2D, size: number, frameId
     eternal: { outer: '#145869', inner: '#7cf6ff', corner: '#e0fdff', glow: 'rgba(124,246,255,0.55)', width: 8 },
     astral_sovereign: { outer: '#3a2268', inner: '#c4a4fa', corner: '#7cf6ff', glow: 'rgba(196,164,250,0.58)', width: 9 },
     crimson_crown: { outer: '#5e1624', inner: '#ff6e7c', corner: '#ffd678', glow: 'rgba(255,96,120,0.55)', width: 8 },
+    architect_ember: { outer: '#6e4e14', inner: '#ffd76b', corner: '#fff4c9', glow: 'rgba(255,215,107,0.62)', width: 9 },
+    nethic_crown: { outer: '#3c1561', inner: '#d28cff', corner: '#ffe18a', glow: 'rgba(210,140,255,0.62)', width: 9 },
+    vanguard_crest: { outer: '#692418', inner: '#ff8b6b', corner: '#ffd9b0', glow: 'rgba(255,139,107,0.58)', width: 9 },
+    founder_halo: { outer: '#145869', inner: '#7cf6ff', corner: '#ffffff', glow: 'rgba(124,246,255,0.62)', width: 9 },
+    patron_gilt: { outer: '#593d12', inner: '#f5cf78', corner: '#fff2cc', glow: 'rgba(245,207,120,0.58)', width: 9 },
+    herald_radiance: { outer: '#631a48', inner: '#ff8cd4', corner: '#ffe0f4', glow: 'rgba(255,140,212,0.6)', width: 9 },
   };
   const f = palette[frameId] ?? palette.none;
   const w = f.width ?? 6;
@@ -378,7 +384,18 @@ function paintPortraitFrame(ctx: CanvasRenderingContext2D, size: number, frameId
       ctx.fillRect(cx, cy, dx * cLen, dy * cThick);
       ctx.fillRect(cx, cy, dx * cThick, dy * cLen);
     }
-    if (frameId === 'gilded' || frameId === 'eternal' || frameId === 'astral_sovereign' || frameId === 'crimson_crown') {
+    if (
+      frameId === 'gilded' ||
+      frameId === 'eternal' ||
+      frameId === 'astral_sovereign' ||
+      frameId === 'crimson_crown' ||
+      frameId === 'architect_ember' ||
+      frameId === 'nethic_crown' ||
+      frameId === 'vanguard_crest' ||
+      frameId === 'founder_halo' ||
+      frameId === 'patron_gilt' ||
+      frameId === 'herald_radiance'
+    ) {
       // Diamond gem accents on midpoints
       const drawGem = (gx: number, gy: number) => {
         ctx.beginPath();

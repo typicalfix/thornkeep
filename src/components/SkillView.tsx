@@ -772,7 +772,32 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
                               </span>
                             </Tooltip>
                           )}
-                          {craftEval && craftEval.isEquippable && !craftEval.isUpgrade && craftEval.comparisonLines.length > 0 && (
+                          {craftEval && !craftEval.isUpgrade && craftEval.isSidegrade && (
+                            <Tooltip
+                              title={`⇄ Sidegrade vs ${craftEval.targetSetLabel}`}
+                              accent="#f0b86c"
+                              lines={[
+                                ...(craftEval.sidegradeReason ? [{ text: craftEval.sidegradeReason, color: '#f0b86c' }] : []),
+                                ...craftEval.comparisonLines,
+                              ]}
+                            >
+                              <span
+                                className="badge"
+                                style={{
+                                  fontSize: 10.5,
+                                  padding: '1px 6px',
+                                  fontWeight: 700,
+                                  cursor: 'help',
+                                  color: '#f0b86c',
+                                  borderColor: 'rgba(240,184,108,0.5)',
+                                  background: 'rgba(240,184,108,0.12)',
+                                }}
+                              >
+                                ⇄ SIDEGRADE
+                              </span>
+                            </Tooltip>
+                          )}
+                          {craftEval && craftEval.isEquippable && !craftEval.isUpgrade && !craftEval.isSidegrade && craftEval.comparisonLines.length > 0 && (
                             <Tooltip
                               title={`Compare vs ${craftEval.targetSetLabel}`}
                               accent="#9aa7bd"

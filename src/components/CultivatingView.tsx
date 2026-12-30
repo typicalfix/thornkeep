@@ -95,7 +95,12 @@ export const CultivatingView: React.FC = () => {
               }
               for (const plot of emptyPlots) {
                 const best = seeds
-                  .filter((sd) => sd.cropType === plot.plotType && (pool.get(sd.id) ?? 0) > 0)
+                  .filter(
+                    (sd) =>
+                      sd.cropType === plot.plotType &&
+                      s.level >= (sd.levelReq ?? 1) &&
+                      (pool.get(sd.id) ?? 0) > 0,
+                  )
                   .sort((a, b) => (b.farmXp ?? 0) - (a.farmXp ?? 0))[0];
                 if (best) {
                   plantSeed(plot.id, best.id, false);
@@ -111,6 +116,7 @@ export const CultivatingView: React.FC = () => {
                   seeds.some(
                     (sd) =>
                       sd.cropType === p.plotType &&
+                      s.level >= (sd.levelReq ?? 1) &&
                       (state.bank[sd.id] ?? 0) + (state.inventory?.[sd.id] ?? 0) > 0,
                   ),
               )
@@ -190,9 +196,14 @@ export const CultivatingView: React.FC = () => {
                     }}
                   >
                     <option value="highest_xp">Highest XP (Auto)</option>
-                    {opts.map((sd) => (
-                      <option key={sd.id} value={sd.id}>{sd.name}</option>
-                    ))}
+                    {opts.map((sd) => {
+                      const req = sd.levelReq ?? 1;
+                      return (
+                        <option key={sd.id} value={sd.id}>
+                          {sd.name}{s.level < req ? ` (Lv ${req})` : ''}
+                        </option>
+                      );
+                    })}
                     <option value="none">Don&apos;t Auto-Plant</option>
                   </select>
                 </label>
@@ -289,6 +300,8 @@ export const CultivatingView: React.FC = () => {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {matchingSeeds.map((sd) => {
                     const qty = (state.bank[sd.id] ?? 0) + (state.inventory?.[sd.id] ?? 0);
+                    const reqLv = sd.levelReq ?? 1;
+                    const lvUnlocked = s.level >= reqLv;
                     const sources = findSeedSources(sd.id);
                     return (
                       <div
@@ -301,6 +314,7 @@ export const CultivatingView: React.FC = () => {
                           background: 'rgba(0,0,0,0.28)',
                           borderRadius: 8,
                           border: '1px solid var(--border-muted)',
+                          opacity: lvUnlocked ? 1 : 0.72,
                           minWidth: 0,
                         }}
                       >
@@ -308,8 +322,13 @@ export const CultivatingView: React.FC = () => {
                         <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
                           <Sprite spriteKey={sd.spriteKey} filter={sd.spriteFilter} size={26} />
                           <div style={{ minWidth: 0, flex: 1 }}>
-                            <div style={{ fontSize: 13.5, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                              {sd.name}
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, minWidth: 0 }}>
+                              <div style={{ fontSize: 13.5, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                {sd.name}
+                              </div>
+                              <span className={`badge tabular ${lvUnlocked ? 'badge-safe' : 'badge-lethal'}`} style={{ fontSize: 10.5, padding: '1px 5px', flexShrink: 0 }}>
+                                Lv {reqLv}
+                              </span>
                             </div>
                             <div className="tabular" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                               Own {formatNumber(qty)} · {formatDuration(Math.round((sd.growTimeMs ?? 60_000) / Math.max(0.1, mods.farmSpeedMult)))} · +{Math.floor((sd.farmXp ?? 0) * mods.skillXpMult('cultivating'))} XP
@@ -323,18 +342,19 @@ export const CultivatingView: React.FC = () => {
                             type="button"
                             className="btn btn-sm btn-emerald"
                             style={{ flex: 1, whiteSpace: 'nowrap', justifyContent: 'center' }}
-                            disabled={qty <= 0}
+                            disabled={qty <= 0 || !lvUnlocked}
                             onClick={() => plantSeed(plot.id, sd.id, false)}
+                            title={lvUnlocked ? `Plant ${sd.name}` : `Requires Cultivating Lv ${reqLv}`}
                           >
-                            Plant
+                            {lvUnlocked ? 'Plant' : `Lv ${reqLv}`}
                           </button>
                           <button
                             type="button"
                             className="btn btn-sm btn-gold"
                             style={{ flex: 1, whiteSpace: 'nowrap', justifyContent: 'center' }}
-                            disabled={qty <= 0 || state.gold < 75}
+                            disabled={qty <= 0 || !lvUnlocked || state.gold < 75}
                             onClick={() => plantSeed(plot.id, sd.id, true)}
-                            title="Compost costs 75g and boosts this plot's harvest yield by +50% and XP by +40%"
+                            title={lvUnlocked ? "Compost costs 75g and boosts this plot's harvest yield by +50% and XP by +40%" : `Requires Cultivating Lv ${reqLv}`}
                           >
                             +Compost (75g)
                           </button>

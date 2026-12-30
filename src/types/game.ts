@@ -125,7 +125,13 @@ export type PortraitFrameId =
   | 'gilded'
   | 'eternal'
   | 'astral_sovereign'
-  | 'crimson_crown';
+  | 'crimson_crown'
+  | 'architect_ember'
+  | 'nethic_crown'
+  | 'vanguard_crest'
+  | 'founder_halo'
+  | 'patron_gilt'
+  | 'herald_radiance';
 
 export type PortraitAuraId = 'none' | 'embers' | 'frost' | 'arcane' | 'holy' | 'shadow';
 
@@ -1319,6 +1325,7 @@ export interface GameState {
   pinnedBadgeIds?: string[];
   notifiedBadgeIds?: string[];
   unseenBadgeIds?: string[];
+  unlockedExclusiveIds?: string[];
   personalRecords?: PersonalRecords;
   petDryCounts?: Record<string, number>;
   saveSlot: number;

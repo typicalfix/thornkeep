@@ -4,7 +4,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { getWorldTierDef, WORLD_BOSSES } from '../data/combat';
 import { getGameModeBadge } from '../data/gameModes';
 import { getPinnedBadges, HERO_BADGES, isBadgeUnlocked } from '../data/badges';
-import { getEquippedTitle, getUnlockedTitles, HERO_TITLES } from '../data/titles';
+import { getEquippedTitle, getUnlockedPublicTitles, PUBLIC_HERO_TITLES } from '../data/titles';
 import { formatDuration, formatNumber } from '../data/xp';
 import {
   calculateHitChance,
@@ -40,7 +40,7 @@ export const StatsView: React.FC = () => {
     })),
   );
   const [tab, setTab] = useState<'stats' | 'records'>('stats');
-  const unlockedTitles = useMemo(() => getUnlockedTitles(state), [state]);
+  const unlockedTitles = useMemo(() => getUnlockedPublicTitles(state), [state]);
   const equippedTitle = useMemo(() => getEquippedTitle(state), [state]);
   const modeBadge = getGameModeBadge(state.gameMode, state.hardcoreFallen);
   const records = state.personalRecords;
@@ -167,7 +167,7 @@ export const StatsView: React.FC = () => {
                   className="btn btn-sm btn-gold"
                   onClick={() => setShowTitlesModal(true, 'badges')}
                 >
-                  <Award size={13} /> Titles &amp; Badges ({unlockedTitles.length}/{HERO_TITLES.length})
+                  <Award size={13} /> Titles &amp; Badges ({unlockedTitles.length}/{PUBLIC_HERO_TITLES.length})
                 </button>
                 <span
                   className="badge"

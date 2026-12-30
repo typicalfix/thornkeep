@@ -1,4 +1,5 @@
 import type { ArmorSetDef, ArmorSetId, EquipmentLoadout, EquipmentTag, ItemDef, ItemTag, NonCombatSkillId } from '../types/game';
+import { applyDynamicCultivatingSeedUnlocks } from '../engine/progressionCurve';
 
 export const MAX_INVENTORY_SLOTS = 32;
 export const MAX_LOOT_BOX_SLOTS = 64;
@@ -1560,6 +1561,9 @@ function makeEternalVariant(base: ItemDef): ItemDef {
     modifiers: eternalMods,
   };
 }
+
+// Dynamically solve Cultivating seed unlocks using parallel multi-plot XP/sec simulation (2 plots per crop type)
+export const CULTIVATING_PROGRESSION_REPORT = applyDynamicCultivatingSeedUnlocks(ITEM_LIST);
 
 const ITEMS_MAP: Record<string, ItemDef> = {};
 for (const item of ITEM_LIST) {

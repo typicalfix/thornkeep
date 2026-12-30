@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Dices, Image as ImageIcon, Layers, Lock, Shuffle, Trash2, Upload, X } from 'lucide-react';
-import { isPortraitFrameUnlocked, PORTRAIT_FRAMES } from '../data/badges';
+import { getVisiblePortraitFrames, isPortraitFrameUnlocked } from '../data/badges';
 import {
   applyPaintedPreset,
   ARMOR_TINTS,
@@ -973,7 +973,7 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
                     Portrait Frame &amp; Prestige Borders
                   </div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                    {PORTRAIT_FRAMES.map((fr) => {
+                    {getVisiblePortraitFrames(frameUnlockSource).map((fr) => {
                       const unlocked = isPortraitFrameUnlocked(frameUnlockSource, fr.id);
                       const active = (cfg.portraitFrame ?? 'none') === fr.id;
                       return (
@@ -993,7 +993,7 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
                           onClick={() => patchCfg({ portraitFrame: fr.id as PortraitFrameId })}
                         >
                           <span style={{ width: 10, height: 10, borderRadius: 2, border: `2px solid ${fr.accent}` }} />
-                          {fr.label}
+                          {fr.exclusive ? `✦ ${fr.label}` : fr.label}
                           {!unlocked && <Lock size={10} />}
                         </button>
                       );

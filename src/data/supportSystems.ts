@@ -17,28 +17,28 @@ export const AGILITY_OBSTACLES: ObstacleDef[] = [
 
   // Slot 1
   { id: 'ag_1_a', slotIndex: 1, name: 'Crypt Rope Swing', description: 'Momentum fuels combat prowess.', levelReq: 15, xp: 58, intervalMs: 2800, costGold: 900, positiveLabel: '+5% Melee Damage & +30 Max HP', modifiers: { meleeDamagePct: 5, maxHpFlat: 30 } },
-  { id: 'ag_1_b', slotIndex: 1, name: 'Stepping Stones', description: 'Refined rhythm for artisan skills.', levelReq: 18, xp: 66, intervalMs: 2900, costGold: 1200, positiveLabel: '+5% Masterwork & +4% Fishing XP', modifiers: { masterworkPct: 5, skillXpPct: { fishing: 4 } } },
-  { id: 'ag_1_c', slotIndex: 1, name: 'Thorn Tunnel', description: 'Brutal crawl yielding rich spoils.', levelReq: 22, xp: 78, intervalMs: 3000, costGold: 1500, positiveLabel: '+8% Double Loot', negativeLabel: '-2% DR', modifiers: { doublingPct: 8, damageReductionPct: -2 } },
+  { id: 'ag_1_b', slotIndex: 1, name: 'Stepping Stones', description: 'Refined rhythm for artisan skills.', levelReq: 20, xp: 66, intervalMs: 2900, costGold: 1200, positiveLabel: '+5% Masterwork & +4% Fishing XP', modifiers: { masterworkPct: 5, skillXpPct: { fishing: 4 } } },
+  { id: 'ag_1_c', slotIndex: 1, name: 'Thorn Tunnel', description: 'Brutal crawl yielding rich spoils.', levelReq: 25, xp: 78, intervalMs: 3000, costGold: 1500, positiveLabel: '+8% Double Loot', negativeLabel: '-2% DR', modifiers: { doublingPct: 8, damageReductionPct: -2 } },
 
   // Slot 2
   { id: 'ag_2_a', slotIndex: 2, name: 'Iron Wall Climb', description: 'Hardens shoulders against heavy blows.', levelReq: 30, xp: 105, intervalMs: 3200, costGold: 2800, positiveLabel: '+4% Damage Reduction & +60 Max HP', modifiers: { damageReductionPct: 4, maxHpFlat: 60 } },
   { id: 'ag_2_b', slotIndex: 2, name: 'Shadow Zipline', description: 'High-speed traversal.', levelReq: 35, xp: 128, intervalMs: 3300, costGold: 3600, positiveLabel: '+6% Attack Speed & +6% Ranged Dmg', modifiers: { attackSpeedPct: 6, rangedDamagePct: 6 } },
-  { id: 'ag_2_c', slotIndex: 2, name: 'Alchemist Tightrope', description: 'Delicate poise sharpens your craft.', levelReq: 38, xp: 142, intervalMs: 3400, costGold: 4200, positiveLabel: '+6% Masterwork & +6% Farm Yield', modifiers: { masterworkPct: 6, farmYieldPct: 6 } },
+  { id: 'ag_2_c', slotIndex: 2, name: 'Alchemist Tightrope', description: 'Delicate poise sharpens your craft.', levelReq: 40, xp: 142, intervalMs: 3400, costGold: 4200, positiveLabel: '+6% Masterwork & +6% Farm Yield', modifiers: { masterworkPct: 6, farmYieldPct: 6 } },
 
   // Slot 3
-  { id: 'ag_3_a', slotIndex: 3, name: 'Ashen Lava Leap', description: 'Searing trial for bold warriors.', levelReq: 48, xp: 195, intervalMs: 3600, costGold: 8500, positiveLabel: '+8% All Damage & +4% Crit Chance', negativeLabel: '-2% Food Healing', modifiers: { damagePct: 8, critChancePct: 4, foodHealingPct: -2 } },
-  { id: 'ag_3_b', slotIndex: 3, name: 'Arcane Gap Vault', description: 'Bend leylines beneath your boots.', levelReq: 52, xp: 225, intervalMs: 3800, costGold: 10500, positiveLabel: '+10% Magic Dmg & -8% Blessing Drain', modifiers: { magicDamagePct: 10, prayerCostReductionPct: 8 } },
+  { id: 'ag_3_a', slotIndex: 3, name: 'Ashen Lava Leap', description: 'Searing trial for bold warriors.', levelReq: 45, xp: 195, intervalMs: 3600, costGold: 8500, positiveLabel: '+8% All Damage & +4% Crit Chance', negativeLabel: '-2% Food Healing', modifiers: { damagePct: 8, critChancePct: 4, foodHealingPct: -2 } },
+  { id: 'ag_3_b', slotIndex: 3, name: 'Arcane Gap Vault', description: 'Bend leylines beneath your boots.', levelReq: 50, xp: 225, intervalMs: 3800, costGold: 10500, positiveLabel: '+10% Magic Dmg & -8% Blessing Drain', modifiers: { magicDamagePct: 10, prayerCostReductionPct: 8 } },
   { id: 'ag_3_c', slotIndex: 3, name: 'Gilded Chandelier', description: 'Graceful theft from vaulted halls.', levelReq: 55, xp: 250, intervalMs: 3900, costGold: 12000, positiveLabel: '+12% Gold & +8% Drop Rate', modifiers: { goldPct: 12, dropRatePct: 8 } },
 
   // Slot 4
   { id: 'ag_4_a', slotIndex: 4, name: 'Belfry Spire Run', description: 'Wind-swept rooftop dash.', levelReq: 65, xp: 340, intervalMs: 4100, costGold: 22000, positiveLabel: '-6% Global Interval & +6% Global XP', modifiers: { intervalReductionPct: 6, globalXpPct: 6 } },
   { id: 'ag_4_b', slotIndex: 4, name: 'Warden Gauntlet', description: 'Survive swinging obsidian blades.', levelReq: 70, xp: 390, intervalMs: 4200, costGold: 26000, positiveLabel: '+6% DR, +120 Max HP & +12% Bounty Marks', modifiers: { damageReductionPct: 6, maxHpFlat: 120, slayerCoinsPct: 12 } },
-  { id: 'ag_4_c', slotIndex: 4, name: 'Emberveil Pendulum', description: 'Sync your stride to swinging brass arcs.', levelReq: 72, xp: 420, intervalMs: 4300, costGold: 29000, positiveLabel: '+8% Double Loot & +10% Pet Chance', modifiers: { doublingPct: 8, petChancePct: 10 } },
+  { id: 'ag_4_c', slotIndex: 4, name: 'Emberveil Pendulum', description: 'Sync your stride to swinging brass arcs.', levelReq: 75, xp: 420, intervalMs: 4300, costGold: 29000, positiveLabel: '+8% Double Loot & +10% Pet Chance', modifiers: { doublingPct: 8, petChancePct: 10 } },
 
   // Slot 5
-  { id: 'ag_5_a', slotIndex: 5, name: 'Riftwalker Bridge', description: 'Final leap over the shattered eclipse.', levelReq: 82, xp: 580, intervalMs: 4600, costGold: 55000, positiveLabel: '+10% All Damage, +8% Global XP & +10% Drop Rate', modifiers: { damagePct: 10, globalXpPct: 8, dropRatePct: 10 } },
+  { id: 'ag_5_a', slotIndex: 5, name: 'Riftwalker Bridge', description: 'Final leap over the shattered eclipse.', levelReq: 80, xp: 580, intervalMs: 4600, costGold: 55000, positiveLabel: '+10% All Damage, +8% Global XP & +10% Drop Rate', modifiers: { damagePct: 10, globalXpPct: 8, dropRatePct: 10 } },
   { id: 'ag_5_b', slotIndex: 5, name: 'Sovereign Ascent', description: 'Pinnacle of defensive grace.', levelReq: 85, xp: 640, intervalMs: 4700, costGold: 62000, positiveLabel: '+8% DR, +200 Max HP & +15% Food Healing', modifiers: { damageReductionPct: 8, maxHpFlat: 200, foodHealingPct: 15 } },
-  { id: 'ag_5_c', slotIndex: 5, name: 'Eternal Relay', description: 'Infinite skilling mastery loop.', levelReq: 88, xp: 710, intervalMs: 4800, costGold: 70000, positiveLabel: '+10% Double Loot, +10% Masterwork & -5% Interval', modifiers: { doublingPct: 10, masterworkPct: 10, intervalReductionPct: 5 } },
+  { id: 'ag_5_c', slotIndex: 5, name: 'Eternal Relay', description: 'Infinite skilling mastery loop.', levelReq: 90, xp: 710, intervalMs: 4800, costGold: 70000, positiveLabel: '+10% Double Loot, +10% Masterwork & -5% Interval', modifiers: { doublingPct: 10, masterworkPct: 10, intervalReductionPct: 5 } },
 ];
 
 export const AGILITY_OBSTACLES_BY_ID: Record<string, ObstacleDef> = Object.fromEntries(
@@ -49,27 +49,27 @@ export const AGILITY_OBSTACLES_BY_ID: Record<string, ObstacleDef> = Object.fromE
 export const PRAYERS: PrayerDef[] = [
   // Combat Blessings (15)
   { id: 'pr_precision', category: 'combat', name: 'Vow of Precision', levelReq: 1, costPerAttack: 0.6, costPerHitTaken: 0, description: '+10% Accuracy.', modifiers: { accuracyPct: 10 } },
-  { id: 'pr_ferocity', category: 'combat', name: 'Vow of Ferocity', levelReq: 8, costPerAttack: 1.0, costPerHitTaken: 0, description: '+10% Melee Damage.', modifiers: { meleeDamagePct: 10 } },
-  { id: 'pr_stoneskin', category: 'combat', name: 'Ironbark Ward', levelReq: 16, costPerAttack: 0, costPerHitTaken: 1.0, description: '+5% Damage Reduction & +10% Evasion.', modifiers: { damageReductionPct: 5, evasionPct: 10 } },
+  { id: 'pr_ferocity', category: 'combat', name: 'Vow of Ferocity', levelReq: 5, costPerAttack: 1.0, costPerHitTaken: 0, description: '+10% Melee Damage.', modifiers: { meleeDamagePct: 10 } },
+  { id: 'pr_stoneskin', category: 'combat', name: 'Ironbark Ward', levelReq: 15, costPerAttack: 0, costPerHitTaken: 1.0, description: '+5% Damage Reduction & +10% Evasion.', modifiers: { damageReductionPct: 5, evasionPct: 10 } },
   { id: 'pr_swiftness', category: 'combat', name: 'Vow of Swiftness', levelReq: 20, costPerAttack: 1.1, costPerHitTaken: 0, description: '+12% Attack Speed.', modifiers: { attackSpeedPct: 12 } },
   { id: 'pr_eagle', category: 'combat', name: "Hawk's Sight", levelReq: 25, costPerAttack: 1.0, costPerHitTaken: 0, description: '+12% Ranged Damage & +6% Accuracy.', modifiers: { rangedDamagePct: 12, accuracyPct: 6 } },
-  { id: 'pr_mystic', category: 'combat', name: 'Mystic Surge', levelReq: 34, costPerAttack: 1.0, costPerHitTaken: 0, description: '+14% Magic Damage.', modifiers: { magicDamagePct: 14 } },
-  { id: 'pr_prot_melee', category: 'combat', name: 'Ward of Steel', levelReq: 42, costPerAttack: 0, costPerHitTaken: 2.0, description: 'Cuts incoming Melee damage by 45%.', modifiers: {}, protectStyle: 'melee' },
-  { id: 'pr_execution', category: 'combat', name: 'Vow of Execution', levelReq: 46, costPerAttack: 1.6, costPerHitTaken: 0, description: '+14% Crit Damage & +5% Crit Chance.', modifiers: { critDamagePct: 14, critChancePct: 5 } },
-  { id: 'pr_prot_ranged', category: 'combat', name: 'Ward of Gales', levelReq: 48, costPerAttack: 0, costPerHitTaken: 2.0, description: 'Cuts incoming Ranged damage by 45%.', modifiers: {}, protectStyle: 'ranged' },
-  { id: 'pr_prot_magic', category: 'combat', name: 'Ward of Null', levelReq: 54, costPerAttack: 0, costPerHitTaken: 2.0, description: 'Cuts incoming Magic damage by 45%.', modifiers: {}, protectStyle: 'magic' },
-  { id: 'pr_tithe', category: 'combat', name: 'Tithe of Spoils', levelReq: 58, costPerAttack: 1.5, costPerHitTaken: 0, description: '+15% Gold & +10% Drop Rate in battle.', modifiers: { goldPct: 15, dropRatePct: 10 } },
-  { id: 'pr_siphon', category: 'combat', name: 'Soul Siphon', levelReq: 68, costPerAttack: 2.2, costPerHitTaken: 0, description: '+8% Lifesteal & +8% All Damage.', modifiers: { lifestealPct: 8, damagePct: 8 } },
-  { id: 'pr_aegis', category: 'combat', name: 'Sovereign Aegis', levelReq: 74, costPerAttack: 0, costPerHitTaken: 2.2, description: '+10% Damage Reduction & +140 Max HP.', modifiers: { damageReductionPct: 10, maxHpFlat: 140 } },
-  { id: 'pr_wrath', category: 'combat', name: 'Wrath of the Ember', levelReq: 82, costPerAttack: 3.2, costPerHitTaken: 1.0, description: '+20% All Damage, +8% Crit & +6% DR.', modifiers: { damagePct: 20, critChancePct: 8, damageReductionPct: 6 } },
-  { id: 'pr_ascendant_fury', category: 'combat', name: 'Ascendant Fury', levelReq: 92, costPerAttack: 3.8, costPerHitTaken: 1.2, description: '+25% All Damage, +10% Attack Speed & +10% Crit.', modifiers: { damagePct: 25, attackSpeedPct: 10, critChancePct: 10 } },
+  { id: 'pr_mystic', category: 'combat', name: 'Mystic Surge', levelReq: 35, costPerAttack: 1.0, costPerHitTaken: 0, description: '+14% Magic Damage.', modifiers: { magicDamagePct: 14 } },
+  { id: 'pr_prot_melee', category: 'combat', name: 'Ward of Steel', levelReq: 40, costPerAttack: 0, costPerHitTaken: 2.0, description: 'Cuts incoming Melee damage by 45%.', modifiers: {}, protectStyle: 'melee' },
+  { id: 'pr_execution', category: 'combat', name: 'Vow of Execution', levelReq: 45, costPerAttack: 1.6, costPerHitTaken: 0, description: '+14% Crit Damage & +5% Crit Chance.', modifiers: { critDamagePct: 14, critChancePct: 5 } },
+  { id: 'pr_prot_ranged', category: 'combat', name: 'Ward of Gales', levelReq: 50, costPerAttack: 0, costPerHitTaken: 2.0, description: 'Cuts incoming Ranged damage by 45%.', modifiers: {}, protectStyle: 'ranged' },
+  { id: 'pr_prot_magic', category: 'combat', name: 'Ward of Null', levelReq: 55, costPerAttack: 0, costPerHitTaken: 2.0, description: 'Cuts incoming Magic damage by 45%.', modifiers: {}, protectStyle: 'magic' },
+  { id: 'pr_tithe', category: 'combat', name: 'Tithe of Spoils', levelReq: 60, costPerAttack: 1.5, costPerHitTaken: 0, description: '+15% Gold & +10% Drop Rate in battle.', modifiers: { goldPct: 15, dropRatePct: 10 } },
+  { id: 'pr_siphon', category: 'combat', name: 'Soul Siphon', levelReq: 70, costPerAttack: 2.2, costPerHitTaken: 0, description: '+8% Lifesteal & +8% All Damage.', modifiers: { lifestealPct: 8, damagePct: 8 } },
+  { id: 'pr_aegis', category: 'combat', name: 'Sovereign Aegis', levelReq: 75, costPerAttack: 0, costPerHitTaken: 2.2, description: '+10% Damage Reduction & +140 Max HP.', modifiers: { damageReductionPct: 10, maxHpFlat: 140 } },
+  { id: 'pr_wrath', category: 'combat', name: 'Wrath of the Ember', levelReq: 80, costPerAttack: 3.2, costPerHitTaken: 1.0, description: '+20% All Damage, +8% Crit & +6% DR.', modifiers: { damagePct: 20, critChancePct: 8, damageReductionPct: 6 } },
+  { id: 'pr_ascendant_fury', category: 'combat', name: 'Ascendant Fury', levelReq: 90, costPerAttack: 3.8, costPerHitTaken: 1.2, description: '+25% All Damage, +10% Attack Speed & +10% Crit.', modifiers: { damagePct: 25, attackSpeedPct: 10, critChancePct: 10 } },
 
   // Skilling Blessings (6) — drain Blessing Points per skill action & award Blessings XP!
   { id: 'pr_sk_haste', category: 'skilling', name: 'Hymn of Haste', levelReq: 10, costPerAttack: 0, costPerHitTaken: 0, costPerSkillAction: 0.8, description: '-10% Skilling Action Interval.', modifiers: { intervalReductionPct: 10 } },
-  { id: 'pr_sk_bounty', category: 'skilling', name: 'Hymn of Abundance', levelReq: 24, costPerAttack: 0, costPerHitTaken: 0, costPerSkillAction: 1.0, description: '+12% Double Loot on skilling.', modifiers: { doublingPct: 12 } },
-  { id: 'pr_sk_preserve', category: 'skilling', name: 'Hymn of Craftsmanship', levelReq: 38, costPerAttack: 0, costPerHitTaken: 0, costPerSkillAction: 1.0, description: '+12% Artisan Masterwork Chance (pre-refined gear, +30% XP & bonus charges).', modifiers: { masterworkPct: 12 } },
-  { id: 'pr_sk_wisdom', category: 'skilling', name: 'Hymn of Enlightenment', levelReq: 52, costPerAttack: 0, costPerHitTaken: 0, costPerSkillAction: 1.2, description: '+14% Global Skilling XP.', modifiers: { globalXpPct: 14 } },
-  { id: 'pr_sk_fortune', category: 'skilling', name: 'Hymn of Fortune', levelReq: 66, costPerAttack: 0, costPerHitTaken: 0, costPerSkillAction: 1.3, description: '+18% Gold & +12% Pet Chance.', modifiers: { goldPct: 18, petChancePct: 12 } },
+  { id: 'pr_sk_bounty', category: 'skilling', name: 'Hymn of Abundance', levelReq: 25, costPerAttack: 0, costPerHitTaken: 0, costPerSkillAction: 1.0, description: '+12% Double Loot on skilling.', modifiers: { doublingPct: 12 } },
+  { id: 'pr_sk_preserve', category: 'skilling', name: 'Hymn of Craftsmanship', levelReq: 40, costPerAttack: 0, costPerHitTaken: 0, costPerSkillAction: 1.0, description: '+12% Artisan Masterwork Chance (pre-refined gear, +30% XP & bonus charges).', modifiers: { masterworkPct: 12 } },
+  { id: 'pr_sk_wisdom', category: 'skilling', name: 'Hymn of Enlightenment', levelReq: 50, costPerAttack: 0, costPerHitTaken: 0, costPerSkillAction: 1.2, description: '+14% Global Skilling XP.', modifiers: { globalXpPct: 14 } },
+  { id: 'pr_sk_fortune', category: 'skilling', name: 'Hymn of Fortune', levelReq: 65, costPerAttack: 0, costPerHitTaken: 0, costPerSkillAction: 1.3, description: '+18% Gold & +12% Pet Chance.', modifiers: { goldPct: 18, petChancePct: 12 } },
   { id: 'pr_sk_mastery', category: 'skilling', name: 'Hymn of Sovereign Craft', levelReq: 85, costPerAttack: 0, costPerHitTaken: 0, costPerSkillAction: 2.0, description: '-10% Interval, +12% Double Loot & +10% Masterwork.', modifiers: { intervalReductionPct: 10, doublingPct: 12, masterworkPct: 10 } },
 ];
 

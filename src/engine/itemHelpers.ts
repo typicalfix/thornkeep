@@ -50,12 +50,16 @@ export const EMPOWERABLE_SLOTS: Array<{ slot: EquipmentSlot; label: string }> = 
   { slot: 'cape', label: 'Cape' },
 ];
 
+export function getMaxSlotEmpowerRank(rebirthCount: number): number {
+  return Math.min(10, 3 + Math.max(0, rebirthCount) * 2);
+}
+
 export function getSlotEmpowerCost(currentRank: number): { gold: number; stones: number; crystals: number } {
   const step = Math.max(0, currentRank) + 1;
   return {
-    gold: Math.floor(15_000 * Math.pow(step, 1.85)),
-    stones: Math.floor(3 + step * 2.5),
-    crystals: step >= 6 ? step - 4 : 0,
+    gold: Math.floor(45_000 * Math.pow(step, 2.05)),
+    stones: Math.floor(6 + step * 5),
+    crystals: step >= 4 ? (step - 3) * 2 : 0,
   };
 }
 
@@ -147,20 +151,85 @@ export function scoreItemPower(
     (m.goldPct ?? 0) * 10 +
     (m.globalXpPct ?? 0) * 10 +
     (m.doublingPct ?? 0) * 10;
+  const utilityMods =
+    lootMods * 0.45 +
+    (m.slayerCoinsPct ?? 0) * 4 +
+    (m.prayerCostReductionPct ?? 0) * 2.5 +
+    (m.masterworkPct ?? 0) * 4 +
+    (m.intervalReductionPct ?? 0) * 5 +
+    (m.petChancePct ?? 0) * 3 +
+    (m.evasionPct ?? 0) * 2.5 +
+    (m.foodHealingPct ?? 0) * 2 +
+    (s.prayerBonus ?? 0) * 0.6;
+  const effectBonus = it.uniqueEffect ? 24 : 0;
 
-  let weighted = offense + defense + speedBonus + offMods + defMods;
+  let weighted = offense + defense + speedBonus + offMods + defMods + utilityMods + effectBonus;
   if (priority === 'dps') {
-    weighted = (offense + speedBonus + offMods) * 1.85 + (defense + defMods) * 0.25;
+    weighted = (offense + speedBonus + offMods) * 1.85 + (defense + defMods) * 0.25 + utilityMods * 0.15 + effectBonus * 0.5;
   } else if (priority === 'tank') {
-    weighted = (defense + defMods) * 2.4 + (offense + speedBonus + offMods) * 0.35;
+    weighted = (defense + defMods) * 2.4 + (offense + speedBonus + offMods) * 0.35 + utilityMods * 0.15 + effectBonus * 0.5;
   } else if (priority === 'loot') {
-    weighted = lootMods * 2.2 + (offense + defense + offMods + defMods) * 0.45;
+    weighted = lootMods * 2.2 + (offense + defense + offMods + defMods) * 0.45 + effectBonus * 0.5;
   } else if (priority === 'xp') {
-    weighted = (m.globalXpPct ?? 0) * 28 + (offense + defense + offMods + defMods) * 0.55;
+    weighted = (m.globalXpPct ?? 0) * 28 + (offense + defense + offMods + defMods) * 0.55 + utilityMods * 0.2 + effectBonus * 0.5;
   }
 
   const rarityBonus = it.isPinnacle ? 120 : it.isEternal ? 80 : it.isShiny ? 25 : it.uniqueDropFrom ? 18 : 0;
   return weighted * refMult + rarityBonus;
+}
+
+export type JewelryRole = 'dps' | 'tank' | 'loot' | 'hybrid';
+
+function getJewelryAxes(item: ItemDef): { dps: number; tank: number; loot: number } {
+  const s = item.stats ?? {};
+  const m = item.modifiers ?? {};
+  const dps =
+    (s.attackBonus ?? 0) * 1.0 +
+    (s.strengthBonus ?? 0) * 1.2 +
+    (s.rangedAttack ?? 0) * 1.0 +
+    (s.rangedStrength ?? 0) * 1.2 +
+    (s.magicAttack ?? 0) * 1.0 +
+    (s.magicDamagePct ?? 0) * 3.5 +
+    (m.damagePct ?? 0) * 5.5 +
+    (m.meleeDamagePct ?? 0) * 5.0 +
+    (m.rangedDamagePct ?? 0) * 5.0 +
+    (m.magicDamagePct ?? 0) * 5.0 +
+    (m.bossDamagePct ?? 0) * 3.5 +
+    (m.critChancePct ?? 0) * 4.5 +
+    (m.critDamagePct ?? 0) * 2.0 +
+    (m.attackSpeedPct ?? 0) * 5.5;
+  const tank =
+    (s.defenceBonus ?? 0) * 0.6 +
+    (s.damageReduction ?? 0) * 9 +
+    (s.maxHpBonus ?? 0) * 0.35 +
+    (s.hazardResist ?? 0) * 0.5 +
+    (m.damageReductionPct ?? 0) * 9 +
+    (m.maxHpPct ?? 0) * 3.0 +
+    (m.lifestealPct ?? 0) * 5.5 +
+    (m.foodHealingPct ?? 0) * 2.0 +
+    (m.evasionPct ?? 0) * 2.5;
+  const loot =
+    (m.dropRatePct ?? 0) * 6.5 +
+    (m.goldPct ?? 0) * 5.0 +
+    (m.globalXpPct ?? 0) * 5.5 +
+    (m.doublingPct ?? 0) * 5.0 +
+    (m.slayerCoinsPct ?? 0) * 4.0 +
+    (m.masterworkPct ?? 0) * 4.0 +
+    (m.petChancePct ?? 0) * 3.5 +
+    (m.intervalReductionPct ?? 0) * 4.5;
+  return { dps, tank, loot };
+}
+
+export function getJewelryRole(item: ItemDef): JewelryRole {
+  const { dps, tank, loot } = getJewelryAxes(item);
+  const total = dps + tank + loot;
+  if (total <= 0) return 'hybrid';
+  const max = Math.max(dps, tank, loot);
+  const share = max / total;
+  if (share < 0.55) return 'hybrid';
+  if (max === dps) return 'dps';
+  if (max === tank) return 'tank';
+  return 'loot';
 }
 
 export function getTotalOwnedPool(state: GameState): Set<string> {
@@ -188,6 +257,8 @@ export const CRAFT_GEAR_SKILLS: ReadonlySet<NonCombatSkillId> = new Set<NonComba
 export interface CraftUpgradeEvaluation {
   isEquippable: boolean;
   isUpgrade: boolean;
+  isSidegrade: boolean;
+  sidegradeReason?: string;
   isWearable: boolean;
   targetSetIdx: EquipmentSetIndex;
   targetSetLabel: string;
@@ -203,6 +274,7 @@ export function evaluateCraftUpgrade(state: GameState, itemId: string): CraftUpg
     return {
       isEquippable: false,
       isUpgrade: false,
+      isSidegrade: false,
       isWearable: false,
       targetSetIdx: fallbackIdx,
       targetSetLabel: EQUIPMENT_SET_META[fallbackIdx].label,
@@ -238,6 +310,10 @@ export function evaluateCraftUpgrade(state: GameState, itemId: string): CraftUpg
     }
   }
 
+  const priority: LoadoutStatPriority =
+    state.settings.loadoutPriorities?.[targetSetIdx] ?? (targetSetIdx === 4 ? 'active_skill' : 'balanced');
+  const protectEternalPinnacle = state.settings.protectEternalPinnacle !== false;
+
   const eq = state.equipmentSets[targetSetIdx];
   let wornItemId: string | null = eq[item.slot] ?? null;
   if (item.slot === 'ring') {
@@ -246,19 +322,19 @@ export function evaluateCraftUpgrade(state: GameState, itemId: string): CraftUpg
     if (!r1) wornItemId = null;
     else if (!r2) wornItemId = null;
     else {
-      const s1 = scoreItemPower(r1, scoreStyle, state.itemRefinement[r1] ?? 0);
-      const s2 = scoreItemPower(r2, scoreStyle, state.itemRefinement[r2] ?? 0);
+      const s1 = scoreItemPower(r1, scoreStyle, state.itemRefinement[r1] ?? 0, priority);
+      const s2 = scoreItemPower(r2, scoreStyle, state.itemRefinement[r2] ?? 0, priority);
       wornItemId = s2 < s1 ? r2 : r1;
     }
   }
 
   const isWearable = canWearItem(state, item);
-  const newPower = scoreItemPower(itemId, scoreStyle, state.itemRefinement[itemId] ?? 0, 'balanced', item.stats?.toolSkill);
+  const newPower = scoreItemPower(itemId, scoreStyle, state.itemRefinement[itemId] ?? 0, priority, item.stats?.toolSkill);
   const wornPower = scoreItemPower(
     wornItemId,
     scoreStyle,
     wornItemId ? state.itemRefinement[wornItemId] ?? 0 : 0,
-    'balanced',
+    priority,
     item.stats?.toolSkill,
   );
   const powerDelta = newPower - wornPower;
@@ -268,12 +344,73 @@ export function evaluateCraftUpgrade(state: GameState, itemId: string): CraftUpg
   const newBase = itemId.replace(/^(eternal_|shiny_)/, '');
   const sameFamilyEquipped = Boolean(wornBase && wornBase === newBase && wornPower >= newPower - 0.01);
 
-  const isUpgrade = isWearable && !sameFamilyEquipped && powerDelta > 0.01;
+  const wornItem = wornItemId ? ITEMS[wornItemId] : null;
+  const blockedByEternalProtection = Boolean(
+    protectEternalPinnacle &&
+      wornItem &&
+      (wornItem.isEternal || wornItem.isPinnacle) &&
+      !item.isEternal &&
+      !item.isPinnacle,
+  );
+
+  const isJewelry = item.slot === 'ring' || item.slot === 'amulet';
+  const minMargin = wornItemId ? Math.max(4, wornPower * 0.05) : 0.01;
+  let isUpgrade = isWearable && !sameFamilyEquipped && !blockedByEternalProtection && powerDelta >= minMargin;
+  let isSidegrade = false;
+  let sidegradeReason: string | undefined;
+
+  if (isWearable && !sameFamilyEquipped && !blockedByEternalProtection && isJewelry) {
+    // If ring slot 2 is empty, don't flag crafting a weaker starter ring if a strictly stronger unequipped ring is already owned
+    if (wornItemId === null && item.slot === 'ring') {
+      const pool = getTotalOwnedPool(state);
+      const equippedIds = new Set([eq.ring, eq.ring2].filter(Boolean));
+      for (const ownedId of pool) {
+        const owned = ITEMS[ownedId];
+        if (!owned || owned.slot !== 'ring' || ownedId === itemId) continue;
+        if (equippedIds.has(ownedId) && (state.bank[ownedId] ?? 0) + (state.inventory?.[ownedId] ?? 0) < 2) continue;
+        if (!canWearItem(state, owned)) continue;
+        const ownedScore = scoreItemPower(ownedId, scoreStyle, state.itemRefinement[ownedId] ?? 0, priority);
+        if (ownedScore > newPower + 1) {
+          isUpgrade = false;
+          isSidegrade = false;
+          break;
+        }
+      }
+    } else if (wornItem) {
+      const newRole = getJewelryRole(item);
+      const wornRole = getJewelryRole(wornItem);
+      const newAxes = getJewelryAxes(item);
+      const wornAxes = getJewelryAxes(wornItem);
+      const dominantAxis = wornRole === 'dps' ? 'dps' : wornRole === 'tank' ? 'tank' : wornRole === 'loot' ? 'loot' : null;
+      const preservesDominant = !dominantAxis || newAxes[dominantAxis] >= wornAxes[dominantAxis] * 0.9;
+      if (
+        priority === 'balanced' &&
+        newRole !== wornRole &&
+        !preservesDominant &&
+        newPower < wornPower * 1.45
+      ) {
+        isUpgrade = false;
+        if (newPower >= wornPower * 0.72) {
+          isSidegrade = true;
+          sidegradeReason = `Role trade-off (${wornRole.toUpperCase()} → ${newRole.toUpperCase()})`;
+        }
+      } else if (!isUpgrade && powerDelta > 0 && powerDelta < minMargin) {
+        isSidegrade = true;
+        sidegradeReason = 'Minor stat difference (+<5% power)';
+      }
+    }
+  } else if (isWearable && !sameFamilyEquipped && !blockedByEternalProtection && wornItemId && powerDelta > 0 && powerDelta < minMargin) {
+    isSidegrade = true;
+    sidegradeReason = 'Minor stat difference (+<5% power)';
+  }
+
   const comparisonLines = buildItemComparisonLines(itemId, state, targetSetIdx);
 
   return {
     isEquippable: true,
     isUpgrade,
+    isSidegrade,
+    sidegradeReason,
     isWearable,
     targetSetIdx,
     targetSetLabel,
@@ -389,7 +526,27 @@ export function getLoadoutUpgrades(
         priority,
         activeSkillId,
       );
-      if (sc > bestScore + 0.5) {
+      if (!curId) {
+        if (sc > bestScore + 0.01) {
+          bestScore = sc;
+          bestId = id;
+        }
+        continue;
+      }
+      const isJewelrySlot = slot === 'ring' || slot === 'ring2' || slot === 'amulet';
+      let minScoreNeeded = bestScore + Math.max(1.5, bestScore * 0.03);
+      if (isJewelrySlot && priority === 'balanced' && curItem) {
+        const curRole = getJewelryRole(curItem);
+        const candRole = getJewelryRole(it);
+        const curAxes = getJewelryAxes(curItem);
+        const candAxes = getJewelryAxes(it);
+        const domAxis = curRole === 'dps' ? 'dps' : curRole === 'tank' ? 'tank' : curRole === 'loot' ? 'loot' : null;
+        const preservesDom = !domAxis || candAxes[domAxis] >= curAxes[domAxis] * 0.9;
+        if (curRole !== candRole && !preservesDom) {
+          minScoreNeeded = Math.max(minScoreNeeded, bestScore * 1.25);
+        }
+      }
+      if (sc > minScoreNeeded) {
         bestScore = sc;
         bestId = id;
       }

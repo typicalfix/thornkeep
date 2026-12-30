@@ -3,11 +3,14 @@ import { ARMOR_SETS, getBaseItemId, getEquippedSetCounts, ITEMS } from '../data/
 import { getUnlockedBadges } from '../data/badges';
 import { getEquippedTitle, getUnlockedTitleMilestones } from '../data/titles';
 
-// Global XP pace calibrated for steady early/mid progression
-export const GLOBAL_XP_PACE = 0.54;
+import {
+  ARTISAN_SKILL_IDS,
+  BASE_ARTISAN_MASTERWORK_PCT,
+  GLOBAL_XP_PACE,
+} from './progressionCurve';
 
-// Shared skilling & drop economy caps (single source of truth for engine, tooltips, StatsView & tests!)
-export const BASE_ARTISAN_MASTERWORK_PCT = 8; // 8% innate Masterwork chance for all Artisan skills from Lv 1
+// Global XP pace & shared skilling/economy constants (single source of truth re-exported from progressionCurve!)
+export { ARTISAN_SKILL_IDS, BASE_ARTISAN_MASTERWORK_PCT, GLOBAL_XP_PACE };
 export const MASTERWORK_CAP = 0.6;            // 60% max Artisan Masterwork chance
 export const GATHERING_DOUBLING_CAP = 1.5;    // 150% max doubling for Gathering (guaranteed 2× + 50% 3×)
 export const ARTISAN_DOUBLING_CAP = 0.45;     // 45% max doubling for non-gear Artisan outputs (consumables/bars/essences)
@@ -42,16 +45,6 @@ export function getUniqueDropCap(
   if (lv < 90) return 0.022;  // Late-mid uniques (Dreadspire Ridge)
   return 0.0125;              // Endgame uniques (Void, Sanctum)
 }
-
-export const ARTISAN_SKILL_IDS = new Set<SkillId>([
-  'firemaking',
-  'smithing',
-  'cooking',
-  'fletching',
-  'crafting',
-  'alchemy',
-  'salvaging',
-]);
 
 export function getDoublingCapForSkill(skillId: SkillId): number {
   return ARTISAN_SKILL_IDS.has(skillId) ? ARTISAN_DOUBLING_CAP : GATHERING_DOUBLING_CAP;

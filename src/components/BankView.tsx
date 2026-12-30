@@ -595,12 +595,33 @@ export const BankView: React.FC = () => {
                 Auto-Outfit: {state.autoEquipSkillingGearEnabled !== false ? 'ON' : 'OFF'}
               </button>
             )}
+            {safeEditingIdx === 3 && (state.qolUpgrades.qol_auto_equip_best ?? 0) >= 1 && (
+              <span
+                className="badge"
+                style={{ fontSize: 10.5, padding: '2px 7px', color: '#f0b86c', borderColor: 'rgba(240,184,108,0.45)', background: 'rgba(240,184,108,0.1)' }}
+                title="Loadout #4 (Flex) is always manual — Auto-Equip only updates Sets #1–#3 (and Set #5 when Wardrobe is off)."
+              >
+                Manual Only (Flex)
+              </span>
+            )}
             {(state.qolUpgrades.qol_auto_equip_best ?? 0) >= 1 && (
               <button
                 type="button"
                 className={`btn btn-sm ${state.autoEquipBestGearEnabled !== false ? 'btn-violet' : ''}`}
                 style={{ padding: '2px 8px', fontSize: 11.5 }}
                 onClick={toggleAutoEquipBestGear}
+                title={(() => {
+                  const locked = (state.settings.autoEquipExcludedSlots ?? []).filter(
+                    (s) => s !== 'potion' && (state.autoEquipBestToolUnlocked || !s.startsWith('tool')),
+                  ).length;
+                  const prot = state.settings.protectEternalPinnacle !== false ? 'ON' : 'OFF';
+                  const unlockedSets = 1 + (state.qolUpgrades.qol_equip_sets ?? 0);
+                  const hasWardrobe =
+                    (state.qolUpgrades.qol_auto_skilling_gear ?? 0) >= 1 &&
+                    state.autoEquipSkillingGearEnabled !== false &&
+                    unlockedSets >= 5;
+                  return `Auto-Equip Best (${state.autoEquipBestGearEnabled !== false ? 'ON' : 'OFF'}): Updates Sets #1–#3${!hasWardrobe && unlockedSets >= 5 ? ' + Set #5' : ''}. Set #4 (Flex) is always manual. Locked slots: ${locked} · Eternal/Pinnacle protection: ${prot}. Triggers on drops, Loot Box claims, Chest opens, Shop/Bounty/Caravan buys, Quests & offline returns.`;
+                })()}
               >
                 Auto-Equip: {state.autoEquipBestGearEnabled !== false ? 'ON' : 'OFF'}
               </button>
@@ -750,6 +771,9 @@ export const BankView: React.FC = () => {
             const upgradeId = editingUpgrades.bySlot[key];
             const upgradeItem = upgradeId ? ITEMS[upgradeId] : null;
             const isSlotExcluded = (state.settings.autoEquipExcludedSlots ?? []).includes(key);
+            const isEternalProtected = Boolean(
+              item && (item.isEternal || item.isPinnacle) && state.settings.protectEternalPinnacle !== false,
+            );
             return (
               <Tooltip
                 key={key}
@@ -758,6 +782,8 @@ export const BankView: React.FC = () => {
                   ...(item ? buildItemTooltipLines(item, 1, ref, loadout) : ['Click to browse available gear for this slot.']),
                   ...(upgradeItem ? [{ text: `▲ Upgrade owned: ${upgradeItem.name}`, color: '#6ef0b4' }] : []),
                   ...(isSlotExcluded ? [{ text: '🔒 Slot locked in Auto-Slots (skipped by Equip Best & Auto-Equip)', color: '#f0b86c' }] : []),
+                  ...(isEternalProtected ? [{ text: '🛡 Protected Eternal/Pinnacle (skipped unless replaced by Eternal/Pinnacle)', color: '#ffe484' }] : []),
+                  ...(safeEditingIdx === 3 && (state.qolUpgrades.qol_auto_equip_best ?? 0) >= 1 ? [{ text: 'ℹ Set #4 (Flex) is manual-only (skipped by Auto-Equip)', color: '#9aa7bd' }] : []),
                 ]}
                 footer="Click to choose equipment · Right-click to unequip."
               >

@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Award, BookOpen, Compass, HelpCircle, Minus, Music, Palette, Plus, Save, Settings, SkipForward, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import { ALL_ITEMS, ITEMS } from '../data/items';
 import { getPinnedBadges } from '../data/badges';
-import { getEquippedTitle, getUnlockedTitles, HERO_TITLES } from '../data/titles';
+import { getEquippedTitle, getUnlockedPublicTitles, PUBLIC_HERO_TITLES } from '../data/titles';
 import { getActiveWorldEvent, WORLD_EVENTS } from '../data/realmSystems';
 import { THEMES, THEMES_BY_ID } from '../data/themes';
 import { APP_VERSION } from '../data/version';
@@ -86,7 +86,7 @@ export const TitleBar: React.FC = React.memo(() => {
     };
   }, [showMusicPicker]);
   const unlockedTitlesCount = useMemo(
-    () => getUnlockedTitles(gameState).length,
+    () => getUnlockedPublicTitles(gameState).length,
     [
       gameState.totalKills,
       gameState.bossKills,
@@ -233,7 +233,7 @@ export const TitleBar: React.FC = React.memo(() => {
       <div className="titlebar-right">
         <Tooltip
           title={equippedTitle ? `Title: «${equippedTitle.label}»` : 'Hero Titles & Badges (T)'}
-          subtitle={`Unlocked ${unlockedTitlesCount} / ${HERO_TITLES.length} titles${pinnedBadges.length > 0 ? ` · ${pinnedBadges.length}/3 badges pinned` : ''}`}
+          subtitle={`Unlocked ${unlockedTitlesCount} / ${PUBLIC_HERO_TITLES.length} titles${pinnedBadges.length > 0 ? ` · ${pinnedBadges.length}/3 badges pinned` : ''}`}
           accent={equippedTitle?.color ?? '#f2cc76'}
           lines={[
             equippedTitle ? `Active Perk: ${equippedTitle.perkLabel}` : 'Equip unlocked titles & pin up to 3 badges from Skill Milestones & prestige feats.',
@@ -243,7 +243,7 @@ export const TitleBar: React.FC = React.memo(() => {
         >
           <button
             type="button"
-            className="titlebar-btn"
+            className={`titlebar-btn ${equippedTitle?.exclusive ? 'exclusive-shimmer' : ''}`}
             onClick={() => setShowTitlesModal(true)}
             style={{
               borderColor: showTitlesModal
@@ -292,7 +292,7 @@ export const TitleBar: React.FC = React.memo(() => {
             )}
             {!equippedTitle && pinnedBadges.length === 0 && (
               <span className="badge tabular badge-gold" style={{ fontSize: 10.5, padding: '1px 5px', flexShrink: 0 }}>
-                {unlockedTitlesCount}/{HERO_TITLES.length}
+                {unlockedTitlesCount}/{PUBLIC_HERO_TITLES.length}
               </span>
             )}
             {unseenTitlesCount > 0 && (
@@ -440,9 +440,10 @@ export const TitleBar: React.FC = React.memo(() => {
             <button
               type="button"
               className="titlebar-btn"
-              onClick={() => bumpScale(-0.1)}
+              onClick={() => bumpScale(-0.05)}
               disabled={curScale <= 0.85}
-              aria-label="Decrease UI size"
+              aria-label="Decrease UI scale by 5%"
+              title="Decrease UI scale by 5%"
               style={{ padding: '5px 7px' }}
             >
               <Minus size={13} />
@@ -459,9 +460,10 @@ export const TitleBar: React.FC = React.memo(() => {
             <button
               type="button"
               className="titlebar-btn"
-              onClick={() => bumpScale(0.1)}
+              onClick={() => bumpScale(0.05)}
               disabled={curScale >= 1.8}
-              aria-label="Increase UI size"
+              aria-label="Increase UI scale by 5%"
+              title="Increase UI scale by 5%"
               style={{ padding: '5px 7px' }}
             >
               <Plus size={13} />

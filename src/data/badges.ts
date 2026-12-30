@@ -1,7 +1,7 @@
 import { ALL_SKILL_IDS, SKILLS, SKILLS_BY_CATEGORY } from './skills';
 import type { GameState, ModifierBundle, PortraitFrameId, SkillId } from '../types/game';
 
-export type BadgeCategory = 'milestones' | 'combat' | 'rebirth' | 'collection' | 'modes';
+export type BadgeCategory = 'milestones' | 'combat' | 'rebirth' | 'collection' | 'modes' | 'exclusive';
 
 export interface HeroBadgeDef {
   id: string;
@@ -16,6 +16,8 @@ export interface HeroBadgeDef {
   unlockFrameId?: PortraitFrameId;
   isSkillMilestone?: boolean;
   milestoneLevel?: number;
+  exclusive?: boolean;
+  shimmer?: boolean;
   check: (state: GameState) => boolean;
   progress?: (state: GameState) => { current: number; target: number; detail?: string };
 }
@@ -26,6 +28,7 @@ export interface PortraitFrameDef {
   accent: string;
   unlockHint?: string;
   badgeId?: string;
+  exclusive?: boolean;
 }
 
 export const PORTRAIT_FRAMES: PortraitFrameDef[] = [
@@ -61,6 +64,49 @@ export const PORTRAIT_FRAMES: PortraitFrameDef[] = [
     accent: '#ff6e7c',
     unlockHint: 'Defeat any Pinnacle Sovereign',
     badgeId: 'badge_pinnacle_crown',
+  },
+  // Exclusive Secret-Code Prestige Portrait Frames (hidden until unlocked)
+  {
+    id: 'architect_ember',
+    label: "Architect's Ember",
+    accent: '#ffd76b',
+    badgeId: 'badge_excl_architect',
+    exclusive: true,
+  },
+  {
+    id: 'nethic_crown',
+    label: 'Nethic Crown',
+    accent: '#d28cff',
+    badgeId: 'badge_excl_nethic_lord',
+    exclusive: true,
+  },
+  {
+    id: 'vanguard_crest',
+    label: 'Vanguard Crest',
+    accent: '#ff8b6b',
+    badgeId: 'badge_excl_vanguard',
+    exclusive: true,
+  },
+  {
+    id: 'founder_halo',
+    label: "Founder's Halo",
+    accent: '#7cf6ff',
+    badgeId: 'badge_excl_founder',
+    exclusive: true,
+  },
+  {
+    id: 'patron_gilt',
+    label: "Patron's Gilt",
+    accent: '#f5cf78',
+    badgeId: 'badge_excl_patron',
+    exclusive: true,
+  },
+  {
+    id: 'herald_radiance',
+    label: "Herald's Radiance",
+    accent: '#ff8cd4',
+    badgeId: 'badge_excl_herald',
+    exclusive: true,
   },
 ];
 
@@ -448,7 +494,89 @@ export const HERO_BADGES: HeroBadgeDef[] = [
     requirement: 'Reach Combat Lv 50 alive on Hardcore Mode',
     check: (s) => s.gameMode === 'hardcore' && !s.hardcoreFallen && (s.metaCombatLevel ?? 3) >= 50,
   },
+
+  // Exclusive Secret-Code Prestige Badges (hidden until unlocked; cosmetic only)
+  {
+    id: 'badge_excl_architect',
+    label: 'Keep Architect',
+    shortLabel: 'Architect',
+    icon: '❖',
+    category: 'exclusive',
+    color: '#ffd76b',
+    requirement: 'Exclusive Redeem Code',
+    unlockFrameId: 'architect_ember',
+    exclusive: true,
+    shimmer: true,
+    check: (s) => Boolean(s.unlockedExclusiveIds?.includes('excl_architect')),
+  },
+  {
+    id: 'badge_excl_nethic_lord',
+    label: 'Lord of the Nethics',
+    shortLabel: 'Nethic',
+    icon: '♛',
+    category: 'exclusive',
+    color: '#d28cff',
+    requirement: 'Exclusive Redeem Code',
+    unlockFrameId: 'nethic_crown',
+    exclusive: true,
+    shimmer: true,
+    check: (s) => Boolean(s.unlockedExclusiveIds?.includes('excl_nethic_lord')),
+  },
+  {
+    id: 'badge_excl_vanguard',
+    label: 'Ember Vanguard',
+    shortLabel: 'Vanguard',
+    icon: '⚔',
+    category: 'exclusive',
+    color: '#ff8b6b',
+    requirement: 'Exclusive Redeem Code',
+    unlockFrameId: 'vanguard_crest',
+    exclusive: true,
+    shimmer: true,
+    check: (s) => Boolean(s.unlockedExclusiveIds?.includes('excl_vanguard')),
+  },
+  {
+    id: 'badge_excl_founder',
+    label: 'Beta Founder',
+    shortLabel: 'Founder',
+    icon: '✦',
+    category: 'exclusive',
+    color: '#7cf6ff',
+    requirement: 'Exclusive Redeem Code',
+    unlockFrameId: 'founder_halo',
+    exclusive: true,
+    shimmer: true,
+    check: (s) => Boolean(s.unlockedExclusiveIds?.includes('excl_founder')),
+  },
+  {
+    id: 'badge_excl_patron',
+    label: 'Sovereign Patron',
+    shortLabel: 'Patron',
+    icon: '◈',
+    category: 'exclusive',
+    color: '#f5cf78',
+    requirement: 'Exclusive Redeem Code',
+    unlockFrameId: 'patron_gilt',
+    exclusive: true,
+    shimmer: true,
+    check: (s) => Boolean(s.unlockedExclusiveIds?.includes('excl_patron')),
+  },
+  {
+    id: 'badge_excl_herald',
+    label: 'Herald of Embers',
+    shortLabel: 'Herald',
+    icon: '✴',
+    category: 'exclusive',
+    color: '#ff8cd4',
+    requirement: 'Exclusive Redeem Code',
+    unlockFrameId: 'herald_radiance',
+    exclusive: true,
+    shimmer: true,
+    check: (s) => Boolean(s.unlockedExclusiveIds?.includes('excl_herald')),
+  },
 ];
+
+export const PUBLIC_HERO_BADGES: HeroBadgeDef[] = HERO_BADGES.filter((b) => !b.exclusive);
 
 export const HERO_BADGES_BY_ID: Record<string, HeroBadgeDef> = Object.fromEntries(
   HERO_BADGES.map((b) => [b.id, b]),
@@ -461,6 +589,7 @@ export const BADGE_CATEGORIES: Array<{ id: 'all' | BadgeCategory; label: string 
   { id: 'rebirth', label: 'Rebirth' },
   { id: 'collection', label: 'Collection' },
   { id: 'modes', label: 'Modes' },
+  { id: 'exclusive', label: 'Exclusive' },
 ];
 
 export function isBadgeUnlocked(state: GameState, badge: HeroBadgeDef): boolean {
@@ -476,6 +605,18 @@ export function isBadgeUnlocked(state: GameState, badge: HeroBadgeDef): boolean 
 
 export function getUnlockedBadges(state: GameState): HeroBadgeDef[] {
   return HERO_BADGES.filter((b) => isBadgeUnlocked(state, b));
+}
+
+export function getUnlockedPublicBadges(state: GameState): HeroBadgeDef[] {
+  return PUBLIC_HERO_BADGES.filter((b) => isBadgeUnlocked(state, b));
+}
+
+export function getVisibleBadges(state: GameState): HeroBadgeDef[] {
+  return HERO_BADGES.filter((b) => !b.exclusive || isBadgeUnlocked(state, b));
+}
+
+export function getVisiblePortraitFrames(state: GameState | null | undefined): PortraitFrameDef[] {
+  return PORTRAIT_FRAMES.filter((f) => !f.exclusive || isPortraitFrameUnlocked(state, f.id));
 }
 
 export function getPinnedBadges(state: GameState): HeroBadgeDef[] {
@@ -506,7 +647,7 @@ export function detectNewBadgeUnlocks(state: GameState): HeroBadgeDef[] {
   const notified = new Set(state.notifiedBadgeIds ?? []);
   const unseen = new Set(state.unseenBadgeIds ?? []);
   const newlyUnlocked: HeroBadgeDef[] = [];
-  for (const b of HERO_BADGES) {
+  for (const b of PUBLIC_HERO_BADGES) {
     if (isBadgeUnlocked(state, b) && !notified.has(b.id)) {
       notified.add(b.id);
       unseen.add(b.id);

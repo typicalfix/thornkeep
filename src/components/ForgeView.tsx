@@ -13,7 +13,7 @@ import { computeRefinePreview, getRefinementCost } from '../data/rebirthMechanic
 import { formatNumber } from '../data/xp';
 import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../engine/gameStore';
-import { EMPOWERABLE_SLOTS, getSlotEmpowerCost } from '../engine/itemHelpers';
+import { EMPOWERABLE_SLOTS, getMaxSlotEmpowerRank, getSlotEmpowerCost } from '../engine/itemHelpers';
 import { getOwnedQty } from '../engine/skillEngine';
 import type { EquipmentTag } from '../types/game';
 import { Sprite } from './Sprite';
@@ -220,6 +220,7 @@ export const ForgeView: React.FC = () => {
               <h3 style={{ margin: 0, color: '#d8beff', fontSize: 16 }}>Equipment Slot Empowering (Lv 0 → 10)</h3>
               <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-dim)' }}>
                 Permanently empowers each gear slot across ALL loadouts (+2% base stats per rank, up to +20%). Survives Rebirth!
+                {' '}Current cap: <strong style={{ color: 'var(--gold-bright)' }}>+{getMaxSlotEmpowerRank(state.rebirthCount)}/10</strong> · +2 ranks per Rebirth.
               </p>
             </div>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -241,12 +242,15 @@ export const ForgeView: React.FC = () => {
           <div className="grid-3">
             {EMPOWERABLE_SLOTS.map(({ slot, label }) => {
               const rank = state.slotEmpowerLevels?.[slot] ?? 0;
+              const maxSlotRank = getMaxSlotEmpowerRank(state.rebirthCount);
               const maxed = rank >= 10;
+              const rebirthCapped = !maxed && rank >= maxSlotRank;
               const cost = getSlotEmpowerCost(rank);
               const unlocked = (state.qolUpgrades.qol_slot_empower ?? 0) >= 1;
               const canAfford =
                 unlocked &&
                 !maxed &&
+                !rebirthCapped &&
                 state.gold >= cost.gold &&
                 stones >= cost.stones &&
                 voidCrystals >= cost.crystals;
@@ -265,6 +269,10 @@ export const ForgeView: React.FC = () => {
                   </div>
                   {maxed ? (
                     <div style={{ fontSize: 12.5, color: 'var(--emerald)', fontWeight: 700, textAlign: 'center' }}>★ Slot Fully Empowered</div>
+                  ) : rebirthCapped ? (
+                    <div style={{ fontSize: 12, color: 'var(--gold-bright)', fontWeight: 700, textAlign: 'center' }}>
+                      🔒 R{state.rebirthCount + 1} for +{Math.min(10, maxSlotRank + 2)}
+                    </div>
                   ) : (
                     <>
                       <div className="tabular" style={{ fontSize: 12, color: 'var(--text-dim)' }}>

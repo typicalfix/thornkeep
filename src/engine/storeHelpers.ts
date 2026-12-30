@@ -117,6 +117,7 @@ export function cloneTickState(s: GameState): GameState {
     pinnedBadgeIds: s.pinnedBadgeIds ? [...s.pinnedBadgeIds] : undefined,
     notifiedBadgeIds: s.notifiedBadgeIds ? [...s.notifiedBadgeIds] : undefined,
     unseenBadgeIds: s.unseenBadgeIds ? [...s.unseenBadgeIds] : undefined,
+    unlockedExclusiveIds: s.unlockedExclusiveIds ? [...s.unlockedExclusiveIds] : undefined,
     blessingPresets: s.blessingPresets
       ? Object.fromEntries(
           Object.entries(s.blessingPresets).map(([k, arr]) => [k, Array.isArray(arr) ? [...arr] : []]),

@@ -4,6 +4,28 @@ All notable changes to **Thornkeep: Age of Embers** are documented here. Release
 
 ---
 
+## [2.10.0-beta] — 2026-12-30
+
+> **Dynamic Reversed-Curve Skilling Progression, Economy & Rebirth Pacing, Auto-Equip Fix, Smarter Jewelry Recommendations & 5% UI Scaling:** Replaces static skilling unlock levels with a self-adjusting equal-time progression curve across all 14 non-combat skills, rebalances Heisting gold and Rebirth-safe upgrades, fixes Auto-Equip Best across every loot path (Windows & Linux), adds sidegrade detection for jewelry, adds account-wide Redeem Codes, and switches UI scaling to crisp 5% steps.
+
+### Highlights
+- **Dynamic Reversed-Curve Skilling Progression (All 14 Non-Combat Skills):** Replaced static unlock tables with a self-adjusting progression curve that keeps real-world time between tier unlocks steady — early tiers give roomy leveling stretches while higher tiers unlock closer together, with subtle surprise variation so unlocks stay exciting. Paired Artisan recipes (*Firemaking*, *Cooking*, *Smithing*) stay synced with their Gathering skills, and Cultivating's 7 seeds now feature parallel-plot unlock levels with `Lv` badges and lock checks.
+- **Smarter Jewelry Recommendations & Sidegrade Badges:** Balanced gear evaluation now properly values Gold, Drop Rate, XP, Double Loot, and unique jewelry effects. Crafting now labels cross-role swaps (DPS vs. Tank vs. Loot) as **`⇄ SIDEGRADE`** instead of flagging downgrades or sidegrades as upgrades.
+- **Fine-Grained 5% UI Scaling:** Updated Title Bar `−` / `+` buttons and Settings scale controls to exact **5% steps** (`85%–180%`), adding `−5%` / `+5%` steppers and clean 5%-aligned presets.
+- **Account-Wide Redeem Codes:** Added a *Redeem Code* panel in **Saves & Settings** for exclusive account-wide prestige packs that sync across all 5 save slots and carry over Rebirth.
+
+### Balance
+- **Heisting Gold Rebalance:** Trimmed Heisting gold payouts by ~55% and stopped Double Loot from multiplying Heisting gold (stolen items and chests still double as expected).
+- **Hunting Store & Slot Empowering Pacing:** Raised Hunting Store trophy costs (~2.5×), trimmed Hunting Trophy drops (~35%), and introduced Rebirth rank caps (**R0** caps Hunting Store at **Rank 2**, `+1` per Rebirth; **Slot Empowering** caps at **+3** on R0, `+2` per Rebirth up to `+10`) alongside higher empowering costs so permanent Rebirth-safe upgrades span multiple runs.
+- **Smoother Artisan XP Order:** Fixed 4 small XP/sec inversions (*Malachite Bar*, *Emerald Bow*, *Malachite Bastion Ring*, and *Void Crystal*) so every higher tier earns more XP/sec than the tier before it.
+- **Clean Obstacle & Blessing Unlocks:** Aligned Acrobatics Obstacles and Blessings vows to clean multiples of 5.
+
+### Fixes & Verification
+- **Auto-Equip Best Fixed Across Every Loot Path (Windows & Linux):** Wired Auto-Equip Best and Auto-Tool sweeps into Loot Box claims, manual Chest opens, Bounty Shop, Caravan Merchant, Quests, Tavern Bounties, Challenges, and Offline returns; fixed migrated/Linux saves defaulting Auto-Equip to OFF when the upgrade was already owned; and added Bank loadout status hints (`Manual Only (Flex)` pill on Set #4, slot locks, and Eternal/Pinnacle protection notes).
+- **Verification:** `140/140` unit & regression tests passing, `0` TypeScript errors, `0` WebGL renderer errors, clean Windows Portable `.exe` & Linux `x86_64 AppImage` builds.
+
+---
+
 ## [2.9.0-beta] — 2026-12-30
 
 > **Badges & Skill Level Milestones, Expanded Hero Studio, 12-Track Soundtrack, Unified Equip Best & Major QoL Overhaul:** Introduces 26 collectible Badges with Rebirth-safe Skill Level Milestones, glowing `NEW` title/badge highlights, 12 new hand-painted Hero Studio pieces plus Frames & Auras, a 12-track procedural soundtrack with Shuffle & top-bar track picker, a unified Equip Best engine, a Shop & Smart Auto-Fit UI overhaul, Crafting upgrade indicators, Forge `Refine All`, Fishing Rod tier parity, gradual progression unlocks, direct enemy drop deep-links, and style-aware Blessing Presets.

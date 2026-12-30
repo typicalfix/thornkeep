@@ -1262,15 +1262,23 @@ function pickAutoPlantSeedId(
   if (pref === 'none') return null;
   if (pref !== 'highest_xp') {
     const it = ITEMS[pref];
-    if (it && it.kind === 'seed' && it.cropType === plotType && getOwnedQty(state, pref) > 0) {
+    if (
+      it &&
+      it.kind === 'seed' &&
+      it.cropType === plotType &&
+      (state.skills.cultivating?.level ?? 1) >= (it.levelReq ?? 1) &&
+      getOwnedQty(state, pref) > 0
+    ) {
       return pref;
     }
     return null;
   }
   let bestId: string | null = null;
   let bestXp = -1;
+  const cultLv = state.skills.cultivating?.level ?? 1;
   for (const it of Object.values(ITEMS)) {
     if (it.kind !== 'seed' || it.cropType !== plotType) continue;
+    if (cultLv < (it.levelReq ?? 1)) continue;
     if (getOwnedQty(state, it.id) <= 0) continue;
     const xp = it.farmXp ?? 0;
     if (xp > bestXp) {
@@ -1380,7 +1388,12 @@ export function harvestPlotInternal(
   plot.elapsedMs = 0;
   plot.compostApplied = false;
 
-  if (replant && getOwnedQty(state, prevSeed) > 0 && consumeOwnedItem(state, prevSeed, 1, ev)) {
+  if (
+    replant &&
+    (state.skills.cultivating?.level ?? 1) >= (seed.levelReq ?? 1) &&
+    getOwnedQty(state, prevSeed) > 0 &&
+    consumeOwnedItem(state, prevSeed, 1, ev)
+  ) {
     plot.seedId = prevSeed;
     plot.plantedAt = Date.now();
     plot.growTimeMs = seed.growTimeMs ?? 60_000;
@@ -1674,7 +1687,7 @@ function runSingleStandardAction(
 
   if (skillId === 'thieving' && action.goldMin !== undefined && action.goldMax !== undefined) {
     const rawGold = action.goldMin + rng() * (action.goldMax - action.goldMin);
-    const goldGain = Math.max(1, Math.floor(rawGold * qtyMult * mods.goldMult));
+    const goldGain = Math.max(1, Math.floor(rawGold * mods.goldMult));
     state.gold += goldGain;
     state.totalGoldEarned += goldGain;
     ev.goldGained += goldGain;
@@ -1682,9 +1695,9 @@ function runSingleStandardAction(
   }
 
   if (skillId === 'hunting') {
-    const trophyChance = 0.25 + action.levelReq * 0.004;
+    const trophyChance = Math.min(0.45, (0.16 + action.levelReq * 0.0025) * mods.dropRateMult);
     if (rng() < trophyChance) {
-      const baseTrophies = action.levelReq >= 70 ? 2 : 1;
+      const baseTrophies = 1;
       const tQty =
         baseTrophies *
         (state.skills.hunting.level >= 100 ? 1.15 : 1) *

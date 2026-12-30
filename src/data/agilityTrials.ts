@@ -1,4 +1,5 @@
 import type { AgilityStance, ShrineBlessing } from '../types/game';
+import { applyDynamicAgilityTrialUnlocks } from '../engine/progressionCurve';
 
 export interface AgilityTrialDef {
   id: string;
@@ -32,7 +33,7 @@ export const AGILITY_TRIALS: AgilityTrialDef[] = [
     id: 'trial_catacombs',
     name: 'Catacomb Hurdles',
     description: 'Vault collapsing sarcophagi and dodge sweeping scythes.',
-    levelReq: 18,
+    levelReq: 15,
     baseIntervalMs: 2500,
     xpReward: 82,
     goldMin: 22,
@@ -139,6 +140,14 @@ export const STANCE_CONFIG: Record<
     desc: '70% base (35% at Lv 90) · +125% XP/Gold · 2.1× chests + Stones (16% HP trap)',
   },
 };
+
+export const LEGACY_AGILITY_TRIAL_LEVEL_REQS: Record<string, number> = Object.fromEntries(
+  AGILITY_TRIALS.map((t) => [t.id, t.levelReq]),
+);
+export const AGILITY_PROGRESSION_REPORT = applyDynamicAgilityTrialUnlocks(
+  AGILITY_TRIALS,
+  STANCE_CONFIG.balanced,
+);
 
 export const SHRINE_BLESSINGS: Array<Omit<ShrineBlessing, 'remainingMs'>> = [
   { id: 'gold', name: 'Midas Shrine', label: '+40% Gold', durationMs: 45_000, modifiers: { goldPct: 40 } },

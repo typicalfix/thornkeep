@@ -39,6 +39,16 @@ const thornkeepNative = {
       ok: boolean;
       error?: string;
     }>,
+  loadExclusives: () =>
+    ipcRenderer.invoke('thornkeep:load-exclusives') as Promise<{
+      ok: boolean;
+      ids: string[];
+    }>,
+  saveExclusives: (ids: string[]) =>
+    ipcRenderer.invoke('thornkeep:save-exclusives', ids) as Promise<{
+      ok: boolean;
+      error?: string;
+    }>,
   updateTrayStatus: (tooltip: string) =>
     ipcRenderer.invoke('thornkeep:update-tray-status', tooltip) as Promise<{
       ok: boolean;

@@ -2,6 +2,7 @@ import { ITEMS } from '../data/items';
 import { createInitialContracts } from '../data/contracts';
 import { createDefaultIncubatorSlots } from '../data/petSystems';
 import { getUnlockedBadges, HERO_BADGES_BY_ID } from '../data/badges';
+import { sanitizeExclusiveIds } from '../data/exclusiveCodes';
 import { getUnlockedTitles } from '../data/titles';
 import { getAlreadyUnlockedProgressionIds } from '../data/progressionUnlocks';
 import { DEFAULT_PAINTED_HERO_CONFIG } from '../data/paintedHero';
@@ -73,6 +74,8 @@ interface ThornkeepNativeBridge {
   loadSlot: (slot: number) => Promise<{ ok: boolean; data: string | null; recoveredFromBackup?: boolean; error?: string }>;
   listSlots: () => Promise<SaveSlotSummary[]>;
   deleteSlot: (slot: number) => Promise<{ ok: boolean; error?: string }>;
+  loadExclusives?: () => Promise<{ ok: boolean; ids: string[] }>;
+  saveExclusives?: (ids: string[]) => Promise<{ ok: boolean; error?: string }>;
   updateTrayStatus: (tooltip: string) => Promise<{ ok: boolean }>;
   setMinimizeToTray: (enabled: boolean) => Promise<{ ok: boolean }>;
   notifyNative: (title: string, body: string) => Promise<{ ok: boolean; error?: string }>;
@@ -160,6 +163,7 @@ export function createInitialState(slot = 1, characterName = 'Wanderer', gameMod
     pinnedBadgeIds: [],
     notifiedBadgeIds: [],
     unseenBadgeIds: [],
+    unlockedExclusiveIds: [],
     personalRecords: createDefaultPersonalRecords(),
     petDryCounts: {},
     saveSlot: slot,
@@ -483,8 +487,8 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
     bankPlaceholders: Array.isArray(parsed.bankPlaceholders) ? parsed.bankPlaceholders : [],
     bankPlaceholdersEnabled: parsed.bankPlaceholdersEnabled ?? false,
     slotEmpowerLevels: { ...(parsed.slotEmpowerLevels ?? {}) },
-    autoEquipBestGearEnabled: parsed.autoEquipBestGearEnabled ?? false,
-    autoEquipSkillingGearEnabled: parsed.autoEquipSkillingGearEnabled ?? false,
+    autoEquipBestGearEnabled: parsed.autoEquipBestGearEnabled ?? ((parsed.qolUpgrades?.qol_auto_equip_best ?? 0) >= 1),
+    autoEquipSkillingGearEnabled: parsed.autoEquipSkillingGearEnabled ?? ((parsed.qolUpgrades?.qol_auto_skilling_gear ?? 0) >= 1),
     autoQuickDashEnabled: parsed.autoQuickDashEnabled ?? false,
     autoRestockPotionEnabled: parsed.autoRestockPotionEnabled ?? false,
     emberforgedPityCounter: Math.max(0, Number(parsed.emberforgedPityCounter) || 0),
@@ -608,6 +612,7 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
       ? parsed.pinnedBadgeIds.filter((id) => typeof id === 'string' && Boolean(HERO_BADGES_BY_ID[id])).slice(0, 3)
       : [],
     unseenBadgeIds: Array.isArray(parsed.unseenBadgeIds) ? [...parsed.unseenBadgeIds] : [],
+    unlockedExclusiveIds: sanitizeExclusiveIds(parsed.unlockedExclusiveIds),
     petDryCounts: parsed.petDryCounts && typeof parsed.petDryCounts === 'object' ? { ...parsed.petDryCounts } : {},
     personalRecords: (() => {
       const def = createDefaultPersonalRecords();
@@ -981,4 +986,48 @@ export function importSaveString(b64: string, slot: number): GameState {
   const json = new TextDecoder().decode(bytes);
   const parsed = JSON.parse(json) as Partial<GameState>;
   return hydrateState(parsed, slot);
+}
+
+const ACCOUNT_EXCLUSIVES_LS_KEY = 'thornkeep_account_exclusives_v1';
+
+export async function loadAccountExclusives(): Promise<string[]> {
+  if (typeof window !== 'undefined' && window.thornkeepNative?.loadExclusives) {
+    try {
+      const res = await window.thornkeepNative.loadExclusives();
+      return sanitizeExclusiveIds(res?.ids);
+    } catch {
+      return [];
+    }
+  }
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(ACCOUNT_EXCLUSIVES_LS_KEY) : null;
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return sanitizeExclusiveIds(parsed);
+  } catch {
+    return [];
+  }
+}
+
+export async function saveAccountExclusives(ids: string[]): Promise<void> {
+  const clean = sanitizeExclusiveIds(ids);
+  if (typeof window !== 'undefined' && window.thornkeepNative?.saveExclusives) {
+    await window.thornkeepNative.saveExclusives(clean);
+    return;
+  }
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(ACCOUNT_EXCLUSIVES_LS_KEY, JSON.stringify(clean));
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function mergeAccountExclusivesIntoState(state: GameState, accountIds: string[]): boolean {
+  const merged = sanitizeExclusiveIds([...(state.unlockedExclusiveIds ?? []), ...accountIds]);
+  const prev = sanitizeExclusiveIds(state.unlockedExclusiveIds);
+  const changed = merged.length !== prev.length || merged.some((id) => !prev.includes(id));
+  state.unlockedExclusiveIds = merged;
+  return changed;
 }

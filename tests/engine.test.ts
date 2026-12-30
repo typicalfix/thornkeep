@@ -1,13 +1,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { EXCLUSIVE_PACKS, matchExclusiveCode, sha256Hex } from '../src/data/exclusiveCodes';
 import {
   detectNewBadgeUnlocks,
   getNextSkillMilestoneProgress,
   getPinnedBadges,
   getUnlockedBadges,
+  getVisibleBadges,
+  getVisiblePortraitFrames,
   HERO_BADGES,
   isPortraitFrameUnlocked,
+  PUBLIC_HERO_BADGES,
 } from '../src/data/badges';
 import { computeRefinePreview } from '../src/data/rebirthMechanics';
 import {
@@ -15,6 +19,8 @@ import {
   evaluateCraftUpgrade,
   findEnemyDropSources,
   getCraftableUpgradeSummary,
+  getJewelryRole,
+  getMaxSlotEmpowerRank,
   runAutoEquipBestSweep,
 } from '../src/engine/itemHelpers';
 import {
@@ -22,8 +28,16 @@ import {
   getShopUpgradeUnlockInfo,
   isFeatureUnlocked,
 } from '../src/data/progressionUnlocks';
-import { applyBlessingPresetToState } from '../src/data/supportSystems';
-import { ACTIONS, ACTIONS_BY_ID, findSourceSkillForItem, getActionsForSkill } from '../src/data/actions';
+import { AGILITY_TRIALS } from '../src/data/agilityTrials';
+import { AGILITY_OBSTACLES, applyBlessingPresetToState } from '../src/data/supportSystems';
+import { ACTION_PROGRESSION_REPORTS, ACTIONS, ACTIONS_BY_ID, findSourceSkillForItem, getActionsForSkill } from '../src/data/actions';
+import {
+  getMetaProgressionXpBonus,
+  getMetaProgressionXpMultiplier,
+  solveDynamicTierUnlocks,
+} from '../src/engine/progressionCurve';
+import { CULTIVATING_PROGRESSION_REPORT } from '../src/data/items';
+import { AGILITY_PROGRESSION_REPORT } from '../src/data/agilityTrials';
 import { computeEffectiveUiScale } from '../src/engine/uiScale';
 import { sortAndFilterShopUpgrades } from '../src/components/ShopView';
 import {
@@ -48,7 +62,7 @@ import {
 import { EARLY_GAME_STEPS } from '../src/data/guideSteps';
 import { canAwakenPet, EGG_PITY_THRESHOLD, MYSTERY_EGGS, rollEggHatch } from '../src/data/petSystems';
 import { GAME_MODES, getGameModeBadge } from '../src/data/gameModes';
-import { detectNewTitleUnlocks, getEquippedTitle, getUnlockedTitleMilestones, getUnlockedTitles, HERO_TITLES, TITLE_COLLECTION_MILESTONES } from '../src/data/titles';
+import { detectNewTitleUnlocks, getEquippedTitle, getUnlockedTitleMilestones, getUnlockedTitles, getVisibleHeroTitles, HERO_TITLES, PUBLIC_HERO_TITLES, TITLE_COLLECTION_MILESTONES } from '../src/data/titles';
 import { autoEquipBestTools, getEffectivePetChance, getFarmingPetBaseChance, harvestPlotInternal, rollPetDrop, tickIncubatorSlots } from '../src/engine/skillEngine';
 import { COMPANION_SKILL_INFO, formatCompanionSkillEffect, getBestiaryBonuses, getCompanionSkillPower, getDungeonFloorAffix, getPetBondInfo } from '../src/data/progressionSystems';
 import { HERO_PORTRAITS, resolveCombatHeroSprite, resolveHeroPortraitSrc } from '../src/components/CharacterCreator';
@@ -76,7 +90,7 @@ import { rollRandomEvent } from '../src/data/randomEvents';
 import * as creditsModule from '../src/data/credits';
 import { CREATOR_INFO, SPECIAL_THANKS, TECH_CREDITS } from '../src/data/credits';
 import { SKILL_WIKI_GUIDES } from '../src/data/skillWikiData';
-import { FACTION_MILESTONES, factionRankFromRep, getQuestProgress, getTreasuryOfferCost, isQuestAvailableForRebirth, MAX_FACTION_RANK, PETS, QUESTS, REBIRTH_MILESTONES, REBIRTH_TALENTS, rebirthTalentCost, ROYAL_TREASURY_OFFERS, SHOP_UPGRADES, SHOP_UPGRADES_BY_ID, upgradeCost } from '../src/data/realmSystems';
+import { FACTION_MILESTONES, factionRankFromRep, getMaxHuntingUpgradeRank, getQuestProgress, getTreasuryOfferCost, isQuestAvailableForRebirth, MAX_FACTION_RANK, PETS, QUESTS, REBIRTH_MILESTONES, REBIRTH_TALENTS, rebirthTalentCost, ROYAL_TREASURY_OFFERS, SHOP_UPGRADES, SHOP_UPGRADES_BY_ID, upgradeCost } from '../src/data/realmSystems';
 import { getMaxActivePrayers, PRAYERS, SLAYER_SHOP, SLAYER_TIERS, SOVEREIGN_SHOP } from '../src/data/supportSystems';
 import { THEMES } from '../src/data/themes';
 import { getActiveWorldEvent, WORLD_EVENTS } from '../src/data/realmSystems';
@@ -2326,7 +2340,7 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     expect(getActionsForSkill('hunting')).toHaveLength(9);
     expect(getActionsForSkill('thieving')).toHaveLength(13);
     expect(getActionsForSkill('alchemy')).toHaveLength(8);
-    expect(getActionsForSkill('firemaking').some((a) => a.id === 'fm_emberwood' && a.levelReq === 82)).toBe(true);
+    expect(getActionsForSkill('firemaking').some((a) => a.id === 'fm_emberwood' && a.levelReq === ACTIONS_BY_ID.wc_ashen.levelReq)).toBe(true);
 
     for (const cid of ['chest_wood', 'chest_crypt', 'chest_ashen', 'chest_void']) {
       const table = ITEMS[cid].chestTable!;
@@ -2417,9 +2431,9 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     expect(affix20!.name.length).toBeGreaterThan(0);
   });
 
-  it('keeps APP_VERSION in sync with package.json (2.9.0-beta)', () => {
+  it('keeps APP_VERSION in sync with package.json (2.10.0-beta)', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8')) as { version: string };
-    expect(APP_VERSION).toBe('2.9.0-beta');
+    expect(APP_VERSION).toBe('2.10.0-beta');
     expect(pkg.version).toBe(APP_VERSION);
   });
 
@@ -4919,7 +4933,7 @@ describe('Audit Wave 1-3 Regression Suite', () => {
   });
 
   it('tracks 26 curated Hero Titles, Personal Records, and persists them through Rebirth', () => {
-    expect(HERO_TITLES).toHaveLength(32);
+    expect(PUBLIC_HERO_TITLES).toHaveLength(32);
     const st = createInitialState(1, 'Hero', 'standard');
     expect(getUnlockedTitles(st)).toHaveLength(0);
 
@@ -5468,8 +5482,8 @@ describe('Audit Wave 1-3 Regression Suite', () => {
     expect(speedMods.eggHatchSpeedMult).toBeCloseTo(1.2, 2);
 
     // 3. Every Hero Title has a perkLabel + modifiers & active title + milestones affect modifiers
-    expect(HERO_TITLES.length).toBe(32);
-    for (const t of HERO_TITLES) {
+    expect(PUBLIC_HERO_TITLES.length).toBe(32);
+    for (const t of PUBLIC_HERO_TITLES) {
       expect(t.perkLabel.length).toBeGreaterThan(2);
       expect(Object.keys(t.modifiers).length).toBeGreaterThan(0);
     }
@@ -5615,7 +5629,7 @@ describe('Audit Wave 1-3 Regression Suite', () => {
     // 2. Crafting upgrade comparison & Sidebar summary
     const craftSt = createInitialState(1, 'CraftUp', 'standard');
     craftSt.skills.attack.level = 20;
-    craftSt.skills.smithing.level = 25;
+    craftSt.skills.smithing.level = ACTIONS_BY_ID.sm_iron_sword.levelReq;
     craftSt.equipmentSets[0].weapon = 'bronze_sword';
     craftSt.bank.bar_iron = 20;
     const ironEval = evaluateCraftUpgrade(craftSt, 'iron_sword');
@@ -6050,6 +6064,284 @@ describe('Audit Wave 1-3 Regression Suite', () => {
       expect(mRestored.settings.musicTrackId).toBe('throne');
       expect(MUSIC_TRACKS.some((t) => t.id === 'tavern' && t.pattern === 'waltz')).toBe(true);
       expect(MUSIC_TRACKS.some((t) => t.id === 'throne' && t.pattern === 'ostinato')).toBe(true);
+    } finally {
+      useGameStore.setState({ state: prevState });
+    }
+  });
+
+  it('supports secret hashed exclusive titles, badges, frames, Lord of the Nethics +50% XP, and account-wide sync', () => {
+    // 1. Synchronous SHA-256 matches NIST test vector & invalid code fails cleanly
+    expect(sha256Hex('abc')).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+    expect(matchExclusiveCode('INVALID-CODE-1234')).toBeNull();
+    expect(EXCLUSIVE_PACKS).toHaveLength(6);
+    expect(PUBLIC_HERO_TITLES).toHaveLength(32);
+    expect(PUBLIC_HERO_BADGES).toHaveLength(26);
+
+    // 2. Completely hidden on a fresh save
+    const fresh = createInitialState(1, 'FreshHero', 'standard');
+    expect(getVisibleHeroTitles(fresh).some((t) => t.exclusive)).toBe(false);
+    expect(getVisibleBadges(fresh).some((b) => b.exclusive)).toBe(false);
+    expect(getVisiblePortraitFrames(fresh).some((f) => f.exclusive)).toBe(false);
+    expect(HERO_TITLES.filter((t) => t.exclusive)).toHaveLength(6);
+
+    // 3. Unlocking excl_nethic_lord reveals Lord of the Nethics & grants +50% Global XP when equipped
+    const baseMods = computeModifiers(fresh);
+    const baseBd = computeStatBreakdown(fresh);
+    fresh.unlockedExclusiveIds = ['excl_nethic_lord'];
+    expect(getVisibleHeroTitles(fresh).some((t) => t.id === 'excl_nethic_lord')).toBe(true);
+    expect(getVisibleBadges(fresh).some((b) => b.id === 'badge_excl_nethic_lord')).toBe(true);
+    expect(getVisiblePortraitFrames(fresh).some((f) => f.id === 'nethic_crown')).toBe(true);
+    expect(getVisibleHeroTitles(fresh).filter((t) => t.exclusive)).toHaveLength(1);
+    fresh.activeTitleId = 'excl_nethic_lord';
+    const nethicMods = computeModifiers(fresh);
+    const nethicBd = computeStatBreakdown(fresh);
+    expect(nethicMods.rawStatSummary.xpRawPct - baseMods.rawStatSummary.xpRawPct).toBeCloseTo(50, 4);
+    expect(nethicMods.globalXpMult).toBeGreaterThan(baseMods.globalXpMult);
+    expect(nethicBd.totals.globalXpPct - baseBd.totals.globalXpPct).toBeCloseTo(50, 4);
+
+    // 4. Cosmetic exclusive (Keep Architect) grants 0% stat change
+    const arch = createInitialState(1, 'ArchHero', 'standard');
+    const archBase = computeModifiers(arch);
+    arch.unlockedExclusiveIds = ['excl_architect'];
+    arch.activeTitleId = 'excl_architect';
+    const archMods = computeModifiers(arch);
+    expect(archMods.globalXpMult).toBeCloseTo(archBase.globalXpMult, 6);
+    expect(archMods.goldMult).toBeCloseTo(archBase.goldMult, 6);
+    expect(archMods.damageMult('melee')).toBeCloseTo(archBase.damageMult('melee'), 6);
+    expect(getVisiblePortraitFrames(arch).some((f) => f.id === 'architect_ember')).toBe(true);
+
+    // 5. Public title milestones ignore exclusive titles
+    fresh.unlockedExclusiveIds = EXCLUSIVE_PACKS.map((p) => p.id);
+    expect(getUnlockedTitleMilestones(fresh)).toHaveLength(0);
+
+    // 6. Rebirth and save export/import preserve unlockedExclusiveIds
+    executeRebirth(fresh);
+    expect(fresh.unlockedExclusiveIds).toHaveLength(6);
+    const reimported = importSaveString(exportSaveString(fresh), 2);
+    expect(reimported.unlockedExclusiveIds).toHaveLength(6);
+  });
+
+  it('enforces multiples-of-5 skill unlocks, Heisting gold rebalance, Rebirth caps, Auto-Equip hydration & jewelry sidegrades', () => {
+    // 1. Dynamic progression unlocks on active skills/trials/seeds + multiples-of-5 on Obstacles/Prayers
+    for (const a of ACTIONS) {
+      expect(a.levelReq).toBeGreaterThanOrEqual(1);
+      expect(a.levelReq).toBeLessThanOrEqual(100);
+    }
+    for (const t of AGILITY_TRIALS) {
+      expect(t.levelReq).toBeGreaterThanOrEqual(1);
+      expect(t.levelReq).toBeLessThanOrEqual(100);
+    }
+    for (const o of AGILITY_OBSTACLES) {
+      expect(o.levelReq === 1 || o.levelReq % 5 === 0, `${o.id} has Lv ${o.levelReq}`).toBe(true);
+    }
+    for (const p of PRAYERS) {
+      expect(p.levelReq === 1 || p.levelReq % 5 === 0, `${p.id} has Lv ${p.levelReq}`).toBe(true);
+    }
+
+    // 2. Heisting gold nerf (~55% lower) & no Double Loot gold multiplication in skillEngine
+    expect(ACTIONS_BY_ID.th_drifter.goldMax).toBeLessThanOrEqual(10);
+    expect(ACTIONS_BY_ID.th_vault_crown.goldMax).toBeLessThanOrEqual(1700);
+    const skillEngineSrc = fs.readFileSync(path.resolve('src/engine/skillEngine.ts'), 'utf8');
+    expect(skillEngineSrc).toContain('Math.floor(rawGold * mods.goldMult)');
+    expect(skillEngineSrc).not.toContain('Math.floor(rawGold * qtyMult * mods.goldMult)');
+
+    // 3. Hunting Store & Slot Empowering Rebirth soft-caps and steeper costs
+    const huntDef = SHOP_UPGRADES_BY_ID.hunt_whistle;
+    expect(getMaxHuntingUpgradeRank(huntDef, 0)).toBe(2);
+    expect(getMaxHuntingUpgradeRank(huntDef, 1)).toBe(3);
+    expect(getMaxHuntingUpgradeRank(huntDef, 3)).toBe(5);
+    expect(upgradeCost(huntDef, 0)).toBeGreaterThanOrEqual(150);
+
+    expect(getMaxSlotEmpowerRank(0)).toBe(3);
+    expect(getMaxSlotEmpowerRank(1)).toBe(5);
+    expect(getMaxSlotEmpowerRank(4)).toBe(10);
+    expect(getSlotEmpowerCost(0).gold).toBeGreaterThanOrEqual(45_000);
+    expect(getSlotEmpowerCost(3).crystals).toBeGreaterThan(0);
+
+    // 4. saveManager preserves autoEquipBestGearEnabled=true if qol_auto_equip_best owned and boolean omitted
+    const sAuto = createInitialState(1, 'AutoHero', 'standard');
+    sAuto.qolUpgrades.qol_auto_equip_best = 1;
+    const rawJson = JSON.parse(Buffer.from(exportSaveString(sAuto), 'base64').toString('utf8'));
+    delete rawJson.autoEquipBestGearEnabled;
+    const rehydrated = importSaveString(Buffer.from(JSON.stringify(rawJson), 'utf8').toString('base64'), 2);
+    expect(rehydrated.autoEquipBestGearEnabled).toBe(true);
+
+    // 5. Jewelry scoring & sidegrade detection
+    const jState = createInitialState(1, 'JewelHero', 'standard');
+    jState.skills.crafting.level = 99;
+    jState.skills.attack.level = 99;
+    jState.skills.defence.level = 99;
+    const lootScore = scoreItemPower('emerald_ring', 'melee', 0, 'balanced');
+    expect(lootScore).toBeGreaterThan(0);
+    expect(getJewelryRole(ITEMS.emerald_ring)).toBe('loot');
+    expect(getJewelryRole(ITEMS.ring_adamant_guard)).toBe('tank');
+    expect(getJewelryRole(ITEMS.ruby_ring)).toBe('dps');
+
+    // Wearing a Tank ring and evaluating a DPS ring of similar power -> Sidegrade, not Upgrade
+    jState.equipmentSets[0].ring = 'ring_adamant_guard';
+    jState.equipmentSets[0].ring2 = 'ring_adamant_guard';
+    const sideEval = evaluateCraftUpgrade(jState, 'ruby_ring');
+    expect(sideEval.isUpgrade).toBe(false);
+    expect(sideEval.isSidegrade).toBe(true);
+
+    // Wearing starter Copper Signets and evaluating endgame Celestial Signet -> clear Upgrade
+    jState.equipmentSets[0].ring = 'ring_copper_band';
+    jState.equipmentSets[0].ring2 = 'ring_copper_band';
+    const upEval = evaluateCraftUpgrade(jState, 'ring_celestial_halo');
+    expect(upEval.isUpgrade).toBe(true);
+    expect(upEval.isSidegrade).toBe(false);
+
+    // 6. Store enforcement: Rebirth caps on empowerEquipmentSlot & buyShopUpgrade + lootAllFromBox auto-equip
+    const prevState = useGameStore.getState().state;
+    try {
+      // Slot empowering capped at +3 on R0, allowed up to +4 on R1
+      const empSt = createInitialState(1, 'EmpHero', 'standard');
+      empSt.qolUpgrades.qol_slot_empower = 1;
+      empSt.rebirthCount = 0;
+      empSt.gold = 10_000_000;
+      empSt.bank.mat_refine_stone = 500;
+      empSt.bank.mat_void_crystal = 50;
+      empSt.slotEmpowerLevels = { weapon: 3 };
+      useGameStore.setState({ state: empSt });
+      useGameStore.getState().empowerEquipmentSlot('weapon');
+      expect(useGameStore.getState().state.slotEmpowerLevels?.weapon).toBe(3);
+
+      const empStR1 = structuredClone(useGameStore.getState().state);
+      empStR1.rebirthCount = 1;
+      useGameStore.setState({ state: empStR1 });
+      useGameStore.getState().empowerEquipmentSlot('weapon');
+      expect(useGameStore.getState().state.slotEmpowerLevels?.weapon).toBe(4);
+
+      // Hunting store capped at Rank 2 on R0, allowed Rank 3 on R1
+      const hSt = createInitialState(1, 'HuntHero', 'standard');
+      hSt.rebirthCount = 0;
+      hSt.huntingTrophies = 50_000;
+      hSt.huntingUpgrades.hunt_whistle = 2;
+      useGameStore.setState({ state: hSt });
+      useGameStore.getState().buyShopUpgrade('hunt_whistle');
+      expect(useGameStore.getState().state.huntingUpgrades.hunt_whistle).toBe(2);
+
+      const hStR1 = structuredClone(useGameStore.getState().state);
+      hStR1.rebirthCount = 1;
+      useGameStore.setState({ state: hStR1 });
+      useGameStore.getState().buyShopUpgrade('hunt_whistle');
+      expect(useGameStore.getState().state.huntingUpgrades.hunt_whistle).toBe(3);
+
+      // lootAllFromBox triggers Auto-Equip Best on wearable weapon drop
+      const lootSt = createInitialState(1, 'LootHero', 'standard');
+      lootSt.qolUpgrades.qol_auto_equip_best = 1;
+      lootSt.autoEquipBestGearEnabled = true;
+      lootSt.skills.attack.level = 50;
+      lootSt.equipmentSets[0].weapon = 'bronze_sword';
+      lootSt.lootBox = { adamant_sword: 1 };
+      useGameStore.setState({ state: lootSt });
+      useGameStore.getState().lootAllFromBox('bank');
+      expect(useGameStore.getState().state.equipmentSets[0].weapon).toBe('adamant_sword');
+    } finally {
+      useGameStore.setState({ state: prevState });
+    }
+  });
+
+  it('computes dynamic reversed-curve tier unlocks with equal real-world time, seeded displacement, paired sync & Cultivating seed locks', () => {
+    // 1. Exact piecewise meta-XP multiplier curve (solver-only)
+    expect(getMetaProgressionXpBonus(1)).toBeCloseTo(0, 6);
+    expect(getMetaProgressionXpMultiplier(1)).toBeCloseTo(1.0, 6);
+    expect(getMetaProgressionXpMultiplier(43)).toBeCloseTo(1.5, 6);
+    expect(getMetaProgressionXpBonus(85)).toBeCloseTo(1.0, 6);
+    expect(getMetaProgressionXpMultiplier(85)).toBeCloseTo(2.0, 6);
+    expect(getMetaProgressionXpMultiplier(100)).toBeCloseTo(3.0, 6);
+
+    // 2. All standalone solved tracks have reversed gaps, strict monotonicity, bounds, and low base time CV
+    const standaloneReports = [
+      ACTION_PROGRESSION_REPORTS.woodcutting,
+      ACTION_PROGRESSION_REPORTS.mining,
+      ACTION_PROGRESSION_REPORTS.fishing,
+      ACTION_PROGRESSION_REPORTS.hunting,
+      ACTION_PROGRESSION_REPORTS.thieving,
+      ACTION_PROGRESSION_REPORTS.alchemy,
+      ACTION_PROGRESSION_REPORTS.salvaging,
+      ACTION_PROGRESSION_REPORTS['fletching:Bows'],
+      ACTION_PROGRESSION_REPORTS['fletching:Tools'],
+      ACTION_PROGRESSION_REPORTS['crafting:Jewelry'],
+      ACTION_PROGRESSION_REPORTS['crafting:Staves'],
+      ACTION_PROGRESSION_REPORTS['crafting:Ranged Sets'],
+      ACTION_PROGRESSION_REPORTS['crafting:Magic Sets'],
+      AGILITY_PROGRESSION_REPORT,
+      CULTIVATING_PROGRESSION_REPORT,
+    ];
+    for (const rep of standaloneReports) {
+      expect(rep, 'report exists').toBeDefined();
+      expect(rep.tiers[0].randomizedUnlockLevel).toBe(1);
+      for (let i = 1; i < rep.tiers.length; i++) {
+        expect(rep.tiers[i].baseUnlockLevel).toBeGreaterThan(rep.tiers[i - 1].baseUnlockLevel);
+        expect(rep.tiers[i].randomizedUnlockLevel).toBeGreaterThan(rep.tiers[i - 1].randomizedUnlockLevel);
+        expect(rep.tiers[i].randomizedUnlockLevel).toBeLessThanOrEqual(100);
+      }
+      if (rep.tiers.length >= 4) {
+        const firstGap = rep.tiers[1].baseUnlockLevel - rep.tiers[0].baseUnlockLevel;
+        const lastGap = rep.tiers[rep.tiers.length - 1].baseUnlockLevel - rep.tiers[rep.tiers.length - 2].baseUnlockLevel;
+        expect(firstGap, `${rep.skillId}:${rep.trackId} reversed curve`).toBeGreaterThan(lastGap);
+      }
+      const cv = rep.baseMeanSec > 0 ? rep.baseStdDevSec / rep.baseMeanSec : 0;
+      expect(cv, `${rep.skillId}:${rep.trackId} equal-time CV`).toBeLessThan(0.2);
+    }
+
+    // 3. Paired Artisan skills mirror their Gathering skill dynamically
+    expect(ACTIONS_BY_ID.fm_oak.levelReq).toBe(ACTIONS_BY_ID.wc_oak.levelReq);
+    expect(ACTIONS_BY_ID.fm_emberwood.levelReq).toBe(ACTIONS_BY_ID.wc_ashen.levelReq);
+    expect(ACTIONS_BY_ID.fm_void.levelReq).toBe(ACTIONS_BY_ID.wc_void.levelReq);
+    expect(ACTIONS_BY_ID.ck_minnow.levelReq).toBe(ACTIONS_BY_ID.fish_minnow.levelReq);
+    expect(ACTIONS_BY_ID.ck_leviathan.levelReq).toBe(ACTIONS_BY_ID.fish_leviathan.levelReq);
+    expect(ACTIONS_BY_ID.sm_bar_iron.levelReq).toBe(ACTIONS_BY_ID.min_iron.levelReq);
+    expect(ACTIONS_BY_ID.sm_iron_sword.levelReq).toBe(ACTIONS_BY_ID.sm_bar_iron.levelReq);
+    expect(ACTIONS_BY_ID.sm_celestial_body.levelReq).toBe(ACTIONS_BY_ID.min_celestial.levelReq);
+
+    // 4. Determinism & automatic recalculation for N = 1, 2, 5, 20 and adding/removing tiers
+    const make = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({
+        id: `t_${i}`,
+        label: `Tier ${i + 1}`,
+        xpPerAction: Math.round(25 * Math.pow(1.45, i)),
+        durationMs: 1800 + i * 100,
+      }));
+    const r1 = solveDynamicTierUnlocks(make(1), { skillId: 'test_dyn' });
+    expect(r1.tiers.map((t) => t.randomizedUnlockLevel)).toEqual([1]);
+    const r2 = solveDynamicTierUnlocks(make(2), { skillId: 'test_dyn' });
+    expect(r2.tiers[0].randomizedUnlockLevel).toBe(1);
+    expect(r2.tiers[1].randomizedUnlockLevel).toBeGreaterThan(50);
+    const r5a = solveDynamicTierUnlocks(make(5), { skillId: 'test_dyn' });
+    const r5b = solveDynamicTierUnlocks(make(5), { skillId: 'test_dyn' });
+    expect(r5a.seed).toBe(r5b.seed);
+    expect(r5a.tiers.map((t) => t.randomizedUnlockLevel)).toEqual(r5b.tiers.map((t) => t.randomizedUnlockLevel));
+    const r20 = solveDynamicTierUnlocks(make(20), { skillId: 'test_dyn' });
+    expect(r20.tierCount).toBe(20);
+    expect(r20.tiers[19].baseUnlockLevel).toBeLessThan(100);
+    expect(r20.baseStdDevSec / r20.baseMeanSec).toBeLessThan(0.2);
+
+    // Adding a tier shifts seed and lowers average time per unlock
+    const r6 = solveDynamicTierUnlocks(make(6), { skillId: 'test_dyn' });
+    expect(r6.seed).not.toBe(r5a.seed);
+    expect(r6.baseMeanSec).toBeLessThan(r5a.baseMeanSec);
+
+    // 5. Cultivating seed levelReq enforcement in plantSeed
+    expect(ITEMS.seed_turnip.levelReq).toBe(1);
+    expect((ITEMS.seed_spirit.levelReq ?? 1)).toBeGreaterThan(ITEMS.seed_turnip.levelReq ?? 1);
+    const prevState = useGameStore.getState().state;
+    try {
+      const cSt = createInitialState(1, 'FarmHero', 'standard');
+      cSt.skills.cultivating.level = 1;
+      cSt.cultivatingPlots[4].unlocked = true; // spirit plot
+      cSt.bank.seed_spirit = 3;
+      useGameStore.setState({ state: cSt });
+      useGameStore.getState().plantSeed(cSt.cultivatingPlots[4].id, 'seed_spirit', false);
+      expect(useGameStore.getState().state.cultivatingPlots[4].seedId).toBeNull();
+      expect(useGameStore.getState().state.bank.seed_spirit).toBe(3);
+
+      const cStHi = structuredClone(useGameStore.getState().state);
+      cStHi.skills.cultivating.level = ITEMS.seed_spirit.levelReq ?? 99;
+      useGameStore.setState({ state: cStHi });
+      useGameStore.getState().plantSeed(cStHi.cultivatingPlots[4].id, 'seed_spirit', false);
+      expect(useGameStore.getState().state.cultivatingPlots[4].seedId).toBe('seed_spirit');
     } finally {
       useGameStore.setState({ state: prevState });
     }

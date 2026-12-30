@@ -1,6 +1,6 @@
 import type { GameState, ModifierBundle, SkillId } from '../types/game';
 
-export type TitleCategory = 'combat' | 'skilling' | 'rebirth' | 'collection' | 'wealth' | 'modes';
+export type TitleCategory = 'combat' | 'skilling' | 'rebirth' | 'collection' | 'wealth' | 'modes' | 'exclusive';
 
 export interface HeroTitleDef {
   id: string;
@@ -10,6 +10,8 @@ export interface HeroTitleDef {
   requirement: string;
   perkLabel: string;
   modifiers: ModifierBundle;
+  exclusive?: boolean;
+  shimmer?: boolean;
   check: (state: GameState) => boolean;
 }
 
@@ -412,7 +414,83 @@ export const HERO_TITLES: HeroTitleDef[] = [
     modifiers: { goldPct: 6, thievingSuccessPct: 6 },
     check: (s) => (s.personalRecords?.merchantTradesCompleted ?? 0) >= 5,
   },
+
+  // Exclusive Secret-Code Prestige Titles (hidden until unlocked; excluded from public 32/32 counts)
+  {
+    id: 'excl_architect',
+    label: 'Keep Architect',
+    category: 'exclusive',
+    color: '#ffd76b',
+    requirement: 'Exclusive Redeem Code',
+    perkLabel: 'Cosmetic Prestige · Exclusive',
+    modifiers: {},
+    exclusive: true,
+    shimmer: true,
+    check: (s) => Boolean(s.unlockedExclusiveIds?.includes('excl_architect')),
+  },
+  {
+    id: 'excl_nethic_lord',
+    label: 'Lord of the Nethics',
+    category: 'exclusive',
+    color: '#d28cff',
+    requirement: 'Exclusive Redeem Code',
+    perkLabel: '+50% Global XP across all skills & combat',
+    modifiers: { globalXpPct: 50 },
+    exclusive: true,
+    shimmer: true,
+    check: (s) => Boolean(s.unlockedExclusiveIds?.includes('excl_nethic_lord')),
+  },
+  {
+    id: 'excl_vanguard',
+    label: 'Ember Vanguard',
+    category: 'exclusive',
+    color: '#ff8b6b',
+    requirement: 'Exclusive Redeem Code',
+    perkLabel: 'Cosmetic Prestige · Exclusive',
+    modifiers: {},
+    exclusive: true,
+    shimmer: true,
+    check: (s) => Boolean(s.unlockedExclusiveIds?.includes('excl_vanguard')),
+  },
+  {
+    id: 'excl_founder',
+    label: 'Beta Founder',
+    category: 'exclusive',
+    color: '#7cf6ff',
+    requirement: 'Exclusive Redeem Code',
+    perkLabel: 'Cosmetic Prestige · Exclusive',
+    modifiers: {},
+    exclusive: true,
+    shimmer: true,
+    check: (s) => Boolean(s.unlockedExclusiveIds?.includes('excl_founder')),
+  },
+  {
+    id: 'excl_patron',
+    label: 'Sovereign Patron',
+    category: 'exclusive',
+    color: '#f5cf78',
+    requirement: 'Exclusive Redeem Code',
+    perkLabel: 'Cosmetic Prestige · Exclusive',
+    modifiers: {},
+    exclusive: true,
+    shimmer: true,
+    check: (s) => Boolean(s.unlockedExclusiveIds?.includes('excl_patron')),
+  },
+  {
+    id: 'excl_herald',
+    label: 'Herald of Embers',
+    category: 'exclusive',
+    color: '#ff8cd4',
+    requirement: 'Exclusive Redeem Code',
+    perkLabel: 'Cosmetic Prestige · Exclusive',
+    modifiers: {},
+    exclusive: true,
+    shimmer: true,
+    check: (s) => Boolean(s.unlockedExclusiveIds?.includes('excl_herald')),
+  },
 ];
+
+export const PUBLIC_HERO_TITLES: HeroTitleDef[] = HERO_TITLES.filter((t) => !t.exclusive);
 
 export const HERO_TITLES_BY_ID: Record<string, HeroTitleDef> = Object.fromEntries(
   HERO_TITLES.map((t) => [t.id, t]),
@@ -430,8 +508,16 @@ export function getUnlockedTitles(state: GameState): HeroTitleDef[] {
   return HERO_TITLES.filter((t) => isTitleUnlocked(state, t));
 }
 
+export function getUnlockedPublicTitles(state: GameState): HeroTitleDef[] {
+  return PUBLIC_HERO_TITLES.filter((t) => isTitleUnlocked(state, t));
+}
+
+export function getVisibleHeroTitles(state: GameState): HeroTitleDef[] {
+  return HERO_TITLES.filter((t) => !t.exclusive || isTitleUnlocked(state, t));
+}
+
 export function getUnlockedTitleMilestones(state: GameState): TitleMilestoneDef[] {
-  const count = getUnlockedTitles(state).length;
+  const count = getUnlockedPublicTitles(state).length;
   return TITLE_COLLECTION_MILESTONES.filter((m) => count >= m.count);
 }
 
@@ -446,7 +532,7 @@ export function detectNewTitleUnlocks(state: GameState): HeroTitleDef[] {
   if (!Array.isArray(state.notifiedTitleIds)) state.notifiedTitleIds = [];
   if (!Array.isArray(state.unseenTitleIds)) state.unseenTitleIds = [];
   const newlyUnlocked: HeroTitleDef[] = [];
-  for (const t of HERO_TITLES) {
+  for (const t of PUBLIC_HERO_TITLES) {
     if (!state.notifiedTitleIds.includes(t.id) && isTitleUnlocked(state, t)) {
       state.notifiedTitleIds.push(t.id);
       if (!state.unseenTitleIds.includes(t.id)) state.unseenTitleIds.push(t.id);
@@ -464,4 +550,5 @@ export const TITLE_CATEGORIES: Array<{ id: 'all' | TitleCategory; label: string 
   { id: 'collection', label: 'Collection' },
   { id: 'wealth', label: 'Wealth' },
   { id: 'modes', label: 'Modes' },
+  { id: 'exclusive', label: 'Exclusive' },
 ];

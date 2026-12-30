@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Clock, ShoppingBag, SlidersHorizontal, Star } from 'lucide-react';
 import { ARTISAN_THREAD_EXCHANGE_COST, SKILLING_PIECE_IDS } from '../data/luckyDropTable';
 import { ITEMS } from '../data/items';
-import { getTreasuryOfferCost, ROYAL_TREASURY_OFFERS, SHOP_UPGRADES, upgradeCost } from '../data/realmSystems';
+import { getMaxHuntingUpgradeRank, getTreasuryOfferCost, ROYAL_TREASURY_OFFERS, SHOP_UPGRADES, upgradeCost } from '../data/realmSystems';
 import { getShopUpgradeUnlockInfo } from '../data/progressionUnlocks';
 import { getMerchantDealPurchased, getMerchantDeals, getMerchantWindow } from '../data/tavernSystems';
 import { formatDuration, formatNumber } from '../data/xp';
@@ -424,6 +424,7 @@ export const ShopView: React.FC = () => {
               <h3 style={{ margin: '0 0 12px', color: '#c4a4fa' }}>Hunting Store (Trophies — Rebirth-Safe)</h3>
               <p style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 0 }}>
                 Train the <strong>Hunting</strong> skill to earn Trophies for permanent account-wide relics.
+                {' '}Current Rebirth cap: <strong>Rank {2 + Math.max(0, state.rebirthCount)}</strong> (+1 rank per Rebirth).
               </p>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 {huntingProcessed.items.length === 0 ? (
@@ -434,6 +435,8 @@ export const ShopView: React.FC = () => {
                   huntingProcessed.items.map((u) => {
                     const cur = state.huntingUpgrades[u.id] ?? 0;
                     const maxed = cur >= u.maxLevel;
+                    const maxAllowed = getMaxHuntingUpgradeRank(u, state.rebirthCount);
+                    const rebirthCapped = !maxed && cur >= maxAllowed;
                     const cost = upgradeCost(u, cur);
                     return (
                       <div key={u.id} className="card rarity-epic" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
@@ -441,6 +444,11 @@ export const ShopView: React.FC = () => {
                           <div style={{ fontWeight: 700, fontSize: 14.5 }}>
                             {u.name} <span className="tabular" style={{ color: '#c4a4fa', fontSize: 13 }}>({cur}/{u.maxLevel})</span>
                             {maxed && <span className="badge badge-safe" style={{ fontSize: 10, marginLeft: 6 }}>✓ MAXED</span>}
+                            {rebirthCapped && (
+                              <span className="badge badge-gold" style={{ fontSize: 10, marginLeft: 6 }}>
+                                🔒 Rebirth {state.rebirthCount + 1} for Rank {Math.min(u.maxLevel, maxAllowed + 1)}
+                              </span>
+                            )}
                           </div>
                           <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>{u.description}</div>
                           <div style={{ fontSize: 13, color: 'var(--gold-bright)', marginTop: 2 }}>{u.effectLabel}</div>
@@ -459,10 +467,10 @@ export const ShopView: React.FC = () => {
                           <button
                             type="button"
                             className="btn btn-sm btn-violet"
-                            disabled={maxed || state.huntingTrophies < cost}
+                            disabled={maxed || rebirthCapped || state.huntingTrophies < cost}
                             onClick={() => buyShopUpgrade(u.id)}
                           >
-                            {maxed ? 'MAXED' : `${cost} Trophies`}
+                            {maxed ? 'MAXED' : rebirthCapped ? `Needs R${state.rebirthCount + 1}` : `${cost} Trophies`}
                           </button>
                         </div>
                       </div>
