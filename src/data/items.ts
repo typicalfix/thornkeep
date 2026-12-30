@@ -748,7 +748,7 @@ const ITEM_LIST: ItemDef[] = [
       { itemId: 'tool_pick_iron', min: 1, max: 1, weight: 4 },
       { itemId: 'ruby_ring', min: 1, max: 1, weight: 3 },
       { itemId: 'ring_greedy_goblin', min: 1, max: 1, weight: 3 },
-      { itemId: 'egg_verdant', min: 1, max: 1, weight: 3 },
+      { itemId: 'egg_verdant', min: 1, max: 1, weight: 1 },
     ],
   },
   {
@@ -794,7 +794,7 @@ const ITEM_LIST: ItemDef[] = [
       { itemId: 'emerald_ring', min: 1, max: 1, weight: 4 },
       { itemId: 'tool_pick_steel', min: 1, max: 1, weight: 3 },
       { itemId: 'shadow_ring', min: 1, max: 1, weight: 3 },
-      { itemId: 'egg_verdant', min: 1, max: 1, weight: 4 },
+      { itemId: 'egg_verdant', min: 1, max: 1, weight: 1 },
     ],
   },
   {
@@ -838,7 +838,7 @@ const ITEM_LIST: ItemDef[] = [
       { itemId: 'sk_hunt_legs', min: 1, max: 1, weight: 1.8 },
       { itemId: 'sk_hunt_offhand', min: 1, max: 1, weight: 1.2 },
       { itemId: 'tool_pick_runite', min: 1, max: 1, weight: 3 },
-      { itemId: 'egg_ember', min: 1, max: 1, weight: 4 },
+      { itemId: 'egg_ember', min: 1, max: 1, weight: 1 },
     ],
   },
   {
@@ -864,7 +864,7 @@ const ITEM_LIST: ItemDef[] = [
       { itemId: 'obsidian_shield', min: 1, max: 1, weight: 3 },
       { itemId: 'void_helm', min: 1, max: 1, weight: 3 },
       { itemId: 'void_amulet', min: 1, max: 1, weight: 3 },
-      { itemId: 'egg_astral', min: 1, max: 1, weight: 4 },
+      { itemId: 'egg_astral', min: 1, max: 1, weight: 1 },
       { itemId: 'void_greatsword', min: 1, max: 1, weight: 2 },
       { itemId: 'void_bow', min: 1, max: 1, weight: 2 },
       { itemId: 'emberwood_bow', min: 1, max: 1, weight: 2.5 },

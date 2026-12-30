@@ -1,4 +1,4 @@
-import type { GameState, SkillId } from '../types/game';
+import type { GameState, ModifierBundle, SkillId } from '../types/game';
 
 export type TitleCategory = 'combat' | 'skilling' | 'rebirth' | 'collection' | 'wealth' | 'modes';
 
@@ -8,8 +8,42 @@ export interface HeroTitleDef {
   category: TitleCategory;
   color: string;
   requirement: string;
+  perkLabel: string;
+  modifiers: ModifierBundle;
   check: (state: GameState) => boolean;
 }
+
+export interface TitleMilestoneDef {
+  count: number;
+  label: string;
+  modifiers: ModifierBundle;
+}
+
+export const TITLE_COLLECTION_MILESTONES: TitleMilestoneDef[] = [
+  {
+    count: 5,
+    label: '+2% Global XP & +3% Gold',
+    modifiers: { globalXpPct: 2, goldPct: 3 },
+  },
+  {
+    count: 12,
+    label: '+3% Drop Rate & +3% Masterwork',
+    modifiers: {
+      dropRatePct: 3,
+      skillMasterworkPct: { firemaking: 3, smithing: 3, cooking: 3, fletching: 3, crafting: 3, alchemy: 3, salvaging: 3 },
+    },
+  },
+  {
+    count: 20,
+    label: '+3% All DMG & +4% Pet Chance',
+    modifiers: { damagePct: 3, petChancePct: 4 },
+  },
+  {
+    count: 28,
+    label: '+4% Global XP, +4% Gold & +4% Boss DMG',
+    modifiers: { globalXpPct: 4, goldPct: 4, bossDamagePct: 4 },
+  },
+];
 
 const ARTISAN_SKILLS: SkillId[] = ['firemaking', 'smithing', 'cooking', 'fletching', 'crafting', 'alchemy', 'salvaging'];
 const COMBAT_SKILLS: SkillId[] = ['attack', 'strength', 'defence', 'ranged', 'magic', 'hitpoints'];
@@ -44,6 +78,8 @@ export const HERO_TITLES: HeroTitleDef[] = [
     category: 'combat',
     color: '#7ed99b',
     requirement: 'Slay 100 monsters',
+    perkLabel: '+3% All DMG & +3% Gold',
+    modifiers: { damagePct: 3, goldPct: 3 },
     check: (s) => (s.totalKills ?? 0) >= 100,
   },
   {
@@ -52,6 +88,8 @@ export const HERO_TITLES: HeroTitleDef[] = [
     category: 'combat',
     color: '#f2c86b',
     requirement: 'Defeat any World Boss',
+    perkLabel: '+4% Boss DMG',
+    modifiers: { bossDamagePct: 4 },
     check: (s) => totalBossKills(s) >= 1,
   },
   {
@@ -60,6 +98,8 @@ export const HERO_TITLES: HeroTitleDef[] = [
     category: 'combat',
     color: '#ff9966',
     requirement: 'Defeat 6 distinct World Bosses',
+    perkLabel: '+5% Boss DMG & +3% Crit',
+    modifiers: { bossDamagePct: 5, critChancePct: 3 },
     check: (s) => bossDistinctKills(s) >= 6,
   },
   {
@@ -68,6 +108,8 @@ export const HERO_TITLES: HeroTitleDef[] = [
     category: 'combat',
     color: '#ff6e9c',
     requirement: 'Defeat any Pinnacle Sovereign Boss',
+    perkLabel: '+6% Boss DMG & +5% Drop Rate',
+    modifiers: { bossDamagePct: 6, dropRatePct: 5 },
     check: (s) => hasAnyPinnacleKill(s),
   },
   {
@@ -76,6 +118,8 @@ export const HERO_TITLES: HeroTitleDef[] = [
     category: 'combat',
     color: '#ff5e5e',
     requirement: 'Reach a 500 Kill Streak',
+    perkLabel: '+4% ASPD & +1.5% Lifesteal',
+    modifiers: { attackSpeedPct: 4, lifestealPct: 1.5 },
     check: (s) => Math.max(s.bestKillStreak ?? 0, s.personalRecords?.longestKillStreak ?? 0) >= 500,
   },
 
@@ -86,6 +130,8 @@ export const HERO_TITLES: HeroTitleDef[] = [
     category: 'skilling',
     color: '#7cc2f5',
     requirement: 'Reach Level 100 in any skill',
+    perkLabel: '+4% Global XP',
+    modifiers: { globalXpPct: 4 },
     check: (s) => Object.values(s.skills).some((sk) => (sk?.level ?? 1) >= 100),
   },
   {
@@ -94,6 +140,10 @@ export const HERO_TITLES: HeroTitleDef[] = [
     category: 'skilling',
     color: '#f0b865',
     requirement: 'Reach Level 100 in 3 Artisan skills',
+    perkLabel: '+5% Masterwork Chance',
+    modifiers: {
+      skillMasterworkPct: { firemaking: 5, smithing: 5, cooking: 5, fletching: 5, crafting: 5, alchemy: 5, salvaging: 5 },
+    },
     check: (s) => ARTISAN_SKILLS.filter((id) => (s.skills[id]?.level ?? 1) >= 100).length >= 3,
   },
   {
@@ -102,6 +152,8 @@ export const HERO_TITLES: HeroTitleDef[] = [
     category: 'skilling',
     color: '#e87878',
     requirement: 'Reach Level 100 in all 6 core combat stats',
+    perkLabel: '+4% All DMG & +3% DR',
+    modifiers: { damagePct: 4, damageReductionPct: 3 },
     check: (s) => COMBAT_SKILLS.every((id) => (s.skills[id]?.level ?? 1) >= 100),
   },
   {
@@ -110,6 +162,8 @@ export const HERO_TITLES: HeroTitleDef[] = [
     category: 'skilling',
     color: '#b695ff',
     requirement: 'Reach 2,200 Total Level',
+    perkLabel: '+5% Global XP & +4% All Action Speed',
+    modifiers: { globalXpPct: 5, intervalReductionPct: 4 },
     check: (s) => totalLevelOf(s) >= 2200,
   },
 
@@ -120,6 +174,8 @@ export const HERO_TITLES: HeroTitleDef[] = [
     category: 'rebirth',
     color: '#ff944d',
     requirement: 'Complete Rebirth 1',
+    perkLabel: '+5% Global XP & +3% DMG',
+    modifiers: { globalXpPct: 5, damagePct: 3 },
     check: (s) => (s.rebirthCount ?? 0) >= 1,
   },
   {
@@ -128,6 +184,8 @@ export const HERO_TITLES: HeroTitleDef[] = [
     category: 'rebirth',
     color: '#63d8ff',
     requirement: 'Complete Rebirth 5',
+    perkLabel: '+4% DR & +5% Drop Rate',
+    modifiers: { damageReductionPct: 4, dropRatePct: 5 },
     check: (s) => (s.rebirthCount ?? 0) >= 5,
   },
   {
@@ -136,6 +194,8 @@ export const HERO_TITLES: HeroTitleDef[] = [
     category: 'rebirth',
     color: '#ffd670',
     requirement: 'Complete Rebirth 10',
+    perkLabel: '+6% Global XP, +6% Gold & +4% Boss DMG',
+    modifiers: { globalXpPct: 6, goldPct: 6, bossDamagePct: 4 },
     check: (s) => (s.rebirthCount ?? 0) >= 10,
   },
   {
@@ -144,16 +204,20 @@ export const HERO_TITLES: HeroTitleDef[] = [
     category: 'rebirth',
     color: '#a88bff',
     requirement: 'Reach Floor 50 in any Endless Dungeon',
+    perkLabel: '+5% Drop Rate & +5% Double Loot',
+    modifiers: { dropRatePct: 5, doublingPct: 5 },
     check: (s) => Math.max(bestDungeonFloor(s), s.personalRecords?.highestDungeonFloor ?? 0) >= 50,
   },
 
-  // Collection & Pets (4)
+  // Collection & Pets (6)
   {
     id: 'beastcaller',
     label: 'Beastcaller',
     category: 'collection',
     color: '#8ce0a8',
     requirement: 'Collect 5 Wild Pets',
+    perkLabel: '+5% Pet Find Chance',
+    modifiers: { petChancePct: 5 },
     check: (s) => (s.ownedPets?.length ?? 0) >= 5,
   },
   {
@@ -162,6 +226,8 @@ export const HERO_TITLES: HeroTitleDef[] = [
     category: 'collection',
     color: '#5ce6c6',
     requirement: 'Collect 15 Wild Pets',
+    perkLabel: '+8% Pet Find Chance & +3% Global XP',
+    modifiers: { petChancePct: 8, globalXpPct: 3 },
     check: (s) => (s.ownedPets?.length ?? 0) >= 15,
   },
   {
@@ -170,6 +236,8 @@ export const HERO_TITLES: HeroTitleDef[] = [
     category: 'collection',
     color: '#c9a6ff',
     requirement: 'Discover 150 Collection Log items',
+    perkLabel: '+5% Drop Rate & +4% Chest Luck',
+    modifiers: { dropRatePct: 5, chestLuckPct: 4 },
     check: (s) => (s.discoveredItems?.length ?? 0) >= 150,
   },
   {
@@ -178,6 +246,11 @@ export const HERO_TITLES: HeroTitleDef[] = [
     category: 'collection',
     color: '#ffbe66',
     requirement: 'Find 10+ Emberforged or Eternal items',
+    perkLabel: '+6% Crit DMG & +4% Masterwork',
+    modifiers: {
+      critDamagePct: 6,
+      skillMasterworkPct: { firemaking: 4, smithing: 4, cooking: 4, fletching: 4, crafting: 4, alchemy: 4, salvaging: 4 },
+    },
     check: (s) => ((s.shinyFound ?? 0) + (s.eternalFound ?? 0)) >= 10,
   },
   {
@@ -186,6 +259,8 @@ export const HERO_TITLES: HeroTitleDef[] = [
     category: 'collection',
     color: '#7ee8a8',
     requirement: 'Hatch 5 Mystery Pet Eggs',
+    perkLabel: '+15% Egg Hatch Speed & +4% Pet Chance',
+    modifiers: { eggHatchSpeedPct: 15, petChancePct: 4 },
     check: (s) => (s.totalEggsHatched ?? 0) >= 5,
   },
   {
@@ -194,6 +269,8 @@ export const HERO_TITLES: HeroTitleDef[] = [
     category: 'collection',
     color: '#ffd670',
     requirement: 'Awaken 3 Companion Pets',
+    perkLabel: '+20% Egg Hatch Speed & +4% All DMG',
+    modifiers: { eggHatchSpeedPct: 20, damagePct: 4 },
     check: (s) => (s.awakenedPets?.length ?? 0) >= 3,
   },
 
@@ -204,6 +281,8 @@ export const HERO_TITLES: HeroTitleDef[] = [
     category: 'wealth',
     color: '#ffd966',
     requirement: 'Amass 1,000,000 Gold at once',
+    perkLabel: '+6% Gold Gain',
+    modifiers: { goldPct: 6 },
     check: (s) => (s.gold ?? 0) >= 1_000_000,
   },
   {
@@ -212,6 +291,8 @@ export const HERO_TITLES: HeroTitleDef[] = [
     category: 'wealth',
     color: '#87e07d',
     requirement: 'Complete 250 Farming Harvests',
+    perkLabel: '+8% Farm Yield & +6% Growth Speed',
+    modifiers: { farmYieldPct: 8, farmSpeedPct: 6 },
     check: (s) => (s.totalFarmHarvests ?? 0) >= 250,
   },
   {
@@ -220,6 +301,8 @@ export const HERO_TITLES: HeroTitleDef[] = [
     category: 'wealth',
     color: '#76d9e8',
     requirement: 'Complete 50 Acrobatics Trials',
+    perkLabel: '+6% Trap Dodge & +4% Evasion',
+    modifiers: { agilityDodgePct: 6, evasionPct: 4 },
     check: (s) => (s.agilityTrialsCompleted ?? 0) >= 50,
   },
 
@@ -230,6 +313,8 @@ export const HERO_TITLES: HeroTitleDef[] = [
     category: 'modes',
     color: '#ff7070',
     requirement: 'Reach Total Lv 250 as an active Hardcore hero',
+    perkLabel: '+4% DR & +6% Food Healing',
+    modifiers: { damageReductionPct: 4, foodHealingPct: 6 },
     check: (s) => s.gameMode === 'hardcore' && !s.hardcoreFallen && totalLevelOf(s) >= 250,
   },
   {
@@ -238,6 +323,8 @@ export const HERO_TITLES: HeroTitleDef[] = [
     category: 'modes',
     color: '#ff4f6e',
     requirement: 'Defeat a World Boss as an active Hardcore hero',
+    perkLabel: '+5% Boss DMG & +5% DR',
+    modifiers: { bossDamagePct: 5, damageReductionPct: 5 },
     check: (s) => s.gameMode === 'hardcore' && !s.hardcoreFallen && totalBossKills(s) >= 1,
   },
   {
@@ -246,6 +333,11 @@ export const HERO_TITLES: HeroTitleDef[] = [
     category: 'modes',
     color: '#a8c3dc',
     requirement: 'Reach Total Lv 250 on Ironman mode',
+    perkLabel: '+5% Gathering Double & +5% Masterwork',
+    modifiers: {
+      doublingPct: 5,
+      skillMasterworkPct: { firemaking: 5, smithing: 5, cooking: 5, fletching: 5, crafting: 5, alchemy: 5, salvaging: 5 },
+    },
     check: (s) => s.gameMode === 'ironman' && totalLevelOf(s) >= 250,
   },
   {
@@ -254,8 +346,11 @@ export const HERO_TITLES: HeroTitleDef[] = [
     category: 'modes',
     color: '#6ad2f5',
     requirement: 'Complete Rebirth 1 on Turbo mode',
+    perkLabel: '+5% Action Speed & +4% ASPD',
+    modifiers: { intervalReductionPct: 5, attackSpeedPct: 4 },
     check: (s) => s.gameMode === 'turbo' && (s.rebirthCount ?? 0) >= 1,
   },
+
   // Endgame Expansion (6 new titles -> 32 total)
   {
     id: 'gauntlet_victor',
@@ -263,6 +358,8 @@ export const HERO_TITLES: HeroTitleDef[] = [
     category: 'combat',
     color: '#f2cc76',
     requirement: 'Reach Wave 6 in Boss Rush Gauntlet',
+    perkLabel: '+4% Boss DMG & +4% Food Healing',
+    modifiers: { bossDamagePct: 4, foodHealingPct: 4 },
     check: (s) => (s.personalRecords?.bossRushBestWave ?? 0) >= 6,
   },
   {
@@ -271,6 +368,8 @@ export const HERO_TITLES: HeroTitleDef[] = [
     category: 'combat',
     color: '#ff70b8',
     requirement: 'Clear all 12 World Bosses in Full Apex Boss Rush',
+    perkLabel: '+7% Boss DMG & +4% Crit Chance',
+    modifiers: { bossDamagePct: 7, critChancePct: 4 },
     check: (s) => (s.personalRecords?.bossRushBestWave ?? 0) >= 12 || Boolean(s.personalRecords?.bossRushApexBestMs),
   },
   {
@@ -279,6 +378,8 @@ export const HERO_TITLES: HeroTitleDef[] = [
     category: 'combat',
     color: '#ff6b7c',
     requirement: 'Slay 10 Elite "Wanted" Mini-Bosses',
+    perkLabel: '+6% Heist Success & +5% Bounty Marks',
+    modifiers: { thievingSuccessPct: 6, slayerCoinsPct: 5 },
     check: (s) => (s.personalRecords?.elitesSlain ?? 0) >= 10,
   },
   {
@@ -287,6 +388,8 @@ export const HERO_TITLES: HeroTitleDef[] = [
     category: 'rebirth',
     color: '#ffd261',
     requirement: 'Reach Floor 10 in The Sundered Spire (Zone 7 Dungeon)',
+    perkLabel: '+5% All DMG & +5% Drop Rate',
+    modifiers: { damagePct: 5, dropRatePct: 5 },
     check: (s) => (s.dungeonBestFloors?.dg_sundered_throne ?? 0) >= 10,
   },
   {
@@ -295,6 +398,8 @@ export const HERO_TITLES: HeroTitleDef[] = [
     category: 'wealth',
     color: '#a3e67c',
     requirement: 'Complete 10 Tavern Notice Board Bounties',
+    perkLabel: '+5% Bounty Marks & +4% Global XP',
+    modifiers: { slayerCoinsPct: 5, globalXpPct: 4 },
     check: (s) => (s.personalRecords?.tavernBountiesCompleted ?? 0) >= 10,
   },
   {
@@ -303,6 +408,8 @@ export const HERO_TITLES: HeroTitleDef[] = [
     category: 'wealth',
     color: '#82d4ff',
     requirement: 'Complete 5 Traveling Merchant Trades',
+    perkLabel: '+6% Gold & +6% Heist Success',
+    modifiers: { goldPct: 6, thievingSuccessPct: 6 },
     check: (s) => (s.personalRecords?.merchantTradesCompleted ?? 0) >= 5,
   },
 ];
@@ -321,6 +428,11 @@ export function isTitleUnlocked(state: GameState, title: HeroTitleDef): boolean 
 
 export function getUnlockedTitles(state: GameState): HeroTitleDef[] {
   return HERO_TITLES.filter((t) => isTitleUnlocked(state, t));
+}
+
+export function getUnlockedTitleMilestones(state: GameState): TitleMilestoneDef[] {
+  const count = getUnlockedTitles(state).length;
+  return TITLE_COLLECTION_MILESTONES.filter((m) => count >= m.count);
 }
 
 export function getEquippedTitle(state: GameState): HeroTitleDef | null {

@@ -196,7 +196,8 @@ export const TitleBar: React.FC = React.memo(() => {
           subtitle={`Unlocked ${unlockedTitlesCount} / ${HERO_TITLES.length} prestige titles`}
           accent={equippedTitle?.color ?? '#f2cc76'}
           lines={[
-            equippedTitle ? equippedTitle.requirement : 'Unlock purely cosmetic titles through combat, skilling, rebirths & game modes.',
+            equippedTitle ? `Active Perk: ${equippedTitle.perkLabel}` : 'Equip unlocked titles for tactical perks & collection milestones (5 / 12 / 20 / 28).',
+            equippedTitle ? equippedTitle.requirement : 'Unlock titles through combat, skilling, rebirths & game modes.',
             unseenTitlesCount > 0 ? `★ ${unseenTitlesCount} new title${unseenTitlesCount === 1 ? '' : 's'} unlocked!` : 'Click or press T to browse & equip.',
           ]}
         >

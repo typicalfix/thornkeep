@@ -1,5 +1,6 @@
 import { getUnlockedCollectionMilestones } from '../data/collectionMilestones';
 import { ARMOR_SETS, getBaseItemId, getEquippedSetCounts, ITEMS } from '../data/items';
+import { getEquippedTitle, getUnlockedTitleMilestones } from '../data/titles';
 
 // Global XP pace calibrated for steady early/mid progression
 export const GLOBAL_XP_PACE = 0.54;
@@ -139,6 +140,7 @@ interface Acc {
   thievingSuccessPct: number;
   huntingTrophyPct: number;
   agilityDodgePct: number;
+  eggHatchSpeedPct: number;
 }
 
 function emptyAcc(): Acc {
@@ -179,6 +181,7 @@ function emptyAcc(): Acc {
     thievingSuccessPct: 0,
     huntingTrophyPct: 0,
     agilityDodgePct: 0,
+    eggHatchSpeedPct: 0,
   };
 }
 
@@ -216,6 +219,7 @@ function merge(acc: Acc, mods?: ModifierBundle, mult = 1): void {
   if (mods.thievingSuccessPct) acc.thievingSuccessPct += mods.thievingSuccessPct * mult;
   if (mods.huntingTrophyPct) acc.huntingTrophyPct += mods.huntingTrophyPct * mult;
   if (mods.agilityDodgePct) acc.agilityDodgePct += mods.agilityDodgePct * mult;
+  if (mods.eggHatchSpeedPct) acc.eggHatchSpeedPct += mods.eggHatchSpeedPct * mult;
   if (mods.skillXpPct) {
     for (const [k, v] of Object.entries(mods.skillXpPct)) {
       if (v) acc.skillXpPct[k as SkillId] = (acc.skillXpPct[k as SkillId] ?? 0) + v * mult;
@@ -630,6 +634,14 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     merge(acc, ms.modifiers, 1);
   }
 
+  // 10c. Active Equipped Hero Title Perk & Title Collection Milestones
+  const activeTitle = getEquippedTitle(state);
+  if (activeTitle?.modifiers) merge(acc, activeTitle.modifiers, 1);
+  const unlockedTitleMilestones = getUnlockedTitleMilestones(state);
+  for (const tms of unlockedTitleMilestones) {
+    merge(acc, tms.modifiers, 1);
+  }
+
   // 11. Achievements & Claimed Challenges (O(1) lookup)
   for (const achId of state.unlockedAchievements) {
     const ach = ACHIEVEMENTS_BY_ID[achId];
@@ -824,6 +836,7 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     thievingSuccessBonus: acc.thievingSuccessPct / 100,
     huntingTrophyMult: Math.max(0.5, 1 + acc.huntingTrophyPct / 100),
     agilityDodgeBonus: acc.agilityDodgePct / 100,
+    eggHatchSpeedMult: Math.max(0.5, 1 + acc.eggHatchSpeedPct / 100),
     frenzyDurationMs: Math.min(
       60_000,
       25_000 +
@@ -1050,6 +1063,9 @@ export function computeStatBreakdown(state: GameState, nowMs = Date.now()): Stat
   rShop.lifestealPct += (state.slayerUpgrades.slayerLifesteal ?? 0) * 1.5;
   rShop.doublingPct += (state.slayerUpgrades.slayerChestLuck ?? 0) * 5;
   for (const ms of getUnlockedCollectionMilestones(state)) addBundleToRow(rShop, ms.modifiers, 1);
+  const eqTitle = getEquippedTitle(state);
+  if (eqTitle?.modifiers) addBundleToRow(rShop, eqTitle.modifiers, 1);
+  for (const tms of getUnlockedTitleMilestones(state)) addBundleToRow(rShop, tms.modifiers, 1);
   for (const achId of state.unlockedAchievements) {
     const ach = ACHIEVEMENTS_BY_ID[achId];
     if (ach) addBundleToRow(rShop, ach.modifiers, 1);

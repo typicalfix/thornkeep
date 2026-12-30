@@ -6,6 +6,8 @@ export const AWAKENED_SKILL_POWER_MULT = 1.3;
 export const AWAKENED_SKILL_CD_MULT = 0.85;
 export const AWAKENED_INACTIVE_AURA_MULT = 0.4;
 export const EGG_WARM_REDUCTION_MULT = 0.65; // -35% remaining time
+export const EGG_PITY_THRESHOLD = 2; // 2 consecutive duplicate hatches -> next hatch guaranteed unowned
+export const EGG_UNOWNED_BIAS = 0.8; // 80% unowned-first hatch bias
 
 export interface MysteryEggDef {
   id: EggTierId;
@@ -31,13 +33,20 @@ export const MYSTERY_EGGS: MysteryEggDef[] = [
     rarity: 'rare',
     hatchTimeMs: 15 * 60_000,
     warmDustCost: 40,
-    exclusivePetIds: ['pet_bramble_sprite', 'pet_brook_otter'],
+    exclusivePetIds: [
+      'pet_bramble_sprite',
+      'pet_brook_otter',
+      'pet_fern_fawn',
+      'pet_acorn_golem',
+      'pet_dewdrop_frog',
+      'pet_briar_badger',
+    ],
     dupeBondXp: 600,
     dupeDust: 60,
     dupeGold: 2500,
     color: '#5ce09d',
     spriteKey: 'item_egg_verdant',
-    sourceHint: 'Skilling & Bandit/Crypt Chests',
+    sourceHint: 'Rare from Skilling, Farming & Wood/Crypt Chests',
   },
   {
     id: 'egg_ember',
@@ -46,13 +55,20 @@ export const MYSTERY_EGGS: MysteryEggDef[] = [
     rarity: 'epic',
     hatchTimeMs: 45 * 60_000,
     warmDustCost: 120,
-    exclusivePetIds: ['pet_ash_hound', 'pet_pyre_beetle'],
+    exclusivePetIds: [
+      'pet_ash_hound',
+      'pet_pyre_beetle',
+      'pet_cinder_lynx',
+      'pet_magma_hermit',
+      'pet_brimstone_ram',
+      'pet_scorch_kestrel',
+    ],
     dupeBondXp: 1250,
     dupeDust: 160,
     dupeGold: 10000,
     color: '#ff9966',
     spriteKey: 'item_egg_ember',
-    sourceHint: 'Combat Zones & Ashen Chests',
+    sourceHint: 'Rare from Combat Zones & Ashen Chests',
   },
   {
     id: 'egg_astral',
@@ -61,19 +77,82 @@ export const MYSTERY_EGGS: MysteryEggDef[] = [
     rarity: 'mythic',
     hatchTimeMs: 120 * 60_000,
     warmDustCost: 300,
-    exclusivePetIds: ['pet_starlight_fox', 'pet_nebula_wyrm'],
+    exclusivePetIds: [
+      'pet_starlight_fox',
+      'pet_nebula_wyrm',
+      'pet_lunar_moth',
+      'pet_comet_wolfpup',
+      'pet_rift_nautilus',
+      'pet_chrono_owlet',
+    ],
     dupeBondXp: 2500,
     dupeDust: 400,
     dupeGold: 35000,
     color: '#c4a4fa',
     spriteKey: 'item_egg_astral',
-    sourceHint: 'World Bosses, Dungeons & Void Chests',
+    sourceHint: 'Rare from World Bosses, Guardians, Zone 7 & Void Chests',
   },
 ];
 
 export const MYSTERY_EGGS_BY_ID: Record<EggTierId, MysteryEggDef> = Object.fromEntries(
   MYSTERY_EGGS.map((e) => [e.id, e]),
 ) as Record<EggTierId, MysteryEggDef>;
+
+export interface EggHatchRollResult {
+  petId: string | null;
+  isDuplicate: boolean;
+  pityTriggered: boolean;
+}
+
+export function rollEggHatch(
+  state: Pick<GameState, 'ownedPets' | 'eggDupeStreak'>,
+  eggDef: MysteryEggDef,
+  allPets: PetDef[],
+  rng: () => number,
+): EggHatchRollResult {
+  const owned = new Set(state.ownedPets ?? []);
+  const unownedExclusive = eggDef.exclusivePetIds.filter((id) => !owned.has(id));
+  const wildSource = eggDef.id === 'egg_verdant' ? 'skill' : eggDef.id === 'egg_ember' ? 'combat' : 'boss';
+  const unownedWild = allPets
+    .filter((p) => p.sourceType === wildSource && !owned.has(p.id))
+    .map((p) => p.id);
+  const fullExclusive = [...eggDef.exclusivePetIds];
+
+  const streak = state.eggDupeStreak?.[eggDef.id] ?? 0;
+  const hasAnyUnowned = unownedExclusive.length > 0 || unownedWild.length > 0;
+
+  if (streak >= EGG_PITY_THRESHOLD && hasAnyUnowned) {
+    const useExclusive = unownedExclusive.length > 0 && (unownedWild.length === 0 || rng() < 0.85);
+    const pool = useExclusive ? unownedExclusive : unownedWild;
+    return {
+      petId: pool[Math.floor(rng() * pool.length) % pool.length],
+      isDuplicate: false,
+      pityTriggered: true,
+    };
+  }
+
+  // 80% unowned-first bias when unowned pets remain
+  if (hasAnyUnowned && rng() < EGG_UNOWNED_BIAS) {
+    const useExclusive = unownedExclusive.length > 0 && (unownedWild.length === 0 || rng() < 0.75);
+    const pool = useExclusive ? unownedExclusive : unownedWild;
+    return {
+      petId: pool[Math.floor(rng() * pool.length) % pool.length],
+      isDuplicate: false,
+      pityTriggered: false,
+    };
+  }
+
+  // Remaining 20% rolls from full exclusive pool (can yield duplicate bonus when owned!)
+  if (fullExclusive.length > 0) {
+    const rolledId = fullExclusive[Math.floor(rng() * fullExclusive.length) % fullExclusive.length];
+    if (!owned.has(rolledId)) {
+      return { petId: rolledId, isDuplicate: false, pityTriggered: false };
+    }
+    return { petId: null, isDuplicate: true, pityTriggered: false };
+  }
+
+  return { petId: null, isDuplicate: true, pityTriggered: false };
+}
 
 export function createDefaultIncubatorSlots(): IncubatorSlotState[] {
   return [
@@ -120,14 +199,18 @@ export function canAwakenPet(
   const bondRank = getPetBondInfo(state.petBondXp?.[pet.id] ?? 0).rank;
   const cost = getPetAwakeningCost(pet);
   const missing: string[] = [];
-  if (!owned) missing.push('Pet not owned');
+
+  if (!owned) missing.push('Own this pet');
   if (alreadyAwakened) missing.push('Already Awakened');
-  if (bondRank < 10) missing.push(`Bond Lv ${bondRank}/10`);
-  if ((state.gold ?? 0) < cost.gold) missing.push(`${cost.gold.toLocaleString()}g`);
-  if (getItemTotalOwned(state, 'ess_ember_dust') < cost.dust) missing.push(`${cost.dust} Ember Dust`);
-  if ((state.huntingTrophies ?? 0) < cost.trophies) missing.push(`${cost.trophies} Trophies`);
-  if (cost.crystals > 0 && getItemTotalOwned(state, 'mat_void_crystal') < cost.crystals) {
-    missing.push(`${cost.crystals} Void Crystals`);
+  if (bondRank < 5) missing.push(`Bond Lv 5+ (now ${bondRank})`);
+  if (state.gold < cost.gold) missing.push(`${cost.gold.toLocaleString()} Gold`);
+  const dust = getItemTotalOwned(state, 'ess_ember_dust');
+  if (dust < cost.dust) missing.push(`${cost.dust.toLocaleString()} Ember Dust`);
+  if ((state.huntingTrophies ?? 0) < cost.trophies) missing.push(`${cost.trophies} Hunting Trophies`);
+  if (cost.crystals > 0) {
+    const crys = getItemTotalOwned(state, 'mat_void_crystal');
+    if (crys < cost.crystals) missing.push(`${cost.crystals} Void Crystals`);
   }
+
   return { ok: missing.length === 0, alreadyAwakened, owned, bondRank, cost, missing };
 }

@@ -6,7 +6,7 @@ import { formatNumber } from '../data/xp';
 import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../engine/gameStore';
 import { getCachedUiModifiers, getEffectiveChestDropChance } from '../engine/modifiers';
-import { calculateSkillingSafety, getOwnedQty, getWayfaringTrapDamage } from '../engine/skillEngine';
+import { calculateSkillingSafety, getAgilitySuccessBreakdown, getOwnedQty, getWayfaringTrapDamage } from '../engine/skillEngine';
 import type { AgilityStance } from '../types/game';
 import { Sprite } from './Sprite';
 import { Tooltip } from './Tooltip';
@@ -56,6 +56,12 @@ export const AgilityView: React.FC = () => {
 
   const trapDmg = getWayfaringTrapDamage(stance, mods);
   const safety = calculateSkillingSafety(state, trapDmg, mods);
+  const activeTrialBreakdown = getAgilitySuccessBreakdown(
+    state,
+    activeTrial.levelReq,
+    stance,
+    mods.agilityDodgeBonus ?? 0,
+  );
   const ownedFoods = useMemo(() => {
     const ids = new Set<string>([...Object.keys(state.bank), ...Object.keys(state.inventory ?? {})]);
     return Array.from(ids)
@@ -251,7 +257,7 @@ export const AgilityView: React.FC = () => {
           <span className="badge badge-gold tabular">-{(s.level * 0.1).toFixed(1)}% Action Interval</span>
           <span className="badge badge-violet tabular">+{(s.level * 0.12).toFixed(1)}% Attack Speed</span>
           <span className="badge badge-gold tabular">+{(s.level * 0.2).toFixed(1)}% Gold Gain</span>
-          <span className="badge badge-safe tabular">+{(s.level * 0.35).toFixed(1)}% Heisting Stealth</span>
+          <span className="badge badge-safe tabular">+{(s.level * 0.15).toFixed(1)}% Heisting Stealth</span>
         </div>
         <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 6 }}>
           Every Acrobatics level permanently boosts all five stats above (stacks with Shadow Trials Dodge Rank &amp; Combo).
@@ -269,9 +275,21 @@ export const AgilityView: React.FC = () => {
           <span>
             Active Course: <strong style={{ color: 'var(--gold-bright)' }}>{activeTrial.name}</strong> ({stCfg.label} Stance)
           </span>
-          <span className="tabular" style={{ color: 'var(--text-dim)' }}>
-            {(intMs / 1000).toFixed(2)}s / lap · {Math.round(stCfg.successChance * 100)}% success
-          </span>
+          <Tooltip
+            title={`Success Chance: ${Math.round(activeTrialBreakdown.final * 100)}%`}
+            accent={activeTrialBreakdown.final >= 0.8 ? '#5ce09d' : '#ffbe66'}
+            lines={[
+              `${stCfg.label} Stance Base: ${Math.round(activeTrialBreakdown.base * 100)}%`,
+              `Trial Difficulty (Lv ${activeTrial.levelReq}): -${(activeTrialBreakdown.tierPenalty * 100).toFixed(1)}%`,
+              `Over-leveling (Lv ${s.level} vs ${activeTrial.levelReq}): +${(activeTrialBreakdown.overLevelBonus * 100).toFixed(1)}%`,
+              `Gear / Sets / Boots / Perks: +${(activeTrialBreakdown.gearAndPerkBonus * 100).toFixed(1)}%`,
+              `Cap: ${Math.round(activeTrialBreakdown.minCap * 100)}%–${Math.round(activeTrialBreakdown.maxCap * 100)}%`,
+            ]}
+          >
+            <span className="tabular" style={{ color: 'var(--text-dim)', cursor: 'help' }}>
+              {(intMs / 1000).toFixed(2)}s / lap · {Math.round(activeTrialBreakdown.final * 100)}% success
+            </span>
+          </Tooltip>
         </div>
         <div className="bar-track" style={{ height: 10 }}>
           <div className="bar-fill" style={{ width: `${runPct}%`, background: 'linear-gradient(90deg, #3f9ec4, #7cc2f5)' }} />
@@ -309,6 +327,7 @@ export const AgilityView: React.FC = () => {
         {AGILITY_TRIALS.map((tr) => {
           const unlocked = s.level >= tr.levelReq;
           const selected = activeTrialId === tr.id;
+          const trBreakdown = getAgilitySuccessBreakdown(state, tr.levelReq, stance, mods.agilityDodgeBonus ?? 0);
           return (
             <div key={tr.id} className={`card ${selected ? 'active-card' : ''}`} style={{ opacity: unlocked ? 1 : 0.55 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -323,9 +342,27 @@ export const AgilityView: React.FC = () => {
                   <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>{tr.description}</div>
                 </div>
               </div>
-              <div className="tabular" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: 'var(--text-dim)', marginTop: 9 }}>
+              <div className="tabular" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12.5, color: 'var(--text-dim)', marginTop: 9, gap: 4, flexWrap: 'wrap' }}>
                 <span>+{Math.floor(tr.xpReward * stCfg.rewardMult)} XP</span>
                 <span>{formatNumber(Math.floor(tr.goldMin * stCfg.rewardMult))}–{formatNumber(Math.floor(tr.goldMax * stCfg.rewardMult))}g</span>
+                <Tooltip
+                  title={`${tr.name} (${stCfg.label}): ${Math.round(trBreakdown.final * 100)}%`}
+                  accent={trBreakdown.final >= 0.8 ? '#5ce09d' : '#ffbe66'}
+                  lines={[
+                    `Stance Base: ${Math.round(trBreakdown.base * 100)}%`,
+                    `Trial Difficulty (Lv ${tr.levelReq}): -${(trBreakdown.tierPenalty * 100).toFixed(1)}%`,
+                    `Over-leveling (Lv ${s.level} vs ${tr.levelReq}): +${(trBreakdown.overLevelBonus * 100).toFixed(1)}%`,
+                    `Gear / Sets / Boots / Perks: +${(trBreakdown.gearAndPerkBonus * 100).toFixed(1)}%`,
+                    `Cap: ${Math.round(trBreakdown.minCap * 100)}%–${Math.round(trBreakdown.maxCap * 100)}%`,
+                  ]}
+                >
+                  <span
+                    className={`badge tabular ${trBreakdown.final >= 0.8 ? 'badge-safe' : 'badge-risky'}`}
+                    style={{ fontSize: 11, padding: '1px 6px', cursor: 'help' }}
+                  >
+                    {Math.round(trBreakdown.final * 100)}% Success
+                  </span>
+                </Tooltip>
                 <span>{(getEffectiveChestDropChance(tr.chestChance, mods.dropRateMult, { extraMult: stCfg.lootMult }) * 100).toFixed(1)}% chest</span>
               </div>
               <button

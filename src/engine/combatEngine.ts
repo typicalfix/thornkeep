@@ -1048,14 +1048,14 @@ function handleEnemyDefeat(
 
   if (c.mode === 'boss' || c.mode === 'boss_rush') {
     rollPetDrop(state, 'boss', mods, ev, rng, { bossId: enemy.id });
-    rollMysteryEggDrop(state, 'egg_astral', 0.012, mods, ev, rng);
+    rollMysteryEggDrop(state, 'egg_astral', 0.0035, mods, ev, rng);
     recordTavernProgress(state, 'boss', 1);
   } else {
     rollPetDrop(state, 'combat', mods, ev, rng, { zoneId: c.zoneId });
     if (enemy.isGuardian) {
-      rollMysteryEggDrop(state, 'egg_astral', 0.012, mods, ev, rng);
+      rollMysteryEggDrop(state, 'egg_astral', 0.0035, mods, ev, rng);
     } else {
-      rollMysteryEggDrop(state, 'egg_ember', 0.0022, mods, ev, rng);
+      rollMysteryEggDrop(state, 'egg_ember', 0.00055, mods, ev, rng);
     }
   }
 

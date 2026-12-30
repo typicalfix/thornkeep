@@ -5,11 +5,13 @@ import { EARLY_GAME_STEPS } from '../data/guideSteps';
 import { getGameModeBadge } from '../data/gameModes';
 import {
   getEquippedTitle,
+  getUnlockedTitleMilestones,
   getUnlockedTitles,
   HERO_TITLES,
   HERO_TITLES_BY_ID,
   isTitleUnlocked,
   TITLE_CATEGORIES,
+  TITLE_COLLECTION_MILESTONES,
   type TitleCategory,
 } from '../data/titles';
 import { ITEMS } from '../data/items';
@@ -1215,6 +1217,8 @@ const TitlesDialogContent: React.FC = () => {
 
   const unlockedTitles = getUnlockedTitles(state);
   const equippedTitle = getEquippedTitle(state);
+  const unlockedMilestones = getUnlockedTitleMilestones(state);
+  const unlockedMilestoneCounts = new Set(unlockedMilestones.map((m) => m.count));
   const q = search.trim().toLowerCase();
 
   const visibleTitles = HERO_TITLES.filter((t) => {
@@ -1261,8 +1265,59 @@ const TitlesDialogContent: React.FC = () => {
         </div>
 
         <p style={{ margin: 0, fontSize: 12.5, color: 'var(--text-dim)' }}>
-          Purely cosmetic prestige titles displayed in the top bar, Overview, Combat Arena, and Save Slot cards. Press <strong>T</strong> anytime to open or close.
+          Equip any unlocked title to activate its <strong>tactical perk</strong> and display it in the top bar, Overview, Combat Arena, and Save Slot cards. Press <strong>T</strong> anytime to open or close.
         </p>
+
+        {/* Active Title Perk & Collection Milestones */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div
+            className="card"
+            style={{
+              padding: '9px 12px',
+              borderColor: equippedTitle ? `${equippedTitle.color}77` : 'var(--border-subtle)',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: 8,
+            }}
+          >
+            <div style={{ fontSize: 12.5 }}>
+              <span style={{ color: 'var(--text-muted)', fontWeight: 600 }}>Active Title Perk: </span>
+              {equippedTitle ? (
+                <strong style={{ color: equippedTitle.color }}>
+                  «{equippedTitle.label}» — {equippedTitle.perkLabel}
+                </strong>
+              ) : (
+                <span style={{ color: 'var(--text-dim)' }}>None equipped — pick any unlocked title below for a bonus perk!</span>
+              )}
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 6 }}>
+            {TITLE_COLLECTION_MILESTONES.map((ms) => {
+              const hit = unlockedMilestoneCounts.has(ms.count);
+              return (
+                <div
+                  key={ms.count}
+                  style={{
+                    padding: '6px 9px',
+                    borderRadius: 7,
+                    fontSize: 11,
+                    border: `1px solid ${hit ? 'rgba(92,224,157,0.55)' : 'var(--border-subtle)'}`,
+                    background: hit ? 'rgba(52,194,125,0.12)' : 'rgba(255,255,255,0.03)',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, color: hit ? '#7ceab0' : 'var(--text-muted)' }}>
+                    <span>{ms.count} Titles</span>
+                    <span>{hit ? '✓ Active' : `${unlockedTitles.length}/${ms.count}`}</span>
+                  </div>
+                  <div style={{ color: hit ? 'var(--text-main)' : 'var(--text-dim)', marginTop: 2 }}>{ms.label}</div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
 
         {/* Search & Unlocked Only Filter */}
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -1346,6 +1401,20 @@ const TitlesDialogContent: React.FC = () => {
                       </div>
                       <div style={{ fontSize: 11.5, color: 'var(--text-dim)', marginTop: 3 }}>
                         {t.requirement}
+                      </div>
+                      <div
+                        style={{
+                          marginTop: 5,
+                          fontSize: 11,
+                          padding: '3px 6px',
+                          borderRadius: 5,
+                          background: equipped ? `${t.color}22` : unlocked ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.025)',
+                          border: `1px solid ${equipped ? `${t.color}66` : 'var(--border-subtle)'}`,
+                          color: unlocked ? (equipped ? t.color : '#dfe6f2') : 'var(--text-muted)',
+                          fontWeight: 600,
+                        }}
+                      >
+                        ✦ {t.perkLabel}
                       </div>
                     </div>
                     <button

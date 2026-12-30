@@ -67,7 +67,7 @@ export function getSkillPassiveSummary(state: GameState, skillId: SkillId): Skil
         `-${(lv * 0.1).toFixed(1)}% Global Interval`,
         `+${(lv * 0.12).toFixed(1)}% Attack Speed`,
         `+${(lv * 0.2).toFixed(1)}% Gold`,
-        `+${(lv * 0.35).toFixed(1)}% Heisting Stealth`,
+        `+${(lv * 0.15).toFixed(1)}% Heisting Stealth`,
       );
       scalingNote = 'Every Acrobatics level permanently boosts all 5 realm-wide stats above!';
       const nextTrial = AGILITY_TRIALS.find((t) => t.levelReq > lv);

@@ -99,6 +99,7 @@ export function cloneTickState(s: GameState): GameState {
     miningOreRespawnMs: { ...s.miningOreRespawnMs },
     cultivatingPlots: s.cultivatingPlots.map((p) => ({ ...p })),
     incubatorSlots: s.incubatorSlots ? s.incubatorSlots.map((sl) => ({ ...sl })) : undefined,
+    eggDupeStreak: s.eggDupeStreak ? { ...s.eggDupeStreak } : undefined,
     awakenedPets: s.awakenedPets ? [...s.awakenedPets] : undefined,
     unlockedStylePerks: s.unlockedStylePerks ? [...s.unlockedStylePerks] : undefined,
     bossRushMilestonesClaimed: s.bossRushMilestonesClaimed ? [...s.bossRushMilestonesClaimed] : undefined,

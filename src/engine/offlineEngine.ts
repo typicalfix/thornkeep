@@ -122,7 +122,7 @@ export function simulateOfflineProgress(
           // Player died mid-chunk — continue decrementing shared timers & farming plots for remaining sub-time!
           tickSharedOfflineTimers(state, subDt);
           tickCultivatingPlots(state, subDt, getMods(simNow), ev, rng);
-          tickIncubatorSlots(state, subDt, ev);
+          tickIncubatorSlots(state, subDt, ev, getMods(simNow).eggHatchSpeedMult ?? 1);
           continue;
         }
         tickSharedOfflineTimers(state, subDt);
@@ -132,7 +132,7 @@ export function simulateOfflineProgress(
           died = true;
         }
         tickCultivatingPlots(state, subDt, mods, ev, rng);
-        tickIncubatorSlots(state, subDt, ev);
+        tickIncubatorSlots(state, subDt, ev, mods.eggHatchSpeedMult ?? 1);
       }
     } else if (state.activeTask) {
       // Sub-step skilling in <=15s slices (and split exactly at frenzy boundary) so Frenzy never loops 100% uptime!
@@ -143,7 +143,7 @@ export function simulateOfflineProgress(
         if (!state.activeTask) {
           tickSharedOfflineTimers(state, rem);
           tickCultivatingPlots(state, rem, getMods(simNow), ev, rng);
-          tickIncubatorSlots(state, rem, ev);
+          tickIncubatorSlots(state, rem, ev, getMods(simNow).eggHatchSpeedMult ?? 1);
           break;
         }
         let subDt = Math.min(rem, 15_000);
@@ -153,7 +153,7 @@ export function simulateOfflineProgress(
         const mods = getMods(simNow);
         const prevSoundsLen = ev.sounds.length;
         tickSkillTask(state, subDt, mods, ev, rng);
-        tickIncubatorSlots(state, subDt, ev);
+        tickIncubatorSlots(state, subDt, ev, mods.eggHatchSpeedMult ?? 1);
         // Firemaking/phoenixWard cooldown still tick outside tickSkillTask
         if ((state.phoenixWardCooldownMs ?? 0) > 0) {
           state.phoenixWardCooldownMs = Math.max(0, (state.phoenixWardCooldownMs ?? 0) - subDt);
@@ -180,7 +180,7 @@ export function simulateOfflineProgress(
     } else {
       tickSharedOfflineTimers(state, stepMs);
       tickCultivatingPlots(state, stepMs, getMods(simNow), ev, rng);
-      tickIncubatorSlots(state, stepMs, ev);
+      tickIncubatorSlots(state, stepMs, ev, getMods(simNow).eggHatchSpeedMult ?? 1);
     }
 
     state.totalPlaytimeMs += stepMs;

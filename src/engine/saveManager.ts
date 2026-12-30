@@ -282,6 +282,7 @@ export function createInitialState(slot = 1, characterName = 'Wanderer', gameMod
     petBondXp: {},
     awakenedPets: [],
     incubatorSlots: createDefaultIncubatorSlots(),
+    eggDupeStreak: {},
     totalEggsHatched: 0,
     petTrinketId: null,
     qolUpgrades: {},
@@ -652,6 +653,10 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
     }));
   }
   merged.awakenedPets = Array.isArray(parsed.awakenedPets) ? [...parsed.awakenedPets] : [];
+  merged.eggDupeStreak =
+    parsed.eggDupeStreak && typeof parsed.eggDupeStreak === 'object'
+      ? { ...parsed.eggDupeStreak }
+      : {};
   merged.totalEggsHatched = Math.max(0, Math.floor(Number(parsed.totalEggsHatched) || 0));
   // Convert removed legacy rune items into Gold seamlessly on load
   const legacyRuneIds = ['mat_rune_air', 'mat_rune_fire', 'mat_rune_water', 'mat_rune_astral'];

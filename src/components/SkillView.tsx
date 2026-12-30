@@ -30,6 +30,7 @@ import {
   getEffectiveActionStats,
   getOwnedQty,
   getThievingFailDamage,
+  getThievingSuccessBreakdown,
   getThievingSuccessChance,
 } from '../engine/skillEngine';
 import type { NonCombatSkillId } from '../types/game';
@@ -635,10 +636,11 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
               skillId === 'firemaking' && eff.bonfireBonusPct > 0
                 ? `Kindles a +${eff.bonfireBonusPct}% Global XP Bonfire (+${eff.bonfireAddMinutes}m/log, stacks up to ${eff.bonfireMaxHours}h).`
                 : act.description;
-            const heistChance =
+            const heistBreakdown =
               skillId === 'thieving'
-                ? getThievingSuccessChance(state, act.levelReq, mods.thievingSuccessBonus)
-                : 0;
+                ? getThievingSuccessBreakdown(state, act.levelReq, mods.thievingSuccessBonus)
+                : null;
+            const heistChance = heistBreakdown?.final ?? 0;
             const progressPct = isActive
               ? Math.min(100, ((state.activeTask?.progressMs ?? 0) / intervalMs) * 100)
               : isSecondary
@@ -767,13 +769,29 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
                     <span className="badge badge-gold tabular" style={{ fontSize: 12 }}>
                       {formatNumber(Math.floor(act.goldMin * mods.goldMult))}–{formatNumber(Math.floor(act.goldMax * mods.goldMult))}g
                     </span>
-                    <span
-                      className={`badge tabular ${heistChance >= 0.85 ? 'badge-safe' : 'badge-risky'}`}
-                      style={{ fontSize: 12 }}
-                      title={`Includes +${(state.skills.agility.level * 0.35).toFixed(1)}% from Acrobatics Lv ${state.skills.agility.level}${mods.thievingSuccessBonus > 0 ? ` and +${(mods.thievingSuccessBonus * 100).toFixed(1)}% from gear/sets` : ''}`}
+                    <Tooltip
+                      title={`Heist Success: ${Math.round(heistChance * 100)}%`}
+                      accent={heistChance >= 0.85 ? '#5ce09d' : '#ffbe66'}
+                      lines={
+                        heistBreakdown
+                          ? [
+                              `Base: ${Math.round(heistBreakdown.base * 100)}%`,
+                              `Tier Difficulty (Lv ${act.levelReq}): -${(heistBreakdown.tierPenalty * 100).toFixed(1)}%`,
+                              `Over-leveling (Lv ${state.skills.thieving.level} vs ${act.levelReq}): +${(heistBreakdown.overLevelBonus * 100).toFixed(1)}%`,
+                              `Acrobatics Stealth (Lv ${state.skills.agility.level}): +${(heistBreakdown.agilityBonus * 100).toFixed(1)}%`,
+                              `Gear / Sets / Gloves / Perks: +${(heistBreakdown.gearAndPerkBonus * 100).toFixed(1)}%`,
+                              `Cap: ${Math.round(heistBreakdown.minCap * 100)}%–${Math.round(heistBreakdown.maxCap * 100)}%`,
+                            ]
+                          : []
+                      }
                     >
-                      {Math.round(heistChance * 100)}% Success
-                    </span>
+                      <span
+                        className={`badge tabular ${heistChance >= 0.85 ? 'badge-safe' : 'badge-risky'}`}
+                        style={{ fontSize: 12, cursor: 'help' }}
+                      >
+                        {Math.round(heistChance * 100)}% Success
+                      </span>
+                    </Tooltip>
                   </div>
                 )}
 

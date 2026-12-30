@@ -57,9 +57,11 @@ import {
 import {
   canAwakenPet,
   createDefaultIncubatorSlots,
+  EGG_PITY_THRESHOLD,
   EGG_WARM_REDUCTION_MULT,
   getUnlockedIncubatorSlotCount,
   MYSTERY_EGGS_BY_ID,
+  rollEggHatch,
 } from '../data/petSystems';
 import { getUnlockedCollectionMilestones } from '../data/collectionMilestones';
 import { ITEMS, MAX_INVENTORY_SLOTS, toShinyId } from '../data/items';
@@ -662,7 +664,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
         for (let i = 0; i < steps; i++) {
           tickSkillTask(state, dtPerStep, mods, ev, Math.random);
-          tickIncubatorSlots(state, dtPerStep, ev);
+          tickIncubatorSlots(state, dtPerStep, ev, mods.eggHatchSpeedMult ?? 1);
           if (state.activeCombat) {
             tickCombat(state, dtPerStep, mods, ev, Math.random);
           }
@@ -3705,25 +3707,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
     const ev = createEmptyTickEvents();
     const prevMs = getUnlockedCollectionMilestones(state).length;
-    const unownedExclusive = eggDef.exclusivePetIds.filter((id) => !state.ownedPets.includes(id));
+    if (!state.eggDupeStreak) state.eggDupeStreak = {};
 
-    let wildPool: string[] = [];
-    if (eggDef.id === 'egg_verdant') {
-      wildPool = PETS.filter((p) => p.sourceType === 'skill' && !state.ownedPets.includes(p.id)).map((p) => p.id);
-    } else if (eggDef.id === 'egg_ember') {
-      wildPool = PETS.filter((p) => p.sourceType === 'combat' && !state.ownedPets.includes(p.id)).map((p) => p.id);
-    } else {
-      wildPool = PETS.filter((p) => p.sourceType === 'boss' && !state.ownedPets.includes(p.id)).map((p) => p.id);
-    }
-
-    let hatchedPetId: string | null = null;
-    if (unownedExclusive.length > 0 && (wildPool.length === 0 || Math.random() < 0.72)) {
-      hatchedPetId = unownedExclusive[Math.floor(Math.random() * unownedExclusive.length)];
-    } else if (wildPool.length > 0) {
-      hatchedPetId = wildPool[Math.floor(Math.random() * wildPool.length)];
-    } else if (unownedExclusive.length > 0) {
-      hatchedPetId = unownedExclusive[Math.floor(Math.random() * unownedExclusive.length)];
-    }
+    const hatchResult = rollEggHatch(state, eggDef, PETS, Math.random);
 
     // Clear incubator slot
     slot.eggId = null;
@@ -3733,18 +3719,26 @@ export const useGameStore = create<GameStore>((set, get) => ({
     slot.warmed = false;
     state.totalEggsHatched = (state.totalEggsHatched ?? 0) + 1;
 
-    if (hatchedPetId) {
-      const pet = PETS.find((p) => p.id === hatchedPetId)!;
+    if (!hatchResult.isDuplicate && hatchResult.petId) {
+      const pet = PETS.find((p) => p.id === hatchResult.petId)!;
       state.ownedPets.push(pet.id);
       if (!state.activePetId) state.activePetId = pet.id;
       if (state.petDryCounts) delete state.petDryCounts[pet.id];
+      state.eggDupeStreak[eggDef.id] = 0;
       checkCollectionMilestoneUnlock(state, prevMs, ev);
       soundEngine.play('levelup');
       set({ state });
       void saveGameState(state);
-      get().pushToast(`🐣 Hatched: ${pet.name}!`, `New companion unlocked from ${eggDef.name}!`, 'violet', pet.spriteKey);
+      get().pushToast(
+        `🐣 Hatched: ${pet.name}!`,
+        `New companion unlocked from ${eggDef.name}!${hatchResult.pityTriggered ? ' (✦ Pity Guarantee!)' : ''}`,
+        'violet',
+        pet.spriteKey,
+      );
     } else {
-      // Duplicate fallback: huge Pet Bond XP burst + Ember Dust + Gold
+      // Duplicate fallback: huge Pet Bond XP burst + Ember Dust + Gold + Pity streak
+      const nextStreak = (state.eggDupeStreak[eggDef.id] ?? 0) + 1;
+      state.eggDupeStreak[eggDef.id] = nextStreak;
       if (!state.petBondXp) state.petBondXp = {};
       const targetPetId = state.activePetId ?? state.ownedPets[0];
       if (targetPetId) {
@@ -3756,9 +3750,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
       soundEngine.play('chest');
       set({ state });
       void saveGameState(state);
+      const dupeNote = nextStreak >= EGG_PITY_THRESHOLD
+        ? ' · ✦ Next hatch guaranteed NEW!'
+        : ` · Pity ${nextStreak}/${EGG_PITY_THRESHOLD}`;
       get().pushToast(
         `Egg Hatch Bonus! (${eggDef.shortLabel})`,
-        `+${eggDef.dupeBondXp} Bond XP${targetPetId ? ` (${PETS.find((p) => p.id === targetPetId)?.name})` : ''}, +${eggDef.dupeDust} Ember Dust & +${eggDef.dupeGold.toLocaleString()}g`,
+        `+${eggDef.dupeBondXp} Bond XP${targetPetId ? ` (${PETS.find((p) => p.id === targetPetId)?.name})` : ''}, +${eggDef.dupeDust} Ember Dust & +${eggDef.dupeGold.toLocaleString()}g${dupeNote}`,
         'gold',
         eggDef.spriteKey,
       );

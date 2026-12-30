@@ -4,6 +4,29 @@ All notable changes to **Thornkeep: Age of Embers** are documented here. Release
 
 ---
 
+## [2.8.1-beta] — 2026-12-30
+
+> **12 New Egg Pets, Egg Pity, Hero Title Perks & Milestones, Level-Scaled Heisting & Acrobatics, and 1:1 Fishing/Cooking XP:** Expands the Mystery Egg roster to 18 hand-painted exclusive pets (49 total), adds Egg Pity and Hatch Speed scaling, gives every Hero Title a tactical perk plus Collection Milestones, introduces smooth level-scaled difficulty curves for Heisting and Acrobatics with two new Shop upgrades and live breakdown tooltips, and aligns Fishing XP 1:1 with Cooking.
+
+### Highlights
+- **12 New Bespoke Egg-Exclusive Pets (49 Total Pets, 18 from Eggs):** Added 4 new hand-painted hatchlings to each Mystery Egg tier — *Verdant* (**Fern Fawn**, **Acorn Golem**, **Dewdrop Frog**, **Briar Badger**), *Ember* (**Cinder Lynx**, **Magma Hermit**, **Brimstone Ram**, **Scorch Kestrel**), and *Astral* (**Lunar Moth**, **Comet Wolfpup**, **Rift Nautilus**, **Chrono Owlet**) — complete with unique passives (including new Egg Hatch Speed bonuses) and Combat Companion Skills.
+- **Smart Egg Hatching & Egg Pity:** Egg hatches now favor unowned companions (`80%` bias), and after **2 consecutive duplicates** of any egg tier, your next hatch of that tier is **guaranteed NEW** — complete with a live Pity badge per tier and a Hatch Speed badge inside **Pets → Mystery Egg Incubator**.
+- **Hero Title Perks & Collection Milestones:** Every one of the **32 Hero Titles** now grants a distinct tactical perk while equipped (displayed in the Titles modal and top-bar tooltip), plus **4 permanent Collection Milestones** at **5 / 12 / 20 / 28** unlocked titles.
+- **New Upgrade Shop Gear — Shadowstep Gloves & Windrunner Boots:** Two new 2-rank Gold upgrades in the Upgrade Shop granting `+10%` Heist Success per rank and `+10%` Acrobatics Trap Dodge per rank to help master endgame targets and trials.
+- **Live Success Chance Breakdown Tooltips:** Hover any Heisting target or Acrobatics Trial card (and active course bar) to see the exact live breakdown of base odds, tier difficulty, over-leveling, gear/set bonuses, and cap.
+
+### Balance
+- **Rarer Mystery Egg Drops (~3.5×–4×):** Tightened Mystery Egg drop rates across Skilling, Farming, Acrobatics, Combat Zones, World Bosses, Dungeon Guardians, Zone 7, and Treasure Chests so every egg feels like an exciting find.
+- **Level-Scaled Heisting & Acrobatics Curves:** Success odds now scale smoothly from **95% at Lv 1 down to 60% at Lv 95 Heisting / Lv 90 Acrobatics (Safe)** (`51%` Balanced / `35%` Reckless), mitigated by over-leveling, Acrobatics stealth (`+0.15%/lv`), *Cutpurse* & *Trailstrider* skilling sets, Title perks, and the new Gloves/Boots upgrades (capped at `98%`).
+- **High-Tier Heisting & Acrobatics Rewards (+20%):** Boosted XP and Gold rewards by ~`+20%` on high-tier Heisting targets (Lv 54+) and top Acrobatics trials (*Ashen Vaults*, *Dreadspire Spire*, *Eclipse Rift*).
+- **1:1 Fishing & Cooking XP Parity:** Aligned all 7 Fishing tiers to match Cooking's exact post-lift XP per food tier so Fishing never lags behind Cooking.
+
+### Fixes & Verification
+- Synced Acrobatics' Heisting Stealth passive display (`+0.15%/lv`) across the Acrobatics screen, passive pill, and Skill Wiki.
+- `132/132` unit & regression tests passing, `0` TypeScript errors, `0` WebGL renderer errors, clean Windows Portable `.exe` & Linux `x86_64 AppImage` builds.
+
+---
+
 ## [2.8.0-beta] — 2026-12-30
 
 > **The Sundered Throne, Boss Rush Gauntlet, Wanted Elites, Combat Style Perks, Tavern & Caravan, HD Arena Polish & Special Thanks:** Massive endgame, combat, and atmosphere update introducing Zone 7 (*The Sundered Throne*), back-to-back Boss Rush, affixed Elite mini-bosses, 9 stackable Combat Style Perks with custom 3D VFX, the Tavern Notice Board & Traveling Merchant Caravan, bespoke 7-zone arena weather, Boss Phase 2 shifts & callouts, 37 pets, 32 Hero Titles, and Special Thanks credits.

@@ -1,6 +1,6 @@
 # Thornkeep: Age of Embers
 
-> **Beta Status (`v2.8.0-beta`):** *Thornkeep: Age of Embers* is currently in active **Beta**. Gameplay systems, tier balance, and drop rates are actively being tuned based on feedback, and existing saves remain compatible across updates.
+> **Beta Status (`v2.8.1-beta`):** *Thornkeep: Age of Embers* is currently in active **Beta**. Gameplay systems, tier balance, and drop rates are actively being tuned based on feedback, and existing saves remain compatible across updates.
 
 **Thornkeep: Age of Embers** is a **100% offline** dark-fantasy native Windows & Linux desktop idle RPG **inspired by RuneScape**, built with **Electron 35**, **Three.js (WebGL2)**, **React 18**, **Vite 6**, **Zustand 5**, and **TypeScript**.
 
@@ -44,17 +44,17 @@ When you download and run **`Thornkeep-Age-of-Embers-Portable.exe`**, Windows De
 ### Why this download is safe
 - **100% open source:** Every single line of game code, Electron shell logic, and packaging configuration is publicly auditable right here in this repository.
 - **Fully offline:** The game has **zero telemetry, zero ads, zero analytics, and zero external network requests**. All save data stays locally on your machine in `%APPDATA%\thornkeep-age-of-embers\saves\`.
-- **Verify the file hash (v2.8.0-beta):** Run this in PowerShell to confirm your download matches the official release asset:
+- **Verify the file hash (v2.8.1-beta):** Run this in PowerShell to confirm your download matches the official release asset:
   ```powershell
   Get-FileHash .\Thornkeep-Age-of-Embers-Portable.exe -Algorithm SHA256
   ```
   Expected SHA-256 (Windows `.exe`):
   ```text
-  4e44744cae0e5f4b89d88222c852896dd491c03f354b11d036243742d2edfed2
+  8b546bf3c669217f30663cd46eea5fab44e3d97d5b2e6a67dca8f51c3a521203
   ```
   Expected SHA-256 (Linux `.AppImage`):
   ```text
-  2f2944593d7675900d14c6f6a7a522c0489eeb7079b87404d2b250d8894cdd15
+  (Updating after Linux CI build completes)
   ```
 - **Or build it yourself:** You can inspect the code and run directly from source using `npm install && npm start`, or build your own executable with `npm run package:portable`.
 - **Patch Notes:** See [CHANGELOG.md](CHANGELOG.md) or browse every version on the [GitHub Releases](https://github.com/typicalfix/thornkeep/releases) page.
@@ -142,7 +142,7 @@ Every skill shows its **live scaling passives** at the top of its screen, culmin
 - **Opt-In World Tiers I–V:** Unlock *Emberforged* (R1), *Ashen* (R2), *Abyssal* (R3), and *Sovereign* (R5) to scale enemy HP, Hit, and DR for higher Gold/XP, extra Void Crystals, bonus Sovereign Seals, and improved `<1%` Pinnacle luck.
 - **✦ Emberborn Monsters:** Rare glowing variants with higher HP/damage that drop `3×` Gold, `2.25×` XP, `2.5×` Drop Rate, `3×` Emberforged/Eternal gear odds, and `+2` bonus loot rolls.
 - **7 Zone-Cycling Endless Dungeons (F20+ Spire Affixes & Sovereign Seals):** Climb infinite scaled floors cycling **all monsters in each zone** (including R1+ *The Sundered Spire*), with floor-10 guardians, checkpoints, **Auto-Retry on KO**, **F20+ rotating Spire Affixes**, and bonus **👑 Sovereign Seals** on F30 / F50 / F100+ milestones.
-- **12 Two-Phase World Bosses, Boss Rush Gauntlet & 37 Pets (Active 100% / Collection 30% Aura, 40% when Awakened):** Including 3 apex set bosses (*Kaelor*, *Veyla*, *Thalor*) and 3 **❖ Pinnacle** bosses (*Malakor* R2+, *Nyxara* R3+, *Aurelion* R4+) — tackle **Standard Rush (1–6)** or **Full Apex Rush (1–12)** back-to-back on a single food run for up to **58 Sovereign Seals**, PB timers & Wave 3/6/9/12 milestones! Every World Boss drops a dedicated companion pet, plus **Mystery Pet Eggs (3-Slot Incubator)**, Zone 7's **Obsidian Crownling**, **Pet Awakening (Bond Lv 5+)**, **Tavern & Caravan Hub** (Daily/Weekly Bounties + Traveling Merchant), and **32 Hero Titles**!
+- **12 Two-Phase World Bosses, Boss Rush Gauntlet & 49 Pets (18 Egg-Exclusive with Egg Pity · Active 100% / Collection 30% Aura, 40% when Awakened):** Including 3 apex set bosses (*Kaelor*, *Veyla*, *Thalor*) and 3 **❖ Pinnacle** bosses (*Malakor* R2+, *Nyxara* R3+, *Aurelion* R4+) — tackle **Standard Rush (1–6)** or **Full Apex Rush (1–12)** back-to-back on a single food run for up to **58 Sovereign Seals**, PB timers & Wave 3/6/9/12 milestones! Every World Boss drops a dedicated companion pet, plus **Mystery Pet Eggs (3-Slot Incubator, 18 bespoke egg pets & Egg Pity)**, Zone 7's **Obsidian Crownling**, **Pet Awakening (Bond Lv 5+)**, **Tavern & Caravan Hub** (Daily/Weekly Bounties + Traveling Merchant), and **32 Hero Titles with Active Perks & Milestones (5 / 12 / 20 / 28)**!
 - **Altar of Rebirth (R1–R20 Ascension Ladder), Ember Echoes & Ascended Trials:** Ascend once all 22 skills hit Lv 100 and eligible quests are claimed. Unlock **20 named Rebirth milestones** with tiered mechanics: **R1** *Ember Herald's Seal* (auto-claim Random Events) & *Artisan's Toolbelt Sigil* (Auto-Equip Best Tool), **R2** Overforge `+25`, **R3** **Dual Active Companion Pets**, **R4** **World Event Attunement (`+25%`)**, **R5** *Emberforged Infusion* & Rebirth Headstart (`Lv 10 → 30`), **R10** Overforge `+30`, **R12** `4.5%` Eternal cap, **R15** 5th Echo Slot, and **R20** `2×` Shards — alongside **4 stackable Ascended Trials**, **80 Quests**, **32 permanent Challenges**, a **16-node Talent Tree**, Pets (**Bond Ranks Lv 1–10**), Factions (up to Rank 20), and permanent **∞ Eternal Gear** carry-over.
 
 ### Inventory, Bank, Gear Salvaging, Upgrade Forge & Rare Gear Chase

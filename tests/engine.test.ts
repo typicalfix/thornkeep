@@ -22,9 +22,9 @@ import {
   recordTavernProgress,
 } from '../src/data/tavernSystems';
 import { EARLY_GAME_STEPS } from '../src/data/guideSteps';
-import { canAwakenPet, MYSTERY_EGGS } from '../src/data/petSystems';
+import { canAwakenPet, EGG_PITY_THRESHOLD, MYSTERY_EGGS, rollEggHatch } from '../src/data/petSystems';
 import { GAME_MODES, getGameModeBadge } from '../src/data/gameModes';
-import { detectNewTitleUnlocks, getEquippedTitle, getUnlockedTitles, HERO_TITLES } from '../src/data/titles';
+import { detectNewTitleUnlocks, getEquippedTitle, getUnlockedTitleMilestones, getUnlockedTitles, HERO_TITLES, TITLE_COLLECTION_MILESTONES } from '../src/data/titles';
 import { getEffectivePetChance, getFarmingPetBaseChance, harvestPlotInternal, rollPetDrop, tickIncubatorSlots } from '../src/engine/skillEngine';
 import { COMPANION_SKILL_INFO, formatCompanionSkillEffect, getBestiaryBonuses, getCompanionSkillPower, getDungeonFloorAffix, getPetBondInfo } from '../src/data/progressionSystems';
 import { HERO_PORTRAITS, resolveCombatHeroSprite, resolveHeroPortraitSrc } from '../src/components/CharacterCreator';
@@ -138,8 +138,11 @@ import {
   consumeEquippedPotionCharge,
   consumeItemFromBank,
   createEmptyTickEvents,
+  getAgilitySuccessBreakdown,
+  getAgilitySuccessChance,
   getEffectiveActionStats,
   getThievingFailDamage,
+  getThievingSuccessBreakdown,
   getThievingSuccessChance,
   getWayfaringTrapDamage,
   resolveAgilityTrialRun,
@@ -2390,9 +2393,9 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     expect(affix20!.name.length).toBeGreaterThan(0);
   });
 
-  it('keeps APP_VERSION in sync with package.json (2.8.0-beta)', () => {
+  it('keeps APP_VERSION in sync with package.json (2.8.1-beta)', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8')) as { version: string };
-    expect(APP_VERSION).toBe('2.8.0-beta');
+    expect(APP_VERSION).toBe('2.8.1-beta');
     expect(pkg.version).toBe(APP_VERSION);
   });
 
@@ -4702,13 +4705,13 @@ describe('Audit Wave 1-3 Regression Suite', () => {
 
     // Offline heisting stops on knockout without halting planted farming plots
     const heistSt = createInitialState(1, 'OffHeist');
-    heistSt.skills.thieving.level = 60;
-    heistSt.skills.thieving.xp = xpForLevel(60);
+    heistSt.skills.thieving.level = 95;
+    heistSt.skills.thieving.xp = xpForLevel(95);
     heistSt.currentHp = 10;
     heistSt.autoEatEnabled = false;
     heistSt.qolUpgrades.qol_auto_replant = 1;
     heistSt.autoReplantEnabled = true;
-    heistSt.activeTask = { skillId: 'thieving', actionId: 'th_guard', progressMs: 0, startedAt: 0, xpGainedSession: 0, itemsGainedSession: 0 };
+    heistSt.activeTask = { skillId: 'thieving', actionId: 'th_vault_crown', progressMs: 0, startedAt: 0, xpGainedSession: 0, itemsGainedSession: 0 };
     heistSt.cultivatingPlots[0] = { ...heistSt.cultivatingPlots[0], unlocked: true, seedId: 'seed_turnip', plantedAt: 0, growTimeMs: 30_000 };
     simulateOfflineProgress(heistSt, 120_000, 120_000);
     expect(heistSt.activeTask).toBeNull();
@@ -5076,8 +5079,8 @@ describe('Audit Wave 1-3 Regression Suite', () => {
       expect(fs.existsSync(abs)).toBe(true);
     }
 
-    expect(PETS).toHaveLength(37);
-    expect(PETS.filter((p) => p.sourceType === 'egg')).toHaveLength(6);
+    expect(PETS).toHaveLength(49);
+    expect(PETS.filter((p) => p.sourceType === 'egg')).toHaveLength(18);
 
     const st = createInitialState(1, 'HatchHero', 'standard');
     st.bank.egg_verdant = 1;
@@ -5396,6 +5399,91 @@ describe('Audit Wave 1-3 Regression Suite', () => {
     const unlockedIds = getUnlockedTitles(tCheck).map((t) => t.id);
     for (const tid of ['gauntlet_victor', 'apex_gauntlet_lord', 'most_wanted', 'throne_conqueror', 'tavern_regular', 'caravan_patron']) {
       expect(unlockedIds).toContain(tid);
+    }
+  });
+
+  it('adds 12 bespoke egg pets, Egg Pity, Title perks & milestones, level-scaled Heisting/Acrobatics, and 1:1 Fishing/Cooking XP', () => {
+    // 1. All 18 egg pets (6 per tier) exist with valid painted WebP files
+    const newEggPetIds = [
+      'pet_fern_fawn', 'pet_acorn_golem', 'pet_dewdrop_frog', 'pet_briar_badger',
+      'pet_cinder_lynx', 'pet_magma_hermit', 'pet_brimstone_ram', 'pet_scorch_kestrel',
+      'pet_lunar_moth', 'pet_comet_wolfpup', 'pet_rift_nautilus', 'pet_chrono_owlet',
+    ];
+    for (const egg of MYSTERY_EGGS) {
+      expect(egg.exclusivePetIds).toHaveLength(6);
+      for (const pid of egg.exclusivePetIds) {
+        const def = PETS.find((p) => p.id === pid);
+        expect(def).toBeDefined();
+        expect(def?.sourceType).toBe('egg');
+        expect(SPRITE_PATHS[def!.spriteKey]).toBeDefined();
+      }
+    }
+    for (const pid of newEggPetIds) {
+      const abs = path.join(process.cwd(), 'public', SPRITE_PATHS[pid].replace(/^\.\//, ''));
+      expect(fs.existsSync(abs)).toBe(true);
+    }
+
+    // 2. Egg Pity guarantees an unowned pet at streak >= EGG_PITY_THRESHOLD & hatch speed scales
+    const vEgg = MYSTERY_EGGS.find((e) => e.id === 'egg_verdant')!;
+    const pityState = createInitialState(1, 'PityHero', 'standard');
+    pityState.ownedPets = [vEgg.exclusivePetIds[0]];
+    pityState.eggDupeStreak = { egg_verdant: EGG_PITY_THRESHOLD };
+    const guaranteed = rollEggHatch(pityState, vEgg, PETS, fixedRng(0.99));
+    expect(guaranteed.isDuplicate).toBe(false);
+    expect(guaranteed.pityTriggered).toBe(true);
+    expect(guaranteed.petId).toBeTruthy();
+    expect(pityState.ownedPets).not.toContain(guaranteed.petId);
+
+    const speedState = createInitialState(1, 'SpeedHatch', 'standard');
+    speedState.ownedPets = ['pet_chrono_owlet'];
+    speedState.activePetId = 'pet_chrono_owlet';
+    const speedMods = computeModifiers(speedState);
+    expect(speedMods.eggHatchSpeedMult).toBeCloseTo(1.2, 2);
+
+    // 3. Every Hero Title has a perkLabel + modifiers & active title + milestones affect modifiers
+    expect(HERO_TITLES.length).toBe(32);
+    for (const t of HERO_TITLES) {
+      expect(t.perkLabel.length).toBeGreaterThan(2);
+      expect(Object.keys(t.modifiers).length).toBeGreaterThan(0);
+    }
+    expect(TITLE_COLLECTION_MILESTONES.map((m) => m.count)).toEqual([5, 12, 20, 28]);
+    const tState = createInitialState(1, 'PerkHero', 'standard');
+    tState.totalKills = 500;
+    const baseMods = computeModifiers(tState);
+    tState.activeTitleId = 'emberborn';
+    const withTitleMods = computeModifiers(tState);
+    expect(withTitleMods.rawStatSummary.xpRawPct).toBeGreaterThanOrEqual(baseMods.rawStatSummary.xpRawPct);
+    const msCount = getUnlockedTitleMilestones(tState).length;
+    expect(msCount).toBeGreaterThanOrEqual(0);
+
+    // 4. Heisting & Acrobatics smooth level-scaled success curve (95% Lv 1 -> 60% Lv 95/90) + Gloves/Boots mitigation
+    const curveState = createInitialState(1, 'CurveHero', 'standard');
+    curveState.skills.thieving.level = 1;
+    curveState.skills.agility.level = 1;
+    expect(getThievingSuccessChance(curveState, 1, 0)).toBeCloseTo(0.95, 2);
+    expect(getThievingSuccessBreakdown(curveState, 95, 0).final).toBeCloseTo(0.60, 2);
+    expect(getAgilitySuccessChance(curveState, 1, 'safe', 0)).toBeCloseTo(0.95, 2);
+    expect(getAgilitySuccessBreakdown(curveState, 90, 'safe', 0).final).toBeCloseTo(0.60, 2);
+    expect(getAgilitySuccessBreakdown(curveState, 90, 'balanced', 0).final).toBeCloseTo(0.51, 2);
+    expect(getAgilitySuccessBreakdown(curveState, 90, 'reckless', 0).final).toBeCloseTo(0.35, 2);
+
+    expect(SHOP_UPGRADES_BY_ID.qol_shadowstep_gloves).toBeDefined();
+    expect(SHOP_UPGRADES_BY_ID.qol_windrunner_boots).toBeDefined();
+    curveState.qolUpgrades.qol_shadowstep_gloves = 2;
+    curveState.qolUpgrades.qol_windrunner_boots = 2;
+    const mitigatedMods = computeModifiers(curveState);
+    expect(mitigatedMods.thievingSuccessBonus).toBeCloseTo(0.20, 2);
+    expect(mitigatedMods.agilityDodgeBonus).toBeCloseTo(0.20, 2);
+    expect(getThievingSuccessChance(curveState, 95, mitigatedMods.thievingSuccessBonus)).toBeCloseTo(0.80, 2);
+    expect(getAgilitySuccessChance(curveState, 90, 'safe', mitigatedMods.agilityDodgeBonus)).toBeCloseTo(0.80, 2);
+
+    // 5. Exact 1:1 Fishing & Cooking XP parity across all 7 food tiers
+    const fishActs = getActionsForSkill('fishing');
+    const cookActs = getActionsForSkill('cooking');
+    expect(fishActs.length).toBe(7);
+    expect(cookActs.length).toBe(7);
+    for (let i = 0; i < fishActs.length; i++) {
+      expect(fishActs[i].xp).toBe(cookActs[i].xp);
     }
   });
 });

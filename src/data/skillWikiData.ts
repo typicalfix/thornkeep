@@ -208,7 +208,7 @@ export const SKILL_WIKI_GUIDES: Record<SkillId, SkillWikiGuide> = {
   thieving: {
     howToTrain: [
       'Pickpocket townsfolk or raid vaults — check your Stealth Success % before going AFK.',
-      'Level Acrobatics to passively boost Heisting Stealth (+0.35%/lv) up to 98%!',
+      'Level Acrobatics to passively boost Heisting Stealth (+0.15%/lv) alongside Cutpurse gear and Shadowstep Gloves up to 98%!',
       'Keep Food equipped with Auto-Heal ON to shrug off caught-in-the-act damage safely.',
     ],
     synergies: 'Fastest early/mid Gold engine plus bonus gems, herbs, Refine Stones, and damped chests.',

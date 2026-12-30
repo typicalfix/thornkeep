@@ -3,6 +3,7 @@ import { Flame, HelpCircle, Sparkles } from 'lucide-react';
 import {
   canAwakenPet,
   createDefaultIncubatorSlots,
+  EGG_PITY_THRESHOLD,
   getItemTotalOwned,
   getUnlockedIncubatorSlotCount,
   MYSTERY_EGGS,
@@ -141,24 +142,51 @@ export const PetsView: React.FC = () => {
           <div>
             <h2 style={{ margin: 0, fontSize: 16, color: '#d8beff' }}>🥚 Mystery Egg Incubator</h2>
             <div style={{ fontSize: 12.5, color: 'var(--text-dim)', marginTop: 2 }}>
-              Eggs hatch in parallel online &amp; offline into <strong>6 exclusive hatchling pets</strong> or matching unowned pets (duplicates grant Bond XP + Ember Dust + Gold).
+              Eggs hatch in parallel online &amp; offline into <strong>18 exclusive hatchling pets</strong> (6 per tier, 80% unowned bias) or matching unowned pets. After {EGG_PITY_THRESHOLD} consecutive duplicates of a tier, the next hatch is <strong>guaranteed NEW</strong>!
             </div>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
             {MYSTERY_EGGS.map((egg) => {
               const qty = getItemTotalOwned(state, egg.id);
+              const streak = state.eggDupeStreak?.[egg.id] ?? 0;
+              const pityReady = streak >= EGG_PITY_THRESHOLD;
+              const unownedInTier = egg.exclusivePetIds.filter((id) => !state.ownedPets.includes(id)).length;
               return (
                 <span
                   key={egg.id}
                   className="status-chip"
-                  style={{ fontSize: 12, borderColor: `${egg.color}55`, color: qty > 0 ? egg.color : 'var(--text-muted)' }}
-                  title={`${egg.name} · Source: ${egg.sourceHint}`}
+                  style={{
+                    fontSize: 12,
+                    borderColor: pityReady ? '#ffd670aa' : `${egg.color}55`,
+                    color: qty > 0 ? egg.color : 'var(--text-muted)',
+                  }}
+                  title={`${egg.name} · ${unownedInTier}/6 exclusive unowned · Pity: ${Math.min(streak, EGG_PITY_THRESHOLD)}/${EGG_PITY_THRESHOLD} · Source: ${egg.sourceHint}`}
                 >
                   <Sprite spriteKey={egg.spriteKey} size={18} />
                   <span className="tabular">{egg.shortLabel}: {qty}</span>
+                  {unownedInTier > 0 && (
+                    <span
+                      className="tabular"
+                      style={{
+                        fontSize: 10.5,
+                        padding: '1px 5px',
+                        borderRadius: 99,
+                        background: pityReady ? 'rgba(255,214,112,0.22)' : 'rgba(255,255,255,0.08)',
+                        color: pityReady ? '#ffd670' : 'var(--text-dim)',
+                        fontWeight: pityReady ? 700 : 500,
+                      }}
+                    >
+                      {pityReady ? '✦ Guaranteed New' : `Pity ${streak}/${EGG_PITY_THRESHOLD}`}
+                    </span>
+                  )}
                 </span>
               );
             })}
+            {(petMods.eggHatchSpeedMult ?? 1) > 1.001 && (
+              <span className="badge badge-safe tabular" style={{ fontSize: 11.5 }}>
+                Hatch Speed: +{Math.round(((petMods.eggHatchSpeedMult ?? 1) - 1) * 100)}%
+              </span>
+            )}
             <span className="badge badge-gold tabular" style={{ fontSize: 11.5 }}>
               Ember Dust: {formatNumber(dustOwned)}
             </span>

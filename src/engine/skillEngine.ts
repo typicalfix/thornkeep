@@ -724,11 +724,84 @@ export function autoEquipBestTools(state: GameState): string[] {
   return equippedIds;
 }
 
-export function getThievingSuccessChance(state: GameState, levelReq: number, bonus = 0): number {
+export interface SuccessChanceBreakdown {
+  base: number;
+  tierPenalty: number;
+  overLevelBonus: number;
+  agilityBonus: number;
+  gearAndPerkBonus: number;
+  raw: number;
+  final: number;
+  minCap: number;
+  maxCap: number;
+}
+
+export function getThievingSuccessBreakdown(
+  state: GameState,
+  levelReq: number,
+  bonus = 0,
+): SuccessChanceBreakdown {
   const thvLv = state.skills.thieving?.level ?? 1;
   const agilLv = state.skills.agility?.level ?? 1;
-  const overReq = Math.max(0, thvLv - levelReq);
-  return Math.max(0.62, Math.min(0.99, 0.68 + overReq * 0.0045 + agilLv * 0.0035 + bonus));
+  const clampedReq = Math.max(1, Math.min(95, levelReq));
+  const base = 0.95;
+  const tierPenalty = ((clampedReq - 1) / 94) * 0.35; // 0% at Lv 1 -> -35% at Lv 95 (60% base)
+  const overLevelBonus = Math.max(0, thvLv - levelReq) * 0.003;
+  const agilityBonus = agilLv * 0.0015;
+  const raw = base - tierPenalty + overLevelBonus + agilityBonus + bonus;
+  const minCap = 0.35;
+  const maxCap = 0.98;
+  return {
+    base,
+    tierPenalty,
+    overLevelBonus,
+    agilityBonus,
+    gearAndPerkBonus: bonus,
+    raw,
+    final: Math.max(minCap, Math.min(maxCap, raw)),
+    minCap,
+    maxCap,
+  };
+}
+
+export function getThievingSuccessChance(state: GameState, levelReq: number, bonus = 0): number {
+  return getThievingSuccessBreakdown(state, levelReq, bonus).final;
+}
+
+export function getAgilitySuccessBreakdown(
+  state: GameState,
+  trialLevelReq: number,
+  stance: AgilityStance = state.agilityStance ?? 'balanced',
+  dodgeBonus = 0,
+): SuccessChanceBreakdown {
+  const agilLv = state.skills.agility?.level ?? 1;
+  const clampedReq = Math.max(1, Math.min(90, trialLevelReq));
+  const base = STANCE_CONFIG[stance]?.successChance ?? STANCE_CONFIG.balanced.successChance;
+  const tierPenalty = ((clampedReq - 1) / 89) * 0.35; // 0% at Lv 1 -> -35% at Lv 90 (60% Safe / 51% Balanced / 35% Reckless)
+  const overLevelBonus = Math.max(0, agilLv - trialLevelReq) * 0.0035;
+  const raw = base - tierPenalty + overLevelBonus + dodgeBonus;
+  const minCap = 0.25;
+  const maxCap = 0.98;
+  return {
+    base,
+    tierPenalty,
+    overLevelBonus,
+    agilityBonus: 0,
+    gearAndPerkBonus: dodgeBonus,
+    raw,
+    final: Math.max(minCap, Math.min(maxCap, raw)),
+    minCap,
+    maxCap,
+  };
+}
+
+export function getAgilitySuccessChance(
+  state: GameState,
+  trialLevelReq: number,
+  stance: AgilityStance = state.agilityStance ?? 'balanced',
+  dodgeBonus = 0,
+): number {
+  return getAgilitySuccessBreakdown(state, trialLevelReq, stance, dodgeBonus).final;
 }
 
 export function getOwnedQty(state: GameState, itemId: string): number {
@@ -1064,13 +1137,19 @@ export function rollMysteryEggDrop(
   return false;
 }
 
-export function tickIncubatorSlots(state: GameState, dtMs: number, ev: TickEvents): void {
+export function tickIncubatorSlots(
+  state: GameState,
+  dtMs: number,
+  ev: TickEvents,
+  hatchSpeedMult = 1,
+): void {
   if (!Array.isArray(state.incubatorSlots) || state.incubatorSlots.length === 0) {
     state.incubatorSlots = createDefaultIncubatorSlots();
   }
+  const effDt = dtMs * Math.max(0.5, hatchSpeedMult);
   for (const slot of state.incubatorSlots) {
     if (!slot.eggId || slot.ready) continue;
-    slot.elapsedMs += dtMs;
+    slot.elapsedMs += effDt;
     if (slot.elapsedMs >= slot.hatchTimeMs) {
       slot.elapsedMs = slot.hatchTimeMs;
       slot.ready = true;
@@ -1272,7 +1351,7 @@ export function harvestPlotInternal(
     skillId: 'cultivating',
     baseChanceOverride: getFarmingPetBaseChance(seed.growTimeMs ?? 60_000),
   });
-  rollMysteryEggDrop(state, 'egg_verdant', 0.012, mods, ev, rng);
+  rollMysteryEggDrop(state, 'egg_verdant', 0.003, mods, ev, rng);
   ev.farmHarvests += 1;
   ev.sounds.push('loot');
 
@@ -1716,7 +1795,7 @@ function runSingleStandardAction(
 
   consumeEquippedPotionCharge(state);
   rollPetDrop(state, 'skill', mods, ev, rng, { skillId });
-  rollMysteryEggDrop(state, 'egg_verdant', 0.0018, mods, ev, rng);
+  rollMysteryEggDrop(state, 'egg_verdant', 0.00045, mods, ev, rng);
   return true;
 }
 
@@ -2003,7 +2082,14 @@ export function resolveAgilityTrialRun(
   const trial = AGILITY_TRIALS_BY_ID[trialId];
   if (!trial) return false;
   const stCfg = STANCE_CONFIG[state.agilityStance ?? 'balanced'];
-  const success = rng() < Math.min(0.99, stCfg.successChance + (mods.agilityDodgeBonus ?? 0));
+  const success =
+    rng() <
+    getAgilitySuccessChance(
+      state,
+      trial.levelReq,
+      state.agilityStance ?? 'balanced',
+      mods.agilityDodgeBonus ?? 0,
+    );
 
   state.totalActionsCompleted += 1;
   if (mods.activeTrials?.has('trial_ascetic_rush')) {
@@ -2071,7 +2157,7 @@ export function resolveAgilityTrialRun(
     }
     consumeEquippedPotionCharge(state, ev);
     rollPetDrop(state, 'skill', mods, ev, rng, { skillId: 'agility' });
-    rollMysteryEggDrop(state, 'egg_verdant', 0.0025, mods, ev, rng);
+    rollMysteryEggDrop(state, 'egg_verdant', 0.0006, mods, ev, rng);
     return true;
   }
 

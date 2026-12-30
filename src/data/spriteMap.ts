@@ -171,6 +171,19 @@ export const SPRITE_PATHS: Record<string, string> = {
   pet_venom_spider: './assets/sprites/pets/pet_venom_spider.webp',
   pet_storm_hawk: './assets/sprites/pets/pet_storm_hawk.webp',
   pet_mini_phoenix: './assets/sprites/pets/pet_mini_phoenix.webp',
+  // 12 Egg-Exclusive Mystery Hatchling Pets (bespoke painted sprites)
+  pet_fern_fawn: './assets/sprites/pets/pet_fern_fawn.webp',
+  pet_acorn_golem: './assets/sprites/pets/pet_acorn_golem.webp',
+  pet_dewdrop_frog: './assets/sprites/pets/pet_dewdrop_frog.webp',
+  pet_briar_badger: './assets/sprites/pets/pet_briar_badger.webp',
+  pet_cinder_lynx: './assets/sprites/pets/pet_cinder_lynx.webp',
+  pet_magma_hermit: './assets/sprites/pets/pet_magma_hermit.webp',
+  pet_brimstone_ram: './assets/sprites/pets/pet_brimstone_ram.webp',
+  pet_scorch_kestrel: './assets/sprites/pets/pet_scorch_kestrel.webp',
+  pet_lunar_moth: './assets/sprites/pets/pet_lunar_moth.webp',
+  pet_comet_wolfpup: './assets/sprites/pets/pet_comet_wolfpup.webp',
+  pet_rift_nautilus: './assets/sprites/pets/pet_rift_nautilus.webp',
+  pet_chrono_owlet: './assets/sprites/pets/pet_chrono_owlet.webp',
 
   // Skills & System Emblems (23)
   skill_attack: './assets/sprites/skills/skill_attack.webp',

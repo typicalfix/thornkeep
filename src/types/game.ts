@@ -318,6 +318,7 @@ export interface ModifierBundle {
   chestLuckPct?: number;
   thievingSuccessPct?: number;
   huntingTrophyPct?: number;
+  eggHatchSpeedPct?: number;
   agilityDodgePct?: number;
 }
 
@@ -1327,6 +1328,7 @@ export interface GameState {
   awakenedPets?: string[];
   incubatorSlots?: IncubatorSlotState[];
   totalEggsHatched?: number;
+  eggDupeStreak?: Partial<Record<EggTierId, number>>;
   petTrinketId: string | null;
   qolUpgrades: Record<string, number>;
   huntingUpgrades: Record<string, number>;
@@ -1415,6 +1417,7 @@ export interface ComputedModifiers {
   chestLuckPct: number;
   thievingSuccessBonus: number;
   huntingTrophyMult: number;
+  eggHatchSpeedMult?: number;
   agilityDodgeBonus: number;
   frenzyDurationMs: number;
   combatSurgeGainMult: number;
