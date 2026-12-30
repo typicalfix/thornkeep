@@ -239,6 +239,7 @@ export function createInitialState(slot = 1, characterName = 'Wanderer', gameMod
     activeTask: null,
     activeCombat: null,
     slayerTask: null,
+    slayerTasksByTier: {},
     slayerUpgrades: {},
     autoSlayerEnabled: false,
 
@@ -291,6 +292,11 @@ export function createInitialState(slot = 1, characterName = 'Wanderer', gameMod
     swornFaction: null,
     factionBountiesCompleted: 0,
     factionKillBountyBase: {},
+    factionOrders: {},
+    factionOrdersDay: undefined,
+    factionFreeShuffleUsedDay: {},
+    skillActionCounts: {},
+    totalDungeonFloorsCleared: 0,
     ownedPets: [],
     activePetId: null,
     petBondXp: {},
@@ -346,6 +352,7 @@ export function createInitialState(slot = 1, characterName = 'Wanderer', gameMod
       shopHideMaxed: false,
       showSkillStoppedPopup: true,
       showCombatStoppedPopup: true,
+      skipEggHatchAnimation: false,
       showAllLockedContent: false,
       showTooltips: true,
       showSkillProgressBars: true,
@@ -506,6 +513,26 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
       : [],
     factionRep: { ...base.factionRep, ...(parsed.factionRep ?? {}) },
     factionKillBountyBase: { ...(parsed.factionKillBountyBase ?? {}) },
+    factionOrders: parsed.factionOrders && typeof parsed.factionOrders === 'object' ? { ...parsed.factionOrders } : {},
+    factionOrdersDay: typeof parsed.factionOrdersDay === 'string' ? parsed.factionOrdersDay : undefined,
+    factionFreeShuffleUsedDay:
+      parsed.factionFreeShuffleUsedDay && typeof parsed.factionFreeShuffleUsedDay === 'object'
+        ? { ...parsed.factionFreeShuffleUsedDay }
+        : {},
+    skillActionCounts:
+      parsed.skillActionCounts && typeof parsed.skillActionCounts === 'object'
+        ? { ...parsed.skillActionCounts }
+        : {},
+    totalDungeonFloorsCleared: Math.max(0, Number(parsed.totalDungeonFloorsCleared) || 0),
+    slayerTasksByTier: (() => {
+      const map = parsed.slayerTasksByTier && typeof parsed.slayerTasksByTier === 'object'
+        ? { ...parsed.slayerTasksByTier }
+        : {};
+      if (parsed.slayerTask && !map[parsed.slayerTask.tier]) {
+        map[parsed.slayerTask.tier] = { ...parsed.slayerTask };
+      }
+      return map;
+    })(),
     settings: {
       ...base.settings,
       ...(parsed.settings ?? {}),
@@ -521,6 +548,7 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
       shopHideMaxed: Boolean(parsed.settings?.shopHideMaxed),
       showSkillStoppedPopup: parsed.settings?.showSkillStoppedPopup !== false,
       showCombatStoppedPopup: parsed.settings?.showCombatStoppedPopup !== false,
+      skipEggHatchAnimation: Boolean(parsed.settings?.skipEggHatchAnimation),
       showAllLockedContent: Boolean(parsed.settings?.showAllLockedContent),
       pickerHideSupersededNormal: parsed.settings?.pickerHideSupersededNormal ?? true,
       pickerHideSupersededShiny: parsed.settings?.pickerHideSupersededShiny ?? false,

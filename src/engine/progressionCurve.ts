@@ -5,6 +5,29 @@ import type { ActionDef, ItemDef, SkillId } from '../types/game';
 export const GLOBAL_XP_PACE = 0.54;
 export const BASE_ARTISAN_MASTERWORK_PCT = 8;
 
+// Progressive-ramp slice weights: early tiers take shorter slices so Tier 2 unlocks cleanly in Lv 12–26,
+// then smoothly ramp up to equal-time 1.0x slices across the mid-to-endgame plateau.
+export const PROGRESSIVE_RAMP_START_WEIGHT = 0.025;
+export const PROGRESSIVE_RAMP_PLATEAU_FRAC = 0.65;
+
+export function getProgressiveSliceWeight(tierIndex: number, tierCount: number): number {
+  if (tierCount <= 1) return 1;
+  const u = Math.max(0, Math.min(1, tierIndex / (tierCount - 1)));
+  const frac = Math.min(1, u / PROGRESSIVE_RAMP_PLATEAU_FRAC);
+  return Math.pow(PROGRESSIVE_RAMP_START_WEIGHT, 1 - frac);
+}
+
+function computeWeightedDeviation(segs: number[], baseSliceSec: number, weights: number[]): number {
+  if (segs.length === 0 || baseSliceSec <= 0) return 0;
+  let sumSq = 0;
+  for (let i = 0; i < segs.length; i++) {
+    const target = Math.max(1e-6, baseSliceSec * weights[i]);
+    const rel = segs[i] / target - 1;
+    sumSq += rel * rel;
+  }
+  return Math.sqrt(sumSq / segs.length);
+}
+
 export const ARTISAN_SKILL_IDS: ReadonlySet<SkillId> = new Set<SkillId>([
   'firemaking',
   'smithing',
@@ -415,14 +438,17 @@ export function solveDynamicTierUnlocks(
     };
   }
 
-  // 1. Sequential simulation + 1D bisection solver (Option A: N equal time slices from minLv -> maxLv)
-  const simulateForSlice = (sliceSec: number, unlockGuess: number[]) => {
+  // 1. Sequential simulation + 1D bisection solver (Progressive-Ramp Curve: short early slices -> equal-time endgame plateau)
+  const weights = tiers.map((_, i) => getProgressiveSliceWeight(i, N));
+  const totalWeight = weights.reduce((a, b) => a + b, 0);
+
+  const simulateForSlice = (baseSliceSec: number, unlockGuess: number[]) => {
     const contLevels: number[] = [minLv];
     let curLv = minLv;
     let totalOverflow = 0;
     for (let i = 0; i < N; i++) {
       const unlockLv = i === 0 ? minLv : unlockGuess[i] ?? curLv;
-      const step = advanceLevelForSeconds(tiers[i], curLv, sliceSec, unlockLv, maxLv, xpPaceMult, effortTable);
+      const step = advanceLevelForSeconds(tiers[i], curLv, baseSliceSec * weights[i], unlockLv, maxLv, xpPaceMult, effortTable);
       curLv = step.endLv;
       totalOverflow += step.overflowSec;
       if (i < N - 1) contLevels.push(curLv);
@@ -434,13 +460,13 @@ export function solveDynamicTierUnlocks(
   let bestT = 0;
   let contLevels: number[] = [minLv];
 
-  // Outer fixed-point loop (2 passes) stabilizes level-dependent penalty functions (e.g. Thieving/Agility)
+  // Outer fixed-point loop (up to 3 passes) stabilizes level-dependent penalty functions (e.g. Thieving/Agility)
   const maxOuter = tiers.some((t) => Boolean(t.effectiveXpPerSecAtLevel)) ? 3 : 1;
   for (let outer = 0; outer < maxOuter; outer++) {
     const slowRate = Math.min(...tiers.map((t, i) => getTierRate(t, unlockGuess[i], unlockGuess[i]))) * xpPaceMult;
     const totalEffort = levelToEffort(maxLv, effortTable) - levelToEffort(minLv, effortTable);
     let lo = 0;
-    let hi = Math.max(10, (totalEffort / Math.max(1e-6, slowRate)) / N);
+    let hi = Math.max(10, (totalEffort / Math.max(1e-6, slowRate)) / Math.max(1, totalWeight));
     // Ensure upper bound overshoots maxLv
     for (let g = 0; g < 16; g++) {
       if (simulateForSlice(hi, unlockGuess).endLv >= maxLv - 1e-6) break;
@@ -462,10 +488,10 @@ export function solveDynamicTierUnlocks(
     unlockGuess = contLevels.slice();
   }
 
-  // 2. Round to strictly increasing integers & run local coordinate descent to minimize time std dev
+  // 2. Round to strictly increasing integers & run local coordinate descent to minimize normalized weighted deviation
   let baseLevels = enforceStrictOrdering(contLevels, minLv, maxLv);
   const reserveEnd = N < maxLv - minLv + 1 ? 1 : 0;
-  let bestStd = computeStats(computeAllSegmentTimes(tiers, baseLevels, maxLv, xpPaceMult, effortTable)).stdDev;
+  let bestErr = computeWeightedDeviation(computeAllSegmentTimes(tiers, baseLevels, maxLv, xpPaceMult, effortTable), bestT, weights);
   for (let pass = 0; pass < 3; pass++) {
     let improved = false;
     for (let i = 1; i < N; i++) {
@@ -476,9 +502,9 @@ export function solveDynamicTierUnlocks(
         if (cand > maxHere) continue;
         const trial = baseLevels.slice();
         trial[i] = cand;
-        const s = computeStats(computeAllSegmentTimes(tiers, trial, maxLv, xpPaceMult, effortTable)).stdDev;
-        if (s < bestStd - 1e-6) {
-          bestStd = s;
+        const err = computeWeightedDeviation(computeAllSegmentTimes(tiers, trial, maxLv, xpPaceMult, effortTable), bestT, weights);
+        if (err < bestErr - 1e-6) {
+          bestErr = err;
           baseLevels = trial;
           improved = true;
         }

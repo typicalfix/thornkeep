@@ -4,6 +4,28 @@ All notable changes to **Thornkeep: Age of Embers** are documented here. Release
 
 ---
 
+## [2.10.1-beta] — 2026-12-30
+
+> **Great Houses Revamp, Boss Contract Persistence & Scaled Seals, Progressive Skilling Ramp, Exclusive Mystery Eggs & Linux Hatch Fix:** Replaces repetitive faction turn-ins with rotating House Orders and passive Oath Reputation, closes the free Boss Contract reroll exploit with per-tier contract saving and boss-scaled Sovereign Seals, smooths early-game skilling unlocks into a progressive ramp, restricts Mystery Eggs strictly to egg-only hatchlings, and fixes the double hatching animation on Linux.
+
+### Highlights
+- **Great Houses (Factions) Revamp:** Replaced static turn-ins with **3 rotating House Orders per House** mixing monster kills, bosses, dungeon floors, skilling actions, accessible supplies, and gold — always keeping at least one active gameplay order. Orders rotate when completed and refresh daily (keeping any in-progress tasks), with **1 free daily shuffle per House** (then 5,000g).
+- **Passive Sworn-Oath Reputation:** While sworn to a Great House, you now steadily earn Reputation from everyday **combat kills, dungeon guardians, World Bosses, skilling actions, and Farming harvests**.
+- **Overflow Progress & `All (×N)` Turn-Ins:** Turning in kill or activity orders (and legacy kill bounties) now keeps all extra progress instead of wiping it. Progress bars show uncapped counts with a one-click **`All (×N)`** button whenever multiple turn-ins are ready.
+- **Boss Contract Persistence & Paid Rerolls:** Unfinished Bounty and Boss Contracts are now saved per tier — switching tiers restores your exact target and progress instead of rerolling for free. Added a **Reroll** button on active contracts (**150 Marks** standard, **450 Marks** Boss Contract) that always rolls a different target, plus compact saved-progress badges on tier buttons.
+- **Skip Egg Hatching Animation Toggle:** Added an optional **“Skip egg hatching animation (instant reveal)”** setting in **Saves & Settings** for instant opening.
+
+### Balance
+- **Dynamic Progressive-Ramp Skilling Curve:** Tuned the self-adjusting progression curve so early tiers unlock briskly instead of pushing Tier 2 into Lv 47–66, while mid and late tiers still smoothly tighten toward Lv 100. New Tier 2 milestones: **Mining & Smithing (Iron) Lv 13**, **Woodcutting & Bonfires (Briarwood) Lv 15**, **Fishing & Cooking (Trout) Lv 15**, **Hunting / Heisting / Bowcraft Lv 12**, **Alchemy Lv 20**, **Acrobatics Lv 21**, **Cultivating (Moonleaf) Lv 26**, and **Salvaging Lv 29**.
+- **Boss-Tier Sovereign Seal Scaling:** Boss Contract rewards now scale with boss difficulty — **Kaelith** pays **2–3 Seals**, rising through mid/late bosses up to **8–10 Seals** for **Pinnacle Sovereigns** (plus World Tier and Imperial Seal Writ bonuses).
+- **Strictly Egg-Exclusive Mystery Eggs:** Verdant, Ember, and Astral Mystery Eggs now hatch **exclusively** from their own 6 egg-only hatchlings per tier (18 total). Wild Skill, Combat, and Boss pets (like *Ember Fox*) stay earned purely from their matching activities.
+
+### Fixes & Verification
+- **Linux Egg Hatching Animation Fixed:** Fixed the skip-click timer race that could replay the ceremony twice, cleanly remounted consecutive hatches, and hardened the modal's compositing layers to eliminate doubled frames on Linux.
+- **Verification:** `141/141` unit & regression tests passing, `0` TypeScript errors, clean Windows Portable `.exe` & Linux `x86_64 AppImage` builds.
+
+---
+
 ## [2.10.0-beta] — 2026-12-30
 
 > **Dynamic Reversed-Curve Skilling Progression, Economy & Rebirth Pacing, Auto-Equip Fix, Smarter Jewelry Recommendations & 5% UI Scaling:** Replaces static skilling unlock levels with a self-adjusting equal-time progression curve across all 14 non-combat skills, rebalances Heisting gold and Rebirth-safe upgrades, fixes Auto-Equip Best across every loot path (Windows & Linux), adds sidegrade detection for jewelry, adds account-wide Redeem Codes, and switches UI scaling to crisp 5% steps.

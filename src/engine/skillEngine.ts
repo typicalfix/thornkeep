@@ -7,7 +7,7 @@ import { canBeShiny, ITEMS, MAX_INVENTORY_SLOTS, MAX_LOOT_BOX_SLOTS, toEternalId
 import { getMaxActivePrayers, PRAYERS_BY_ID } from '../data/supportSystems';
 import { getChestLuckyTriggerChance, rollLuckyDropTable } from '../data/luckyDropTable';
 import { getPetBondInfo } from '../data/progressionSystems';
-import { PETS } from '../data/realmSystems';
+import { grantSwornFactionRep, PETS } from '../data/realmSystems';
 import { SKILLS } from '../data/skills';
 import { computeCombatLevel, levelForXp, MAX_SKILL_LEVEL } from '../data/xp';
 import {
@@ -1374,6 +1374,9 @@ export function harvestPlotInternal(
   addSkillXp(state, 'cultivating', xp, ev);
   state.totalFarmHarvests += 1;
   state.totalActionsCompleted += 1;
+  if (!state.skillActionCounts) state.skillActionCounts = {};
+  state.skillActionCounts.cultivating = (state.skillActionCounts.cultivating ?? 0) + 1;
+  grantSwornFactionRep(state, 8);
   advanceContracts(state, 'harvest', 1);
   rollPetDrop(state, 'skill', mods, ev, rng, {
     skillId: 'cultivating',
@@ -1758,6 +1761,9 @@ function runSingleStandardAction(
   }
 
   state.totalActionsCompleted += 1;
+  if (!state.skillActionCounts) state.skillActionCounts = {};
+  state.skillActionCounts[skillId] = (state.skillActionCounts[skillId] ?? 0) + 1;
+  grantSwornFactionRep(state, Math.max(1, Math.min(4, Math.round((action.baseIntervalMs / 1000) * 0.55))));
   if (mods.activeTrials?.has('trial_ascetic_rush')) {
     if (!state.challengeStats) state.challengeStats = {};
     state.challengeStats.asceticActions = (state.challengeStats.asceticActions ?? 0) + 1;
@@ -2028,6 +2034,9 @@ function tickSkillTaskBody(
       recordTavernProgress(state, 'salvage', 1);
       state.totalActionsCompleted += 1;
       state.totalCrafts += 1;
+      if (!state.skillActionCounts) state.skillActionCounts = {};
+      state.skillActionCounts.salvaging = (state.skillActionCounts.salvaging ?? 0) + 1;
+      grantSwornFactionRep(state, 2);
       advanceContracts(state, 'craft', 1);
       grantPetBondXp(state, 2, ev);
       // Drain active Skilling Blessings & grant Blessings XP!
@@ -2200,6 +2209,9 @@ export function resolveAgilityTrialRun(
     state.agilityCombo = Math.min(10, (state.agilityCombo ?? 0) + 1);
     if (state.agilityCombo > (state.agilityBestCombo ?? 0)) state.agilityBestCombo = state.agilityCombo;
     state.agilityTrialsCompleted = (state.agilityTrialsCompleted ?? 0) + 1;
+    if (!state.skillActionCounts) state.skillActionCounts = {};
+    state.skillActionCounts.agility = (state.skillActionCounts.agility ?? 0) + 1;
+    grantSwornFactionRep(state, Math.max(1, Math.min(4, Math.round((trial.baseIntervalMs / 1000) * 0.55))));
 
     const comboMult = 1 + state.agilityCombo * 0.05;
     const xp = Math.floor(trial.xpReward * stCfg.rewardMult * comboMult * mods.skillXpMult('agility'));

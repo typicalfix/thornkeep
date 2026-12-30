@@ -107,42 +107,35 @@ export interface EggHatchRollResult {
 export function rollEggHatch(
   state: Pick<GameState, 'ownedPets' | 'eggDupeStreak'>,
   eggDef: MysteryEggDef,
-  allPets: PetDef[],
+  _allPets: PetDef[],
   rng: () => number,
 ): EggHatchRollResult {
   const owned = new Set(state.ownedPets ?? []);
   const unownedExclusive = eggDef.exclusivePetIds.filter((id) => !owned.has(id));
-  const wildSource = eggDef.id === 'egg_verdant' ? 'skill' : eggDef.id === 'egg_ember' ? 'combat' : 'boss';
-  const unownedWild = allPets
-    .filter((p) => p.sourceType === wildSource && !owned.has(p.id))
-    .map((p) => p.id);
   const fullExclusive = [...eggDef.exclusivePetIds];
 
   const streak = state.eggDupeStreak?.[eggDef.id] ?? 0;
-  const hasAnyUnowned = unownedExclusive.length > 0 || unownedWild.length > 0;
 
-  if (streak >= EGG_PITY_THRESHOLD && hasAnyUnowned) {
-    const useExclusive = unownedExclusive.length > 0 && (unownedWild.length === 0 || rng() < 0.85);
-    const pool = useExclusive ? unownedExclusive : unownedWild;
+  // Mystery Eggs hatch strictly from their own 6 egg-exclusive hatchling pets.
+  // Wild Skill, Combat & Boss pets remain exclusively earned from their matching activities.
+  if (streak >= EGG_PITY_THRESHOLD && unownedExclusive.length > 0) {
     return {
-      petId: pool[Math.floor(rng() * pool.length) % pool.length],
+      petId: unownedExclusive[Math.floor(rng() * unownedExclusive.length) % unownedExclusive.length],
       isDuplicate: false,
       pityTriggered: true,
     };
   }
 
-  // 80% unowned-first bias when unowned pets remain
-  if (hasAnyUnowned && rng() < EGG_UNOWNED_BIAS) {
-    const useExclusive = unownedExclusive.length > 0 && (unownedWild.length === 0 || rng() < 0.75);
-    const pool = useExclusive ? unownedExclusive : unownedWild;
+  // 80% unowned-first bias while unowned egg-exclusive hatchlings remain
+  if (unownedExclusive.length > 0 && rng() < EGG_UNOWNED_BIAS) {
     return {
-      petId: pool[Math.floor(rng() * pool.length) % pool.length],
+      petId: unownedExclusive[Math.floor(rng() * unownedExclusive.length) % unownedExclusive.length],
       isDuplicate: false,
       pityTriggered: false,
     };
   }
 
-  // Remaining 20% rolls from full exclusive pool (can yield duplicate bonus when owned!)
+  // Remaining 20% rolls across the full exclusive pool (grants duplicate bonus when owned!)
   if (fullExclusive.length > 0) {
     const rolledId = fullExclusive[Math.floor(rng() * fullExclusive.length) % fullExclusive.length];
     if (!owned.has(rolledId)) {

@@ -74,7 +74,7 @@ function renderAsciiCurve(title, report, legacyMap) {
 }
 
 console.log('======================================================================');
-console.log('THORNKEEP DYNAMIC TIER-UNLOCK PROGRESSION REPORT (Option A: N Slices)');
+console.log('THORNKEEP DYNAMIC PROGRESSIVE-RAMP PROGRESSION REPORT (Early Ramp + Equal-Time Endgame)');
 console.log('======================================================================');
 console.log(\`XP Curve: Lv 1->2 = \${xpForLevel(2)} | Lv 10->11 = \${xpForLevel(11) - xpForLevel(10)} | Lv 50->51 = \${xpForLevel(51) - xpForLevel(50)} | Lv 99->100 = \${xpForLevel(100) - xpForLevel(99)} | Total Lv 100 = \${xpForLevel(100).toLocaleString()}\`);
 console.log(\`Meta-XP Bonus Model (solver-only): Lv 1 = \${getMetaProgressionXpMultiplier(1).toFixed(2)}x | Lv 43 = \${getMetaProgressionXpMultiplier(43).toFixed(2)}x | Lv 85 = \${getMetaProgressionXpMultiplier(85).toFixed(2)}x | Lv 100 = \${getMetaProgressionXpMultiplier(100).toFixed(2)}x\`);

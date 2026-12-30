@@ -34,7 +34,7 @@ import { PETS, PETS_BY_ID } from '../data/realmSystems';
 import { getEffectivePetChance } from '../engine/skillEngine';
 import { getSkillPassiveSummary } from '../data/skillPassives';
 import { SKILLS, SKILLS_BY_CATEGORY } from '../data/skills';
-import { getMaxActivePrayers, PRAYERS, SLAYER_SHOP, SLAYER_TIERS, SOVEREIGN_SHOP } from '../data/supportSystems';
+import { getMaxActivePrayers, getSlayerRerollCost, PRAYERS, SLAYER_SHOP, SLAYER_TIERS, SOVEREIGN_SHOP } from '../data/supportSystems';
 import { formatDuration, formatNumber, xpForLevel } from '../data/xp';
 import {
   calculateCombatSafety,
@@ -117,6 +117,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
     setDungeonAutoExit,
     toggleDungeonHardcore,
     takeSlayerTask,
+    rerollSlayerTask,
     buySlayerItem,
     buySovereignItem,
     setAttunedBoss,
@@ -156,6 +157,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
       setDungeonAutoExit: s.setDungeonAutoExit,
       toggleDungeonHardcore: s.toggleDungeonHardcore,
       takeSlayerTask: s.takeSlayerTask,
+      rerollSlayerTask: s.rerollSlayerTask,
       buySlayerItem: s.buySlayerItem,
       buySovereignItem: s.buySovereignItem,
       setAttunedBoss: s.setAttunedBoss,
@@ -2094,7 +2096,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
               <span className="badge badge-gold tabular">{formatNumber(state.slayerCoins)} Marks</span>
             </div>
             <div style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 10 }}>
-              Every matching kill grants Bounties XP. Higher Bounties Lv unlocks stronger Combat Zones (Lv 25 / 50 / 70 / 85). Boss Contracts award <strong>👑 Sovereign Seals</strong>!
+              Every matching kill grants Bounties XP. Higher Bounties Lv unlocks stronger Combat Zones (Lv 25 / 50 / 70 / 85). Boss Contracts award <strong>👑 Sovereign Seals</strong> scaled by boss difficulty (2–10 base + World Tier + Writ). Switching tiers saves your unfinished contract!
             </div>
             {state.slayerTask ? (
               <div className="card active-card" style={{ marginBottom: 12 }}>
@@ -2139,38 +2141,70 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                     })()}
                   </div>
                 </div>
-                <button
-                  type="button"
-                  className="btn btn-sm btn-gold"
-                  style={{ marginTop: 8 }}
-                  onClick={() => {
-                    if (state.slayerTask?.isBossContract && state.slayerTask.bossId) {
-                      startWorldBoss(state.slayerTask.bossId);
-                      return;
-                    }
-                    const m = MONSTERS[state.slayerTask!.monsterId];
-                    if (m) startZoneCombat(m.zoneId, m.id);
-                  }}
-                >
-                  Jump to Target
-                </button>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-gold"
+                    onClick={() => {
+                      if (state.slayerTask?.isBossContract && state.slayerTask.bossId) {
+                        startWorldBoss(state.slayerTask.bossId);
+                        return;
+                      }
+                      const m = MONSTERS[state.slayerTask!.monsterId];
+                      if (m) startZoneCombat(m.zoneId, m.id);
+                    }}
+                  >
+                    Jump to Target
+                  </button>
+                  {(() => {
+                    const rerollCost = getSlayerRerollCost(state.slayerTask!.tier);
+                    return (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        disabled={state.slayerCoins < rerollCost}
+                        onClick={() => rerollSlayerTask()}
+                        title={`Spend ${rerollCost} Bounty Marks to reroll this contract to a different target. Switching tiers preserves your current target and progress.`}
+                      >
+                        Reroll ({rerollCost} BM)
+                      </button>
+                    );
+                  })()}
+                </div>
               </div>
             ) : (
               <p style={{ fontSize: 13, color: 'var(--text-dim)' }}>Select a task tier to begin earning Bounty Marks, 👑 Sovereign Seals &amp; XP.</p>
             )}
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
-              {SLAYER_TIERS.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  className={`btn btn-sm ${t.id === 'boss' ? 'btn-crimson' : ''}`}
-                  disabled={state.metaCombatLevel < t.combatLevelReq}
-                  onClick={() => takeSlayerTask(t.id)}
-                  title={t.id === 'boss' ? 'Boss Contract: slay 2–4 World Bosses for 👑 Sovereign Seals + bonus Chest!' : undefined}
-                >
-                  {t.id === 'boss' ? '👑 ' : ''}{t.name} (Cb {t.combatLevelReq}+)
-                </button>
-              ))}
+              {SLAYER_TIERS.map((t) => {
+                const saved = state.slayerTasksByTier?.[t.id];
+                const isActive = state.slayerTask?.tier === t.id;
+                const savedName = saved ? MONSTERS[saved.monsterId]?.name : undefined;
+                const baseTip = t.id === 'boss'
+                  ? 'Boss Contract: slay 2–4 World Bosses for 👑 Sovereign Seals (2–10 base, scaled by boss tier) + bonus Chest!'
+                  : undefined;
+                const savedTip = saved && savedName
+                  ? `Saved: ${savedName} (${saved.progress}/${saved.required}). Switching back restores this contract.`
+                  : undefined;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    className={`btn btn-sm ${t.id === 'boss' ? 'btn-crimson' : isActive ? 'btn-gold' : ''}`}
+                    style={isActive ? { boxShadow: '0 0 0 1px rgba(242,204,118,0.85)' } : undefined}
+                    disabled={state.metaCombatLevel < t.combatLevelReq}
+                    onClick={() => takeSlayerTask(t.id)}
+                    title={[baseTip, savedTip].filter(Boolean).join(' ') || undefined}
+                  >
+                    {t.id === 'boss' ? '👑 ' : ''}{t.name} (Cb {t.combatLevelReq}+)
+                    {saved && saved.progress < saved.required && (
+                      <span className="tabular" style={{ marginLeft: 5, opacity: 0.9, fontSize: 10.5 }}>
+                        · {saved.progress}/{saved.required}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
             {(state.slayerUpgrades.autoSlayer ?? 0) >= 1 && (
               <button type="button" className={`btn btn-sm ${state.autoSlayerEnabled ? 'btn-emerald' : ''}`} onClick={toggleAutoSlayer}>

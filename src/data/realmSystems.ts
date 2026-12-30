@@ -1,10 +1,14 @@
 import { WORLD_BOSSES_BY_ID } from './combat';
+import { ITEMS } from './items';
 import type {
   AchievementDef,
   CharacterOriginDef,
   CharacterOriginId,
   FactionDef,
   FactionId,
+  FactionOrderKind,
+  FactionOrderState,
+  GameState,
   HairStyleId,
   ModifierBundle,
   PetDef,
@@ -12,6 +16,7 @@ import type {
   RebirthTalentDef,
   RoyalTreasuryOfferDef,
   ShopUpgradeDef,
+  SkillId,
   WorldEventDef,
 } from '../types/game';
 
@@ -207,24 +212,293 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
   },
 };
 
-export const FACTION_IDS: FactionId[] = ['valen', 'thorne', 'ignis', 'nyx'];
+export const FACTION_IDS: FactionId[] = ['valen', 'thorne', 'ignis', 'nyx'];
+
+export const MAX_FACTION_RANK = 20;
+
+export const FACTION_MILESTONES: Array<{ rank: number; label: string; modifiers: ModifierBundle }> = [
+  { rank: 5, label: '+5% Global XP & +5% Gold', modifiers: { globalXpPct: 5, goldPct: 5 } },
+  { rank: 10, label: '+8% Double Loot & +8% Drop Rate', modifiers: { doublingPct: 8, dropRatePct: 8 } },
+  { rank: 15, label: '+10% All Damage & -5% Interval', modifiers: { damagePct: 10, intervalReductionPct: 5 } },
+  { rank: 20, label: '+20% Global XP, +20% Gold & +3% DR', modifiers: { globalXpPct: 20, goldPct: 20, damageReductionPct: 3 } },
+];
+
+export function factionRankFromRep(rep: number): { rank: number; current: number; needed: number } {
+  // Long-term progression curve up to Rank 20 (~43,320 rep for Rank 20)
+  const rank = Math.min(MAX_FACTION_RANK, Math.floor(Math.sqrt(Math.max(0, rep) / 120)) + 1);
+  const start = (rank - 1) * (rank - 1) * 120;
+  const end = rank >= MAX_FACTION_RANK ? start : rank * rank * 120;
+  const needed = Math.max(1, end - start);
+  return { rank, current: rank >= MAX_FACTION_RANK ? needed : Math.max(0, rep - start), needed };
+}
+
+export const FACTION_SHUFFLE_GOLD_COST = 5000;
 
-export const MAX_FACTION_RANK = 20;
+// ============ ROTATING GREAT HOUSE ORDERS & PASSIVE OATH REP ============
+export function grantSwornFactionRep(state: GameState, amount: number): void {
+  if (!state.swornFaction || amount <= 0) return;
+  if (!state.factionRep) state.factionRep = { valen: 0, thorne: 0, ignis: 0, nyx: 0 };
+  state.factionRep[state.swornFaction] = (state.factionRep[state.swornFaction] ?? 0) + amount;
+}
 
-export const FACTION_MILESTONES: Array<{ rank: number; label: string; modifiers: ModifierBundle }> = [
-  { rank: 5, label: '+5% Global XP & +5% Gold', modifiers: { globalXpPct: 5, goldPct: 5 } },
-  { rank: 10, label: '+8% Double Loot & +8% Drop Rate', modifiers: { doublingPct: 8, dropRatePct: 8 } },
-  { rank: 15, label: '+10% All Damage & -5% Interval', modifiers: { damagePct: 10, intervalReductionPct: 5 } },
-  { rank: 20, label: '+20% Global XP, +20% Gold & +3% DR', modifiers: { globalXpPct: 20, goldPct: 20, damageReductionPct: 3 } },
-];
+export function getFactionCounterValue(
+  state: GameState,
+  kind: FactionOrderKind,
+  skillId?: SkillId,
+): number {
+  if (kind === 'kills') return state.totalKills ?? 0;
+  if (kind === 'boss_kills') {
+    return Object.values(state.bossKills ?? {}).reduce((sum, v) => sum + (v ?? 0), 0);
+  }
+  if (kind === 'dungeon_floors') return state.totalDungeonFloorsCleared ?? 0;
+  if (kind === 'skill_actions' && skillId) return state.skillActionCounts?.[skillId] ?? 0;
+  return 0;
+}
 
-export function factionRankFromRep(rep: number): { rank: number; current: number; needed: number } {
-  // Long-term progression curve up to Rank 20 (~43,320 rep for Rank 20)
-  const rank = Math.min(MAX_FACTION_RANK, Math.floor(Math.sqrt(Math.max(0, rep) / 120)) + 1);
-  const start = (rank - 1) * (rank - 1) * 120;
-  const end = rank >= MAX_FACTION_RANK ? start : rank * rank * 120;
-  const needed = Math.max(1, end - start);
-  return { rank, current: rank >= MAX_FACTION_RANK ? needed : Math.max(0, rep - start), needed };
+interface FactionOrderTemplate {
+  templateId: string;
+  name: string;
+  kind: FactionOrderKind;
+  skillId?: SkillId;
+  minCombatLv?: number;
+  baseQty: number;
+  itemChoices?: Array<{ itemId: string; skillId: SkillId; minLv: number; qty: number }>;
+  repReward: number;
+  goldReward: number;
+  descriptionFn: (qty: number, itemName?: string) => string;
+}
+
+const FACTION_ORDER_TEMPLATES: Record<FactionId, FactionOrderTemplate[]> = {
+  valen: [
+    { templateId: 'val_act_smith', name: 'Forge Quota', kind: 'skill_actions', skillId: 'smithing', baseQty: 20, repReward: 95, goldReward: 1500, descriptionFn: (q) => `Complete ${q} Smithing actions.` },
+    { templateId: 'val_act_mine', name: 'Quarry Mandate', kind: 'skill_actions', skillId: 'mining', baseQty: 25, repReward: 85, goldReward: 1100, descriptionFn: (q) => `Complete ${q} Mining actions.` },
+    { templateId: 'val_act_wood', name: 'Lumber Levy', kind: 'skill_actions', skillId: 'woodcutting', baseQty: 25, repReward: 80, goldReward: 1000, descriptionFn: (q) => `Complete ${q} Logging actions.` },
+    { templateId: 'val_act_dg', name: 'Vault Reclamation', kind: 'dungeon_floors', minCombatLv: 15, baseQty: 5, repReward: 120, goldReward: 2200, descriptionFn: (q) => `Clear ${q} Dungeon floors.` },
+    { templateId: 'val_act_kills', name: 'Caravan Guard', kind: 'kills', baseQty: 25, repReward: 95, goldReward: 1400, descriptionFn: (q) => `Slay ${q} monsters to secure trade routes.` },
+    {
+      templateId: 'val_don_bar', name: 'Armory Shipment', kind: 'donate_item', baseQty: 18,
+      itemChoices: [
+        { itemId: 'bar_bronze', skillId: 'smithing', minLv: 1, qty: 20 },
+        { itemId: 'bar_iron', skillId: 'smithing', minLv: 12, qty: 18 },
+        { itemId: 'bar_steel', skillId: 'smithing', minLv: 30, qty: 15 },
+        { itemId: 'bar_mithril', skillId: 'smithing', minLv: 50, qty: 12 },
+      ],
+      repReward: 90, goldReward: 1500, descriptionFn: (q, name) => `Deliver ${q} ${name ?? 'metal bars'}.`,
+    },
+    {
+      templateId: 'val_don_log', name: 'Timber Contract', kind: 'donate_item', baseQty: 30,
+      itemChoices: [
+        { itemId: 'log_oak', skillId: 'woodcutting', minLv: 1, qty: 35 },
+        { itemId: 'log_willow', skillId: 'woodcutting', minLv: 15, qty: 30 },
+        { itemId: 'log_maple', skillId: 'woodcutting', minLv: 35, qty: 25 },
+      ],
+      repReward: 70, goldReward: 900, descriptionFn: (q, name) => `Deliver ${q} ${name ?? 'logs'}.`,
+    },
+    { templateId: 'val_don_gold', name: 'Treasury Tithe', kind: 'donate_gold', baseQty: 2500, repReward: 75, goldReward: 0, descriptionFn: (q) => `Donate ${q.toLocaleString()} Gold to fortify the citadel.` },
+  ],
+  thorne: [
+    { templateId: 'tho_act_kills', name: 'Forest Cull', kind: 'kills', baseQty: 25, repReward: 100, goldReward: 1600, descriptionFn: (q) => `Slay ${q} monsters across any zone.` },
+    { templateId: 'tho_act_fish', name: 'River Watch', kind: 'skill_actions', skillId: 'fishing', baseQty: 24, repReward: 85, goldReward: 1150, descriptionFn: (q) => `Complete ${q} Fishing actions.` },
+    { templateId: 'tho_act_hunt', name: 'Wild Stalking', kind: 'skill_actions', skillId: 'hunting', baseQty: 20, repReward: 95, goldReward: 1400, descriptionFn: (q) => `Complete ${q} Hunting actions.` },
+    { templateId: 'tho_act_fletch', name: 'Warden Quivers', kind: 'skill_actions', skillId: 'fletching', baseQty: 20, repReward: 90, goldReward: 1300, descriptionFn: (q) => `Complete ${q} Bowcraft actions.` },
+    { templateId: 'tho_act_farm', name: 'Grove Tending', kind: 'skill_actions', skillId: 'cultivating', baseQty: 4, repReward: 110, goldReward: 1650, descriptionFn: (q) => `Harvest ${q} Farming plots.` },
+    {
+      templateId: 'tho_don_food', name: 'Ranger Provisions', kind: 'donate_item', baseQty: 18,
+      itemChoices: [
+        { itemId: 'food_trout', skillId: 'cooking', minLv: 1, qty: 20 },
+        { itemId: 'food_salmon', skillId: 'cooking', minLv: 20, qty: 18 },
+        { itemId: 'food_lobster', skillId: 'cooking', minLv: 45, qty: 15 },
+      ],
+      repReward: 80, goldReward: 1150, descriptionFn: (q, name) => `Deliver ${q} ${name ?? 'rations'}.`,
+    },
+    {
+      templateId: 'tho_don_herb', name: 'Apothecary Supply', kind: 'donate_item', baseQty: 20,
+      itemChoices: [
+        { itemId: 'herb_moonleaf', skillId: 'cultivating', minLv: 1, qty: 20 },
+        { itemId: 'herb_bloodroot', skillId: 'cultivating', minLv: 30, qty: 16 },
+      ],
+      repReward: 85, goldReward: 1200, descriptionFn: (q, name) => `Deliver ${q} ${name ?? 'herbs'}.`,
+    },
+    {
+      templateId: 'tho_don_log', name: 'Watchtower Timber', kind: 'donate_item', baseQty: 30,
+      itemChoices: [
+        { itemId: 'log_oak', skillId: 'woodcutting', minLv: 1, qty: 32 },
+        { itemId: 'log_willow', skillId: 'woodcutting', minLv: 15, qty: 28 },
+      ],
+      repReward: 70, goldReward: 950, descriptionFn: (q, name) => `Deliver ${q} ${name ?? 'logs'}.`,
+    },
+  ],
+  ignis: [
+    { templateId: 'ign_act_kills', name: 'Blood Oath', kind: 'kills', baseQty: 35, repReward: 115, goldReward: 2200, descriptionFn: (q) => `Slay ${q} monsters in battle.` },
+    { templateId: 'ign_act_boss', name: 'Regicide Decree', kind: 'boss_kills', minCombatLv: 35, baseQty: 2, repReward: 165, goldReward: 3800, descriptionFn: (q) => `Defeat ${q} World Bosses.` },
+    { templateId: 'ign_act_dg', name: 'Crucible Descent', kind: 'dungeon_floors', minCombatLv: 18, baseQty: 6, repReward: 130, goldReward: 2600, descriptionFn: (q) => `Clear ${q} Dungeon floors.` },
+    { templateId: 'ign_act_fm', name: 'Signal Pyres', kind: 'skill_actions', skillId: 'firemaking', baseQty: 24, repReward: 90, goldReward: 1300, descriptionFn: (q) => `Burn ${q} logs in Bonfires.` },
+    { templateId: 'ign_act_salv', name: 'Reclaim the Slag', kind: 'skill_actions', skillId: 'salvaging', baseQty: 12, repReward: 105, goldReward: 1750, descriptionFn: (q) => `Complete ${q} Salvaging actions.` },
+    {
+      templateId: 'ign_don_bones', name: 'Pyre Offering', kind: 'donate_item', baseQty: 20,
+      itemChoices: [{ itemId: 'mat_bones', skillId: 'attack', minLv: 1, qty: 22 }],
+      repReward: 85, goldReward: 1250, descriptionFn: (q, name) => `Deliver ${q} ${name ?? 'bones'}.`,
+    },
+    {
+      templateId: 'ign_don_bar', name: 'Vanguard Armaments', kind: 'donate_item', baseQty: 15,
+      itemChoices: [
+        { itemId: 'bar_iron', skillId: 'smithing', minLv: 1, qty: 18 },
+        { itemId: 'bar_steel', skillId: 'smithing', minLv: 30, qty: 15 },
+        { itemId: 'bar_mithril', skillId: 'smithing', minLv: 50, qty: 12 },
+      ],
+      repReward: 110, goldReward: 2200, descriptionFn: (q, name) => `Deliver ${q} ${name ?? 'bars'}.`,
+    },
+    { templateId: 'ign_don_gold', name: 'War Chest Levy', kind: 'donate_gold', baseQty: 4000, repReward: 95, goldReward: 0, descriptionFn: (q) => `Contribute ${q.toLocaleString()} Gold to the vanguard.` },
+  ],
+  nyx: [
+    { templateId: 'nyx_act_alch', name: 'Distillation Rite', kind: 'skill_actions', skillId: 'alchemy', baseQty: 18, repReward: 95, goldReward: 1450, descriptionFn: (q) => `Complete ${q} Alchemy brews.` },
+    { templateId: 'nyx_act_craft', name: 'Sigil Weaving', kind: 'skill_actions', skillId: 'crafting', baseQty: 18, repReward: 95, goldReward: 1450, descriptionFn: (q) => `Complete ${q} Crafting actions.` },
+    { templateId: 'nyx_act_thief', name: 'Whispered Ledger', kind: 'skill_actions', skillId: 'thieving', baseQty: 22, repReward: 90, goldReward: 1200, descriptionFn: (q) => `Complete ${q} Heisting actions.` },
+    { templateId: 'nyx_act_agil', name: 'Eclipse Relay', kind: 'skill_actions', skillId: 'agility', baseQty: 18, repReward: 95, goldReward: 1350, descriptionFn: (q) => `Complete ${q} Acrobatics trials.` },
+    { templateId: 'nyx_act_boss', name: 'Planar Dissection', kind: 'boss_kills', minCombatLv: 35, baseQty: 2, repReward: 165, goldReward: 3800, descriptionFn: (q) => `Defeat ${q} World Bosses.` },
+    { templateId: 'nyx_act_kills', name: 'Veil Purge', kind: 'kills', baseQty: 28, repReward: 100, goldReward: 1650, descriptionFn: (q) => `Slay ${q} monsters across any zone.` },
+    {
+      templateId: 'nyx_don_herb', name: 'Arcane Reagents', kind: 'donate_item', baseQty: 20,
+      itemChoices: [
+        { itemId: 'herb_moonleaf', skillId: 'cultivating', minLv: 1, qty: 20 },
+        { itemId: 'herb_bloodroot', skillId: 'cultivating', minLv: 30, qty: 15 },
+      ],
+      repReward: 80, goldReward: 1100, descriptionFn: (q, name) => `Deliver ${q} ${name ?? 'reagents'}.`,
+    },
+    {
+      templateId: 'nyx_don_gem', name: 'Astral Tribute', kind: 'donate_item', baseQty: 4,
+      itemChoices: [{ itemId: 'mat_emerald', skillId: 'mining', minLv: 1, qty: 4 }],
+      repReward: 105, goldReward: 1950, descriptionFn: (q, name) => `Deliver ${q} ${name ?? 'gems'}.`,
+    },
+    { templateId: 'nyx_don_gold', name: 'Sanctum Grant', kind: 'donate_gold', baseQty: 6000, repReward: 120, goldReward: 0, descriptionFn: (q) => `Donate ${q.toLocaleString()} Gold to the archive.` },
+  ],
+};
+
+let factionOrderSeq = 1;
+
+function isDonationKind(kind: FactionOrderKind): boolean {
+  return kind === 'donate_item' || kind === 'donate_gold';
+}
+
+export function generateFactionOrder(
+  state: GameState,
+  factionId: FactionId,
+  excludeTemplateIds: string[],
+  rng: () => number,
+  options?: { forceActivity?: boolean },
+): FactionOrderState {
+  const combatLv = state.metaCombatLevel ?? 3;
+  const templates = FACTION_ORDER_TEMPLATES[factionId];
+  const eligible = templates.filter((t) => {
+    if (t.minCombatLv && combatLv < t.minCombatLv) return false;
+    if (options?.forceActivity && isDonationKind(t.kind)) return false;
+    return true;
+  });
+  const pool = eligible.filter((t) => !excludeTemplateIds.includes(t.templateId));
+  const candidates = pool.length > 0 ? pool : (eligible.length > 0 ? eligible : templates);
+  const tpl = candidates[Math.floor(rng() * candidates.length) % candidates.length];
+
+  let targetQty = tpl.baseQty;
+  let targetItemId: string | undefined;
+  let itemName: string | undefined;
+
+  if (tpl.kind === 'donate_item' && tpl.itemChoices && tpl.itemChoices.length > 0) {
+    const allowed = tpl.itemChoices.filter((c) => {
+      const lv = state.skills?.[c.skillId]?.level ?? 1;
+      return lv >= c.minLv && Boolean(ITEMS[c.itemId]);
+    });
+    const pickPool = allowed.length > 0 ? allowed : tpl.itemChoices;
+    const picked = pickPool[Math.floor(rng() * pickPool.length) % pickPool.length];
+    targetItemId = picked.itemId;
+    targetQty = picked.qty;
+    itemName = ITEMS[picked.itemId]?.name ?? picked.itemId;
+  }
+
+  const baseline = isDonationKind(tpl.kind)
+    ? undefined
+    : getFactionCounterValue(state, tpl.kind, tpl.skillId);
+
+  const uniqueId = `${tpl.templateId}_${Date.now().toString(36)}_${(factionOrderSeq++).toString(36)}`;
+  return {
+    id: uniqueId,
+    templateId: tpl.templateId,
+    name: tpl.name,
+    description: tpl.descriptionFn(targetQty, itemName),
+    kind: tpl.kind,
+    targetQty,
+    ...(targetItemId ? { targetItemId } : {}),
+    ...(tpl.skillId ? { targetSkillId: tpl.skillId } : {}),
+    ...(baseline !== undefined ? { baseline } : {}),
+    repReward: tpl.repReward,
+    goldReward: tpl.goldReward,
+  };
+}
+
+export function generateFreshHouseOrders(
+  state: GameState,
+  factionId: FactionId,
+  rng: () => number,
+): FactionOrderState[] {
+  const list: FactionOrderState[] = [];
+  list.push(generateFactionOrder(state, factionId, [], rng, { forceActivity: true }));
+  while (list.length < 3) {
+    list.push(generateFactionOrder(state, factionId, list.map((o) => o.templateId), rng));
+  }
+  return list;
+}
+
+export function ensureFactionOrders(
+  state: GameState,
+  todayKey = new Date().toISOString().slice(0, 10),
+  rng: () => number = Math.random,
+): boolean {
+  let changed = false;
+  if (!state.factionOrders) {
+    state.factionOrders = {};
+    changed = true;
+  }
+  const dayRolledOver = state.factionOrdersDay !== todayKey;
+  for (const fid of FACTION_IDS) {
+    const existing = state.factionOrders[fid];
+    if (!Array.isArray(existing) || existing.length === 0) {
+      state.factionOrders[fid] = generateFreshHouseOrders(state, fid, rng);
+      changed = true;
+      continue;
+    }
+    if (dayRolledOver) {
+      const next: FactionOrderState[] = [];
+      const usedTpl: string[] = [];
+      for (const ord of existing.slice(0, 3)) {
+        if (!isDonationKind(ord.kind)) {
+          const prog = Math.max(0, getFactionCounterValue(state, ord.kind, ord.targetSkillId) - (ord.baseline ?? 0));
+          if (prog > 0) {
+            next.push(ord);
+            usedTpl.push(ord.templateId);
+            continue;
+          }
+        }
+        const replacement = generateFactionOrder(state, fid, usedTpl, rng, {
+          forceActivity: next.length === 0,
+        });
+        next.push(replacement);
+        usedTpl.push(replacement.templateId);
+      }
+      while (next.length < 3) {
+        const replacement = generateFactionOrder(state, fid, usedTpl, rng, {
+          forceActivity: next.every((o) => isDonationKind(o.kind)),
+        });
+        next.push(replacement);
+        usedTpl.push(replacement.templateId);
+      }
+      state.factionOrders[fid] = next;
+      changed = true;
+    }
+  }
+  if (state.factionOrdersDay !== todayKey) {
+    state.factionOrdersDay = todayKey;
+    changed = true;
+  }
+  return changed;
 }
 
 // ============ 30 WILD & BOSS PETS (Persist through Rebirth + Active Combat Companion) ============

@@ -26,8 +26,13 @@ import { rollRandomEvent } from '../data/randomEvents';
 import {
   ACHIEVEMENTS,
   DEFAULT_STARTER_KIT,
+  ensureFactionOrders,
+  FACTION_SHUFFLE_GOLD_COST,
   FACTIONS,
   factionRankFromRep,
+  generateFactionOrder,
+  generateFreshHouseOrders,
+  getFactionCounterValue,
   getMaxHuntingUpgradeRank,
   getQuestProgress,
   getTreasuryOfferCost,
@@ -77,6 +82,7 @@ import {
   applyBlessingPresetToState,
   BLESSING_PRESET_META,
   getMaxActivePrayers,
+  getSlayerRerollCost,
   PRAYERS_BY_ID,
   SLAYER_SHOP,
   SOVEREIGN_SHOP,
@@ -325,6 +331,7 @@ export interface GameStore {
   offlineReport: OfflineReport | null;
   chestResult: ChestOpenResult | null;
   eggHatchReveal: EggHatchRevealItem[] | null;
+  eggHatchRevealSeq: number;
   activityStoppedAlert: ActivityStoppedAlert | null;
   focusedCombatTarget: CombatFocusTarget | null;
   shopTab: 'upgrades' | 'caravan' | 'treasury';
@@ -427,6 +434,7 @@ export interface GameStore {
   setDungeonAutoExit: (dungeonId: string, floor: number) => void;
   toggleDungeonHardcore: (dungeonId: string) => void;
   takeSlayerTask: (tier: SlayerTierDef['id']) => void;
+  rerollSlayerTask: () => void;
   buySlayerItem: (shopId: string, qty?: number) => void;
   buySovereignItem: (shopId: string, qty?: number) => void;
   setAttunedBoss: (bossId: string | null) => void;
@@ -504,6 +512,9 @@ export interface GameStore {
   buyTreasuryOffer: (offerId: string, qty?: number) => void;
   swearFaction: (factionId: FactionId) => void;
   completeFactionBounty: (factionId: FactionId, bountyId: string) => void;
+  completeFactionOrder: (factionId: FactionId, orderId: string, turnInAll?: boolean) => void;
+  shuffleFactionOrders: (factionId: FactionId) => void;
+  syncDailyFactionOrders: () => void;
   setActivePet: (petId: string | null) => void;
   setSecondaryPet: (petId: string | null) => void;
   placeEggInIncubator: (slotIndex: number, eggId: EggTierId) => void;
@@ -537,6 +548,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   offlineReport: null,
   chestResult: null,
   eggHatchReveal: null,
+  eggHatchRevealSeq: 0,
   activityStoppedAlert: null,
   focusedCombatTarget: null,
   shopTab: 'upgrades',
@@ -861,6 +873,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
     if (loaded?.characterCreated) setLastActiveSaveSlot(targetSlot);
     refreshMetaLevels(state);
+    ensureFactionOrders(state);
     soundEngine.setConfig(
       state.settings.soundEnabled,
       state.settings.soundVolume,
@@ -2439,6 +2452,27 @@ export const useGameStore = create<GameStore>((set, get) => ({
     assignSlayerTask(state, tier, Math.random);
     soundEngine.play('loot');
     set({ state });
+  },
+
+  rerollSlayerTask: () => {
+    const state = structuredClone(get().state);
+    const cur = state.slayerTask;
+    if (!cur) return;
+    const cost = getSlayerRerollCost(cur.tier);
+    if (state.slayerCoins < cost) {
+      get().pushToast('Not Enough Bounty Marks', `Rerolling this contract costs ${cost} Bounty Marks.`, 'crimson');
+      return;
+    }
+    state.slayerCoins -= cost;
+    assignSlayerTask(state, cur.tier, Math.random, {
+      forceNew: true,
+      excludeMonsterId: cur.monsterId,
+    });
+    soundEngine.play('loot');
+    const nextName = MONSTERS[state.slayerTask?.monsterId ?? '']?.name ?? 'new target';
+    get().pushToast('Bounty Rerolled', `New target: ${nextName} (-${cost} Marks).`, 'gold', 'skill_slayer');
+    set({ state });
+    void saveGameState(state);
   },
 
   buySlayerItem: (shopId, qty = 1) => {
@@ -4107,7 +4141,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       const baseKills = state.factionKillBountyBase?.[b.id] ?? 0;
       if (state.totalKills - baseKills < b.targetQty) return;
       if (!state.factionKillBountyBase) state.factionKillBountyBase = {};
-      state.factionKillBountyBase[b.id] = state.totalKills;
+      state.factionKillBountyBase[b.id] = baseKills + b.targetQty;
     }
     state.factionRep[factionId] = (state.factionRep[factionId] ?? 0) + b.repReward;
     state.factionBountiesCompleted += 1;
@@ -4119,6 +4153,118 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const r = factionRankFromRep(state.factionRep[factionId]);
     get().pushToast(`${def.name} Bounty Done!`, `+${b.repReward} Rep (Rank ${r.rank})`, 'emerald', 'sys_factions');
     set({ state });
+  },
+
+  syncDailyFactionOrders: () => {
+    const cur = get().state;
+    const today = new Date().toISOString().slice(0, 10);
+    const hasAll = Boolean(
+      cur.factionOrdersDay === today &&
+      cur.factionOrders?.valen?.length &&
+      cur.factionOrders?.thorne?.length &&
+      cur.factionOrders?.ignis?.length &&
+      cur.factionOrders?.nyx?.length,
+    );
+    if (hasAll) return;
+    const state = structuredClone(cur);
+    if (ensureFactionOrders(state, today)) {
+      set({ state });
+    }
+  },
+
+  completeFactionOrder: (factionId, orderId, turnInAll = false) => {
+    const state = structuredClone(get().state);
+    const def = FACTIONS[factionId];
+    const orders = state.factionOrders?.[factionId];
+    if (!orders) return;
+    const idx = orders.findIndex((o) => o.id === orderId);
+    if (idx < 0) return;
+    const order = orders[idx];
+    const isDonation = order.kind === 'donate_item' || order.kind === 'donate_gold';
+
+    let availableCount = 0;
+    if (order.kind === 'donate_gold') {
+      availableCount = Math.min(25, Math.floor(state.gold / Math.max(1, order.targetQty)));
+    } else if (order.kind === 'donate_item' && order.targetItemId) {
+      const owned = getOwnedQty(state, order.targetItemId);
+      availableCount = Math.min(25, Math.floor(owned / Math.max(1, order.targetQty)));
+    } else {
+      const progress = Math.max(0, getFactionCounterValue(state, order.kind, order.targetSkillId) - (order.baseline ?? 0));
+      availableCount = Math.floor(progress / Math.max(1, order.targetQty));
+    }
+    if (availableCount < 1) return;
+
+    const count = turnInAll ? availableCount : 1;
+    const totalQty = count * order.targetQty;
+    if (order.kind === 'donate_gold') {
+      if (state.gold < totalQty) return;
+      state.gold -= totalQty;
+    } else if (order.kind === 'donate_item' && order.targetItemId) {
+      if (!consumeOwnedItem(state, order.targetItemId, totalQty)) return;
+    } else {
+      order.baseline = (order.baseline ?? 0) + totalQty;
+    }
+
+    const repGain = count * order.repReward;
+    const goldGain = count * order.goldReward;
+    state.factionRep[factionId] = (state.factionRep[factionId] ?? 0) + repGain;
+    state.factionBountiesCompleted += count;
+    if (goldGain > 0) {
+      state.gold += goldGain;
+      state.totalGoldEarned += goldGain;
+    }
+
+    // Rotate in a fresh order once donations are turned in, or when a counter order has no remaining ready multiples
+    const shouldRotate = isDonation || turnInAll || (() => {
+      const rem = Math.max(0, getFactionCounterValue(state, order.kind, order.targetSkillId) - (order.baseline ?? 0));
+      return rem < order.targetQty;
+    })();
+    if (shouldRotate) {
+      const otherTemplates = orders.filter((_, i) => i !== idx).map((o) => o.templateId);
+      const otherHasActivity = orders.some((o, i) => i !== idx && o.kind !== 'donate_item' && o.kind !== 'donate_gold');
+      orders[idx] = generateFactionOrder(state, factionId, [...otherTemplates, order.templateId], Math.random, {
+        forceActivity: !otherHasActivity,
+      });
+    }
+
+    soundEngine.play('loot');
+    const r = factionRankFromRep(state.factionRep[factionId]);
+    get().pushToast(
+      count > 1 ? `${def.name} Orders (×${count})!` : `${def.name} Order Done!`,
+      `+${repGain} Rep${goldGain > 0 ? ` · +${goldGain.toLocaleString()}g` : ''} (Rank ${r.rank})`,
+      'emerald',
+      'sys_factions',
+    );
+    set({ state });
+    void saveGameState(state);
+  },
+
+  shuffleFactionOrders: (factionId) => {
+    const state = structuredClone(get().state);
+    const today = new Date().toISOString().slice(0, 10);
+    if (!state.factionFreeShuffleUsedDay) state.factionFreeShuffleUsedDay = {};
+    const freeAvailable = state.factionFreeShuffleUsedDay[factionId] !== today;
+    if (freeAvailable) {
+      state.factionFreeShuffleUsedDay[factionId] = today;
+    } else {
+      if (state.gold < FACTION_SHUFFLE_GOLD_COST) {
+        get().pushToast('Not Enough Gold', `Shuffling costs ${FACTION_SHUFFLE_GOLD_COST.toLocaleString()}g after today's free shuffle.`, 'crimson');
+        return;
+      }
+      state.gold -= FACTION_SHUFFLE_GOLD_COST;
+    }
+    if (!state.factionOrders) state.factionOrders = {};
+    state.factionOrders[factionId] = generateFreshHouseOrders(state, factionId, Math.random);
+    state.factionOrdersDay = today;
+    soundEngine.play('loot');
+    get().pushToast(
+      `${FACTIONS[factionId].name} Orders Refreshed`,
+      freeAvailable ? 'Used your free daily shuffle.' : `Paid ${FACTION_SHUFFLE_GOLD_COST.toLocaleString()}g.`,
+      'gold',
+      'sys_factions',
+    );
+    set({ state });
+    void saveGameState(state);
   },
 
   setActivePet: (petId) => {
@@ -4201,7 +4347,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const ev = createEmptyTickEvents();
     const reveal = hatchOneSlotInState(state, slotIndex, ev);
     if (!reveal) return;
-    set({ state, eggHatchReveal: [reveal] });
+    set((s) => ({ state, eggHatchReveal: [reveal], eggHatchRevealSeq: s.eggHatchRevealSeq + 1 }));
     for (const n of ev.notifications) {
       get().pushToast(n.title, n.body, n.tone, n.spriteKey);
     }
@@ -4220,7 +4366,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       }
     }
     if (reveals.length === 0) return;
-    set({ state, eggHatchReveal: reveals });
+    set((s) => ({ state, eggHatchReveal: reveals, eggHatchRevealSeq: s.eggHatchRevealSeq + 1 }));
     for (const n of ev.notifications) {
       get().pushToast(n.title, n.body, n.tone, n.spriteKey);
     }

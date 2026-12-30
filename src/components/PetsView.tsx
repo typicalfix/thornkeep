@@ -145,7 +145,7 @@ export const PetsView: React.FC = () => {
           <div>
             <h2 style={{ margin: 0, fontSize: 16, color: '#d8beff' }}>🥚 Mystery Egg Incubator</h2>
             <div style={{ fontSize: 12.5, color: 'var(--text-dim)', marginTop: 2 }}>
-              Eggs hatch in parallel online &amp; offline into <strong>18 exclusive hatchling pets</strong> (6 per tier, 80% unowned bias) or matching unowned pets. After {EGG_PITY_THRESHOLD} consecutive duplicates of a tier, the next hatch is <strong>guaranteed NEW</strong>!
+              Eggs hatch in parallel online &amp; offline exclusively into <strong>18 egg-only hatchling pets</strong> (6 per tier, 80% unowned bias). Wild Skill, Combat &amp; Boss pets are only earned from their activities. After {EGG_PITY_THRESHOLD} consecutive duplicates of a tier, the next unowned hatchling is <strong>guaranteed NEW</strong>!
             </div>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>

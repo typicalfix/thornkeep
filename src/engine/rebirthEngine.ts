@@ -161,6 +161,7 @@ export function executeRebirth(state: GameState): {
   state.activeTask = null;
   state.activeCombat = null;
   state.slayerTask = null;
+  state.slayerTasksByTier = {};
   state.lastSaleUndo = null;
   state.activePrayers = [];
   state.activeBlessing = null;

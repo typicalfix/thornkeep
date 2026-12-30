@@ -21,8 +21,8 @@ import { advanceContracts } from '../data/contracts';
 import { getEquipmentStyleTag, isPinnacleItemId, ITEMS } from '../data/items';
 import { getMonsterLuckyTriggerChance, rollLuckyDropTable } from '../data/luckyDropTable';
 import { getBestiaryBonuses, getCompanionSkillPower, getDungeonFloorAffix, getPetBondInfo } from '../data/progressionSystems';
-import { PETS_BY_ID } from '../data/realmSystems';
-import { getMaxActivePrayers, PRAYERS_BY_ID, SLAYER_TIERS } from '../data/supportSystems';
+import { grantSwornFactionRep, PETS_BY_ID } from '../data/realmSystems';
+import { getBossContractSealRange, getMaxActivePrayers, PRAYERS_BY_ID, SLAYER_TIERS } from '../data/supportSystems';
 import type {
   CombatStyle,
   CombatXpSkill,
@@ -476,7 +476,27 @@ export function calculateCombatSafety(state: GameState, enemy: MonsterDef, mods:
   };
 }
 
-export function assignSlayerTask(state: GameState, tierId: SlayerTierDef['id'], rng: () => number): void {
+export function assignSlayerTask(
+  state: GameState,
+  tierId: SlayerTierDef['id'],
+  rng: () => number,
+  options?: { forceNew?: boolean; excludeMonsterId?: string },
+): void {
+  if (!state.slayerTasksByTier) state.slayerTasksByTier = {};
+  // Persist the current unfinished contract under its tier before switching away
+  if (state.slayerTask && state.slayerTask.progress < state.slayerTask.required) {
+    state.slayerTasksByTier[state.slayerTask.tier] = state.slayerTask;
+  }
+
+  // Restore saved unfinished contract when switching tiers without paying for a reroll
+  if (!options?.forceNew) {
+    const saved = state.slayerTasksByTier[tierId];
+    if (saved && saved.progress < saved.required) {
+      state.slayerTask = saved;
+      return;
+    }
+  }
+
   const tier = SLAYER_TIERS.find((t) => t.id === tierId) ?? SLAYER_TIERS[0];
   let pool = tier.monsterPool;
   const isBossContract = tier.id === 'boss';
@@ -495,16 +515,25 @@ export function assignSlayerTask(state: GameState, tierId: SlayerTierDef['id'], 
     });
     if (pool.length === 0) pool = ['dire_wolf'];
   }
-  const pickedId = pool[Math.floor(rng() * pool.length)];
+  if (options?.excludeMonsterId && pool.length > 1) {
+    const filtered = pool.filter((id) => {
+      const resolved = isBossContract ? WORLD_BOSSES_BY_ID[id]?.monsterId ?? id : id;
+      return resolved !== options.excludeMonsterId;
+    });
+    if (filtered.length > 0) pool = filtered;
+  }
+  const pickedId = pool[Math.floor(rng() * pool.length) % pool.length];
   const monsterId = isBossContract ? WORLD_BOSSES_BY_ID[pickedId]?.monsterId ?? pickedId : pickedId;
   const required = tier.minKills + Math.floor(rng() * (tier.maxKills - tier.minKills + 1));
   const rewardCoins = isBossContract
     ? 0
     : tier.coinRewardMin + Math.floor(rng() * (tier.coinRewardMax - tier.coinRewardMin + 1));
-  const rewardSeals = isBossContract
-    ? (tier.sealRewardMin ?? 3) + Math.floor(rng() * ((tier.sealRewardMax ?? 6) - (tier.sealRewardMin ?? 3) + 1))
-    : 0;
-  state.slayerTask = {
+  let rewardSeals = 0;
+  if (isBossContract) {
+    const [sealMin, sealMax] = getBossContractSealRange(pickedId);
+    rewardSeals = sealMin + Math.floor(rng() * (sealMax - sealMin + 1));
+  }
+  const nextTask = {
     tier: tier.id,
     monsterId,
     required,
@@ -512,6 +541,8 @@ export function assignSlayerTask(state: GameState, tierId: SlayerTierDef['id'], 
     rewardCoins,
     ...(isBossContract ? { isBossContract: true, bossId: pickedId, rewardSeals } : {}),
   };
+  state.slayerTask = nextTask;
+  state.slayerTasksByTier[tier.id] = nextTask;
 }
 
 function pushLog(state: GameState, line: string): void {
@@ -558,6 +589,8 @@ function grantSlayerProgress(
   // Steady per-kill Bounty XP so leveling feels rewarding throughout the contract
   addSkillXp(state, 'slayer', Math.floor((enemy.xpReward ?? 50) * (isShiny ? 0.75 : 0.45) * mods.skillXpMult('slayer')), ev);
   task.progress += 1;
+  if (!state.slayerTasksByTier) state.slayerTasksByTier = {};
+  state.slayerTasksByTier[task.tier] = task;
   if (task.progress >= task.required) {
     if (task.isBossContract) {
       const wt = getWorldTierDef(state.worldTier, state.rebirthCount);
@@ -589,8 +622,9 @@ function grantSlayerProgress(
     }
     const prevTier = task.tier;
     state.slayerTask = null;
+    if (state.slayerTasksByTier) delete state.slayerTasksByTier[prevTier];
     if (state.autoSlayerEnabled && (state.slayerUpgrades.autoSlayer ?? 0) >= 1) {
-      assignSlayerTask(state, prevTier, rng);
+      assignSlayerTask(state, prevTier, rng, { forceNew: true });
       const nextTask = state.slayerTask as GameState['slayerTask'];
       if (nextTask && state.activeCombat && state.activeCombat.mode === 'zone') {
         const nextMon = MONSTERS[nextTask.monsterId];
@@ -723,6 +757,8 @@ function handleEnemyDefeat(
   recordTavernProgress(state, 'kill', 1);
   const isEliteKill = Boolean(c.mode === 'zone' && c.isEliteWanted);
   const zoneIdx = Math.max(0, COMBAT_ZONES.findIndex((z) => z.id === (c.zoneId ?? enemy.zoneId)));
+  // Passive Sworn-Oath House Reputation on kills
+  grantSwornFactionRep(state, c.mode === 'boss' ? 15 : isEliteKill || enemy.isGuardian ? 5 : 2);
 
   // Track post-Rebirth Ascended Trial challenge progress
   if (mods.activeTrials?.size > 0) {
@@ -1061,6 +1097,7 @@ function handleEnemyDefeat(
 
   if (c.mode === 'dungeon' && c.dungeonId && c.dungeonFloor) {
     recordTavernProgress(state, 'dungeon_floor', 1);
+    state.totalDungeonFloorsCleared = (state.totalDungeonFloorsCleared ?? 0) + 1;
     const dg = DUNGEONS_BY_ID[c.dungeonId];
     const clearedFloor = c.dungeonFloor;
     const prevBest = state.dungeonBestFloors[dg.id] ?? 0;

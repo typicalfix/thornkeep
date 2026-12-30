@@ -1290,9 +1290,9 @@ const ITEM_LIST: ItemDef[] = [
   { id: 'sk_hunt_offhand', name: "Tracker's Lantern", kind: 'armor', rarity: 'rare', value: 840, slot: 'offhand', setId: 'sk_strider', isSkillingGear: true, levelReq: 30, skillReq: 'hunting', description: 'Skilling offhand: +12% Hunting Trophies & +6% Pet Chance.', spriteKey: 'item_gem', spriteFilter: T_FILTERS.emerald, modifiers: { huntingTrophyPct: 12, petChancePct: 6 } },
 
   // ============ MYSTERY PET EGGS (Hatchable in Pets → Incubator) ============
-  { id: 'egg_verdant', name: 'Verdant Mystery Egg', kind: 'material', rarity: 'rare', value: 1500, description: 'A moss-bound egg humming with forest vitality. Hatch in Pets (15m) for an exclusive Verdant hatchling or matching Wild Pet.', spriteKey: 'item_egg_verdant' },
-  { id: 'egg_ember', name: 'Ember Mystery Egg', kind: 'material', rarity: 'epic', value: 4500, description: 'A cracked obsidian egg radiating furnace heat. Hatch in Pets (45m) for an exclusive Ember hatchling or matching Wild Pet.', spriteKey: 'item_egg_ember' },
-  { id: 'egg_astral', name: 'Astral Mystery Egg', kind: 'material', rarity: 'mythic', value: 14000, description: 'A crystalline cosmic egg pulsing with starlight. Hatch in Pets (2h) for an exclusive Astral hatchling or matching Boss Pet.', spriteKey: 'item_egg_astral' },
+  { id: 'egg_verdant', name: 'Verdant Mystery Egg', kind: 'material', rarity: 'rare', value: 1500, description: 'A moss-bound egg humming with forest vitality. Hatch in Pets (15m) exclusively for a Verdant egg-only hatchling.', spriteKey: 'item_egg_verdant' },
+  { id: 'egg_ember', name: 'Ember Mystery Egg', kind: 'material', rarity: 'epic', value: 4500, description: 'A cracked obsidian egg radiating furnace heat. Hatch in Pets (45m) exclusively for an Ember egg-only hatchling.', spriteKey: 'item_egg_ember' },
+  { id: 'egg_astral', name: 'Astral Mystery Egg', kind: 'material', rarity: 'mythic', value: 14000, description: 'A crystalline cosmic egg pulsing with starlight. Hatch in Pets (2h) exclusively for an Astral egg-only hatchling.', spriteKey: 'item_egg_astral' },
 
   // ============ LUCKY-EXCLUSIVE RELICS (Shared Lucky Drop Table Only!) ============
   { id: 'lucky_clover_charm', name: 'Clover Ember Charm', kind: 'accessory', rarity: 'legendary', value: 18500, slot: 'amulet', isLuckyRelic: true, description: 'Rare Lucky Table relic. +8% Drop Rate, +10% Gold & +6% Pet Chance.', spriteKey: 'item_amulet', spriteFilter: T_FILTERS.emerald, modifiers: { dropRatePct: 8, goldPct: 10, petChancePct: 6 } },

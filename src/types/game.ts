@@ -763,6 +763,28 @@ export interface SlayerShopItemDef {
   hazardResist?: number;
 }
 
+export type FactionOrderKind =
+  | 'kills'
+  | 'boss_kills'
+  | 'dungeon_floors'
+  | 'skill_actions'
+  | 'donate_item'
+  | 'donate_gold';
+
+export interface FactionOrderState {
+  id: string;
+  templateId: string;
+  name: string;
+  description: string;
+  kind: FactionOrderKind;
+  targetQty: number;
+  targetItemId?: string;
+  targetSkillId?: SkillId;
+  baseline?: number;
+  repReward: number;
+  goldReward: number;
+}
+
 export interface FactionDef {
   id: FactionId;
   name: string;
@@ -1168,6 +1190,7 @@ export interface GameSettings {
   shopHideMaxed?: boolean;
   showSkillStoppedPopup?: boolean;
   showCombatStoppedPopup?: boolean;
+  skipEggHatchAnimation?: boolean;
   showAllLockedContent?: boolean;
   showTooltips: boolean;
   showSkillProgressBars: boolean;
@@ -1400,6 +1423,7 @@ export interface GameState {
   activeTask: ActiveSkillTask | null;
   activeCombat: ActiveCombatState | null;
   slayerTask: SlayerTaskState | null;
+  slayerTasksByTier?: Partial<Record<SlayerTierDef['id'], SlayerTaskState>>;
   slayerUpgrades: Record<string, number>;
   autoSlayerEnabled: boolean;
 
@@ -1453,6 +1477,11 @@ export interface GameState {
   swornFaction: FactionId | null;
   factionBountiesCompleted: number;
   factionKillBountyBase?: Record<string, number>;
+  factionOrders?: Partial<Record<FactionId, FactionOrderState[]>>;
+  factionOrdersDay?: string;
+  factionFreeShuffleUsedDay?: Partial<Record<FactionId, string>>;
+  skillActionCounts?: Partial<Record<SkillId, number>>;
+  totalDungeonFloorsCleared?: number;
   ownedPets: string[];
   activePetId: string | null;
   petBondXp?: Record<string, number>;

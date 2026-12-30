@@ -717,6 +717,14 @@ const SaveSettingsDialogContent: React.FC = () => {
                 />
               </label>
               <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>Skip egg hatching animation (instant reveal)</span>
+                <input
+                  type="checkbox"
+                  checked={Boolean(state.settings.skipEggHatchAnimation)}
+                  onChange={(e) => updateSettings({ skipEggHatchAnimation: e.target.checked })}
+                />
+              </label>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span>Show All Tabs &amp; Locked Shop Upgrades</span>
                 <input
                   type="checkbox"
@@ -2029,12 +2037,27 @@ const EggHatchCeremonyContent: React.FC<{ items: EggHatchRevealItem[] }> = ({ it
   const dismiss = useGameStore((s) => s.dismissEggHatchReveal);
   const setActivePet = useGameStore((s) => s.setActivePet);
   const activePetId = useGameStore((s) => s.state.activePetId);
-  const [stage, setStage] = useState<'wobble' | 'crack' | 'burst' | 'reveal'>('wobble');
+  const skipAnim = useGameStore((s) => Boolean(s.state.settings.skipEggHatchAnimation));
+  const [stage, setStage] = useState<'wobble' | 'crack' | 'burst' | 'reveal'>(skipAnim ? 'reveal' : 'wobble');
+  const timersRef = useRef<number[]>([]);
+  const openedAtRef = useRef<number>(Date.now());
 
   const lead = items[0];
   const anyNewPet = items.some((it) => !it.isDuplicate);
 
+  const clearTimers = () => {
+    for (const id of timersRef.current) {
+      window.clearTimeout(id);
+    }
+    timersRef.current = [];
+  };
+
   useEffect(() => {
+    openedAtRef.current = Date.now();
+    if (skipAnim) {
+      soundEngine.play(anyNewPet ? 'levelup' : 'chest');
+      return;
+    }
     soundEngine.play('tick');
     const t1 = window.setTimeout(() => {
       setStage('crack');
@@ -2048,15 +2071,16 @@ const EggHatchCeremonyContent: React.FC<{ items: EggHatchRevealItem[] }> = ({ it
       setStage('reveal');
       soundEngine.play(anyNewPet ? 'levelup' : 'chest');
     }, 1880);
+    timersRef.current = [t1, t2, t3];
     return () => {
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
-      window.clearTimeout(t3);
+      clearTimers();
     };
-  }, [anyNewPet]);
+  }, [anyNewPet, skipAnim]);
 
   const skipToReveal = () => {
     if (stage === 'reveal') return;
+    if (Date.now() - openedAtRef.current < 140) return;
+    clearTimers();
     setStage('reveal');
     soundEngine.play(anyNewPet ? 'levelup' : 'chest');
   };
@@ -2065,6 +2089,7 @@ const EggHatchCeremonyContent: React.FC<{ items: EggHatchRevealItem[] }> = ({ it
     const color = lead.eggColor;
     return (
       <div
+        className="hatch-ceremony-stage"
         onClick={skipToReveal}
         role="button"
         tabIndex={0}
@@ -2096,16 +2121,16 @@ const EggHatchCeremonyContent: React.FC<{ items: EggHatchRevealItem[] }> = ({ it
             justifyContent: 'center',
           }}
         >
-          {/* Tier glow halo */}
+          {/* Tier glow halo (smooth multi-stop gradient — no blur filter ghosting on Linux dialogs) */}
           <div
             style={{
               position: 'absolute',
-              inset: 10,
+              inset: 4,
               borderRadius: '50%',
-              background: `radial-gradient(circle, ${color}55 0%, ${color}18 52%, transparent 74%)`,
-              filter: 'blur(6px)',
-              transform: stage === 'crack' ? 'scale(1.22)' : stage === 'burst' ? 'scale(1.55)' : 'scale(1)',
+              background: `radial-gradient(circle, ${color}55 0%, ${color}2b 32%, ${color}12 56%, transparent 76%)`,
+              transform: stage === 'crack' ? 'translate3d(0,0,0) scale(1.22)' : stage === 'burst' ? 'translate3d(0,0,0) scale(1.55)' : 'translate3d(0,0,0) scale(1)',
               transition: 'transform 0.35s ease-out',
+              pointerEvents: 'none',
             }}
           />
 
@@ -2146,9 +2171,17 @@ const EggHatchCeremonyContent: React.FC<{ items: EggHatchRevealItem[] }> = ({ it
                   position: 'absolute',
                   inset: 0,
                   pointerEvents: 'none',
-                  filter: `drop-shadow(0 0 6px #fff8d6) drop-shadow(0 0 10px ${color})`,
                 }}
               >
+                <path
+                  d="M48 16 L40 34 L54 44 L42 62 L58 76"
+                  fill="none"
+                  stroke={color}
+                  strokeOpacity={0.55}
+                  strokeWidth="8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
                 <path
                   d="M48 16 L40 34 L54 44 L42 62 L58 76"
                   fill="none"
@@ -2397,8 +2430,9 @@ const EggHatchCeremonyContent: React.FC<{ items: EggHatchRevealItem[] }> = ({ it
 
 const EggHatchDialog: React.FC = React.memo(() => {
   const eggHatchReveal = useGameStore((s) => s.eggHatchReveal);
+  const eggHatchRevealSeq = useGameStore((s) => s.eggHatchRevealSeq);
   const dismiss = useGameStore((s) => s.dismissEggHatchReveal);
-  const key = eggHatchReveal ? `${eggHatchReveal.map((e) => e.eggId + (e.petId ?? 'd')).join('-')}-${eggHatchReveal.length}` : '';
+  const key = `${eggHatchRevealSeq}`;
 
   return (
     <DialogShell open={Boolean(eggHatchReveal && eggHatchReveal.length > 0)} onClose={dismiss}>

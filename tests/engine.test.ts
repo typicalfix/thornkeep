@@ -29,11 +29,12 @@ import {
   isFeatureUnlocked,
 } from '../src/data/progressionUnlocks';
 import { AGILITY_TRIALS } from '../src/data/agilityTrials';
-import { AGILITY_OBSTACLES, applyBlessingPresetToState } from '../src/data/supportSystems';
+import { AGILITY_OBSTACLES, applyBlessingPresetToState, getBossContractSealRange, getSlayerRerollCost } from '../src/data/supportSystems';
 import { ACTION_PROGRESSION_REPORTS, ACTIONS, ACTIONS_BY_ID, findSourceSkillForItem, getActionsForSkill } from '../src/data/actions';
 import {
   getMetaProgressionXpBonus,
   getMetaProgressionXpMultiplier,
+  getProgressiveSliceWeight,
   solveDynamicTierUnlocks,
 } from '../src/engine/progressionCurve';
 import { CULTIVATING_PROGRESSION_REPORT } from '../src/data/items';
@@ -90,7 +91,7 @@ import { rollRandomEvent } from '../src/data/randomEvents';
 import * as creditsModule from '../src/data/credits';
 import { CREATOR_INFO, SPECIAL_THANKS, TECH_CREDITS } from '../src/data/credits';
 import { SKILL_WIKI_GUIDES } from '../src/data/skillWikiData';
-import { FACTION_MILESTONES, factionRankFromRep, getMaxHuntingUpgradeRank, getQuestProgress, getTreasuryOfferCost, isQuestAvailableForRebirth, MAX_FACTION_RANK, PETS, QUESTS, REBIRTH_MILESTONES, REBIRTH_TALENTS, rebirthTalentCost, ROYAL_TREASURY_OFFERS, SHOP_UPGRADES, SHOP_UPGRADES_BY_ID, upgradeCost } from '../src/data/realmSystems';
+import { ensureFactionOrders, FACTION_MILESTONES, FACTION_SHUFFLE_GOLD_COST, factionRankFromRep, getFactionCounterValue, getMaxHuntingUpgradeRank, getQuestProgress, getTreasuryOfferCost, grantSwornFactionRep, isQuestAvailableForRebirth, MAX_FACTION_RANK, PETS, QUESTS, REBIRTH_MILESTONES, REBIRTH_TALENTS, rebirthTalentCost, ROYAL_TREASURY_OFFERS, SHOP_UPGRADES, SHOP_UPGRADES_BY_ID, upgradeCost } from '../src/data/realmSystems';
 import { getMaxActivePrayers, PRAYERS, SLAYER_SHOP, SLAYER_TIERS, SOVEREIGN_SHOP } from '../src/data/supportSystems';
 import { THEMES } from '../src/data/themes';
 import { getActiveWorldEvent, WORLD_EVENTS } from '../src/data/realmSystems';
@@ -2431,9 +2432,9 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     expect(affix20!.name.length).toBeGreaterThan(0);
   });
 
-  it('keeps APP_VERSION in sync with package.json (2.10.0-beta)', () => {
+  it('keeps APP_VERSION in sync with package.json (2.10.1-beta)', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8')) as { version: string };
-    expect(APP_VERSION).toBe('2.10.0-beta');
+    expect(APP_VERSION).toBe('2.10.1-beta');
     expect(pkg.version).toBe(APP_VERSION);
   });
 
@@ -2985,7 +2986,7 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     assignSlayerTask(st, 'boss', fixedRng(0));
     expect(st.slayerTask?.isBossContract).toBe(true);
     expect(st.slayerTask?.rewardCoins).toBe(0);
-    expect(st.slayerTask?.rewardSeals).toBeGreaterThanOrEqual(3);
+    expect(st.slayerTask?.rewardSeals).toBeGreaterThanOrEqual(2);
 
     // Buy Sovereign Vault upgrade + Awakened Keystone + Emberborn Horn
     st.sovereignSeals = 100;
@@ -6280,11 +6281,38 @@ describe('Audit Wave 1-3 Regression Suite', () => {
       if (rep.tiers.length >= 4) {
         const firstGap = rep.tiers[1].baseUnlockLevel - rep.tiers[0].baseUnlockLevel;
         const lastGap = rep.tiers[rep.tiers.length - 1].baseUnlockLevel - rep.tiers[rep.tiers.length - 2].baseUnlockLevel;
-        expect(firstGap, `${rep.skillId}:${rep.trackId} reversed curve`).toBeGreaterThan(lastGap);
+        expect(firstGap, `${rep.skillId}:${rep.trackId} progressive ramp`).toBeGreaterThan(lastGap);
       }
-      const cv = rep.baseMeanSec > 0 ? rep.baseStdDevSec / rep.baseMeanSec : 0;
-      expect(cv, `${rep.skillId}:${rep.trackId} equal-time CV`).toBeLessThan(0.2);
+      // Verify progressive-ramp weighted deviation: early slices stay brisk, endgame slices plateau cleanly
+      const segs: number[] = [];
+      for (let i = 1; i < rep.tiers.length; i++) {
+        if (rep.tiers[i].baseTimeFromPrevSec !== null) segs.push(rep.tiers[i].baseTimeFromPrevSec!);
+      }
+      segs.push(rep.finalTierToMaxBaseSec);
+      const weights = rep.tiers.map((_, i) => getProgressiveSliceWeight(i, rep.tierCount));
+      const totalW = weights.reduce((a, b) => a + b, 0);
+      const totalSec = segs.reduce((a, b) => a + b, 0);
+      const baseSlice = totalSec / Math.max(1e-6, totalW);
+      let sumSq = 0;
+      for (let i = 0; i < segs.length; i++) {
+        const rel = segs[i] / Math.max(1e-6, baseSlice * weights[i]) - 1;
+        sumSq += rel * rel;
+      }
+      const wRms = Math.sqrt(sumSq / segs.length);
+      expect(wRms, `${rep.skillId}:${rep.trackId} weighted RMS`).toBeLessThan(0.28);
+      if (rep.tiers.length >= 6) {
+        const endA = segs[segs.length - 2];
+        const endB = segs[segs.length - 1];
+        const ratio = Math.max(endA, endB) / Math.max(1e-6, Math.min(endA, endB));
+        expect(ratio, `${rep.skillId}:${rep.trackId} endgame equal-time ratio`).toBeLessThan(1.45);
+      }
     }
+    // Early-game Tier 2 accessibility bounds (never pushed into Lv 47-66!)
+    expect(ACTIONS_BY_ID.min_iron.levelReq).toBeLessThanOrEqual(20);
+    expect(ACTIONS_BY_ID.sm_bar_iron.levelReq).toBeLessThanOrEqual(20);
+    expect(ACTIONS_BY_ID.wc_willow.levelReq).toBeLessThanOrEqual(22);
+    expect(ACTIONS_BY_ID.fish_trout.levelReq).toBeLessThanOrEqual(22);
+    expect(ITEMS.seed_moonleaf.levelReq ?? 99).toBeLessThanOrEqual(30);
 
     // 3. Paired Artisan skills mirror their Gathering skill dynamically
     expect(ACTIONS_BY_ID.fm_oak.levelReq).toBe(ACTIONS_BY_ID.wc_oak.levelReq);
@@ -6308,7 +6336,8 @@ describe('Audit Wave 1-3 Regression Suite', () => {
     expect(r1.tiers.map((t) => t.randomizedUnlockLevel)).toEqual([1]);
     const r2 = solveDynamicTierUnlocks(make(2), { skillId: 'test_dyn' });
     expect(r2.tiers[0].randomizedUnlockLevel).toBe(1);
-    expect(r2.tiers[1].randomizedUnlockLevel).toBeGreaterThan(50);
+    expect(r2.tiers[1].randomizedUnlockLevel).toBeGreaterThan(35);
+    expect(r2.tiers[1].randomizedUnlockLevel).toBeLessThan(65);
     const r5a = solveDynamicTierUnlocks(make(5), { skillId: 'test_dyn' });
     const r5b = solveDynamicTierUnlocks(make(5), { skillId: 'test_dyn' });
     expect(r5a.seed).toBe(r5b.seed);
@@ -6316,7 +6345,7 @@ describe('Audit Wave 1-3 Regression Suite', () => {
     const r20 = solveDynamicTierUnlocks(make(20), { skillId: 'test_dyn' });
     expect(r20.tierCount).toBe(20);
     expect(r20.tiers[19].baseUnlockLevel).toBeLessThan(100);
-    expect(r20.baseStdDevSec / r20.baseMeanSec).toBeLessThan(0.2);
+    expect(r20.tiers[1].randomizedUnlockLevel).toBeLessThanOrEqual(15);
 
     // Adding a tier shifts seed and lowers average time per unlock
     const r6 = solveDynamicTierUnlocks(make(6), { skillId: 'test_dyn' });
@@ -6342,6 +6371,133 @@ describe('Audit Wave 1-3 Regression Suite', () => {
       useGameStore.setState({ state: cStHi });
       useGameStore.getState().plantSeed(cStHi.cultivatingPlots[4].id, 'seed_spirit', false);
       expect(useGameStore.getState().state.cultivatingPlots[4].seedId).toBe('seed_spirit');
+    } finally {
+      useGameStore.setState({ state: prevState });
+    }
+  });
+
+  it('enforces exclusive Mystery Eggs, persists Boss Contracts per tier with paid reroll & scaled seals, and revamps House Orders with overflow & passive Rep', () => {
+    // 1. Mystery Eggs strictly hatch ONLY their 6 egg-exclusive hatchlings (never wild Skill/Combat/Boss pets)
+    for (const eggDef of MYSTERY_EGGS) {
+      const allowed = new Set(eggDef.exclusivePetIds);
+      const stEgg = createInitialState(1, 'EggTester', 'standard');
+      for (let i = 0; i < 60; i++) {
+        const res = rollEggHatch(stEgg, eggDef, PETS, () => ((i * 37) % 100) / 100);
+        if (res.petId) {
+          expect(allowed.has(res.petId), `${eggDef.id} hatched non-exclusive ${res.petId}`).toBe(true);
+          expect(res.petId).not.toBe('pet_ember_fox');
+        }
+      }
+      // Once all 6 exclusive pets are owned, rolls always yield duplicate bonus (never wild pets)
+      stEgg.ownedPets = [...eggDef.exclusivePetIds];
+      stEgg.eggDupeStreak = { [eggDef.id]: EGG_PITY_THRESHOLD + 5 };
+      const dupeRes = rollEggHatch(stEgg, eggDef, PETS, fixedRng(0.1));
+      expect(dupeRes.isDuplicate).toBe(true);
+      expect(dupeRes.petId).toBeNull();
+    }
+
+    // 2. Boss Contract per-tier persistence + paid reroll + boss-tier Sovereign Seal scaling
+    expect(getSlayerRerollCost('boss')).toBe(450);
+    expect(getSlayerRerollCost('easy')).toBe(150);
+    const [kMin, kMax] = getBossContractSealRange('wb_kaelith');
+    const [mMin, mMax] = getBossContractSealRange('wb_morvane');
+    const [aMin, aMax] = getBossContractSealRange('wb_aurelion');
+    expect(kMin).toBeLessThan(mMin);
+    expect(mMax).toBeLessThan(aMax);
+
+    const prevState = useGameStore.getState().state;
+    try {
+      const sl = createInitialState(1, 'BountyTester', 'standard');
+      sl.metaCombatLevel = 120;
+      sl.rebirthCount = 4;
+      sl.slayerCoins = 1000;
+      assignSlayerTask(sl, 'boss', fixedRng(0.0));
+      const initialBossTask = { ...sl.slayerTask! };
+      sl.slayerTask!.progress = 1;
+      sl.slayerTasksByTier!.boss!.progress = 1;
+      // Switching to easy and back to boss restores the EXACT same boss contract & progress
+      assignSlayerTask(sl, 'easy', fixedRng(0.2));
+      expect(sl.slayerTask?.tier).toBe('easy');
+      assignSlayerTask(sl, 'boss', fixedRng(0.99));
+      expect(sl.slayerTask?.tier).toBe('boss');
+      expect(sl.slayerTask?.monsterId).toBe(initialBossTask.monsterId);
+      expect(sl.slayerTask?.progress).toBe(1);
+
+      // Paid reroll deducts 450 Marks and picks a different boss target
+      useGameStore.setState({ state: sl });
+      useGameStore.getState().rerollSlayerTask();
+      const afterReroll = useGameStore.getState().state;
+      expect(afterReroll.slayerCoins).toBe(550);
+      expect(afterReroll.slayerTask?.monsterId).not.toBe(initialBossTask.monsterId);
+      expect(afterReroll.slayerTask?.progress).toBe(0);
+
+      // 3. Great Houses: 3 rotating orders (>=1 activity), overflow preservation, Turn In All, free+paid shuffle, passive Rep
+      const fac = createInitialState(1, 'HouseTester', 'standard');
+      fac.gold = 20000;
+      fac.swornFaction = 'thorne';
+      fac.totalKills = 120;
+      ensureFactionOrders(fac, '2026-12-30', fixedRng(0.3));
+      for (const fid of ['valen', 'thorne', 'ignis', 'nyx'] as const) {
+        const list = fac.factionOrders?.[fid] ?? [];
+        expect(list.length).toBe(3);
+        expect(new Set(list.map((o) => o.templateId)).size).toBe(3);
+        expect(list.some((o) => o.kind !== 'donate_item' && o.kind !== 'donate_gold')).toBe(true);
+      }
+      // Inject a kills order with baseline 0 and 120 total kills (target 25 -> 4 ready with 20 remainder!)
+      fac.factionOrders!.thorne![0] = {
+        id: 'test_kills_order',
+        templateId: 'tho_act_kills',
+        name: 'Forest Cull',
+        description: 'Slay 25 monsters.',
+        kind: 'kills',
+        targetQty: 25,
+        baseline: 0,
+        repReward: 100,
+        goldReward: 500,
+      };
+      useGameStore.setState({ state: fac });
+      // Single turn-in preserves 95 overflow kills (baseline becomes 25, NOT 120)
+      useGameStore.getState().completeFactionOrder('thorne', 'test_kills_order', false);
+      let afterOrd = useGameStore.getState().state;
+      expect(afterOrd.factionRep.thorne).toBe(100);
+      expect(afterOrd.factionOrders!.thorne![0].baseline).toBe(25);
+      expect(getFactionCounterValue(afterOrd, 'kills') - (afterOrd.factionOrders!.thorne![0].baseline ?? 0)).toBe(95);
+      // Turn In All claims remaining 3 multiples (300 more Rep, rotates fresh order)
+      useGameStore.getState().completeFactionOrder('thorne', 'test_kills_order', true);
+      afterOrd = useGameStore.getState().state;
+      expect(afterOrd.factionRep.thorne).toBe(400);
+      expect(afterOrd.factionOrders!.thorne![0].id).not.toBe('test_kills_order');
+
+      // Legacy kill bounty also preserves overflow instead of resetting to totalKills
+      const leg = createInitialState(1, 'LegacyBounty', 'standard');
+      leg.totalKills = 75;
+      useGameStore.setState({ state: leg });
+      useGameStore.getState().completeFactionBounty('thorne', 'tho_kills');
+      expect(useGameStore.getState().state.factionKillBountyBase?.tho_kills).toBe(25);
+
+      // Free daily shuffle + paid 5,000g shuffle
+      const shuf = createInitialState(1, 'ShuffleHero', 'standard');
+      shuf.gold = 12000;
+      ensureFactionOrders(shuf);
+      useGameStore.setState({ state: shuf });
+      useGameStore.getState().shuffleFactionOrders('valen');
+      expect(useGameStore.getState().state.gold).toBe(12000); // Free!
+      useGameStore.getState().shuffleFactionOrders('valen');
+      expect(useGameStore.getState().state.gold).toBe(12000 - FACTION_SHUFFLE_GOLD_COST); // Paid!
+
+      // Passive Sworn-Oath Rep helper
+      const oath = createInitialState(1, 'OathHero', 'standard');
+      oath.swornFaction = 'ignis';
+      grantSwornFactionRep(oath, 15);
+      expect(oath.factionRep.ignis).toBe(15);
+
+      // skipEggHatchAnimation setting defaults to false and round-trips through export/import
+      const sk = createInitialState(1, 'SkipAnim', 'standard');
+      expect(sk.settings.skipEggHatchAnimation).toBe(false);
+      sk.settings.skipEggHatchAnimation = true;
+      const b64 = exportSaveString(sk);
+      const parsed = JSON.parse(Buffer.from(b64, 'base64').toString('utf8'));
+      expect(parsed.settings.skipEggHatchAnimation).toBe(true);
     } finally {
       useGameStore.setState({ state: prevState });
     }
