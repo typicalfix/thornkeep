@@ -260,6 +260,29 @@ export const BeastcraftView: React.FC = () => {
                     </div>
                   )}
 
+                  {(() => {
+                    const tierPets = PETS.filter((p) => p.sourceSkill === 'beastcraft' && p.sourceActionIds?.includes(act.id));
+                    if (tierPets.length === 0) return null;
+                    return (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                        {tierPets.map((tp) => {
+                          const owned = state.ownedPets.includes(tp.id);
+                          const pct = Math.min(35, tp.dropChance * mods.petChanceMult * 100);
+                          return (
+                            <span
+                              key={tp.id}
+                              className={`badge tabular ${owned ? 'badge-safe' : 'badge-violet'}`}
+                              style={{ fontSize: 10, display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                              title={`${tp.name}: ${tp.passiveLabel}`}
+                            >
+                              🐾 {tp.name} {owned ? '✓' : `(${pct.toFixed(2)}%)`}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()}
+
                   {isRunning && (
                     <div className="bar-track" style={{ height: 6 }}>
                       <div className="bar-fill" style={{ width: `${progressPct}%`, background: def.accentColor }} />
@@ -373,6 +396,30 @@ export const BeastcraftView: React.FC = () => {
                           </option>
                         ))}
                       </select>
+                      {(() => {
+                        const expPets = PETS.filter((p) => p.sourceExpeditionId === pickId);
+                        if (expPets.length === 0) return null;
+                        const expBase =
+                          pickId === 'exp_woods' ? 0.012 : pickId === 'exp_crypts' ? 0.016 : pickId === 'exp_citadel' ? 0.02 : 0.024;
+                        const pct = Math.min(35, expBase * mods.petChanceMult * 100);
+                        return (
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                            {expPets.map((ep) => {
+                              const owned = state.ownedPets.includes(ep.id);
+                              return (
+                                <span
+                                  key={ep.id}
+                                  className={`badge tabular ${owned ? 'badge-safe' : 'badge-violet'}`}
+                                  style={{ fontSize: 10 }}
+                                  title={`${ep.name}: ${ep.passiveLabel}`}
+                                >
+                                  🐾 {ep.name} {owned ? '✓' : `(${pct.toFixed(2)}%/run)`}
+                                </span>
+                              );
+                            })}
+                          </div>
+                        );
+                      })()}
                       <select
                         className="input"
                         value={pickPet}

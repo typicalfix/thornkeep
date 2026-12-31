@@ -36,7 +36,6 @@ import { useGameStore } from '../engine/gameStore';
 import { useComposedHero } from '../engine/heroCompositor';
 import { exportSaveString, MAX_SAVE_SLOTS } from '../engine/saveManager';
 import { MUSIC_TRACKS, NOTIFICATION_SOUND_PACKS, soundEngine } from '../engine/soundEngine';
-import { EGG_PITY_THRESHOLD } from '../data/petSystems';
 import { computeEffectiveUiScale, readUnzoomedViewportSize } from '../engine/uiScale';
 import { findEnemyDropSources } from '../engine/itemHelpers';
 import type { CharacterAppearance, EggHatchRevealItem, MusicPlayMode, MusicTrackId, NotificationSoundPack } from '../types/game';
@@ -132,11 +131,11 @@ const OfflineReportDialog: React.FC = React.memo(() => {
             </p>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
               <span className="badge badge-gold tabular" style={{ fontSize: 11.5 }}>
-                Offline Pace: {Math.round((offlineReport.offlineEfficiency ?? 0.6) * 100)}%
-                {(offlineReport.offlineEfficiency ?? 0.6) < 0.849 ? ' · Upgradeable to 85% in Shop' : ' (Max)'}
+                Offline Pace: {Math.round((offlineReport.offlineEfficiency ?? 0.8) * 100)}%
+                {(offlineReport.offlineEfficiency ?? 0.8) < 0.999 ? ' · Upgradeable to 100% in Shop' : ' (Max)'}
               </span>
               <span className="badge badge-safe" style={{ fontSize: 11.5 }}>
-                Farming &amp; Eggs: 100% real-time
+                Farming, Eggs &amp; Expeditions: 100% real-time
               </span>
             </div>
             {offlineReport.died && (
@@ -450,7 +449,13 @@ const SaveSettingsDialogContent: React.FC = () => {
                                   ? getPinnedBadges(state)
                                   : getPinnedBadgesFromIds(info.pinnedBadgeIds);
                                 const bLabel = slotBadges.length > 0 ? ` · ${slotBadges.map((b) => b.icon).join(' ')}` : '';
-                                return `${info.characterName}${tLabel}${bLabel} · Total Lv ${info.totalLevel} · R${info.rebirthCount ?? 0} · ${formatNumber(info.gold ?? 0)}g`;
+                                const openMs = isCurrent ? (state.activeOpenPlaytimeMs ?? 0) : (info.activeOpenPlaytimeMs ?? 0);
+                                const totalMs = Math.max(
+                                  openMs,
+                                  isCurrent ? (state.totalPlaytimeMs ?? 0) : (info.totalPlaytimeMs ?? 0),
+                                );
+                                const timeLabel = totalMs > 0 ? ` · ⏱ ${formatDuration(openMs)} open / ${formatDuration(totalMs)} total` : '';
+                                return `${info.characterName}${tLabel}${bLabel} · Total Lv ${info.totalLevel} · R${info.rebirthCount ?? 0} · ${formatNumber(info.gold ?? 0)}g${timeLabel}`;
                               })()
                             : 'Empty Slot'}
                         </div>
@@ -707,6 +712,14 @@ const SaveSettingsDialogContent: React.FC = () => {
                   type="checkbox"
                   checked={state.settings.showTooltips !== false}
                   onChange={(e) => updateSettings({ showTooltips: e.target.checked })}
+                />
+              </label>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>Calm Notifications (quiet routine toasts)</span>
+                <input
+                  type="checkbox"
+                  checked={state.settings.calmNotifications !== false}
+                  onChange={(e) => updateSettings({ calmNotifications: e.target.checked })}
                 />
               </label>
               <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -2271,11 +2284,6 @@ const EggHatchCeremonyContent: React.FC<{ items: EggHatchRevealItem[] }> = ({ it
           >
             {it.isDuplicate ? 'Duplicate Hatch Bonus' : '✦ NEW COMPANION!'}
           </span>
-          {it.pityTriggered && (
-            <span className="badge badge-gold" style={{ fontSize: 11.5, padding: '2px 9px' }}>
-              ✦ Pity Guarantee!
-            </span>
-          )}
         </div>
 
         <div
@@ -2348,9 +2356,7 @@ const EggHatchCeremonyContent: React.FC<{ items: EggHatchRevealItem[] }> = ({ it
                 {it.eggName} Bonus!
               </h2>
               <div style={{ fontSize: 12.5, color: 'var(--text-dim)', marginTop: 3 }}>
-                {(it.pityStreak ?? 0) >= EGG_PITY_THRESHOLD
-                  ? '✦ Next hatch of this tier is GUARANTEED NEW!'
-                  : `Pity streak: ${it.pityStreak ?? 1}/${EGG_PITY_THRESHOLD}`}
+                Duplicate converted into Bond XP, Ember Dust &amp; Gold.
               </div>
             </div>
             <div className="card" style={{ width: '100%', padding: '10px 12px', display: 'flex', justifyContent: 'space-around', flexWrap: 'wrap', gap: 8 }}>
@@ -2406,7 +2412,7 @@ const EggHatchCeremonyContent: React.FC<{ items: EggHatchRevealItem[] }> = ({ it
             {!it.isDuplicate ? (
               <>
                 <span className="badge badge-violet" style={{ fontSize: 10 }}>
-                  {it.pityTriggered ? '✦ NEW (Pity!)' : '✦ NEW!'}
+                  ✦ NEW!
                 </span>
                 <strong style={{ color: it.eggColor, fontSize: 14 }}>{it.petName}</strong>
                 <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>{it.petPassiveLabel}</div>
@@ -2419,7 +2425,7 @@ const EggHatchCeremonyContent: React.FC<{ items: EggHatchRevealItem[] }> = ({ it
             ) : (
               <>
                 <span className="badge badge-gold" style={{ fontSize: 10 }}>
-                  Bonus · Pity {Math.min(it.pityStreak ?? 1, EGG_PITY_THRESHOLD)}/{EGG_PITY_THRESHOLD}
+                  Duplicate Bonus
                 </span>
                 <strong style={{ fontSize: 13 }}>{it.eggName}</strong>
                 <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>

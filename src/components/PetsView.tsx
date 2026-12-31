@@ -4,7 +4,6 @@ import { BEASTCRAFT_SUPPORT_PET_LEVEL, PET_TREATS } from '../data/beastcraft';
 import {
   canAwakenPet,
   createDefaultIncubatorSlots,
-  EGG_PITY_THRESHOLD,
   getItemTotalOwned,
   getUnlockedIncubatorSlotCount,
   MYSTERY_EGGS,
@@ -159,14 +158,12 @@ export const PetsView: React.FC = () => {
           <div>
             <h2 style={{ margin: 0, fontSize: 16, color: '#d8beff' }}>🥚 Mystery Egg Incubator</h2>
             <div style={{ fontSize: 12.5, color: 'var(--text-dim)', marginTop: 2 }}>
-              Eggs hatch in parallel online &amp; offline exclusively into <strong>18 egg-only hatchling pets</strong> (6 per tier, 80% unowned bias). Wild Skill, Combat &amp; Boss pets are only earned from their activities. After {EGG_PITY_THRESHOLD} consecutive duplicates of a tier, the next unowned hatchling is <strong>guaranteed NEW</strong>!
+              Eggs hatch in parallel online &amp; offline exclusively into <strong>18 egg-only hatchling pets</strong> (6 per tier, 80% unowned bias). Wild Skill, Combat &amp; Boss pets are only earned from their activities.
             </div>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
             {MYSTERY_EGGS.map((egg) => {
               const qty = getItemTotalOwned(state, egg.id);
-              const streak = state.eggDupeStreak?.[egg.id] ?? 0;
-              const pityReady = streak >= EGG_PITY_THRESHOLD;
               const unownedInTier = egg.exclusivePetIds.filter((id) => !state.ownedPets.includes(id)).length;
               return (
                 <span
@@ -174,10 +171,10 @@ export const PetsView: React.FC = () => {
                   className="status-chip"
                   style={{
                     fontSize: 12,
-                    borderColor: pityReady ? '#ffd670aa' : `${egg.color}55`,
+                    borderColor: `${egg.color}55`,
                     color: qty > 0 ? egg.color : 'var(--text-muted)',
                   }}
-                  title={`${egg.name} · ${unownedInTier}/6 exclusive unowned · Pity: ${Math.min(streak, EGG_PITY_THRESHOLD)}/${EGG_PITY_THRESHOLD} · Source: ${egg.sourceHint}`}
+                  title={`${egg.name} · ${unownedInTier}/6 exclusive unowned · Source: ${egg.sourceHint}`}
                 >
                   <Sprite spriteKey={egg.spriteKey} size={18} />
                   <span className="tabular">{egg.shortLabel}: {qty}</span>
@@ -188,12 +185,12 @@ export const PetsView: React.FC = () => {
                         fontSize: 10.5,
                         padding: '1px 5px',
                         borderRadius: 99,
-                        background: pityReady ? 'rgba(255,214,112,0.22)' : 'rgba(255,255,255,0.08)',
-                        color: pityReady ? '#ffd670' : 'var(--text-dim)',
-                        fontWeight: pityReady ? 700 : 500,
+                        background: 'rgba(255,255,255,0.08)',
+                        color: 'var(--text-dim)',
+                        fontWeight: 500,
                       }}
                     >
-                      {pityReady ? '✦ Guaranteed New' : `Pity ${streak}/${EGG_PITY_THRESHOLD}`}
+                      {unownedInTier}/6 left
                     </span>
                   )}
                 </span>
@@ -393,16 +390,11 @@ export const PetsView: React.FC = () => {
                     const eff = getEffectivePetChance(pet.dropChance, petMods.petChanceMult, dry, isBossPet);
                     const isFarm = pet.id === 'pet_frost_owl';
                     const pctStr = isFarm
-                      ? `${(eff.finalChance * 100).toFixed(2)}%–${(Math.min(0.5, getEffectivePetChance(0.06, petMods.petChanceMult, dry, false).finalChance) * 100).toFixed(1)}%`
+                      ? `${(eff.finalChance * 100).toFixed(2)}%–${(Math.min(0.35, getEffectivePetChance(0.036, petMods.petChanceMult, 0, false).finalChance) * 100).toFixed(1)}%`
                       : `${(eff.finalChance * 100).toFixed(eff.finalChance >= 0.01 ? 2 : 3)}%`;
                     return (
                       <div style={{ fontSize: 11.5, color: '#7cc2f5', marginTop: 2 }}>
                         Chance: <strong className="tabular">{pctStr}</strong>{isFarm ? ' (by crop time)' : ''}
-                        {dry > 0 && (
-                          <span className="tabular" style={{ color: eff.pityMult > 1 ? '#ffd670' : 'var(--text-muted)' }}>
-                            {' '}· Dry: {dry}{eff.pityMult > 1 ? ` (${eff.pityMult.toFixed(2)}× luck)` : ''}
-                          </span>
-                        )}
                       </div>
                     );
                   })()}

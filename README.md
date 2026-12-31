@@ -1,6 +1,6 @@
 # Thornkeep: Age of Embers
 
-> **Beta Status (`v2.11.0-beta`):** *Thornkeep: Age of Embers* is currently in active **Beta**. Gameplay systems, tier balance, and drop rates are actively being tuned based on feedback, and existing saves remain compatible across updates.
+> **Beta Status (`v2.12.0-beta`):** *Thornkeep: Age of Embers* is currently in active **Beta**. Gameplay systems, tier balance, and drop rates are actively being tuned based on feedback, and existing saves remain compatible across updates.
 
 **Thornkeep: Age of Embers** is a **100% offline** dark-fantasy native Windows & Linux desktop idle RPG **inspired by RuneScape**, built with **Electron 35**, **Three.js (WebGL2)**, **React 18**, **Vite 6**, **Zustand 5**, and **TypeScript**.
 
@@ -44,17 +44,17 @@ When you download and run **`Thornkeep-Age-of-Embers-Portable.exe`**, Windows De
 ### Why this download is safe
 - **100% open source:** Every single line of game code, Electron shell logic, and packaging configuration is publicly auditable right here in this repository.
 - **Fully offline:** The game has **zero telemetry, zero ads, zero analytics, and zero external network requests**. All save data stays locally on your machine in `%APPDATA%\thornkeep-age-of-embers\saves\`.
-- **Verify the file hash (v2.11.0-beta):** Run this in PowerShell to confirm your download matches the official release asset:
+- **Verify the file hash (v2.12.0-beta):** Run this in PowerShell to confirm your download matches the official release asset:
   ```powershell
   Get-FileHash .\Thornkeep-Age-of-Embers-Portable.exe -Algorithm SHA256
   ```
   Expected SHA-256 (Windows `.exe`):
   ```text
-  6d51bb68c6fda97c2e8a9c9604a5d5d83772df93cdcb0e70dfb13d1b960c2dfa
+  0250bbf240f8e1842632a98d95203e885b38b7ed62762a0f82e4bed7f9ea7092
   ```
   Expected SHA-256 (Linux `.AppImage`):
   ```text
-  6404831039b426cb1f2b927aec6d160ee5dee48040fa323c26baefc404bf6422
+  Pending Linux AppImage CI build for v2.12.0-beta
   ```
 - **Or build it yourself:** You can inspect the code and run directly from source using `npm install && npm start`, or build your own executable with `npm run package:portable`.
 - **Patch Notes:** See [CHANGELOG.md](CHANGELOG.md) or browse every version on the [GitHub Releases](https://github.com/typicalfix/thornkeep/releases) page.
@@ -98,7 +98,7 @@ When you download and run **`Thornkeep-Age-of-Embers-Portable.exe`**, Windows De
 3. **Smelt Copper Bars & Forge Gear** (*Smithing*) → craft starter weapons, armor & tools across tier tabs.
 4. **Catch & Cook Fish** (*Fishing → Cooking*) → equip cooked food in Combat for automatic healing.
 5. **Equip Gear in Bank** (*Bank & Gear*) → editing inactive Equipment Sets **never** interrupts active combat.
-6. **Buy Auto-Heal Tier 1** (*Upgrade Shop*) → enables safe idle **Combat**, **Heisting**, and **Acrobatics**.
+6. **Keep Food Equipped (Auto-Heal)** — Tier 1 Auto-Heal (20% HP) is built-in free for Combat, Heisting, and Acrobatics; Shop ranks raise it to 30% / 40% / 50%.
 7. **Defeat Your First Monster** (*Combat Zones*) → start in *Whispering Woods* and loot the **Monster Loot Box**.
 8. **Plant Seeds** (*Farming*) → crops grow **in parallel** while you fight, skill, or close the app.
 9. **Claim Your First Quest** (*Quests*) → earn Gold, chests, Bounty Marks & permanent Golden Frenzy duration.
@@ -124,7 +124,7 @@ Every skill shows its **live scaling passives** at the top of its screen, culmin
 
 ### Tactical Combat & Unified Auto-Heal
 
-- **HD-2.5D Three.js Animated Combat Arena & Painted Hero Studio:** WebGL2 perspective arena with **7 high-resolution (`1344×756`) seamless panoramic zone backdrops** with **bespoke zone weather** (fireflies, drifting crypt mist, rising cinders, snow flurries, void wisps, cosmic dust & eclipse ash/sparks) and **Boss Phase 2 lighting shifts & callouts**, a soft translucent radial ground glaze with mipmaps & anisotropic filtering (no hard floor cut-off on `16:9` or ultrawide displays), glowing rune circle, dashes, weapon slash arcs, arrow volleys, arcane orbs, Combat Style Perk VFX, pet darts, hit recoil, and camera shake — plus a **modular hand-painted Hero Portrait & Fighter** (`12` relaxed standing bodies × `16` heads/helms) with **Auto-Outfit by gear style**, lossless runtime horizontal mirroring for right-facing enemies, and corrected bow orientation with draw/release recoil. Includes instant **`3D` / `2D`**, **`Arena Weather`**, and **`Full-Body Hero` / `Portrait`** toggles in Settings, auto-pauses when minimized, and falls back gracefully to Classic 2D if WebGL is unavailable.
+- **HD-2.5D Three.js Animated Combat Arena & Painted Hero Studio:** WebGL2 perspective arena with **7 high-resolution (`1344×756`) seamless panoramic zone backdrops** with **bespoke zone weather** (fireflies, drifting crypt mist, rising cinders, snow flurries, void wisps, cosmic dust & eclipse ash/sparks) and **Boss Phase 2 lighting shifts & callouts**, a soft translucent radial ground glaze with mipmaps & anisotropic filtering (no hard floor cut-off on `16:9` or ultrawide displays), glowing rune circle, dashes, weapon slash arcs, arrow volleys, arcane orbs, Combat Style Perk VFX, pet darts, hit recoil, and camera shake — plus a **modular hand-painted Hero Portrait & Fighter** (`16` relaxed standing bodies × `24` heads/helms) with **Auto-Outfit by gear style**, lossless runtime horizontal mirroring for right-facing enemies, and corrected bow orientation with draw/release recoil. Includes instant **`3D` / `2D`**, **`Arena Weather`**, and **`Full-Body Hero` / `Portrait`** toggles in Settings, auto-pauses when minimized, and falls back gracefully to Classic 2D if WebGL is unavailable.
 - **Balanced Max-Hit, DR/Lifesteal Caps, Active Boss Counterplay & `Stats & Caps` (`K`):** Smooth sqrt soft-caps on **Damage (`>60%`)**, **Global XP (`>150%`)**, **Gold (`>150%`)**, **Drop Rate (`>100%`)**, and **ASPD (`>80%`)** with per-weapon relative speed floors, **`70%` DR hard cap** (`74%` vs bosses), **`12%` Lifesteal cap** (`4%` HP/hit, `2%` vs bosses), optional **`🛡 Guard / Counter!`** during boss telegraphs, live **`TTK` / `DPS` / Sustain Readouts**, and a dedicated **Stats & Caps Breakdown** screen (`K`).
 - **Strict Combat Triangle:** Melee > Ranged > Magic > Melee, awarding accuracy, damage, and damage-reduction advantages/disadvantages.
 - **Shared Combat XP Training:** Click any combination of combat skills directly in the Combat bar (`TRAIN XP:`) to split XP evenly — **Attack / Strength / Defense** for Melee, **Ranged / Defense** for Ranged, and **Magic / Defense** for Magic. Every combat style remembers its own split independently.
@@ -142,7 +142,7 @@ Every skill shows its **live scaling passives** at the top of its screen, culmin
 - **Opt-In World Tiers I–V:** Unlock *Emberforged* (R1), *Ashen* (R2), *Abyssal* (R3), and *Sovereign* (R5) to scale enemy HP, Hit, and DR for higher Gold/XP, extra Void Crystals, bonus Sovereign Seals, and improved `<1%` Pinnacle luck.
 - **✦ Emberborn Monsters:** Rare glowing variants with higher HP/damage that drop `3×` Gold, `2.25×` XP, `2.5×` Drop Rate, `3×` Emberforged/Eternal gear odds, and `+2` bonus loot rolls.
 - **7 Zone-Cycling Endless Dungeons (F20+ Spire Affixes & Sovereign Seals):** Climb infinite scaled floors cycling **all monsters in each zone** (including R1+ *The Sundered Spire*), with floor-10 guardians, checkpoints, **Auto-Retry on KO**, **F20+ rotating Spire Affixes**, and bonus **👑 Sovereign Seals** on F30 / F50 / F100+ milestones.
-- **12 Two-Phase World Bosses, Boss Rush Gauntlet & 49 Pets (18 Egg-Exclusive with Egg Pity · Active 100% / Collection 30% Aura, 40% when Awakened):** Including 3 apex set bosses (*Kaelor*, *Veyla*, *Thalor*) and 3 **❖ Pinnacle** bosses (*Malakor* R2+, *Nyxara* R3+, *Aurelion* R4+) — tackle **Standard Rush (1–6)** or **Full Apex Rush (1–12)** back-to-back on a single food run for up to **58 Sovereign Seals**, PB timers & Wave 3/6/9/12 milestones! Every World Boss drops a dedicated companion pet, plus **Mystery Pet Eggs (3-Slot Incubator, 18 bespoke egg pets & Egg Pity)**, Zone 7's **Obsidian Crownling**, **Pet Awakening (Bond Lv 5+)**, **Tavern & Caravan Hub** (Daily/Weekly Bounties + Traveling Merchant), and **32 Hero Titles with Active Perks & Milestones (5 / 12 / 20 / 28)**!
+- **12 Two-Phase World Bosses, Boss Rush Gauntlet & 55 Hand-Painted Pets (18 Egg-Exclusive & 6 Beastcraft Companions · Active 100% / Collection 30% Aura, 40% when Awakened):** Including 3 apex set bosses (*Kaelor*, *Veyla*, *Thalor*) and 3 **❖ Pinnacle** bosses (*Malakor* R2+, *Nyxara* R3+, *Aurelion* R4+) — tackle **Standard Rush (1–6)** or **Full Apex Rush (1–12)** back-to-back on a single food run for up to **58 Sovereign Seals**, PB timers & Wave 3/6/9/12 milestones! Every World Boss drops a dedicated companion pet, plus **Mystery Pet Eggs (3-Slot Incubator, 18 bespoke egg pets)**, Zone 7's **Obsidian Crownling**, **Pet Awakening (Bond Lv 5+)**, **Tavern & Caravan Hub** (Daily/Weekly Bounties + Traveling Merchant), and **32 Hero Titles with Active Perks & Milestones (5 / 12 / 20 / 28)**!
 - **Altar of Rebirth (R1–R20 Ascension Ladder), Ember Echoes & Ascended Trials:** Ascend once all 23 skills hit Lv 100 and eligible quests are claimed. Unlock **20 named Rebirth milestones** with tiered mechanics: **R1** *Ember Herald's Seal* (auto-claim Random Events) & *Artisan's Toolbelt Sigil* (Auto-Equip Best Tool), **R2** Overforge `+25`, **R3** **Dual Active Companion Pets**, **R4** **World Event Attunement (`+25%`)**, **R5** *Emberforged Infusion* & Rebirth Headstart (`Lv 10 → 30`), **R10** Overforge `+30`, **R12** `4.5%` Eternal cap, **R15** 5th Echo Slot, and **R20** `2×` Shards — alongside **4 stackable Ascended Trials**, **80 Quests**, **32 permanent Challenges**, a **16-node Talent Tree**, Pets (**Bond Ranks Lv 1–10**), Factions (up to Rank 20), and permanent **∞ Eternal Gear** carry-over.
 
 ### Inventory, Bank, Gear Salvaging, Upgrade Forge & Rare Gear Chase
@@ -160,12 +160,12 @@ Every skill shows its **live scaling passives** at the top of its screen, culmin
 
 ### Customization & Quality of Life
 
-- **Hero Portrait & Fighter Studio (Classless):** 18 curated presets (10 warrior + 8 artisan/folk archetypes) assembled from **12 relaxed standing painted bodies** and **16 modular heads/helms**, with armor tints, backdrops, dual live **Portrait Bust + Combat Fighter** previews, **Auto-Outfit** by combat gear style (`Off / Fighter Only / Both`), and **offline custom portrait upload/cropper** — switch anytime from Overview or Bank.
+- **Hero Portrait & Fighter Studio (Classless):** 26 curated presets (10 warrior + 8 artisan/folk archetypes) assembled from **16 relaxed standing painted bodies** and **24 modular heads/helms**, with armor tints, backdrops, dual live **Portrait Bust + Combat Fighter** previews, **Auto-Outfit** by combat gear style (`Off / Fighter Only / Both`), and **offline custom portrait upload/cropper** — switch anytime from Overview or Bank.
 - **Collection Log (`L`) & Top-Bar Guide (`G`):** Quick-access buttons beside **Rebirth** tracking 10 permanent stacking milestone buffs, Bestiary kills, **Lucky Drop Table odds**, and **7 Skilling Outfits** (undiscovered pets stay hidden as `???`).
-- **11 UI Themes, OLED Black Mode, High-Readability UI & Audio:** Switch across 11 curated dark & light themes, toggle true **`#000` OLED Black**, enjoy **High-Readability UI** (enabled by default), scale **`85%–180%` natively in Electron**, and pick from **6 procedural music tracks** (`auto_cycle` / `auto_zone` / `pinned`) and **5 notification sound packs**.
+- **11 UI Themes, OLED Black Mode, High-Readability UI & Audio:** Switch across 11 curated dark & light themes, toggle true **`#000` OLED Black**, enjoy **High-Readability UI** (enabled by default), scale **`85%–180%` natively in Electron**, and pick from **12 procedural music tracks** (`auto_cycle` / `auto_zone` / `pinned`) and **5 notification sound packs**.
 - **Top-Center Click-Through Toasts:** Notifications stack cleanly at the top center with duplicate coalescing (`×N`) and full click-through so they never block buttons.
 - **Offline Simulation, 5 Save Slots, Royal Treasury & Auto-Update:** Simulates up to 24h (expandable to 72h) with a rich Welcome Back summary (**Sovereign Seals**, **Auto-Sold/Salvaged** totals, and **Rare Highlights**), **Royal Treasury** endgame Gold sink in Upgrade Shop, **5 Save Slots with slot cloning** and **3 rotating `.bak/.bak2/.bak3` backups**, **Mute When Minimized**, **`❖ Pinnacle` drop fanfare**, **1-click `Collect All Ready`** on Overview, and opt-in **Download & Auto-Update with SHA-256 verification** in Settings.
-- **Right-Click Context Menu, Skill Wiki & 12 New QoL Upgrades:** Full right-click item menu in Inventory, Bank, and Loadout Picker (including **Ring 2**, 10s **Undo Last Sale**, green/red stat comparisons, material chips & rarity pips); a built-in **`Wiki`** modal on every skill page; **Match Helm Color** in the Hero Studio; 6-tier **Combat Success** estimates; and 12 new QoL upgrades including **Armory Attendant**, **Auto-Dash Reflex**, **Runeforged Arsenal**, **Phoenix Ward**, **Alchemist's Bandolier**, and **Emberforged Catalyst** pity.
+- **Right-Click Context Menu, Skill Wiki & 12 New QoL Upgrades:** Full right-click item menu in Inventory, Bank, and Loadout Picker (including **Ring 2**, 10s **Undo Last Sale**, green/red stat comparisons, material chips & rarity pips); a built-in **`Wiki`** modal on every skill page; **Match Helm Color** in the Hero Studio; 6-tier **Combat Success** estimates; and 12 new QoL upgrades including **Armory Attendant**, **Auto-Dash Reflex**, **Runeforged Arsenal**, **Phoenix Ward**, **Alchemist's Bandolier**, and **Emberforged Catalyst**.
 - **Interactive Gameplay Guide (`G`):** Built-in 10-step early-game roadmap and mechanics reference, plus horizontal Pinned Favorites bar and keyboard shortcuts (`H`, `G`, `C`, `B`, `F`, `M`, `S`).
 
 ---

@@ -418,6 +418,8 @@ function registerIpcHandlers(): void {
       combatLevel?: number;
       rebirthCount?: number;
       gold?: number;
+      totalPlaytimeMs?: number;
+      activeOpenPlaytimeMs?: number;
       gameMode?: string;
       hardcoreFallen?: boolean;
       activeTitleId?: string | null;
@@ -454,6 +456,8 @@ function registerIpcHandlers(): void {
           combatLevel: parsed.metaCombatLevel ?? 3,
           rebirthCount: parsed.rebirthCount ?? 0,
           gold: parsed.gold ?? 0,
+          totalPlaytimeMs: Math.max(0, Number(parsed.totalPlaytimeMs) || 0),
+          activeOpenPlaytimeMs: Math.max(0, Number(parsed.activeOpenPlaytimeMs) || 0),
           gameMode:
             parsed.gameMode === 'hardcore' || parsed.gameMode === 'ironman' || parsed.gameMode === 'turbo'
               ? parsed.gameMode

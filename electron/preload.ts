@@ -10,6 +10,8 @@ export interface SaveSlotSummary {
   combatLevel?: number;
   rebirthCount?: number;
   gold?: number;
+  totalPlaytimeMs?: number;
+  activeOpenPlaytimeMs?: number;
   gameMode?: string;
   hardcoreFallen?: boolean;
   activeTitleId?: string | null;

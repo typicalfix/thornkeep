@@ -7,8 +7,11 @@ import {
   ChevronUp,
   Flame,
   KeyRound,
+  LayoutGrid,
   Lock,
   PackageCheck,
+  PanelRightClose,
+  PanelRightOpen,
   Recycle,
   ScrollText,
   SlidersHorizontal,
@@ -103,10 +106,75 @@ export const InventorySidebar: React.FC = React.memo(() => {
     return state.skills[it.skillReq].level >= it.levelReq;
   };
 
+  const collapsed = Boolean(state.settings.inventoryCollapsed);
+  const manualCompact = Boolean(state.settings.compactInventory);
+  const autoCompact = feedOpen && feedHeight >= 250;
+  const isCompactInv = manualCompact || autoCompact;
   const slots = Array.from({ length: MAX_INVENTORY_SLOTS }, (_, idx) => invEntries[idx] ?? null);
 
+  if (collapsed) {
+    return (
+      <aside className="inventory-sidebar collapsed" aria-label="Collapsed Inventory Sidebar">
+        <button
+          type="button"
+          className="btn btn-sm"
+          style={{ padding: '6px', width: 34, height: 34, justifyContent: 'center' }}
+          onClick={() => updateSettings({ inventoryCollapsed: false })}
+          title="Expand Inventory & Adventure Feed"
+          aria-label="Expand Inventory Sidebar"
+        >
+          <PanelRightOpen size={16} />
+        </button>
+        <button
+          type="button"
+          onClick={() => updateSettings({ inventoryCollapsed: false })}
+          title={`Inventory ${used}/${MAX_INVENTORY_SLOTS} — click to expand`}
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: 4,
+            padding: '8px 3px',
+            borderRadius: 10,
+            border: `1px solid ${used >= MAX_INVENTORY_SLOTS ? 'rgba(207,68,85,0.65)' : 'var(--border-gold)'}`,
+            background: used >= MAX_INVENTORY_SLOTS ? 'rgba(207,68,85,0.14)' : 'rgba(212,168,79,0.08)',
+            color: 'var(--gold-bright)',
+            cursor: 'pointer',
+            width: 38,
+          }}
+        >
+          <Backpack size={16} />
+          <span className="tabular" style={{ fontSize: 10, fontWeight: 700, lineHeight: 1.1 }}>
+            {used}/{MAX_INVENTORY_SLOTS}
+          </span>
+        </button>
+        <button
+          type="button"
+          className="btn btn-sm"
+          disabled={used === 0}
+          style={{ padding: '6px', width: 34, height: 34, justifyContent: 'center' }}
+          onClick={depositInventoryAll}
+          title="Deposit all stacks into Bank"
+          aria-label="Bank All Inventory Items"
+        >
+          <ArrowDownToLine size={15} />
+        </button>
+        <button
+          type="button"
+          className="btn btn-sm"
+          style={{ padding: '6px', width: 34, height: 34, justifyContent: 'center' }}
+          onClick={() => setView('log')}
+          title="Open Full Adventure Log"
+          aria-label="Open Full Adventure Log"
+        >
+          <ScrollText size={15} />
+        </button>
+      </aside>
+    );
+  }
+
   return (
-    <aside className="inventory-sidebar">
+    <aside className={`inventory-sidebar${isCompactInv ? ' compact-inv' : ''}`}>
       {/* Live Adventure Feed Dock (above Inventory!) */}
       <div className="sidebar-feed-panel">
         <div className="sidebar-feed-header">
@@ -123,15 +191,27 @@ export const InventorySidebar: React.FC = React.memo(() => {
             </span>
             {feedOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
           </button>
-          <button
-            type="button"
-            className="btn btn-sm"
-            style={{ padding: '2px 7px', fontSize: 12 }}
-            onClick={() => setView('log')}
-            title="Open Full Adventure Log"
-          >
-            Full
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              style={{ padding: '2px 7px', fontSize: 12 }}
+              onClick={() => setView('log')}
+              title="Open Full Adventure Log"
+            >
+              Full
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              style={{ padding: '3px 5px' }}
+              onClick={() => updateSettings({ inventoryCollapsed: true })}
+              title="Collapse Inventory Sidebar"
+              aria-label="Collapse Inventory Sidebar"
+            >
+              <PanelRightClose size={13} />
+            </button>
+          </div>
         </div>
         {feedOpen && (
           <>
@@ -228,16 +308,38 @@ export const InventorySidebar: React.FC = React.memo(() => {
             {used}/{MAX_INVENTORY_SLOTS}
           </span>
         </div>
-        <button
-          type="button"
-          className="btn btn-sm"
-          disabled={used === 0}
-          onClick={depositInventoryAll}
-          title="Deposit all stacks into Bank"
-          style={{ padding: '5px 10px', fontSize: 13 }}
-        >
-          <ArrowDownToLine size={13} /> Bank All
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+          <button
+            type="button"
+            className={`btn btn-sm${manualCompact ? ' btn-gold' : ''}`}
+            onClick={() => updateSettings({ compactInventory: !manualCompact })}
+            title={
+              manualCompact
+                ? 'Compact Inventory: ON (click for standard 4-col)'
+                : autoCompact
+                  ? 'Auto-Compact active while Adventure Feed is tall (click to lock Compact ON)'
+                  : 'Toggle Compact 5-column Inventory'
+            }
+            aria-label="Toggle Compact Inventory"
+            style={{
+              padding: '5px 7px',
+              fontSize: 13,
+              borderColor: !manualCompact && autoCompact ? 'rgba(212,168,79,0.55)' : undefined,
+            }}
+          >
+            <LayoutGrid size={13} />
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={used === 0}
+            onClick={depositInventoryAll}
+            title="Deposit all stacks into Bank"
+            style={{ padding: '5px 10px', fontSize: 13 }}
+          >
+            <ArrowDownToLine size={13} /> Bank All
+          </button>
+        </div>
       </div>
 
       {/* Inventory Sort Controls */}
@@ -327,7 +429,7 @@ export const InventorySidebar: React.FC = React.memo(() => {
                   setCtxMenu({ itemId: id, x: e.clientX, y: e.clientY, source: 'inventory' });
                 }}
               >
-                <Sprite spriteKey={item.spriteKey} filter={item.spriteFilter} size={44} />
+                <Sprite spriteKey={item.spriteKey} filter={item.spriteFilter} size={isCompactInv ? 30 : 44} />
                 <span className={`rarity-pip rarity-pip-${item.rarity}`} />
                 <span className="inv-qty tabular">{formatNumber(qty)}</span>
                 {matChip ? (

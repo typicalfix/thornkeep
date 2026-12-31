@@ -99,22 +99,26 @@ export const Sidebar: React.FC = React.memo(() => {
   }, [state.settings.shopWishlist, state.qolUpgrades, state.huntingUpgrades, state.slayerUpgrades.autoSwitchLoadout, state.gold, state.huntingTrophies]);
   const tavernClaims = countClaimableTavernBounties(state);
 
+  const activeCombatBadge = state.activeCombat
+    ? state.activeCombat.mode === 'boss_rush'
+      ? { badge: `W${(state.activeCombat.bossRushIndex ?? 0) + 1}/${state.activeCombat.bossRushTotal ?? 6}`, badgeClass: 'badge-violet' }
+      : state.activeCombat.mode === 'dungeon'
+        ? { badge: `F${state.activeCombat.dungeonFloor}`, badgeClass: 'badge-violet' }
+        : state.activeCombat.mode === 'boss'
+          ? { badge: 'BOSS', badgeClass: 'badge-lethal' }
+          : { badge: 'LIVE', badgeClass: 'badge-safe' }
+    : null;
+  const totalQuestClaims = claimableQuests + (isFeatureUnlocked(state, 'tavern') ? tavernClaims : 0);
+
   const adventureItems: Array<{ id: ViewId; label: string; sprite: string; tip: string; badge?: string; badgeClass?: string }> = [
     { id: 'home', label: 'Overview', sprite: 'app_icon', tip: 'Summary dashboard, alerts, and next recommended steps (H)' },
-    { id: 'combat', label: 'Combat Zones', sprite: 'skill_attack', tip: 'Fight monsters, complete Bounties, and use Combat Blessings (C)', badge: state.activeCombat?.mode === 'zone' ? 'LIVE' : undefined, badgeClass: 'badge-safe' },
-    { id: 'dungeons', label: 'Endless Dungeons', sprite: 'skill_slayer', tip: 'Climb infinite scaled floors with guardians and checkpoints', badge: state.activeCombat?.mode === 'dungeon' ? `F${state.activeCombat.dungeonFloor}` : undefined, badgeClass: 'badge-violet' },
     {
-      id: 'bosses',
-      label: 'World Bosses',
-      sprite: 'boss_morvane',
-      tip: 'Challenge 2-phase mythic bosses & Boss Rush Gauntlet for rare weapons & Sovereign Seals',
-      badge:
-        state.activeCombat?.mode === 'boss_rush'
-          ? `W${(state.activeCombat.bossRushIndex ?? 0) + 1}/${state.activeCombat.bossRushTotal ?? 6}`
-          : state.activeCombat?.mode === 'boss'
-            ? 'LIVE'
-            : undefined,
-      badgeClass: state.activeCombat?.mode === 'boss_rush' ? 'badge-violet' : 'badge-lethal',
+      id: 'combat',
+      label: 'Combat',
+      sprite: 'skill_attack',
+      tip: 'Fight monsters, climb Endless Dungeons, challenge World Bosses & complete Bounties (C)',
+      badge: activeCombatBadge?.badge,
+      badgeClass: activeCombatBadge?.badgeClass,
     },
     {
       id: 'bank',
@@ -140,25 +144,16 @@ export const Sidebar: React.FC = React.memo(() => {
       badge: merchantOpen ? 'OPEN' : affordableWishlistCount > 0 ? `★ ${affordableWishlistCount}` : undefined,
       badgeClass: merchantOpen ? 'badge-safe' : 'badge-gold',
     },
-    {
-      id: 'tavern',
-      label: 'Tavern',
-      sprite: 'item_chest',
-      tip: 'Daily & Weekly Notice Board bounties',
-      badge: tavernClaims > 0 ? `✓ ${tavernClaims}` : undefined,
-      badgeClass: 'badge-gold',
-    },
     { id: 'factions', label: 'Factions', sprite: 'sys_factions', tip: 'Swear an Oath to 1 of 4 Great Houses and earn permanent Rank passives' },
     { id: 'pets', label: 'Pets', sprite: 'pet_ember_fox', tip: 'Hatch Mystery Eggs, Awaken Bond-10 pets & fight beside companions', badge: petsBadge, badgeClass: petsBadgeClass },
     {
       id: 'quests',
       label: 'Quests',
       sprite: 'item_rune',
-      tip: 'Claim guided quests, permanent challenges, unique checklists, achievements & Item Codex',
-      badge: claimableQuests > 0 ? `${claimableQuests}` : undefined,
+      tip: 'Claim Daily/Weekly Tavern Bounties, guided quests, permanent challenges, uniques, achievements & Item Codex',
+      badge: totalQuestClaims > 0 ? `${totalQuestClaims}` : undefined,
       badgeClass: 'badge-safe',
     },
-    { id: 'stats', label: 'Stats & Caps', sprite: 'skill_attack', tip: 'Full stat source breakdown, diminishing returns, caps & combat DPS (K)' },
   ];
 
   const filterLabel = (label: string) => !q || label.toLowerCase().includes(q);
@@ -288,11 +283,16 @@ export const Sidebar: React.FC = React.memo(() => {
         <>
           {renderGroupHeader('adventure', 'Adventure')}
           {isOpen('adventure') &&
-            filteredAdventure.map((it) => (
+            filteredAdventure.map((it) => {
+              const isAdvActive =
+                view === it.id ||
+                (it.id === 'combat' && (view === 'dungeons' || view === 'bosses')) ||
+                (it.id === 'quests' && view === 'tavern');
+              return (
               <div key={it.id} className="nav-item-wrap">
                 <button
                   type="button"
-                  className={`nav-item ${view === it.id ? 'active' : ''}`}
+                  className={`nav-item ${isAdvActive ? 'active' : ''}`}
                   title={`${it.tip} (Right-click to pin/unpin)`}
                   onClick={() => setView(it.id)}
                   onContextMenu={(e) => {
@@ -321,7 +321,8 @@ export const Sidebar: React.FC = React.memo(() => {
                   <Pin size={12} />
                 </button>
               </div>
-            ))}
+              );
+            })}
           {isOpen('adventure') && !q && lockedAdventureCount > 0 && (
             <div
               style={{

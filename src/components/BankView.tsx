@@ -47,7 +47,7 @@ import { buildChestPreviewLines, buildItemComparisonLines, getLoadoutUpgrades } 
 import { computeModifiers, getCachedUiModifiers } from '../engine/modifiers';
 import { formatSalvagePreviewLines, isSalvageableItem, ownsEternalVariant, ownsShinyOrEternalVariant } from '../engine/salvageEngine';
 import type { ArmorSetId, AutoFilterMode, BankTabRule, EquipmentSetIndex, EquipmentSlot, EquipmentTag, ItemDef, LoadoutStatPriority, SortMode } from '../types/game';
-import { getGearOutfitStyle } from '../data/paintedHero';
+import { getGearOutfitStyle, resolveGearArmorTints } from '../data/paintedHero';
 import { useComposedHero } from '../engine/heroCompositor';
 import { getMaterialChipMeta, ItemContextMenu, type ItemContextMenuState } from './ItemContextMenu';
 import { Sprite } from './Sprite';
@@ -279,8 +279,9 @@ export const BankView: React.FC = () => {
     [state, isEditingActiveSet, safeEditingIdx],
   );
   const loadout = state.equipmentSets[safeEditingIdx];
-  const gearStyle = getGearOutfitStyle(state.equipmentSets[state.activeEquipmentSet], state.combatStyle, ITEMS);
-  const { portraitSrc: heroPortrait } = useComposedHero(state.characterAppearance, state.combatStyle, gearStyle);
+  const gearStyle = getGearOutfitStyle(loadout, state.combatStyle, ITEMS);
+  const gearTints = resolveGearArmorTints(loadout, ITEMS);
+  const { portraitSrc: heroPortrait } = useComposedHero(state.characterAppearance, state.combatStyle, gearStyle, gearTints);
   const bankTabs = state.bankTabs ?? [];
   const autoOpenOwned = (state.qolUpgrades.qol_auto_open_chests ?? 0) >= 1;
   const autoSellOwned = (state.qolUpgrades.qol_auto_sell ?? 0) >= 1;

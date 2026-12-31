@@ -17,7 +17,6 @@ import {
 } from '../data/endgameSystems';
 import { recordTavernProgress } from '../data/tavernSystems';
 import { getUnlockedCollectionMilestones } from '../data/collectionMilestones';
-import { advanceContracts } from '../data/contracts';
 import { getEquipmentStyleTag, isPinnacleItemId, ITEMS } from '../data/items';
 import { getMonsterLuckyTriggerChance, rollLuckyDropTable } from '../data/luckyDropTable';
 import { getBestiaryBonuses, getCompanionSkillPower, getDungeonFloorAffix, getPetBondInfo } from '../data/progressionSystems';
@@ -49,7 +48,6 @@ import {
   eatFood,
   getOwnedQty,
   grantPetBondXp,
-  maybeRollShrineBlessing,
   recordRareHighlight,
   rollMysteryEggDrop,
   rollPetDrop,
@@ -380,6 +378,10 @@ export interface CombatSafetyReport {
   foodPerMin: number;
   playerDps: number;
   estKillTimeSec: number;
+  enemyHitChancePct: number;
+  enemyCritChancePct: number;
+  enemyCritMult: number;
+  playerHitChancePct: number;
 }
 
 export function calculateCombatSafety(state: GameState, enemy: MonsterDef, mods: ComputedModifiers): CombatSafetyReport {
@@ -402,10 +404,13 @@ export function calculateCombatSafety(state: GameState, enemy: MonsterDef, mods:
     state.activeCombat?.mode === 'dungeon' && isActiveEnemy
       ? getDungeonFloorAffix(state.activeCombat.dungeonId, state.activeCombat.dungeonFloor)
       : null;
+  const enemyCritChance = enemy.critChance ?? 0.05;
+  const enemyCritMult = enemy.critMult ?? 1.4;
+  const worstHitMult = Math.max(specMult, enemyCritMult);
   let rawMax = Math.floor(
     enemy.maxHit *
       enrageMult *
-      specMult *
+      worstHitMult *
       variantHit *
       (mods.trialEnemyHitMult ?? 1) *
       wt.enemyHitMult *
@@ -441,7 +446,8 @@ export function calculateCombatSafety(state: GameState, enemy: MonsterDef, mods:
 
   // Live Combat Sustain Telemetry (Incoming Enemy DPS vs Lifesteal HP/s vs Est. Food/min)
   const eHitChance = calculateHitChance(enemy.accuracy, computePlayerEvasion(state, mods));
-  const avgEnemyDmg = Math.max(1, (0.625 * rawMax / specMult) * (1 - effectiveDr / 100)) + hazardDamage;
+  const avgEnemyCritFactor = 1 + enemyCritChance * (enemyCritMult - 1);
+  const avgEnemyDmg = Math.max(1, (0.625 * rawMax / worstHitMult) * avgEnemyCritFactor * (1 - effectiveDr / 100)) + hazardDamage;
   const enemyDps = Math.round((avgEnemyDmg * eHitChance) / Math.max(0.5, enemy.attackIntervalMs / 1000) * 10) / 10;
 
   const pHitChance = calculateHitChance(computePlayerAccuracy(state, mods) * tri.accuracyMult, enemy.defence);
@@ -473,6 +479,10 @@ export function calculateCombatSafety(state: GameState, enemy: MonsterDef, mods:
     foodPerMin,
     playerDps,
     estKillTimeSec,
+    enemyHitChancePct: Math.round(eHitChance * 1000) / 10,
+    enemyCritChancePct: Math.round(enemyCritChance * 1000) / 10,
+    enemyCritMult,
+    playerHitChancePct: Math.round(pHitChance * 1000) / 10,
   };
 }
 
@@ -753,7 +763,6 @@ function handleEnemyDefeat(
   if (state.killStreak > (state.bestKillStreak ?? 0)) state.bestKillStreak = state.killStreak;
   const recStreak = ensureRecords(state);
   if (state.bestKillStreak > recStreak.longestKillStreak) recStreak.longestKillStreak = state.bestKillStreak;
-  advanceContracts(state, 'kill', 1);
   recordTavernProgress(state, 'kill', 1);
   const isEliteKill = Boolean(c.mode === 'zone' && c.isEliteWanted);
   const zoneIdx = Math.max(0, COMBAT_ZONES.findIndex((z) => z.id === (c.zoneId ?? enemy.zoneId)));
@@ -1074,9 +1083,6 @@ function handleEnemyDefeat(
     tone: variant !== 'normal' ? 'gold' : 'crimson',
     spriteKey: enemy.spriteKey,
   });
-
-  // Random Shrine Blessing on kill (0.8% chance — calmer cadence)
-  maybeRollShrineBlessing(state, 0.008, rng, ev);
 
   if (c.mode === 'zone' || (c.mode === 'boss' && state.slayerTask?.isBossContract)) {
     grantSlayerProgress(state, enemy, variant === 'shiny', mods, ev, rng);
@@ -1940,6 +1946,10 @@ export function tickCombat(
           c.enemyTelegraph = 'Voltaic Surge (+25% DMG)!';
         }
       }
+      const enemyCritChance = enemy.critChance ?? 0.05;
+      const enemyCritMult = enemy.critMult ?? 1.4;
+      const isEnemyCrit = !isSpecial && rng() < enemyCritChance;
+      if (isEnemyCrit) raw *= enemyCritMult;
       let dmg = Math.max(1, Math.floor(raw * (1 - drAfterBypass / 100)));
 
       if (enemy.hazardDamagePct) {
@@ -1965,7 +1975,11 @@ export function tickCombat(
 
       state.currentHp = Math.max(0, state.currentHp - dmg);
       c.lastDamageTaken = dmg;
+      c.lastEnemyHitWasCrit = isEnemyCrit;
       c.lastPlayerHitSeq += 1;
+      if (isEnemyCrit) {
+        pushLog(state, `💥 ${enemy.name} lands a Critical Hit for ${dmg}!`);
+      }
       gainCombatSurge(state, 4, ev, mods);
 
       // Defensive Unique Procs

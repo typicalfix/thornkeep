@@ -43,8 +43,8 @@ export const COLLECTION_MILESTONES: CollectionMilestoneDef[] = [
     id: 'col_5',
     entriesRequired: 135,
     name: 'Vault Keeper',
-    label: '+4% All Damage, +4% Double Loot & +5% Pet Chance',
-    modifiers: { damagePct: 4, doublingPct: 4, petChancePct: 5 },
+    label: '+4% All Damage, +4% Double Loot & +3% Pet Chance',
+    modifiers: { damagePct: 4, doublingPct: 4, petChancePct: 3 },
   },
   {
     id: 'col_6',
@@ -64,8 +64,8 @@ export const COLLECTION_MILESTONES: CollectionMilestoneDef[] = [
     id: 'col_8',
     entriesRequired: 290,
     name: 'Mythic Archivist',
-    label: '+6% All Damage, +6% Crit Damage & +8% Pet Chance',
-    modifiers: { damagePct: 6, critDamagePct: 6, petChancePct: 8 },
+    label: '+6% All Damage, +6% Crit Damage & +5% Pet Chance',
+    modifiers: { damagePct: 6, critDamagePct: 6, petChancePct: 5 },
   },
   {
     id: 'col_9',

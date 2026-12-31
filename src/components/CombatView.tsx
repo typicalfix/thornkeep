@@ -56,7 +56,8 @@ import { REBIRTH_TRIALS_BY_ID, EMBER_ECHOES_BY_ID } from '../data/rebirthMechani
 import { isSalvageableItem, ONE_TIME_BOUNTY_GEAR_IDS } from '../engine/salvageEngine';
 import { Tooltip } from './Tooltip';
 import type { CombatXpSkill, ItemDef, LootRouteCategory, LootRouteMode, MonsterDef } from '../types/game';
-import { getGearOutfitStyle } from '../data/paintedHero';
+import { getFeatureUnlockInfo, isFeatureUnlocked } from '../data/progressionUnlocks';
+import { getGearOutfitStyle, resolveGearArmorTints } from '../data/paintedHero';
 import { useComposedHero } from '../engine/heroCompositor';
 import { shouldFlipEnemySprite } from '../data/spriteMap';
 import { Sprite } from './Sprite';
@@ -280,11 +281,14 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
     };
   }, [enemy?.id, enemy?.isBoss, enemy?.phaseTwoName, enemy?.phaseTwoEnrageMult, c?.enemyPhase, c?.respawnTimerMs]);
 
-  const gearStyle = getGearOutfitStyle(state.equipmentSets[state.activeEquipmentSet], state.combatStyle, ITEMS);
+  const activeLoadout = state.equipmentSets[state.activeEquipmentSet];
+  const gearStyle = getGearOutfitStyle(activeLoadout, state.combatStyle, ITEMS);
+  const gearTints = resolveGearArmorTints(activeLoadout, ITEMS);
   const { portraitSrc: heroPortraitSrc, fighterSrc: heroFighterSrc } = useComposedHero(
     state.characterAppearance,
     state.combatStyle,
     gearStyle,
+    gearTints,
   );
 
   const backdrop = (() => {
@@ -300,8 +304,10 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
     state.rebirthCount >= 3 && state.secondaryPetId && state.secondaryPetId !== state.activePetId
       ? PETS_BY_ID[state.secondaryPetId]
       : null;
-  const activeWeaponId = state.equipmentSets[state.activeEquipmentSet]?.weapon;
+  const activeWeaponId = activeLoadout?.weapon;
   const activeWeaponItem = activeWeaponId ? ITEMS[activeWeaponId] : null;
+  const activeOffhandId = activeLoadout?.offhand;
+  const activeOffhandItem = activeOffhandId ? ITEMS[activeOffhandId] : null;
   const heroDisplayMode = state.settings.combatHeroDisplay === 'portrait' ? 'portrait' : 'fighter';
   const arenaZoneId = c?.zoneId ?? enemy?.zoneId ?? selectedZoneId;
   const arenaMode = state.settings.combatArenaMode ?? '3d';
@@ -373,6 +379,8 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
               heroDisplayMode={heroDisplayMode}
               heroWeaponSpriteKey={activeWeaponItem?.spriteKey ?? null}
               heroWeaponFilter={activeWeaponItem?.spriteFilter}
+              heroOffhandSpriteKey={activeOffhandItem?.spriteKey ?? null}
+              heroOffhandFilter={activeOffhandItem?.spriteFilter}
               combatStyle={state.combatStyle}
               activePet={activePet ? { spriteKey: activePet.spriteKey, spriteFilter: activePet.spriteFilter, kind: activePet.companionSkillKind } : null}
               secondaryPet={secondaryPet ? { spriteKey: secondaryPet.spriteKey, spriteFilter: secondaryPet.spriteFilter, kind: secondaryPet.companionSkillKind } : null}
@@ -455,7 +463,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                   {safety.status === 'SAFE' ? '✓ SAFE' : safety.status === 'RISKY' ? '⚠ RISKY' : '✕ LETHAL'}
                 </span>
                 <span className="tabular" style={{ fontSize: 12, color: 'var(--text-main)' }}>
-                  Enemy Max: {safety.enemyMaxHitAfterDr}
+                  Enemy Max: {safety.enemyMaxHitAfterDr} · Hit {safety.enemyHitChancePct}% · Crit {safety.enemyCritChancePct}%
                 </span>
                 <span style={{ fontSize: 12, color: safety.triangleLabel === 'Advantage' ? 'var(--emerald)' : safety.triangleLabel === 'Disadvantage' ? 'var(--crimson)' : 'var(--text-dim)', fontWeight: 700 }}>
                   {safety.triangleLabel}
@@ -542,10 +550,20 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                   <span style={{ cursor: 'help', borderBottom: '1px dotted var(--border-subtle)' }}>DR: {mods.damageReduction.toFixed(0)}%</span>
                 </Tooltip>
               </div>
-              {heroDisplayMode === 'fighter' && activeWeaponItem && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: 'var(--gold-bright)', marginTop: 3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  <Sprite spriteKey={activeWeaponItem.spriteKey} filter={activeWeaponItem.spriteFilter} size={15} />
-                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{activeWeaponItem.name}</span>
+              {heroDisplayMode === 'fighter' && (activeWeaponItem || activeOffhandItem) && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'var(--gold-bright)', marginTop: 3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {activeWeaponItem && (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      <Sprite spriteKey={activeWeaponItem.spriteKey} filter={activeWeaponItem.spriteFilter} size={15} />
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{activeWeaponItem.name}</span>
+                    </span>
+                  )}
+                  {activeOffhandItem && (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#a8dbf7', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      <Sprite spriteKey={activeOffhandItem.spriteKey} filter={activeOffhandItem.spriteFilter} size={14} />
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{activeOffhandItem.name}</span>
+                    </span>
+                  )}
                 </div>
               )}
               {activePet && (() => {
@@ -681,13 +699,25 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                   alt={state.characterName}
                   style={{ width: 162, height: 162, objectFit: 'contain', filter: 'drop-shadow(0 8px 16px rgba(0,0,0,0.68))' }}
                 />
+                {activeOffhandItem && (
+                  <div
+                    style={{
+                      position: 'absolute',
+                      left: 10,
+                      top: 56,
+                      pointerEvents: 'none',
+                    }}
+                  >
+                    <Sprite spriteKey={activeOffhandItem.spriteKey} filter={activeOffhandItem.spriteFilter} size={46} />
+                  </div>
+                )}
                 {activeWeaponItem && (
                   <div
                     style={{
                       position: 'absolute',
                       right: 12,
                       top: 44,
-                      transform: activeWeaponItem.spriteKey === 'item_bow' ? 'rotate(135deg)' : 'rotate(22deg)',
+                      transform: (activeWeaponItem.spriteKey ?? '').toLowerCase().includes('bow') ? 'rotate(135deg)' : 'rotate(22deg)',
                       pointerEvents: 'none',
                     }}
                   >
@@ -813,7 +843,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                 {safety.status === 'SAFE' ? '✓ SAFE' : safety.status === 'RISKY' ? '⚠ RISKY' : '✕ LETHAL'}
               </span>
               <span className="tabular" style={{ fontSize: 12, color: 'var(--text-main)' }}>
-                Enemy Max: {safety.enemyMaxHitAfterDr}
+                Enemy Max: {safety.enemyMaxHitAfterDr} · Hit {safety.enemyHitChancePct}% · Crit {safety.enemyCritChancePct}%
               </span>
               <span style={{ fontSize: 12, color: safety.triangleLabel === 'Advantage' ? 'var(--emerald)' : safety.triangleLabel === 'Disadvantage' ? 'var(--crimson)' : 'var(--text-dim)', fontWeight: 700 }}>
                 {safety.triangleLabel}
@@ -1580,7 +1610,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
             )}
             {safety && (
               <span className="tabular" style={{ marginLeft: 'auto', color: 'var(--text-dim)', fontSize: 12 }}>
-                DPS: <strong style={{ color: '#f2cc76' }}>{safety.playerDps}</strong> (~{safety.estKillTimeSec}s/kill) · In: <strong style={{ color: '#ff8da8' }}>{safety.enemyDps} DPS</strong> · Leech: <strong style={{ color: '#5ce09d' }}>{safety.lifestealHps} HP/s</strong> · Food: <strong style={{ color: safety.foodPerMin > 0 ? '#f6d37f' : '#5ce09d' }}>{safety.foodPerMin}/min</strong>
+                DPS: <strong style={{ color: '#f2cc76' }}>{safety.playerDps}</strong> (~{safety.estKillTimeSec}s/kill) · In: <strong style={{ color: '#ff8da8' }}>{safety.enemyDps} DPS</strong> (Hit {safety.enemyHitChancePct}%, Crit {safety.enemyCritChancePct}% {safety.enemyCritMult}×) · Leech: <strong style={{ color: '#5ce09d' }}>{safety.lifestealHps} HP/s</strong> · Food: <strong style={{ color: safety.foodPerMin > 0 ? '#f6d37f' : '#5ce09d' }}>{safety.foodPerMin}/min</strong>
               </span>
             )}
           </div>
@@ -1683,8 +1713,38 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
       {/* Sub-navigation Tabs */}
       <div className="tabs-row">
         <button type="button" className={`tab-btn ${tab === 'zones' ? 'active' : ''}`} onClick={() => setTab('zones')}>Combat Zones</button>
-        <button type="button" className={`tab-btn ${tab === 'dungeons' ? 'active' : ''}`} onClick={() => setTab('dungeons')}>Endless Dungeons</button>
-        <button type="button" className={`tab-btn ${tab === 'bosses' ? 'active' : ''}`} onClick={() => setTab('bosses')}>Mythic World Bosses</button>
+        {(() => {
+          const dUnlocked = isFeatureUnlocked(state, 'dungeons') || tab === 'dungeons';
+          const dReq = getFeatureUnlockInfo('dungeons')?.requirementLabel ?? 'Combat Lv 18';
+          return (
+            <button
+              type="button"
+              className={`tab-btn ${tab === 'dungeons' ? 'active' : ''}`}
+              disabled={!dUnlocked}
+              style={!dUnlocked ? { opacity: 0.55, cursor: 'not-allowed' } : undefined}
+              title={!dUnlocked ? `Unlocks at ${dReq} (or enable Show All in Settings)` : 'Climb infinite scaled floors with guardians and checkpoints'}
+              onClick={() => dUnlocked && setTab('dungeons')}
+            >
+              {dUnlocked ? 'Endless Dungeons' : `Endless Dungeons 🔒 (${dReq})`}
+            </button>
+          );
+        })()}
+        {(() => {
+          const bUnlocked = isFeatureUnlocked(state, 'bosses') || tab === 'bosses';
+          const bReq = getFeatureUnlockInfo('bosses')?.requirementLabel ?? 'Combat Lv 28';
+          return (
+            <button
+              type="button"
+              className={`tab-btn ${tab === 'bosses' ? 'active' : ''}`}
+              disabled={!bUnlocked}
+              style={!bUnlocked ? { opacity: 0.55, cursor: 'not-allowed' } : undefined}
+              title={!bUnlocked ? `Unlocks at ${bReq} (or enable Show All in Settings)` : 'Challenge 2-phase mythic bosses & Boss Rush Gauntlet'}
+              onClick={() => bUnlocked && setTab('bosses')}
+            >
+              {bUnlocked ? 'Mythic World Bosses' : `World Bosses 🔒 (${bReq})`}
+            </button>
+          );
+        })()}
         <button type="button" className={`tab-btn ${tab === 'slayer' ? 'active' : ''}`} onClick={() => setTab('slayer')}>
           Bounties {state.slayerTask ? `(${state.slayerTask.progress}/${state.slayerTask.required})` : ''}
         </button>
@@ -1764,6 +1824,13 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                               </Tooltip>
                               <span className="badge tabular" style={{ fontSize: 11, color: '#f2cc76' }} title={`Est. ${sInfo.playerDps} DPS`}>
                                 ~{sInfo.estKillTimeSec}s
+                              </span>
+                              <span
+                                className="badge tabular"
+                                style={{ fontSize: 11, color: '#ff9eb5' }}
+                                title={`Enemy accuracy vs your evasion (${sInfo.enemyHitChancePct}% hit) & ${sInfo.enemyCritMult}× critical strikes (${sInfo.enemyCritChancePct}% crit)`}
+                              >
+                                Hit {sInfo.enemyHitChancePct}% · Crit {sInfo.enemyCritChancePct}%
                               </span>
                               <span className="badge tabular" style={{ fontSize: 11 }}>
                                 Kills: {state.monsterKills[mid] ?? 0}
@@ -2018,6 +2085,13 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                       <span className="badge badge-lethal tabular">HP {formatNumber(mon.maxHp)}</span>
                       <span className="badge badge-gold tabular">Kills: {kills}</span>
                       <span className="badge tabular" style={{ color: '#f2cc76' }} title={`Est. ${bossSafety.playerDps} DPS`}>~{bossSafety.estKillTimeSec}s</span>
+                      <span
+                        className="badge tabular"
+                        style={{ color: '#ff9eb5' }}
+                        title={`Enemy hit chance ${bossSafety.enemyHitChancePct}% & ${bossSafety.enemyCritMult}× critical strike chance (${bossSafety.enemyCritChancePct}%)`}
+                      >
+                        Hit {bossSafety.enemyHitChancePct}% · Crit {bossSafety.enemyCritChancePct}%
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -2054,7 +2128,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                     <span className="tabular" style={{ color: bossPetOwned ? '#5ce09d' : 'var(--text-dim)', fontSize: 11.5 }}>
                       {bossPetOwned
                         ? 'Owned ✓'
-                        : `${(bossPetEff.finalChance * 100).toFixed(2)}%${bossPetDry > 0 ? ` · Dry ${bossPetDry}${bossPetEff.pityMult > 1 ? ` (${bossPetEff.pityMult.toFixed(2)}×)` : ''}` : ''}`}
+                        : `${(bossPetEff.finalChance * 100).toFixed(2)}%`}
                     </span>
                   </div>
                 )}
@@ -2480,7 +2554,6 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                   </span>
                   <span style={{ color: odds.eternalUnlocked ? '#7cf6ff' : 'var(--text-muted)', fontWeight: 700 }}>
                     ∞ Eternal: {odds.eternalUnlocked ? `${roll.eternalPct.toFixed(2)}%` : '0% (Unlocks at R1)'}
-                    {odds.pityThreshold > 0 ? ` · Pity ${odds.pityCount}/${odds.pityThreshold}` : ''}
                   </span>
                 </div>
               );

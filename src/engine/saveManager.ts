@@ -1,5 +1,4 @@
 import { ITEMS } from '../data/items';
-import { createInitialContracts } from '../data/contracts';
 import { createDefaultBeastExpeditions } from '../data/beastcraft';
 import { createDefaultIncubatorSlots } from '../data/petSystems';
 import { getUnlockedBadges, HERO_BADGES_BY_ID } from '../data/badges';
@@ -24,6 +23,7 @@ export function createDefaultPersonalRecords(): PersonalRecords {
     highestDungeonFloor: 0,
     bestSingleGoldDrop: 0,
     totalPlaytimeMs: 0,
+    activeOpenPlaytimeMs: 0,
     rarestDropLabel: null,
     rarestDropChancePct: null,
     bossRushStandardBestMs: null,
@@ -62,6 +62,8 @@ export interface SaveSlotSummary {
   combatLevel?: number;
   rebirthCount?: number;
   gold?: number;
+  totalPlaytimeMs?: number;
+  activeOpenPlaytimeMs?: number;
   gameMode?: GameModeId;
   hardcoreFallen?: boolean;
   activeTitleId?: string | null;
@@ -171,6 +173,7 @@ export function createInitialState(slot = 1, characterName = 'Wanderer', gameMod
     createdAt: now,
     lastSavedAt: now,
     totalPlaytimeMs: 0,
+    activeOpenPlaytimeMs: 0,
 
     gold: 250,
     slayerCoins: 0,
@@ -281,7 +284,7 @@ export function createInitialState(slot = 1, characterName = 'Wanderer', gameMod
     loginStreak: 0,
     lastDailyClaimDay: null,
 
-    agilityCourse: [null, null, null, null, null, null],
+    agilityCourse: [],
     agilityTrialId: 'trial_rooftops',
     agilityStance: 'balanced',
     agilityCombo: 0,
@@ -310,7 +313,6 @@ export function createInitialState(slot = 1, characterName = 'Wanderer', gameMod
     beastExpeditions: createDefaultBeastExpeditions(),
     beastAutoDispatch: false,
     totalExpeditionsCompleted: 0,
-    petTrinketId: null,
     qolUpgrades: {},
     huntingUpgrades: {},
     rebirthTalents: {},
@@ -356,6 +358,7 @@ export function createInitialState(slot = 1, characterName = 'Wanderer', gameMod
       autoFitUi: true,
       shopSortMode: 'default',
       shopHideMaxed: false,
+      calmNotifications: true,
       showSkillStoppedPopup: true,
       showCombatStoppedPopup: true,
       skipEggHatchAnimation: false,
@@ -378,6 +381,8 @@ export function createInitialState(slot = 1, characterName = 'Wanderer', gameMod
       syncToolsAcrossLoadouts: true,
       compactMode: false,
       highReadability: true,
+      inventoryCollapsed: false,
+      compactInventory: false,
       pickerHideSupersededNormal: true,
       pickerHideSupersededShiny: false,
       pickerHideUnusable: false,
@@ -533,6 +538,12 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
     autoEquipSkillingGearEnabled: parsed.autoEquipSkillingGearEnabled ?? ((parsed.qolUpgrades?.qol_auto_skilling_gear ?? 0) >= 1),
     autoQuickDashEnabled: parsed.autoQuickDashEnabled ?? false,
     autoRestockPotionEnabled: parsed.autoRestockPotionEnabled ?? false,
+    totalPlaytimeMs: Math.max(
+      0,
+      Number(parsed.totalPlaytimeMs) || 0,
+      Number(parsed.activeOpenPlaytimeMs) || 0,
+    ),
+    activeOpenPlaytimeMs: Math.max(0, Number(parsed.activeOpenPlaytimeMs) || 0),
     emberforgedPityCounter: Math.max(0, Number(parsed.emberforgedPityCounter) || 0),
     phoenixWardCooldownMs: Math.max(0, Number(parsed.phoenixWardCooldownMs) || 0),
     lastSaleUndo: null,
@@ -581,6 +592,7 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
           ? parsed.settings.shopSortMode
           : 'default',
       shopHideMaxed: Boolean(parsed.settings?.shopHideMaxed),
+      calmNotifications: parsed.settings?.calmNotifications !== false,
       showSkillStoppedPopup: parsed.settings?.showSkillStoppedPopup !== false,
       showCombatStoppedPopup: parsed.settings?.showCombatStoppedPopup !== false,
       skipEggHatchAnimation: Boolean(parsed.settings?.skipEggHatchAnimation),
@@ -647,6 +659,8 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
           : undefined,
       eventChimeEnabled: parsed.settings?.eventChimeEnabled ?? true,
       farmPreferredSeeds: parsed.settings?.farmPreferredSeeds ? { ...parsed.settings.farmPreferredSeeds } : {},
+      inventoryCollapsed: Boolean(parsed.settings?.inventoryCollapsed),
+      compactInventory: Boolean(parsed.settings?.compactInventory),
     },
     autoPlantEmptyEnabled: parsed.autoPlantEmptyEnabled ?? true,
     autoCompostEnabled: parsed.autoCompostEnabled ?? false,
@@ -718,9 +732,9 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
     ],
   };
 
-  if (merged.contracts.length === 0) {
-    merged.contracts = createInitialContracts(merged);
-  }
+  merged.contracts = [];
+  merged.activeBlessing = null;
+  merged.agilityCourse = [];
   // Remove redundant legacy left-sidebar 'log' view from pinned views
   if (Array.isArray(merged.pinnedViews)) {
     merged.pinnedViews = merged.pinnedViews.filter((v) => v !== 'log');
@@ -749,9 +763,6 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
   const maxActivePrayers = getMaxActivePrayers(merged);
   if (Array.isArray(merged.activePrayers) && merged.activePrayers.length > maxActivePrayers) {
     merged.activePrayers = merged.activePrayers.slice(0, maxActivePrayers);
-  }
-  if (!Array.isArray(merged.agilityCourse) || merged.agilityCourse.length !== 6) {
-    merged.agilityCourse = [null, null, null, null, null, null];
   }
   if (!Array.isArray(merged.cultivatingPlots) || merged.cultivatingPlots.length === 0) {
     merged.cultivatingPlots = base.cultivatingPlots;
@@ -981,6 +992,8 @@ export async function listSaveSlots(): Promise<SaveSlotSummary[]> {
         combatLevel: p.metaCombatLevel ?? 3,
         rebirthCount: p.rebirthCount ?? 0,
         gold: p.gold ?? 0,
+        totalPlaytimeMs: Math.max(0, Number(p.totalPlaytimeMs) || 0),
+        activeOpenPlaytimeMs: Math.max(0, Number(p.activeOpenPlaytimeMs) || 0),
         gameMode:
           p.gameMode === 'hardcore' || p.gameMode === 'ironman' || p.gameMode === 'turbo'
             ? p.gameMode

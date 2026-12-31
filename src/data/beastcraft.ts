@@ -285,7 +285,7 @@ export function getBeastcraftPassiveBonus(level: number): {
   const lv = Math.max(1, Math.min(100, Math.floor(level)));
   const scaled = lv >= 100 ? 100 : lv - 1;
   return {
-    petChancePct: Math.round(scaled * 0.35 * 100) / 100,
+    petChancePct: Math.round(scaled * 0.21 * 100) / 100,
     eggHatchSpeedPct: Math.round(scaled * 0.4 * 100) / 100,
     petBondXpPct: Math.round(scaled * 0.3 * 100) / 100,
     masterActiveMult: lv >= 100 ? 1.25 : 1.0,

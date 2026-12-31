@@ -25,10 +25,6 @@ function tickSharedOfflineTimers(state: GameState, dtMs: number): void {
   if (state.frenzyRemainingMs > 0) {
     state.frenzyRemainingMs = Math.max(0, state.frenzyRemainingMs - dtMs);
   }
-  if (state.activeBlessing && state.activeBlessing.remainingMs > 0) {
-    state.activeBlessing.remainingMs = Math.max(0, state.activeBlessing.remainingMs - dtMs);
-    if (state.activeBlessing.remainingMs === 0) state.activeBlessing = null;
-  }
   if ((state.phoenixWardCooldownMs ?? 0) > 0) {
     state.phoenixWardCooldownMs = Math.max(0, (state.phoenixWardCooldownMs ?? 0) - dtMs);
   }
@@ -48,7 +44,7 @@ function makeModStateKey(state: GameState): string {
   const skillLv = state.activeTask ? state.skills[state.activeTask.skillId]?.level ?? 1 : 0;
   const prayerActive = state.prayerPoints > 0 && state.activePrayers.length > 0 ? 1 : 0;
   const overdriveActive = (state.activeCombat?.combatOverdriveMs ?? 0) > 0 ? 1 : 0;
-  return `${state.activeEquipmentSet}|${state.frenzyRemainingMs > 0 ? 1 : 0}|${state.bonfireRemainingMs > 0 ? state.bonfireBonusPct : 0}|${state.activeBlessing?.id ?? ''}|${skillLv}|${prayerActive}|${potActive}|${overdriveActive}|${state.activeCombat?.enemyPhase ?? 0}`;
+  return `${state.activeEquipmentSet}|${state.frenzyRemainingMs > 0 ? 1 : 0}|${state.bonfireRemainingMs > 0 ? state.bonfireBonusPct : 0}|${skillLv}|${prayerActive}|${potActive}|${overdriveActive}|${state.activeCombat?.enemyPhase ?? 0}`;
 }
 
 export function simulateOfflineProgress(

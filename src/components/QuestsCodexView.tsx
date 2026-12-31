@@ -3,6 +3,8 @@ import { Swords, Trophy } from 'lucide-react';
 import { ALL_MONSTERS, WORLD_BOSSES } from '../data/combat';
 import { ALL_ITEMS, ITEMS, UNIQUE_DROP_ITEMS } from '../data/items';
 import { CHALLENGES, getChallengeProgress } from '../data/rebirthMechanics';
+import { getFeatureUnlockInfo, isFeatureUnlocked } from '../data/progressionUnlocks';
+import { countClaimableTavernBounties } from '../data/tavernSystems';
 import { ACHIEVEMENTS, getQuestProgress, isQuestAvailableForRebirth, QUESTS } from '../data/realmSystems';
 import { SKILLS } from '../data/skills';
 import { formatNumber } from '../data/xp';
@@ -11,6 +13,7 @@ import { useGameStore } from '../engine/gameStore';
 import type { ItemDef, QuestDef, ViewId } from '../types/game';
 import { findEnemyDropSources, formatEnemyDropSourceLines } from '../engine/itemHelpers';
 import { Sprite } from './Sprite';
+import { TavernView } from './TavernView';
 import { Tooltip } from './Tooltip';
 
 export function resolveQuestDestination(q: QuestDef): { view: ViewId; label: string } {
@@ -81,7 +84,9 @@ function uniqueStatsPreview(item: ItemDef): string {
   return parts.join(' · ');
 }
 
-export const QuestsCodexView: React.FC = () => {
+export type QuestsCodexTab = 'quests' | 'bounties' | 'challenges' | 'uniques' | 'achievements' | 'codex';
+
+export const QuestsCodexView: React.FC<{ initialTab?: QuestsCodexTab }> = ({ initialTab = 'quests' }) => {
   const { state, setView, claimQuest, claimChallenge, claimAllReadyChallenges, startZoneCombat, startWorldBoss, updateSettings } = useGameStore(
     useShallow((s) => ({
       state: s.state,
@@ -94,7 +99,10 @@ export const QuestsCodexView: React.FC = () => {
       updateSettings: s.updateSettings,
     })),
   );
-  const [tab, setTab] = useState<'quests' | 'challenges' | 'uniques' | 'achievements' | 'codex'>('quests');
+  const [tab, setTab] = useState<QuestsCodexTab>(initialTab);
+  const bountiesUnlocked = isFeatureUnlocked(state, 'tavern');
+  const bountiesReq = getFeatureUnlockInfo('tavern')?.requirementLabel ?? 'Total Lv 35';
+  const tavernClaims = countClaimableTavernBounties(state);
   const [questFilter, setQuestFilter] = useState<'all' | 'ready' | 'active' | 'claimed'>('all');
   const [chFilter, setChFilter] = useState<'all' | 'ready' | 'combat' | 'skilling' | 'economy' | 'rebirth'>('all');
   const hideClaimedQuests = Boolean(state.settings.hideClaimedQuests);
@@ -167,7 +175,7 @@ export const QuestsCodexView: React.FC = () => {
           <div>
             <h1 className="page-title">Quests, Challenges &amp; Codex</h1>
             <p className="page-subtitle">
-              Track quests, permanent challenges, achievements, and hunt all {UNIQUE_DROP_ITEMS.length} monster-exclusive unique relics!
+              Track Daily &amp; Weekly Tavern Bounties, quests, permanent challenges, achievements, and all {UNIQUE_DROP_ITEMS.length} monster-exclusive unique relics!
             </p>
             <div style={{ display: 'flex', gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
               <span className="badge badge-gold tabular">Quests: {claimedEligibleQuests}/{eligibleQuests.length}</span>
@@ -186,6 +194,22 @@ export const QuestsCodexView: React.FC = () => {
         <button type="button" className={`tab-btn ${tab === 'quests' ? 'active' : ''}`} onClick={() => setTab('quests')}>
           Guided Quests{readyQuestCount > 0 ? ` (${readyQuestCount})` : ''}
         </button>
+        <button
+          type="button"
+          className={`tab-btn ${tab === 'bounties' ? 'active' : ''}`}
+          disabled={!bountiesUnlocked && tab !== 'bounties'}
+          style={!bountiesUnlocked && tab !== 'bounties' ? { opacity: 0.55, cursor: 'not-allowed' } : undefined}
+          title={
+            !bountiesUnlocked && tab !== 'bounties'
+              ? `Unlocks at ${bountiesReq} (or enable Show All in Settings)`
+              : 'Daily & Weekly Tavern Notice Board bounties (+25% Golden Frenzy Charge each!)'
+          }
+          onClick={() => (bountiesUnlocked || tab === 'bounties') && setTab('bounties')}
+        >
+          {bountiesUnlocked || tab === 'bounties'
+            ? `Daily & Weekly Bounties${tavernClaims > 0 ? ` (${tavernClaims})` : ''}`
+            : `Bounties 🔒 (${bountiesReq})`}
+        </button>
         <button type="button" className={`tab-btn ${tab === 'challenges' ? 'active' : ''}`} onClick={() => setTab('challenges')}>
           <Trophy size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} />
           Challenges ({claimedEligibleCh}/{eligibleChallenges.length}){readyChCount > 0 ? ` · ${readyChCount}!` : ''}
@@ -196,6 +220,8 @@ export const QuestsCodexView: React.FC = () => {
         <button type="button" className={`tab-btn ${tab === 'achievements' ? 'active' : ''}`} onClick={() => setTab('achievements')}>Achievements</button>
         <button type="button" className={`tab-btn ${tab === 'codex' ? 'active' : ''}`} onClick={() => setTab('codex')}>Item Codex</button>
       </div>
+
+      {tab === 'bounties' && <TavernView embedded />}
 
       {tab === 'quests' && (
         <div>

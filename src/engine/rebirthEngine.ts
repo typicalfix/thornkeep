@@ -166,7 +166,7 @@ export function executeRebirth(state: GameState): {
   state.lastSaleUndo = null;
   state.activePrayers = [];
   state.activeBlessing = null;
-  state.agilityCourse = [null, null, null, null, null, null];
+  state.agilityCourse = [];
   state.agilityCombo = 0;
   state.agilityDashCooldownMs = 0;
   state.beastExpeditions = createDefaultBeastExpeditions();

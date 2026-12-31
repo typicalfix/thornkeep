@@ -905,14 +905,13 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
                               className="badge tabular"
                               style={{ fontSize: 10.5, padding: '1px 5px', background: 'rgba(255,228,132,0.12)', borderColor: 'rgba(255,228,132,0.4)', color: '#ffe484' }}
                               title={
-                                rareOdds.pityThreshold > 0
-                                  ? `Craft roll odds — Emberforged Catalyst Pity: ${rareOdds.pityCount}/${rareOdds.pityThreshold}`
+                                rareOdds.catalystBonusPct > 0
+                                  ? `Craft roll odds — Emberforged Catalyst +${rareOdds.catalystBonusPct.toFixed(2)}%`
                                   : 'Live Emberforged / Eternal craft roll odds'
                               }
                             >
                               ✨ {rareOdds.craft.shinyPct.toFixed(2)}%
                               {rareOdds.eternalUnlocked ? ` / ∞ ${rareOdds.craft.eternalPct.toFixed(2)}%` : ''}
-                              {rareOdds.pityThreshold > 0 ? ` · Pity ${rareOdds.pityCount}/${rareOdds.pityThreshold}` : ''}
                             </span>
                           )}
                         </div>

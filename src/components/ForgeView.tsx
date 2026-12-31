@@ -226,7 +226,14 @@ export const ForgeView: React.FC = () => {
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               <span className="badge badge-gold tabular">Gold: {formatNumber(state.gold)}g</span>
               <span className="badge badge-gold tabular">Stones: {formatNumber(stones)}</span>
-              <span className="badge badge-violet tabular">Void Crystals: {formatNumber(voidCrystals)}</span>
+              {(voidCrystals > 0 || state.rebirthCount > 0 || maxRef >= 10) && (
+                <span
+                  className="badge badge-violet tabular"
+                  title="Rare high-tier refining reagent earned from Salvaging high-tier gear, Dungeons & World Bosses."
+                >
+                  Void Crystals: {formatNumber(voidCrystals)}
+                </span>
+              )}
             </div>
           </div>
           {(state.qolUpgrades.qol_slot_empower ?? 0) < 1 && (

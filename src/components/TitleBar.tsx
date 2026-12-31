@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Award, BookOpen, Compass, HelpCircle, Minus, Music, Palette, Plus, Save, Settings, SkipForward, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import { Award, BarChart3, BookOpen, Compass, HelpCircle, Minus, Music, Palette, Plus, Save, Settings, SkipForward, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import { ALL_ITEMS, ITEMS } from '../data/items';
 import { getPinnedBadges } from '../data/badges';
 import { getEquippedTitle, getUnlockedPublicTitles, PUBLIC_HERO_TITLES } from '../data/titles';
@@ -360,6 +360,30 @@ export const TitleBar: React.FC = React.memo(() => {
             </span>
           </button>
         </Tooltip>
+        {isFeatureUnlocked(gameState, 'stats') && (
+        <Tooltip
+          title="Stats & Caps (K)"
+          subtitle="Breakdowns, diminishing returns & DPS"
+          accent="#f2cc76"
+          lines={['Inspect every stat source, soft caps, diminishing returns, and live Combat DPS calculations.']}
+        >
+          <button
+            type="button"
+            className="titlebar-btn"
+            onClick={() => setView('stats')}
+            style={{
+              borderColor: view === 'stats' ? 'var(--gold-bright)' : 'rgba(242,204,118,0.4)',
+              background: view === 'stats' ? 'rgba(242,204,118,0.2)' : 'rgba(242,204,118,0.08)',
+              color: view === 'stats' ? 'var(--gold-bright)' : '#f2d9a0',
+              fontWeight: 600,
+            }}
+            aria-label="Open Stats and Caps"
+          >
+            <BarChart3 size={14} />
+            <span>Stats</span>
+          </button>
+        </Tooltip>
+        )}
         {isFeatureUnlocked(gameState, 'rebirth') && (
         <Tooltip
           title="Altar of Rebirth"

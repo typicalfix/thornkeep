@@ -11,6 +11,8 @@ export interface BattleArena3DProps {
   heroDisplayMode: 'fighter' | 'portrait';
   heroWeaponSpriteKey?: string | null;
   heroWeaponFilter?: string;
+  heroOffhandSpriteKey?: string | null;
+  heroOffhandFilter?: string;
   combatStyle: CombatStyle;
   activePet?: { spriteKey: string; spriteFilter?: string; kind: string } | null;
   secondaryPet?: { spriteKey: string; spriteFilter?: string; kind: string } | null;
@@ -779,6 +781,17 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
     weaponMesh.position.set(0.18, 0.28, 0);
     weaponPivot.add(weaponMesh);
 
+    const offhandPivot = new THREE.Group();
+    offhandPivot.position.set(-0.56, -0.04, 0.24);
+    heroGroup.add(offhandPivot);
+    const offhandMat = new THREE.MeshBasicMaterial({
+      transparent: true,
+      opacity: 0,
+      alphaTest: 0.05,
+    });
+    const offhandMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.95), offhandMat);
+    offhandPivot.add(offhandMesh);
+
     const heroShadow = makeShadow(2.25, 0.92);
 
     // ================= PETS =================
@@ -982,6 +995,7 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
     let curHeroSrc = '';
     let curHeroFighterSrc = '';
     let curWeaponKey = '';
+    let curOffhandKey = '';
     let curPet1Key = '';
     let curPet2Key = '';
     let curEnemyKey = '';
@@ -1073,6 +1087,8 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
       if (showFighter) {
         weaponPivot.position.set(0.68, 0.02, 0.18);
         weaponPivot.scale.setScalar(0.86);
+        offhandPivot.position.set(-0.56, -0.04, 0.24);
+        offhandPivot.scale.setScalar(0.78);
         if (p.heroFighterSrc && p.heroFighterSrc !== curHeroFighterSrc) {
           curHeroFighterSrc = p.heroFighterSrc;
           getTexture(p.heroFighterSrc, undefined, (tex, aspect) => {
@@ -1087,6 +1103,8 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
       } else {
         weaponPivot.position.set(0.84, -0.08, 0.18);
         weaponPivot.scale.setScalar(1);
+        offhandPivot.position.set(-0.78, -0.1, 0.24);
+        offhandPivot.scale.setScalar(0.9);
         if (p.heroPortraitSrc && p.heroPortraitSrc !== curHeroSrc) {
           curHeroSrc = p.heroPortraitSrc;
           getTexture(p.heroPortraitSrc, undefined, (tex) => {
@@ -1119,6 +1137,21 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
         }
       }
       weaponPivot.visible = Boolean(p.heroWeaponSpriteKey);
+      const oKey = `${p.heroOffhandSpriteKey ?? ''}|${p.heroOffhandFilter ?? ''}`;
+      if (oKey !== curOffhandKey) {
+        curOffhandKey = oKey;
+        const src = p.heroOffhandSpriteKey ? SPRITE_PATHS[p.heroOffhandSpriteKey] : '';
+        if (src) {
+          getTexture(src, p.heroOffhandFilter, (tex) => {
+            offhandMat.map = tex;
+            offhandMat.opacity = 1;
+            offhandMat.needsUpdate = true;
+          });
+        } else {
+          offhandMat.opacity = 0;
+        }
+      }
+      offhandPivot.visible = Boolean(p.heroOffhandSpriteKey);
       const p1Key = `${p.activePet?.spriteKey ?? ''}|${p.activePet?.spriteFilter ?? ''}`;
       if (p1Key !== curPet1Key) {
         curPet1Key = p1Key;
@@ -1587,6 +1620,8 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
       heroFloorRune.position.set(hx, 0.03, hz);
 
       // Weapon bob, draw recoil & swing
+      const baseOffhandY = heroFighterMesh.visible ? -0.04 : -0.1;
+      offhandPivot.position.y = baseOffhandY + Math.sin(t * 2.7 + 1.1) * 0.055;
       const baseWeaponX = heroFighterMesh.visible ? 0.68 : 0.84;
       const isBowEquipped = (p.heroWeaponSpriteKey ?? '').toLowerCase().includes('bow');
       weaponPivot.position.y = -0.06 + Math.sin(t * 3.1) * 0.08;
@@ -2041,6 +2076,8 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
       heroFloorRuneMat.dispose();
       weaponMesh.geometry.dispose();
       weaponMat.dispose();
+      offhandMesh.geometry.dispose();
+      offhandMat.dispose();
       pet1Mesh.geometry.dispose();
       pet1Mat.dispose();
       pet2Mesh.geometry.dispose();

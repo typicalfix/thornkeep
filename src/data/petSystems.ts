@@ -6,7 +6,6 @@ export const AWAKENED_SKILL_POWER_MULT = 1.3;
 export const AWAKENED_SKILL_CD_MULT = 0.85;
 export const AWAKENED_INACTIVE_AURA_MULT = 0.4;
 export const EGG_WARM_REDUCTION_MULT = 0.65; // -35% remaining time
-export const EGG_PITY_THRESHOLD = 2; // 2 consecutive duplicate hatches -> next hatch guaranteed unowned
 export const EGG_UNOWNED_BIAS = 0.8; // 80% unowned-first hatch bias
 
 export interface MysteryEggDef {
@@ -114,18 +113,8 @@ export function rollEggHatch(
   const unownedExclusive = eggDef.exclusivePetIds.filter((id) => !owned.has(id));
   const fullExclusive = [...eggDef.exclusivePetIds];
 
-  const streak = state.eggDupeStreak?.[eggDef.id] ?? 0;
-
   // Mystery Eggs hatch strictly from their own 6 egg-exclusive hatchling pets.
   // Wild Skill, Combat & Boss pets remain exclusively earned from their matching activities.
-  if (streak >= EGG_PITY_THRESHOLD && unownedExclusive.length > 0) {
-    return {
-      petId: unownedExclusive[Math.floor(rng() * unownedExclusive.length) % unownedExclusive.length],
-      isDuplicate: false,
-      pityTriggered: true,
-    };
-  }
-
   // 80% unowned-first bias while unowned egg-exclusive hatchlings remain
   if (unownedExclusive.length > 0 && rng() < EGG_UNOWNED_BIAS) {
     return {

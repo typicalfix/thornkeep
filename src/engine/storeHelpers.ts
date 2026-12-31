@@ -1,4 +1,3 @@
-import { rollContract } from '../data/contracts';
 import { ITEMS } from '../data/items';
 import { CHALLENGES, getChallengeProgress } from '../data/rebirthMechanics';
 import { ACHIEVEMENTS, getQuestProgress, QUESTS } from '../data/realmSystems';
@@ -77,7 +76,7 @@ export function cloneTickState(s: GameState): GameState {
       { ...s.equipmentSets[3] },
       { ...s.equipmentSets[4] },
     ],
-    activeBlessing: s.activeBlessing ? { ...s.activeBlessing } : null,
+    activeBlessing: null,
     itemRefinement: { ...(s.itemRefinement ?? {}) },
     lockedItems: { ...(s.lockedItems ?? {}) },
     petBondXp: { ...(s.petBondXp ?? {}) },
@@ -130,7 +129,7 @@ export function cloneTickState(s: GameState): GameState {
     discoveredItems: [...s.discoveredItems],
     unlockedAchievements: [...s.unlockedAchievements],
     adventureLog: s.adventureLog ? [...s.adventureLog] : [],
-    contracts: s.contracts ? s.contracts.map((c) => ({ ...c })) : [],
+    contracts: [],
     autoLootRules: {
       ...s.autoLootRules,
       gearByRarity: { ...s.autoLootRules.gearByRarity },
@@ -280,27 +279,7 @@ export function collectAllReadyInState(
     }
   }
 
-  let contracts = 0;
-  for (let i = 0; i < state.contracts.length; i++) {
-    const ct = state.contracts[i];
-    if (ct.claimed || ct.progress < ct.target) continue;
-    state.gold += ct.rewardGold;
-    state.totalGoldEarned += ct.rewardGold;
-    if (ct.rewardItemId) {
-      addItemToBank(state, ct.rewardItemId, ct.rewardItemQty ?? 1, ev);
-    }
-    if (ct.rewardSurge && state.frenzyRemainingMs <= 0 && !mods.disableFrenzy) {
-      const fc = Math.max(1, Math.round(ct.rewardSurge * 0.7));
-      state.surgeCharge = Math.min(100, (state.surgeCharge ?? 0) + fc);
-      if (state.surgeCharge >= 100) {
-        state.surgeCharge = 0;
-        state.frenzyRemainingMs = mods.frenzyDurationMs;
-      }
-    }
-    const otherKinds = state.contracts.filter((_, idx) => idx !== i).map((c) => c.kind);
-    state.contracts[i] = rollContract(state, otherKinds);
-    contracts += 1;
-  }
+  const contracts = 0;
 
   let quests = 0;
   for (const q of QUESTS) {

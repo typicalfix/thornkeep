@@ -231,24 +231,6 @@ export const HeaderStatusBar: React.FC = React.memo(() => {
           </Tooltip>
         )}
 
-        {state.activeBlessing && state.activeBlessing.remainingMs > 0 && (
-          <Tooltip
-            title={state.activeBlessing.name}
-            subtitle={`Shrine Blessing · ${formatDuration(state.activeBlessing.remainingMs)} left`}
-            accent="#d4b8ff"
-            lines={[state.activeBlessing.label]}
-            footer="Random shrine blessings appear occasionally while skilling or battling."
-          >
-            <div
-              className="status-chip"
-              style={{ borderColor: 'rgba(149,100,237,0.75)', color: '#d4b8ff', background: 'rgba(149,100,237,0.15)', cursor: 'help' }}
-            >
-              <Sparkles size={13} />
-              <span className="tabular">{state.activeBlessing.name.replace(' Shrine', '')} {formatDuration(state.activeBlessing.remainingMs)}</span>
-            </div>
-          </Tooltip>
-        )}
-
         {state.bonfireRemainingMs > 0 && (
           <Tooltip
             title="Bonfire XP Buff"

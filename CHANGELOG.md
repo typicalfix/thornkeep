@@ -4,6 +4,38 @@ All notable changes to **Thornkeep: Age of Embers** are documented here. Release
 
 ---
 
+## [2.12.0-beta] — 2026-12-31
+
+> **5 New Beastcraft Pets, 100% Bespoke Companion Art, Hero Worn Equipment Visuals, Streamlined UI & Major Balance Pass:** Adds 5 new Beastcraft companions (55 pets total), finishes hand-painted art for every pet and skilling outfit torso, reflects your equipped armor tier and shields on your hero, streamlines navigation and audio, restores offline progress to 80%–100%, removes RNG drop pity, buffs monsters with Hit% and Crits, and trims craftable gear clutter from chests.
+
+### Highlights
+- **5 New Beastcraft Pets (55 Companions Total):** Discover **Timber Cub**, **Grove Fawnling**, **Ironjaw Tuskling**, **Stormpeak Chick**, and **Astral Riftpup** while taming matching Beastcraft tiers or running Beast Expeditions, with discovery badges directly on each card.
+- **100% Hand-Painted Pet & Outfit Roster:** Replaced the final 20 tinted placeholders with bespoke hand-painted sprites for every Boss, Skill, and Egg companion, plus 8 newly painted Skilling Outfit chest icons.
+- **Hero Worn Equipment Visuals:** Your hero's armor tint in Combat, Overview, and Bank previews now updates to match your equipped armor tier (Copper through Celestial), and equipped **Offhands & Shields** now render live in both the 3D Arena and 2D Combat view.
+- **Built-In Free Auto-Heal & Next-Goal Guide:** Tier 1 Auto-Heal (20% HP) is now built into every character for free so early Combat, Heisting, and Acrobatics feel safe right away (Shop ranks raise the threshold to 30% / 40% / 50%). Added a dismissible 1-line **Next Goal** helper bar beneath Pinned Favorites.
+- **Active vs. Total Playtime Tracking:** Characters now track **Active Open Playtime** (live window time, survives Rebirth) alongside **Total Playtime** across Overview, Stats, and Save Slot cards.
+- **Streamlined Navigation & Collapsible Inventory:** Unified *Combat Zones*, *Endless Dungeons*, and *World Bosses* into a single **Combat** view with sub-tabs; tucked *Tavern* inside **Quests** as **Daily & Weekly Bounties** (with a combined claim badge); moved **Stats & Caps** (`K`) to a quick top-bar button; and added a collapsible **Inventory** rail plus automatic **Compact 5-Column Inventory** layout (and manual toggle) when dragging the Adventure Feed taller.
+- **Smart Calm Audio:** Enabled **Calm Notifications** by default in Settings and added per-sound cooldown throttling so rapid ticks never spam repetitive audio while manual clicks stay crisp.
+
+### Balance & Economy
+- **Offline Progress Restored (80% → 100%):** Base offline skilling & combat efficiency increased from 60% to **80%**, upgrading to **100%** with *Astral Hourglass* (+4% per rank).
+- **Pure RNG Drops (Pity Systems Removed):** Removed Pet dry-streak pity and Mystery Egg duplicate pity for a true rare-drop chase. *Emberforged Catalyst* in the Shop now grants a flat **+0.5% Emberforged chance per rank**.
+- **Rarer Pets:** Lowered base pet drop chances and pet-find bonuses across skills, gear, milestones, and shop upgrades by ~40% so landing a companion feels truly rare.
+- **Stronger Monsters with Hit% & Enemy Crits:** Buffed all monsters and World Bosses (+15% HP and max hit, +5% accuracy), gave every enemy its own **Crit Chance** (5–10% standard, 8–12% World Bosses, up to 15% in deep Endless Dungeons at 1.4× damage), integrated enemy crits into the live `SAFE / RISKY / LETHAL` safety calculator, and added live **Hit%** & **Crit%** stats in Combat.
+- **Cleaner Treasure Chests:** Trimmed craftable and smithable gear/tool drop weights in Wood, Crypt, Ashen, and Void chests by ~75% so chests feel more rewarding and drop less crafting clutter.
+- **De-Bloated Side Systems:** Removed Overview Instant Contracts (moving their **+25% Golden Frenzy Charge** onto claiming Tavern Daily & Weekly Bounties), removed Random Shrine Blessings, and retired legacy Agility Course Obstacles while adding modest **Shadow Trial Rank** bonuses (up to +6% Damage, +4% DR, and +6% Double Loot at Rank 20).
+
+### UI, Polish & Fixes
+- **Cold-Boot Blank Screen Fixed:** Resolved a startup hook-order crash that could show a blank window on cold launch.
+- **Starter Guide Step #5 Fixed:** Swapping your starter weapon or equipping gear into any Bank Equipment Set now reliably completes *"5. Equip Gear in Your Bank"*.
+- **Cleaner Shop & Forge Headers:** *Hunting Trophies*, *Artisan Threads*, and *Void Crystals* badges stay hidden until earned or unlocked.
+- **Sovereign Mantle Announcement:** Updated the all-skills mastery notification to reflect all **23 skills**.
+
+### Verification
+- `151/151` unit & regression tests passing, `0` TypeScript errors, `0` build warnings, and clean Windows Portable `.exe` & Linux `x86_64 AppImage` builds.
+
+---
+
 ## [2.11.0-beta] — 2026-12-31
 
 > **New Skill — Beastcraft, Skilling Weapons, Painted Seafood Art, Offline & Frenzy Pacing:** Adds the 23rd skill, *Beastcraft*, with taming, Pet Treats, Mystery Egg Shards, real-time Beast Expeditions and a Support Companion slot. Also adds 8 skilling weapons, new painted art, smarter skill menus, and tunes offline gains, Golden Frenzy and skilling chests.

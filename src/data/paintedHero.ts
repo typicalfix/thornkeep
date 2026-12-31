@@ -3,7 +3,9 @@ import type {
   AutoOutfitMode,
   CharacterAppearance,
   CombatStyle,
+  EquipmentLoadout,
   HeroPortraitId,
+  ItemDef,
   PaintedHeadId,
   PaintedHeroConfig,
   PaintedOutfitId,
@@ -288,9 +290,44 @@ export interface ResolvedPaintedHero {
   cacheKey: string;
 }
 
+export interface HeroGearArmorTints {
+  bodyTint?: ArmorTintId;
+  helmTint?: ArmorTintId;
+}
+
+function inferTintForGearItem(item: ItemDef | undefined): ArmorTintId | undefined {
+  if (!item) return undefined;
+  const id = item.id.toLowerCase();
+  if (/celestial|gilded|sovereign|dawn|sun|gold/.test(id)) return 'gilded';
+  if (/void|astral|eternity|aetherite|runite|shadow|amethyst/.test(id)) return 'royal_purple';
+  if (/dragonite|crimson|doomblade|ember|blood|pyre|ruby/.test(id)) return 'crimson';
+  if (/obsidian|dread|grave|necro/.test(id)) return 'obsidian';
+  if (/mithril|cobalt|frost|tidal|stormrend|sapphire/.test(id)) return 'sapphire';
+  if (/adamant|emerald|malachite|moss|briar|wildwood|beast|verdant|forest/.test(id)) return 'emerald';
+  if (/copper|bronze/.test(id)) return 'copper';
+  if (/iron|steel|silver/.test(id)) return 'ash';
+  if (item.isEternal) return 'froststeel';
+  if (item.isShiny) return 'gilded';
+  return undefined;
+}
+
+export function resolveGearArmorTints(
+  loadout: EquipmentLoadout | undefined,
+  items: Record<string, ItemDef>,
+): HeroGearArmorTints {
+  if (!loadout) return {};
+  const bodyTint = inferTintForGearItem(loadout.body ? items[loadout.body] : undefined);
+  const helmTint = inferTintForGearItem(loadout.helm ? items[loadout.helm] : undefined);
+  const out: HeroGearArmorTints = {};
+  if (bodyTint) out.bodyTint = bodyTint;
+  if (helmTint) out.helmTint = helmTint;
+  return out;
+}
+
 export interface ResolvePaintedHeroContext {
   combatStyle?: CombatStyle;
   gearStyle?: CombatStyle;
+  gearTints?: HeroGearArmorTints;
   target?: 'portrait' | 'fighter';
 }
 
@@ -302,6 +339,7 @@ export function resolvePaintedHero(
     typeof context === 'string' ? { combatStyle: context } : context ?? {};
   const fallbackStyle = ctx.combatStyle;
   const gearStyle = ctx.gearStyle;
+  const gearTints = ctx.gearTints;
   const target = ctx.target ?? 'fighter';
 
   const presetFromId = appearance.heroPortraitId ? PRESET_MAP.get(appearance.heroPortraitId) : undefined;
@@ -339,11 +377,22 @@ export function resolvePaintedHero(
     BODY_MAP.get(`${bodyType}_${config.outfitId}`) ??
     BODY_MAP.get(`${bodyType}_plate`) ??
     PAINTED_BODIES[0];
-  const tint = TINT_MAP.get(config.armorTint) ?? ARMOR_TINTS[0];
-  const helmTint =
+  const applyAutoTints =
+    Boolean(gearTints) &&
+    ((target === 'fighter' && (mode === 'fighter_only' || mode === 'both')) ||
+      (target === 'portrait' && mode === 'both'));
+  const baseTint = TINT_MAP.get(config.armorTint) ?? ARMOR_TINTS[0];
+  const tint = applyAutoTints && gearTints?.bodyTint
+    ? TINT_MAP.get(gearTints.bodyTint) ?? baseTint
+    : baseTint;
+  const customHelmTint =
     config.matchHelmArmorTint === false && config.helmTint
       ? TINT_MAP.get(config.helmTint) ?? tint
       : tint;
+  const helmTint =
+    applyAutoTints && head.category === 'helms' && gearTints?.helmTint
+      ? TINT_MAP.get(gearTints.helmTint) ?? customHelmTint
+      : customHelmTint;
   const portraitFrame: PortraitFrameId = config.portraitFrame ?? 'none';
   const portraitAura: PortraitAuraId = config.portraitAura ?? 'none';
 

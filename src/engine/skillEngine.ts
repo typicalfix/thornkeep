@@ -1,7 +1,6 @@
 import { ACTIONS_BY_ID, findSourceSkillForItem } from '../data/actions';
-import { AGILITY_TRIALS_BY_ID, SHRINE_BLESSINGS, STANCE_CONFIG } from '../data/agilityTrials';
+import { AGILITY_TRIALS_BY_ID, STANCE_CONFIG } from '../data/agilityTrials';
 import { getUnlockedCollectionMilestones } from '../data/collectionMilestones';
-import { advanceContracts } from '../data/contracts';
 import { recordTavernProgress } from '../data/tavernSystems';
 import { canBeShiny, ITEMS, MAX_INVENTORY_SLOTS, MAX_LOOT_BOX_SLOTS, toEternalId, toShinyId } from '../data/items';
 import { getMaxActivePrayers, PRAYERS_BY_ID } from '../data/supportSystems';
@@ -211,11 +210,12 @@ export function rollShinyItemId(
   if (!canBeShiny(baseDef)) return itemId;
   const frenzyBonus = state.frenzyRemainingMs > 0 && !mods.disableFrenzy ? 1.45 : 1;
   const lensBonus = (state.qolUpgrades.qol_shiny_lens ?? 0) * 0.004;
+  const catalystBonus = (state.qolUpgrades.qol_ember_pity ?? 0) * 0.005;
   const gearMult = mods.shinyGearChanceMult ?? 1;
-  // Punchier Emberforged gear (cap 18%) while keeping ∞ Eternal tight + faster Emberforged Catalyst pity!
+  // Punchier Emberforged gear (cap 18%) while keeping ∞ Eternal tight (pure RNG, no pity!)
   const shinyChance = Math.min(
     0.18,
-    (baseChance + lensBonus) * frenzyBonus * Math.max(1, mods.dropRateMult * 0.5 + 0.5) * gearMult,
+    (baseChance + lensBonus + catalystBonus) * frenzyBonus * Math.max(1, mods.dropRateMult * 0.5 + 0.5) * gearMult,
   );
   // Ultra-rare ∞ Eternal roll — unlocks automatically at Rebirth 1+ (cap scales to 4.5% at R12+!)
   const eternalCap = state.rebirthCount >= 12 ? 0.045 : 0.035;
@@ -223,12 +223,8 @@ export function rollShinyItemId(
     state.rebirthCount >= 1
       ? Math.min(eternalCap, shinyChance * 0.042 * (1 + Math.min(5, state.rebirthCount - 1) * 0.1))
       : 0;
-  const pityRank = state.qolUpgrades.qol_ember_pity ?? 0;
-  const pityThreshold = pityRank === 1 ? 90 : pityRank === 2 ? 65 : pityRank >= 3 ? 45 : 0;
-  const pityReady = pityThreshold > 0 && (state.emberforgedPityCounter ?? 0) + 1 >= pityThreshold;
   const roll = rng();
   if (roll < eternalChance) {
-    state.emberforgedPityCounter = 0;
     const eternalId = toEternalId(itemId);
     state.eternalFound = (state.eternalFound ?? 0) + 1;
     if (ev) {
@@ -242,23 +238,19 @@ export function rollShinyItemId(
     }
     return eternalId;
   }
-  if (roll < shinyChance || pityReady) {
-    state.emberforgedPityCounter = 0;
+  if (roll < shinyChance) {
     const shinyId = toShinyId(itemId);
     state.shinyFound = (state.shinyFound ?? 0) + 1;
     if (ev) {
       ev.sounds.push('chest');
       ev.notifications.push({
         title: `✨ EMBERFORGED ${baseDef.name.toUpperCase()}!`,
-        body: `${sourceLabel ? sourceLabel + ' — ' : ''}+20% stats & matches set bonus!${pityReady && roll >= shinyChance ? ' (Pity)' : ''}`,
+        body: `${sourceLabel ? sourceLabel + ' — ' : ''}+20% stats & matches set bonus!`,
         tone: 'violet',
         spriteKey: baseDef.spriteKey,
       });
     }
     return shinyId;
-  }
-  if (pityThreshold > 0) {
-    state.emberforgedPityCounter = (state.emberforgedPityCounter ?? 0) + 1;
   }
   return itemId;
 }
@@ -460,7 +452,6 @@ export function rollChestLoot(
   };
 
   state.totalChestsOpened += count;
-  advanceContracts(state, 'chest', count);
   recordTavernProgress(state, 'chest', count);
   const totalWeight = chest.chestTable.reduce((s, r) => s + r.weight, 0);
   const highValueEntries = chest.chestTable.filter((e) => {
@@ -645,25 +636,6 @@ export function addItemOrAutoOpenChest(
   if (dest === 'bank') addItemToBank(state, itemId, qty, ev);
   else if (dest === 'loot_box') addItemToLootBox(state, itemId, qty, ev);
   else addItemToInventory(state, itemId, qty, ev);
-}
-
-export function maybeRollShrineBlessing(
-  state: GameState,
-  chance: number,
-  rng: () => number,
-  ev?: TickEvents,
-): void {
-  if (rng() >= chance) return;
-  const pick = SHRINE_BLESSINGS[Math.floor(rng() * SHRINE_BLESSINGS.length)];
-  if (!pick) return;
-  state.activeBlessing = { ...pick, remainingMs: pick.durationMs };
-  ev?.sounds.push('levelup');
-  ev?.notifications.push({
-    title: `🔮 ${pick.name}!`,
-    body: `${pick.label} for ${Math.round(pick.durationMs / 1000)}s!`,
-    tone: 'violet',
-    spriteKey: 'item_rune',
-  });
 }
 
 export function grantPetBondXp(
@@ -1012,7 +984,7 @@ export function addSkillXp(state: GameState, skillId: SkillId, rawXp: number, ev
         addItemToBank(state, 'cape_max', 1, ev);
         ev?.notifications.push({
           title: 'Thornkeep Sovereign Mantle Awarded!',
-          body: 'You have mastered all 22 skills to Level 100!',
+          body: 'You have mastered all 23 skills to Level 100!',
           tone: 'gold',
           spriteKey: 'item_cape',
         });
@@ -1138,23 +1110,19 @@ export function getFarmingPetBaseChance(growTimeMs: number): number {
   const minMs = 45_000;
   const maxMs = 600_000;
   const t = Math.max(0, Math.min(1, (growTimeMs - minMs) / (maxMs - minMs)));
-  return 0.012 + t * (0.06 - 0.012);
+  return 0.0072 + t * (0.036 - 0.0072);
 }
 
 export function getEffectivePetChance(
   baseRate: number,
   petChanceMult: number,
-  dryCount = 0,
+  _dryCount = 0,
   isBossPet = false,
 ): { baseEffective: number; pityMult: number; finalChance: number; expected: number } {
-  const baseEffective = Math.min(0.35, baseRate * petChanceMult);
+  const cap = isBossPet ? 0.25 : 0.35;
+  const baseEffective = Math.min(cap, baseRate * petChanceMult);
   const expected = Math.max(1, Math.round(1 / Math.max(0.0001, baseEffective)));
-  const threshold = Math.floor(expected * 0.5);
-  const maxPityBonus = isBossPet ? 1.5 : 2.5;
-  const finalCap = isBossPet ? 0.35 : 0.5;
-  const pityMult = dryCount >= threshold ? 1 + Math.min(maxPityBonus, ((dryCount - threshold) / expected) * 1.5) : 1;
-  const finalChance = Math.min(finalCap, baseEffective * pityMult);
-  return { baseEffective, pityMult, finalChance, expected };
+  return { baseEffective, pityMult: 1, finalChance: baseEffective, expected };
 }
 
 export function rollMysteryEggDrop(
@@ -1235,6 +1203,19 @@ export function claimBeastExpedition(
     grantPetBondXp(state, mission.bondXpForPet, ev, slot.petId, mods);
   }
   state.totalExpeditionsCompleted = (state.totalExpeditionsCompleted ?? 0) + 1;
+  const expPetBase =
+    mission.id === 'exp_woods'
+      ? 0.012
+      : mission.id === 'exp_crypts'
+        ? 0.016
+        : mission.id === 'exp_citadel'
+          ? 0.02
+          : 0.024;
+  rollPetDrop(state, 'skill', mods, ev, rng, {
+    skillId: 'beastcraft',
+    expeditionId: mission.id,
+    baseChanceOverride: expPetBase,
+  });
   ev.notifications.push({
     title: 'Expedition Returned!',
     body: `${mission.name}: +${xp.toLocaleString()} BC XP, +${goldGain.toLocaleString()}g${trophGain > 0 ? ` & +${trophGain} Trophies` : ''}`,
@@ -1325,22 +1306,35 @@ export function rollPetDrop(
   mods: ComputedModifiers,
   ev: TickEvents,
   rng: () => number,
-  opts?: { skillId?: SkillId; zoneId?: string; bossId?: string; baseChanceOverride?: number },
+  opts?: {
+    skillId?: SkillId;
+    actionId?: string;
+    expeditionId?: string;
+    zoneId?: string;
+    bossId?: string;
+    baseChanceOverride?: number;
+  },
 ): void {
-  if (!state.petDryCounts) state.petDryCounts = {};
   for (const pet of PETS) {
     if (state.ownedPets.includes(pet.id)) continue;
     if (pet.sourceType !== sourceType) continue;
-    if (sourceType === 'skill' && pet.sourceSkill !== opts?.skillId) continue;
+    if (sourceType === 'skill') {
+      if (opts?.expeditionId) {
+        if (pet.sourceExpeditionId !== opts.expeditionId) continue;
+      } else {
+        if (pet.sourceSkill !== opts?.skillId) continue;
+        if (pet.sourceActionIds && pet.sourceActionIds.length > 0) {
+          if (!opts?.actionId || !pet.sourceActionIds.includes(opts.actionId)) continue;
+        }
+      }
+    }
     if (sourceType === 'combat' && pet.sourceZoneId && pet.sourceZoneId !== opts?.zoneId) continue;
     if (sourceType === 'boss' && pet.sourceBossId && pet.sourceBossId !== opts?.bossId) continue;
     const baseRate = opts?.baseChanceOverride ?? pet.dropChance;
-    const dry = state.petDryCounts[pet.id] ?? 0;
-    const { finalChance } = getEffectivePetChance(baseRate, mods.petChanceMult, dry, pet.sourceType === 'boss');
+    const { finalChance } = getEffectivePetChance(baseRate, mods.petChanceMult, 0, pet.sourceType === 'boss');
     if (rng() < finalChance) {
       const prevMs = getUnlockedCollectionMilestones(state).length;
       state.ownedPets.push(pet.id);
-      delete state.petDryCounts[pet.id];
       if (!state.activePetId) state.activePetId = pet.id;
       if (state.personalRecords) {
         const pct = finalChance * 100;
@@ -1365,8 +1359,6 @@ export function rollPetDrop(
         spriteKey: pet.spriteKey,
       });
       checkCollectionMilestoneUnlock(state, prevMs, ev);
-    } else {
-      state.petDryCounts[pet.id] = dry + 1;
     }
   }
 }
@@ -1510,7 +1502,6 @@ export function harvestPlotInternal(
   if (!state.skillActionCounts) state.skillActionCounts = {};
   state.skillActionCounts.cultivating = (state.skillActionCounts.cultivating ?? 0) + 1;
   grantSwornFactionRep(state, 8);
-  advanceContracts(state, 'harvest', 1);
   rollPetDrop(state, 'skill', mods, ev, rng, {
     skillId: 'cultivating',
     baseChanceOverride: getFarmingPetBaseChance(seed.growTimeMs ?? 60_000),
@@ -1925,18 +1916,9 @@ function runSingleStandardAction(
     state.totalCrafts += 1;
   }
 
-  // Contract progress
-  if (skillId === 'mining') { advanceContracts(state, 'mine', 1); recordTavernProgress(state, 'gather', 1); }
-  else if (skillId === 'woodcutting') { advanceContracts(state, 'chop', 1); recordTavernProgress(state, 'gather', 1); }
-  else if (skillId === 'fishing') { advanceContracts(state, 'fish', 1); recordTavernProgress(state, 'gather', 1); }
-  else if (skillId === 'cooking') advanceContracts(state, 'cook', 1);
-  else if (skillId === 'beastcraft') { advanceContracts(state, 'tame', 1); recordTavernProgress(state, 'gather', 1); }
-  else if (skillId === 'smithing') {
-    advanceContracts(state, action.category === 'Smelting' ? 'smelt' : 'craft', 1);
-  } else if (skillId === 'thieving') {
-    advanceContracts(state, 'steal', 1);
-  } else if (skillId === 'fletching' || skillId === 'crafting' || skillId === 'alchemy' || skillId === 'salvaging') {
-    advanceContracts(state, 'craft', 1);
+  // Tavern bounty progress
+  if (skillId === 'mining' || skillId === 'woodcutting' || skillId === 'fishing' || skillId === 'beastcraft') {
+    recordTavernProgress(state, 'gather', 1);
   }
 
   // Golden Frenzy Surge Meter (time-anchored recharge >= 1.3× Frenzy duration; disabled in Ascetic Rush!)
@@ -1988,11 +1970,8 @@ function runSingleStandardAction(
     });
   }
 
-  // Random Shrine Blessing (calmer popup cadence)
-  maybeRollShrineBlessing(state, 0.006, rng, ev);
-
   consumeEquippedPotionCharge(state);
-  rollPetDrop(state, 'skill', mods, ev, rng, { skillId });
+  rollPetDrop(state, 'skill', mods, ev, rng, { skillId, actionId: action.id });
   rollMysteryEggDrop(state, 'egg_verdant', 0.00045, mods, ev, rng);
   return true;
 }
@@ -2024,10 +2003,6 @@ function tickSkillTaskBody(
   if (state.bonfireRemainingMs > 0) {
     state.bonfireRemainingMs = Math.max(0, state.bonfireRemainingMs - dtMs);
     if (state.bonfireRemainingMs === 0) state.bonfireBonusPct = 0;
-  }
-  if (state.activeBlessing && state.activeBlessing.remainingMs > 0) {
-    state.activeBlessing.remainingMs = Math.max(0, state.activeBlessing.remainingMs - dtMs);
-    if (state.activeBlessing.remainingMs === 0) state.activeBlessing = null;
   }
   if (state.agilityDashCooldownMs > 0) {
     state.agilityDashCooldownMs = Math.max(0, state.agilityDashCooldownMs - dtMs);
@@ -2184,7 +2159,6 @@ function tickSkillTaskBody(
       if (!state.skillActionCounts) state.skillActionCounts = {};
       state.skillActionCounts.salvaging = (state.skillActionCounts.salvaging ?? 0) + 1;
       grantSwornFactionRep(state, 2);
-      advanceContracts(state, 'craft', 1);
       grantPetBondXp(state, 2, ev, null, mods);
       // Drain active Skilling Blessings & grant Blessings XP!
       if (state.prayerPoints > 0 && state.activePrayers.length > 0) {
@@ -2383,7 +2357,6 @@ export function resolveAgilityTrialRun(
       if (agilDest === 'bank') addItemToBank(state, 'mat_refine_stone', 1, ev);
       else addItemToInventory(state, 'mat_refine_stone', 1, ev);
     }
-    maybeRollShrineBlessing(state, state.agilityStance === 'reckless' ? 0.014 : 0.006, rng, ev);
     if (!mods.disableFrenzy && state.frenzyRemainingMs <= 0) {
       const trialIntervalMs = Math.max(ACTION_MIN_INTERVAL_MS, Math.floor(trial.baseIntervalMs * mods.intervalMult('agility')));
       const chargeGain = computeFrenzyChargeGain(trialIntervalMs, state, mods, false);

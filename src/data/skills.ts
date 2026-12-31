@@ -153,7 +153,7 @@ export const SKILLS: Record<SkillId, SkillDef> = {
     category: 'gathering',
     description: 'Track wild beasts for pelts, bones, and Hunting Store Trophies.',
     accentColor: '#c08a47',
-    masterPerk: '+20% Pet Find Chance & +15% Trophy drops.',
+    masterPerk: '+12% Pet Find Chance & +15% Trophy drops.',
     skillcapeId: 'cape_hunting',
   },
   cultivating: {

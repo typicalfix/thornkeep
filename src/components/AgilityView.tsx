@@ -84,7 +84,7 @@ export const AgilityView: React.FC = () => {
               <span className="badge badge-gold tabular">Lv {s.level}/100</span>
               <span className="badge badge-safe tabular">Combo: {state.agilityCombo ?? 0}/10 (Best {state.agilityBestCombo ?? 0})</span>
               <span className="badge badge-violet tabular">
-                Dodge Rank {trialRank} (+{Math.min(15, trialRank * 0.5).toFixed(1)}% Eva · -{Math.min(5, trialRank * 0.15).toFixed(1)}% Int)
+                Trial Rank {trialRank} (+{Math.min(15, trialRank * 0.5).toFixed(1)}% Eva · -{Math.min(5, trialRank * 0.15).toFixed(1)}% Int · +{Math.min(6, Math.round(trialRank * 0.3 * 10) / 10)}% DMG · +{Math.min(4, Math.round(trialRank * 0.2 * 10) / 10)}% DR · +{Math.min(6, Math.round(trialRank * 0.3 * 10) / 10)}% Dbl)
               </span>
             </div>
           </div>
@@ -126,7 +126,7 @@ export const AgilityView: React.FC = () => {
             accent="#c4a4fa"
             lines={[
               `Instantly resolves an extra run of ${activeTrial.name} using your active ${stCfg.label} Stance.`,
-              'Great for stacking Combo faster and rolling bonus chests, gold, and shrine blessings!',
+              'Great for stacking Combo faster and rolling bonus chests, gold, and shiny luck!',
             ]}
             footer="4.0s cooldown between dashes."
           >

@@ -148,11 +148,3 @@ export const AGILITY_PROGRESSION_REPORT = applyDynamicAgilityTrialUnlocks(
   AGILITY_TRIALS,
   STANCE_CONFIG.balanced,
 );
-
-export const SHRINE_BLESSINGS: Array<Omit<ShrineBlessing, 'remainingMs'>> = [
-  { id: 'gold', name: 'Midas Shrine', label: '+40% Gold', durationMs: 45_000, modifiers: { goldPct: 40 } },
-  { id: 'haste', name: 'Zephyr Shrine', label: '-18% Interval & +12% ASPD', durationMs: 45_000, modifiers: { intervalReductionPct: 18, attackSpeedPct: 12 } },
-  { id: 'luck', name: 'Fortune Shrine', label: '+35% Drop Rate & +15% Double', durationMs: 45_000, modifiers: { dropRatePct: 35, doublingPct: 15 } },
-  { id: 'power', name: 'Valor Shrine', label: '+25% All Damage & +8% Crit', durationMs: 45_000, modifiers: { damagePct: 25, critChancePct: 8 } },
-  { id: 'xp', name: 'Sage Shrine', label: '+30% Global XP', durationMs: 45_000, modifiers: { globalXpPct: 30 } },
-];

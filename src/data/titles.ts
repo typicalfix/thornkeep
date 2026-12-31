@@ -37,8 +37,8 @@ export const TITLE_COLLECTION_MILESTONES: TitleMilestoneDef[] = [
   },
   {
     count: 20,
-    label: '+3% All DMG & +4% Pet Chance',
-    modifiers: { damagePct: 3, petChancePct: 4 },
+    label: '+3% All DMG & +2% Pet Chance',
+    modifiers: { damagePct: 3, petChancePct: 2 },
   },
   {
     count: 28,
@@ -218,8 +218,8 @@ export const HERO_TITLES: HeroTitleDef[] = [
     category: 'collection',
     color: '#8ce0a8',
     requirement: 'Collect 5 Wild Pets',
-    perkLabel: '+5% Pet Find Chance',
-    modifiers: { petChancePct: 5 },
+    perkLabel: '+3% Pet Find Chance',
+    modifiers: { petChancePct: 3 },
     check: (s) => (s.ownedPets?.length ?? 0) >= 5,
   },
   {
@@ -228,8 +228,8 @@ export const HERO_TITLES: HeroTitleDef[] = [
     category: 'collection',
     color: '#5ce6c6',
     requirement: 'Collect 15 Wild Pets',
-    perkLabel: '+8% Pet Find Chance & +3% Global XP',
-    modifiers: { petChancePct: 8, globalXpPct: 3 },
+    perkLabel: '+5% Pet Find Chance & +3% Global XP',
+    modifiers: { petChancePct: 5, globalXpPct: 3 },
     check: (s) => (s.ownedPets?.length ?? 0) >= 15,
   },
   {
@@ -261,8 +261,8 @@ export const HERO_TITLES: HeroTitleDef[] = [
     category: 'collection',
     color: '#7ee8a8',
     requirement: 'Hatch 5 Mystery Pet Eggs',
-    perkLabel: '+15% Egg Hatch Speed & +4% Pet Chance',
-    modifiers: { eggHatchSpeedPct: 15, petChancePct: 4 },
+    perkLabel: '+15% Egg Hatch Speed & +2% Pet Chance',
+    modifiers: { eggHatchSpeedPct: 15, petChancePct: 2 },
     check: (s) => (s.totalEggsHatched ?? 0) >= 5,
   },
   {

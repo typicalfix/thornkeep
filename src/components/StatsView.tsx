@@ -228,9 +228,11 @@ export const StatsView: React.FC = () => {
               <div className="card">
                 <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Total Playtime</div>
                 <div className="tabular" style={{ fontSize: 20, fontWeight: 800, color: 'var(--text-main)' }}>
-                  {formatDuration(Math.max(state.totalPlaytimeMs ?? 0, records?.totalPlaytimeMs ?? 0))}
+                  {formatDuration(Math.max(state.totalPlaytimeMs ?? 0, state.activeOpenPlaytimeMs ?? 0, records?.totalPlaytimeMs ?? 0))}
                 </div>
-                <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>Across all Rebirths</div>
+                <div className="tabular" style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>
+                  Open: {formatDuration(state.activeOpenPlaytimeMs ?? 0)} · Across all Rebirths
+                </div>
               </div>
               <div className="card">
                 <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Total Deaths</div>
@@ -403,9 +405,9 @@ export const StatsView: React.FC = () => {
                 ? `∞ Eternal Unlocked (Cap ${rareOdds.eternalCapPct.toFixed(1)}%)`
                 : '∞ Eternal unlocks at Rebirth 1'}
             </span>
-            {rareOdds.pityThreshold > 0 && (
+            {rareOdds.catalystBonusPct > 0 && (
               <span className="badge badge-safe tabular">
-                Pity: {rareOdds.pityCount} / {rareOdds.pityThreshold}
+                Catalyst: +{rareOdds.catalystBonusPct.toFixed(2)}% Emberforged
               </span>
             )}
           </div>

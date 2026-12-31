@@ -760,8 +760,22 @@ for (const mon of MONSTER_LIST) {
   }
 }
 
-export const MONSTERS: Record<string, MonsterDef> = Object.fromEntries(MONSTER_LIST.map((m) => [m.id, m]));
-export const ALL_MONSTERS: MonsterDef[] = MONSTER_LIST;
+// Global Batch 2 Monster Buff (+15% HP/ATK, +5% Acc) & Enemy Crit Stats
+const BUFFED_MONSTER_LIST: MonsterDef[] = MONSTER_LIST.map((m) => ({
+  ...m,
+  maxHp: Math.max(1, Math.round(m.maxHp * 1.15)),
+  maxHit: Math.max(1, Math.round(m.maxHit * 1.15)),
+  accuracy: Math.max(1, Math.round(m.accuracy * 1.05)),
+  critChance:
+    m.critChance ??
+    (m.isBoss
+      ? Math.min(0.12, Math.round((0.08 + Math.max(0, m.combatLevel - 35) / 2500) * 1000) / 1000)
+      : Math.min(0.1, Math.round((0.05 + m.combatLevel / 1800) * 1000) / 1000)),
+  critMult: m.critMult ?? 1.4,
+}));
+
+export const MONSTERS: Record<string, MonsterDef> = Object.fromEntries(BUFFED_MONSTER_LIST.map((m) => [m.id, m]));
+export const ALL_MONSTERS: MonsterDef[] = BUFFED_MONSTER_LIST;
 
 export const DUNGEONS: DungeonDef[] = [
   {
@@ -1086,6 +1100,8 @@ export function buildScaledDungeonEnemy(dungeon: DungeonDef, floor: number): Mon
     accuracy: Math.floor(base.accuracy * (1 + (floor - 1) * 0.05)),
     defence: Math.floor(base.defence * (1 + (floor - 1) * 0.05)),
     damageReduction: Math.min(55, Math.floor(base.damageReduction + floor * 0.4 + (isGuardian ? 6 : 0))),
+    critChance: Math.min(0.15, Math.round(((base.critChance ?? 0.05) + Math.min(0.04, floor * 0.0008)) * 1000) / 1000),
+    critMult: base.critMult ?? 1.4,
     goldMin: Math.floor((dungeon.baseGoldPerFloor + base.goldMin) * (1 + floor * 0.12) * (isGuardian ? 3 : 1)),
     goldMax: Math.floor((dungeon.baseGoldPerFloor + base.goldMax) * (1 + floor * 0.14) * (isGuardian ? 3.5 : 1)),
     xpReward: Math.floor(base.xpReward * (1 + floor * 0.11) * (isGuardian ? 3 : 1)),

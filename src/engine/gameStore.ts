@@ -1,7 +1,6 @@
 import { create } from 'zustand';
 import { ACTIONS_BY_ID } from '../data/actions';
 import { AGILITY_TRIALS_BY_ID } from '../data/agilityTrials';
-import { advanceContracts, createInitialContracts, rollContract } from '../data/contracts';
 import { buildScaledDungeonEnemy, COMBAT_ZONES, DUNGEONS_BY_ID, getWorldTierDef, MONSTERS, WORLD_BOSSES_BY_ID } from '../data/combat';
 import {
   BOSS_RUSH_TIERS,
@@ -63,7 +62,6 @@ import {
 import {
   canAwakenPet,
   createDefaultIncubatorSlots,
-  EGG_PITY_THRESHOLD,
   EGG_WARM_REDUCTION_MULT,
   getUnlockedIncubatorSlotCount,
   MYSTERY_EGGS_BY_ID,
@@ -88,7 +86,6 @@ import { detectNewProgressionUnlocks, getShopUpgradeUnlockInfo, isFeatureUnlocke
 import { sortItemEntries, sortRecordByMode } from '../data/itemSort';
 import { SKILLS } from '../data/skills';
 import {
-  AGILITY_OBSTACLES,
   applyBlessingPresetToState,
   BLESSING_PRESET_META,
   getMaxActivePrayers,
@@ -514,8 +511,6 @@ export interface GameStore {
   applyLootRoutePreset: (preset: 'mats_bank_gear_box' | 'all_box' | 'all_bank') => void;
 
   // Support (Shadow Trials Agility rework)
-  buildAgilityObstacle: (slotIndex: number, obstacleId: string) => void;
-  clearAgilitySlot: (slotIndex: number) => void;
   setAgilityTrial: (trialId: string) => void;
   setAgilityStance: (stance: AgilityStance) => void;
   agilityQuickDash: () => void;
@@ -557,9 +552,51 @@ export interface GameStore {
   toggleAutoEquipBestTool: () => void;
   infuseItemToEmberforged: (itemId: string) => void;
   claimSkillingPieceWithThreads: (itemId: string) => void;
-  claimContract: (contractId: string) => void;
   performRebirth: () => void;
   buyRebirthTalent: (talentId: string) => void;
+}
+
+export function isRoutineToastNotification(n: { title: string; body?: string; tone?: string }): boolean {
+  if (n.tone === 'crimson') return false;
+  const title = n.title ?? '';
+  const body = n.body ?? '';
+  const text = `${title} ${body}`;
+  if (
+    /(pet|egg|unique|★|emberforged|eternal|pinnacle|❖|mantle|unlocked|quest|title|badge|boss|expedition|rebirth|level 100|master|contract|milestone|awakened|discovered)/i.test(
+      text,
+    )
+  ) {
+    return false;
+  }
+  const lvMatch = title.match(/\bLevel (\d+)!/i);
+  if (lvMatch) {
+    const lv = Number(lvMatch[1]);
+    return Number.isFinite(lv) && lv % 5 !== 0;
+  }
+  if (/lucky find/i.test(title)) return true;
+  if (/golden frenzy/i.test(title)) return true;
+  if (title.startsWith('🔮')) return true;
+  return false;
+}
+
+export function filterTickSounds(
+  ev: Pick<TickEvents, 'sounds' | 'levelsGained' | 'notifications' | 'rareHighlights' | 'petsFound' | 'eggsReady'>,
+  calmOn: boolean,
+): TickEvents['sounds'] {
+  if (!calmOn || ev.sounds.length === 0) return ev.sounds;
+  const hasMilestoneLv = ev.levelsGained.some((l) => l.to % 5 === 0 || l.to >= 100);
+  const hasImportantNotif = ev.notifications.some((n) => !isRoutineToastNotification(n));
+  const hasImportantNonLevelNotif = ev.notifications.some(
+    (n) => !isRoutineToastNotification(n) && !/\bLevel \d+!/i.test(n.title ?? '') && !/golden frenzy/i.test(n.title ?? ''),
+  );
+  const hasRare = ev.rareHighlights.length > 0 || ev.petsFound.length > 0 || ev.eggsReady > 0;
+  const hasLuckyFindNotif = ev.notifications.some((n) => /lucky find/i.test(n.title ?? ''));
+  return ev.sounds.filter((sfx) => {
+    if (sfx === 'levelup') return hasMilestoneLv || hasImportantNonLevelNotif;
+    if (sfx === 'loot') return hasImportantNotif || hasRare;
+    if (sfx === 'chest') return !(hasLuckyFindNotif && !hasImportantNotif && !hasRare);
+    return true;
+  });
 }
 
 export const useGameStore = create<GameStore>((set, get) => ({
@@ -826,9 +863,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
 
     refreshMetaLevels(state);
-    if (!state.contracts || state.contracts.length === 0) {
-      state.contracts = createInitialContracts(state);
-    }
     soundEngine.unlockAudio();
     soundEngine.play('levelup');
     setLastActiveSaveSlot(state.saveSlot);
@@ -965,7 +999,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
           !hasHatchingEgg &&
           cur.bonfireRemainingMs <= 0 &&
           cur.frenzyRemainingMs <= 0 &&
-          !cur.activeBlessing &&
           cur.agilityDashCooldownMs <= 0 &&
           !cur.activeRandomEvent;
         if (isIdle && now - lastIdleTickMs < 1000) return;
@@ -1002,6 +1035,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
             state.phoenixWardCooldownMs = Math.max(0, (state.phoenixWardCooldownMs ?? 0) - dtPerStep);
           }
           state.totalPlaytimeMs += dtPerStep;
+          state.activeOpenPlaytimeMs = (state.activeOpenPlaytimeMs ?? 0) + dtPerStep;
           state.totalTimePlayedRebirthMs += dtPerStep;
           if (!state.personalRecords) {
             state.personalRecords = {
@@ -1183,7 +1217,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
           if (state.settings.eventChimeEnabled !== false) ev.sounds.push('pet');
         }
 
-        for (const sfx of ev.sounds.slice(0, 2)) soundEngine.play(sfx);
+        for (const sfx of filterTickSounds(ev, state.settings.calmNotifications !== false).slice(0, 2)) {
+          soundEngine.play(sfx);
+        }
 
         // Auto-equip best tools BEFORE flushing ev.logEntries so the log entry actually appears!
         if (
@@ -1272,6 +1308,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         const newToasts: ToastItem[] = [];
         if (ev.notifications.length > 0) {
           const toastsEnabled = state.settings.enableToasts !== false;
+          const calmOn = state.settings.calmNotifications !== false;
           for (const n of ev.notifications) {
             if (logEnabled) {
               state.adventureLog.push({
@@ -1284,7 +1321,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
                 spriteKey: n.spriteKey,
               });
             }
-            if (toastsEnabled) {
+            if (toastsEnabled && (!calmOn || !isRoutineToastNotification(n))) {
               newToasts.push({ id: toastSeq++, title: n.title, body: n.body, tone: n.tone, spriteKey: n.spriteKey, createdAt: now });
             }
             if (
@@ -2169,10 +2206,22 @@ export const useGameStore = create<GameStore>((set, get) => ({
       };
     }
     state.personalRecords.tavernBountiesCompleted = (state.personalRecords.tavernBountiesCompleted ?? 0) + 1;
-    soundEngine.play('chest');
+    const mods = computeModifiers(state);
+    let frenzyNote = '';
+    if (!mods.disableFrenzy && state.frenzyRemainingMs <= 0) {
+      state.surgeCharge = Math.min(100, Math.round(((state.surgeCharge ?? 0) + 25) * 10) / 10);
+      if (state.surgeCharge >= 100) {
+        state.surgeCharge = 0;
+        state.frenzyRemainingMs = mods.frenzyDurationMs;
+        frenzyNote = ' · ⚡ Golden Frenzy Triggered!';
+      } else {
+        frenzyNote = ' · ⚡ +25% Frenzy';
+      }
+    }
+    soundEngine.play('chest', { force: true });
     set({ state });
     void saveGameState(state);
-    get().pushToast('📜 Tavern Bounty Claimed!', bounty.title, 'gold', 'item_chest');
+    get().pushToast('📜 Tavern Bounty Claimed!', `${bounty.title}${frenzyNote}`, 'gold', 'item_chest');
   },
 
   claimTavernWeeklyBonus: () => {
@@ -2187,7 +2236,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (r.threads) addItemToBank(state, 'mat_artisan_thread', r.threads, ev);
     if (r.emberDust) addItemToBank(state, 'ess_ember_dust', r.emberDust, ev);
     if (r.itemId && r.itemQty) addItemToBank(state, r.itemId, r.itemQty, ev);
-    soundEngine.play('rebirth');
+    soundEngine.play('rebirth', { force: true });
     set({ state });
     void saveGameState(state);
     get().pushToast('🏆 Weekly Tavern Chest Claimed!', '+4 Sovereign Seals, +3 Threads, +600 Ember Dust & 2× Void Chest!', 'gold', 'item_chest');
@@ -2334,17 +2383,16 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const mods = computeModifiers(state);
     const ev = createEmptyTickEvents();
     const res = collectAllReadyInState(state, mods, ev, Math.random);
-    const total = res.plots + res.contracts + res.quests + res.challenges;
+    const total = res.plots + res.quests + res.challenges;
     if (total === 0) {
-      get().pushToast('All Caught Up', 'No ready crops, contracts, quests, or challenges right now.', 'info');
+      get().pushToast('All Caught Up', 'No ready crops, quests, or challenges right now.', 'info');
       return;
     }
     const parts: string[] = [];
     if (res.plots > 0) parts.push(`${res.plots} crop${res.plots > 1 ? 's' : ''}`);
-    if (res.contracts > 0) parts.push(`${res.contracts} contract${res.contracts > 1 ? 's' : ''}`);
     if (res.quests > 0) parts.push(`${res.quests} quest${res.quests > 1 ? 's' : ''}`);
     if (res.challenges > 0) parts.push(`${res.challenges} challenge${res.challenges > 1 ? 's' : ''}`);
-    soundEngine.play('chest');
+    soundEngine.play('chest', { force: true });
     get().pushToast(`Collected All Ready (${total})`, parts.join(' · '), 'emerald', 'item_gold');
     set({ state });
   },
@@ -2353,7 +2401,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const state = structuredClone(get().state);
     const mods = computeModifiers(state);
     const ev = createEmptyTickEvents();
-    if (eatFood(state, mods, ev)) soundEngine.play('heal');
+    if (eatFood(state, mods, ev)) soundEngine.play('heal', { force: true });
     set({ state });
   },
 
@@ -3913,17 +3961,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 
   // ============ SUPPORT (SHADOW TRIALS AGILITY) ============
-  buildAgilityObstacle: (slotIndex, obstacleId) => {
-    const state = structuredClone(get().state);
-    const obs = AGILITY_OBSTACLES.find((o) => o.id === obstacleId && o.slotIndex === slotIndex);
-    if (!obs || state.skills.agility.level < obs.levelReq || state.gold < obs.costGold) return;
-    state.gold -= obs.costGold;
-    state.agilityCourse = [...state.agilityCourse];
-    state.agilityCourse[slotIndex] = obstacleId;
-    soundEngine.play('chest');
-    set({ state });
-  },
-
   setAgilityTrial: (trialId) => {
     const state = structuredClone(get().state);
     const trial = AGILITY_TRIALS_BY_ID[trialId];
@@ -3952,15 +3989,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const ok = resolveAgilityTrialRun(state, trial.id, mods, ev, Math.random);
     state.agilityDashCooldownMs = 4000;
     refreshMetaLevels(state);
-    soundEngine.play(ok ? 'crit' : 'hit');
+    soundEngine.play(ok ? 'crit' : 'hit', { force: true });
     for (const n of ev.notifications) get().pushToast(n.title, n.body, n.tone, n.spriteKey);
-    set({ state });
-  },
-
-  clearAgilitySlot: (slotIndex) => {
-    const state = structuredClone(get().state);
-    state.agilityCourse = [...state.agilityCourse];
-    state.agilityCourse[slotIndex] = null;
     set({ state });
   },
 
@@ -4586,7 +4616,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (check.cost.crystals > 0) consumeOwnedItem(state, 'mat_void_crystal', check.cost.crystals, ev);
     if (!Array.isArray(state.awakenedPets)) state.awakenedPets = [];
     state.awakenedPets.push(petId);
-    soundEngine.play('rebirth');
+    soundEngine.play('rebirth', { force: true });
     set({ state });
     void saveGameState(state);
     get().pushToast(`✦ ${pet.name} Awakened!`, '+25% Passive, +30% Skill Power, -15% Skill CD & 40% Inactive Aura!', 'gold', pet.spriteKey);
@@ -4827,45 +4857,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
     state.artisanThreads = (state.artisanThreads ?? 0) - cost;
     const ev = createEmptyTickEvents();
     addItemToBank(state, itemId, 1, ev);
-    soundEngine.play('chest');
+    soundEngine.play('chest', { force: true });
     get().pushToast('Artisan Exchange!', `Claimed 1× ${item.name} (-${cost} Artisan Threads).`, 'emerald', item.spriteKey);
-    set({ state });
-  },
-
-  claimContract: (contractId) => {
-    const state = structuredClone(get().state);
-    const idx = state.contracts.findIndex((c) => c.id === contractId);
-    if (idx === -1) return;
-    const ct = state.contracts[idx];
-    if (ct.claimed || ct.progress < ct.target) return;
-
-    state.gold += ct.rewardGold;
-    state.totalGoldEarned += ct.rewardGold;
-    if (ct.rewardItemId) {
-      addItemToBank(state, ct.rewardItemId, ct.rewardItemQty ?? 1);
-    }
-    if (ct.rewardSurge && state.frenzyRemainingMs <= 0) {
-      const mods = computeModifiers(state);
-      if (!mods.disableFrenzy) {
-        const fc = Math.max(1, Math.round(ct.rewardSurge * 0.7));
-        state.surgeCharge = Math.min(100, (state.surgeCharge ?? 0) + fc);
-        if (state.surgeCharge >= 100) {
-          state.surgeCharge = 0;
-          state.frenzyRemainingMs = mods.frenzyDurationMs;
-          get().pushToast('⚡ GOLDEN FRENZY!', `${Math.round(mods.frenzyDurationMs / 1000)}s: ${formatFrenzySummary()}`, 'gold', 'skill_firemaking');
-        }
-      }
-    }
-
-    const otherKinds = state.contracts.filter((_, i) => i !== idx).map((c) => c.kind);
-    state.contracts[idx] = rollContract(state, otherKinds);
-    soundEngine.play('chest');
-    get().pushToast(
-      `Contract Complete!`,
-      `+${ct.rewardGold.toLocaleString()}g${ct.rewardItemId ? ` & ${ct.rewardItemQty ?? 1}× ${ITEMS[ct.rewardItemId]?.name}` : ''}`,
-      'emerald',
-      ct.rewardItemId ? ITEMS[ct.rewardItemId]?.spriteKey : 'item_gold',
-    );
     set({ state });
   },
 

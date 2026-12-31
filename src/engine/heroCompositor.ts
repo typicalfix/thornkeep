@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   resolvePaintedHero,
   type ArmorTintDef,
+  type HeroGearArmorTints,
   type ResolvedPaintedHero,
 } from '../data/paintedHero';
 import type { CharacterAppearance, CombatStyle, PaintedHeroConfig, PortraitAuraId, PortraitFrameId } from '../types/game';
@@ -531,9 +532,10 @@ export function getCachedHeroComposite(
   appearance: CharacterAppearance,
   fallbackStyle?: CombatStyle,
   gearStyle?: CombatStyle,
+  gearTints?: HeroGearArmorTints,
 ): ComposedHeroUrls | null {
-  const pRes = resolvePaintedHero(appearance, { combatStyle: fallbackStyle, gearStyle, target: 'portrait' });
-  const fRes = resolvePaintedHero(appearance, { combatStyle: fallbackStyle, gearStyle, target: 'fighter' });
+  const pRes = resolvePaintedHero(appearance, { combatStyle: fallbackStyle, gearStyle, gearTints, target: 'portrait' });
+  const fRes = resolvePaintedHero(appearance, { combatStyle: fallbackStyle, gearStyle, gearTints, target: 'fighter' });
   const pCached = COMPOSITE_CACHE.get(pRes.cacheKey);
   const fCached = COMPOSITE_CACHE.get(fRes.cacheKey);
   if (pCached && fCached) {
@@ -546,9 +548,10 @@ export async function composePaintedHero(
   appearance: CharacterAppearance,
   fallbackStyle?: CombatStyle,
   gearStyle?: CombatStyle,
+  gearTints?: HeroGearArmorTints,
 ): Promise<ComposedHeroUrls> {
-  const pRes = resolvePaintedHero(appearance, { combatStyle: fallbackStyle, gearStyle, target: 'portrait' });
-  const fRes = resolvePaintedHero(appearance, { combatStyle: fallbackStyle, gearStyle, target: 'fighter' });
+  const pRes = resolvePaintedHero(appearance, { combatStyle: fallbackStyle, gearStyle, gearTints, target: 'portrait' });
+  const fRes = resolvePaintedHero(appearance, { combatStyle: fallbackStyle, gearStyle, gearTints, target: 'fighter' });
   if (pRes.cacheKey === fRes.cacheKey) {
     return composeSingle(pRes);
   }
@@ -560,9 +563,10 @@ export function useComposedHero(
   appearance: CharacterAppearance,
   fallbackStyle?: CombatStyle,
   gearStyle?: CombatStyle,
+  gearTints?: HeroGearArmorTints,
 ): { portraitSrc: string; fighterSrc: string } {
-  const pRes = resolvePaintedHero(appearance, { combatStyle: fallbackStyle, gearStyle, target: 'portrait' });
-  const fRes = resolvePaintedHero(appearance, { combatStyle: fallbackStyle, gearStyle, target: 'fighter' });
+  const pRes = resolvePaintedHero(appearance, { combatStyle: fallbackStyle, gearStyle, gearTints, target: 'portrait' });
+  const fRes = resolvePaintedHero(appearance, { combatStyle: fallbackStyle, gearStyle, gearTints, target: 'fighter' });
   const customValid =
     appearance.portraitMode === 'custom' &&
     typeof appearance.customPortraitDataUrl === 'string' &&
@@ -572,7 +576,7 @@ export function useComposedHero(
 
   const comboKey = `${pRes.cacheKey}||${fRes.cacheKey}`;
   const [composed, setComposed] = useState<ComposedHeroUrls | null>(() =>
-    getCachedHeroComposite(appearance, fallbackStyle, gearStyle),
+    getCachedHeroComposite(appearance, fallbackStyle, gearStyle, gearTints),
   );
 
   useEffect(() => {
@@ -583,7 +587,7 @@ export function useComposedHero(
       return;
     }
     let cancelled = false;
-    composePaintedHero(appearance, fallbackStyle, gearStyle)
+    composePaintedHero(appearance, fallbackStyle, gearStyle, gearTints)
       .then((urls) => {
         if (!cancelled) setComposed(urls);
       })
@@ -591,7 +595,7 @@ export function useComposedHero(
     return () => {
       cancelled = true;
     };
-  }, [comboKey, appearance.bodyType, appearance.heroPortraitId, fallbackStyle, gearStyle]);
+  }, [comboKey, appearance.bodyType, appearance.heroPortraitId, fallbackStyle, gearStyle, gearTints?.bodyTint, gearTints?.helmTint]);
 
   return {
     portraitSrc: customValid ?? composed?.portraitUrl ?? pRes.head.src,

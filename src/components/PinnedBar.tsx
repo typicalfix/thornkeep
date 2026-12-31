@@ -8,7 +8,7 @@ import { Sprite } from './Sprite';
 const VIEW_META: Partial<Record<ViewId, { label: string; sprite: string }>> = {
   home: { label: 'Overview', sprite: 'app_icon' },
   guide: { label: 'Gameplay Guide', sprite: 'item_rune' },
-  combat: { label: 'Combat Zones', sprite: 'skill_attack' },
+  combat: { label: 'Combat', sprite: 'skill_attack' },
   dungeons: { label: 'Endless Dungeons', sprite: 'skill_slayer' },
   bosses: { label: 'World Bosses', sprite: 'boss_morvane' },
   bank: { label: 'Bank & Gear', sprite: 'sys_chest' },

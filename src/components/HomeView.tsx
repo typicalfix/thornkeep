@@ -21,11 +21,11 @@ import { getGameModeBadge } from '../data/gameModes';
 import { getEquippedTitle, getUnlockedTitles, HERO_TITLES } from '../data/titles';
 import { getQuestProgress, QUESTS } from '../data/realmSystems';
 import { SKILLS } from '../data/skills';
-import { formatNumber } from '../data/xp';
+import { formatDuration, formatNumber } from '../data/xp';
 import { useGameStore } from '../engine/gameStore';
 import { canRebirth } from '../engine/rebirthEngine';
 import type { NonCombatSkillId, ViewId } from '../types/game';
-import { getGearOutfitStyle } from '../data/paintedHero';
+import { getGearOutfitStyle, resolveGearArmorTints } from '../data/paintedHero';
 import { useComposedHero } from '../engine/heroCompositor';
 import { EARLY_GAME_STEPS } from '../data/guideSteps';
 import { Sprite } from './Sprite';
@@ -42,7 +42,7 @@ const QUICK_SKILLS: NonCombatSkillId[] = [
 ];
 
 export const HomeView: React.FC = () => {
-  const { state, setView, setShowCharacterEditor, setShowTitlesModal, stopActivity, harvestAllPlots, startZoneCombat, startWorldBoss, claimContract, collectAllReady, updateSettings } = useGameStore(
+  const { state, setView, setShowCharacterEditor, setShowTitlesModal, stopActivity, harvestAllPlots, startZoneCombat, startWorldBoss, collectAllReady, updateSettings } = useGameStore(
     useShallow((s) => ({
       state: s.state,
       setView: s.setView,
@@ -52,15 +52,16 @@ export const HomeView: React.FC = () => {
       harvestAllPlots: s.harvestAllPlots,
       startZoneCombat: s.startZoneCombat,
       startWorldBoss: s.startWorldBoss,
-      claimContract: s.claimContract,
       collectAllReady: s.collectAllReady,
       updateSettings: s.updateSettings,
     })),
   );
   const hideQuickGuide = Boolean(state.settings.hideOnboardingGuide);
 
-  const gearStyle = getGearOutfitStyle(state.equipmentSets[state.activeEquipmentSet], state.combatStyle, ITEMS);
-  const { portraitSrc: heroPortrait } = useComposedHero(state.characterAppearance, state.combatStyle, gearStyle);
+  const activeLoadout = state.equipmentSets[state.activeEquipmentSet];
+  const gearStyle = getGearOutfitStyle(activeLoadout, state.combatStyle, ITEMS);
+  const gearTints = resolveGearArmorTints(activeLoadout, ITEMS);
+  const { portraitSrc: heroPortrait } = useComposedHero(state.characterAppearance, state.combatStyle, gearStyle, gearTints);
   const guideDoneCount = EARLY_GAME_STEPS.filter((st) => st.done(state)).length;
   const nextGuideStep = EARLY_GAME_STEPS.find((st) => !st.done(state)) ?? null;
 
@@ -76,8 +77,7 @@ export const HomeView: React.FC = () => {
   const claimableChallenges = CHALLENGES.filter(
     (ch) => !(state.claimedChallenges ?? []).includes(ch.id) && (!ch.rebirthReq || state.rebirthCount >= ch.rebirthReq) && getChallengeProgress(state, ch) >= ch.target,
   ).length;
-  const claimableContracts = (state.contracts ?? []).filter((c) => !c.claimed && c.progress >= c.target).length;
-  const collectReadyCount = readyPlots + claimableQuests + claimableChallenges + claimableContracts;
+  const collectReadyCount = readyPlots + claimableQuests + claimableChallenges;
 
   const rebirthReady = canRebirth(state).ready;
   const uniquesFound = UNIQUE_DROP_ITEMS.filter((u) => state.discoveredItems.includes(u.id)).length;
@@ -175,6 +175,14 @@ export const HomeView: React.FC = () => {
               <span className="badge badge-gold tabular">Total Lv {state.metaTotalLevel}</span>
               <span className="badge badge-violet tabular">Combat Lv {state.metaCombatLevel}</span>
               <span className="badge badge-unique tabular">★ Uniques {uniquesFound}/{UNIQUE_DROP_ITEMS.length}</span>
+              <span
+                className="badge tabular"
+                title="Open Time counts only while the game window is open. Total Time includes offline progress across all Rebirths."
+                style={{ cursor: 'help' }}
+              >
+                ⏱ Open {formatDuration(state.activeOpenPlaytimeMs ?? 0)} · Total{' '}
+                {formatDuration(Math.max(state.totalPlaytimeMs ?? 0, state.activeOpenPlaytimeMs ?? 0))}
+              </span>
             </div>
           </div>
         </div>
@@ -439,65 +447,6 @@ export const HomeView: React.FC = () => {
           </div>
         )}
       </div>
-
-      {/* Rotating Instant Contracts */}
-      {state.contracts && state.contracts.length > 0 && (
-        <div className="panel" style={{ padding: '14px 16px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Trophy size={15} color="var(--gold-bright)" />
-              <span style={{ fontWeight: 700, fontSize: 12.5, color: 'var(--gold-bright)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-                Instant Contracts
-              </span>
-              <span className="badge badge-gold tabular" style={{ fontSize: 11 }}>
-                +18% Frenzy Charge
-              </span>
-            </div>
-            <div style={{ display: 'flex', gap: 8, fontSize: 13, color: 'var(--text-dim)', flexWrap: 'wrap' }}>
-              <span>✦ Lucky Finds: <strong className="tabular">{state.luckyFinds ?? 0}</strong></span>
-              <span>💰 Goblins: <strong className="tabular">{state.goblinsSlain ?? 0}</strong></span>
-              <span>🔥 Best Streak: <strong className="tabular">{state.bestKillStreak ?? 0}</strong></span>
-            </div>
-          </div>
-          <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: -4, marginBottom: 10 }}>
-            Complete quick rotating tasks for Gold, Chests, Refinement Stones, and +18% Golden Frenzy charge.
-          </div>
-          <div className="grid-3">
-            {state.contracts.map((ct) => {
-              const ready = ct.progress >= ct.target;
-              const pct = Math.min(100, (ct.progress / Math.max(1, ct.target)) * 100);
-              return (
-                <div key={ct.id} className={`card ${ready ? 'active-card' : ''}`} style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                    <span style={{ fontWeight: 700, fontSize: 13, color: ready ? 'var(--gold-bright)' : 'var(--text-main)' }}>
-                      {ct.title}
-                    </span>
-                    <span className="tabular" style={{ fontSize: 13, color: ready ? '#5ce09d' : 'var(--text-dim)' }}>
-                      {ct.progress}/{ct.target}
-                    </span>
-                  </div>
-                  <div className="bar-track" style={{ height: 6 }}>
-                    <div className="bar-fill" style={{ width: `${pct}%`, background: ready ? '#34c27d' : 'var(--gold)' }} />
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginTop: 2 }}>
-                    <span style={{ fontSize: 13, color: 'var(--text-dim)' }}>
-                      {formatNumber(ct.rewardGold)}g{ct.rewardItemId ? ` + ${ct.rewardItemQty ?? 1}× ${ITEMS[ct.rewardItemId]?.name}` : ''}
-                    </span>
-                    <button
-                      type="button"
-                      className={`btn btn-sm ${ready ? 'btn-emerald' : ''}`}
-                      disabled={!ready}
-                      onClick={() => claimContract(ct.id)}
-                    >
-                      {ready ? 'Claim!' : 'Active'}
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
 
       {/* Main Quick-Jump Hub */}
       <div className="home-grid">

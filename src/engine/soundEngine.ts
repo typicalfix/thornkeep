@@ -6,6 +6,34 @@ import type { MusicPlayMode, MusicTrackId, NotificationSoundPack } from '../type
 
 export type MusicMood = 'explore' | 'combat' | 'boss';
 export type MusicPattern = 'ambient' | 'arpeggio' | 'waltz' | 'ostinato' | 'stealth' | 'march';
+export type SfxKind =
+  | 'tick'
+  | 'levelup'
+  | 'loot'
+  | 'pet'
+  | 'hit'
+  | 'crit'
+  | 'death'
+  | 'heal'
+  | 'chest'
+  | 'rebirth'
+  | 'pinnacle'
+  | 'boss_phase2';
+
+export const SFX_COOLDOWN_MS: Record<SfxKind, number> = {
+  tick: 400,
+  hit: 650,
+  crit: 900,
+  heal: 3000,
+  loot: 4000,
+  levelup: 4000,
+  chest: 4500,
+  pet: 600,
+  pinnacle: 600,
+  rebirth: 600,
+  boss_phase2: 600,
+  death: 600,
+};
 
 export interface MusicTrackDef {
   id: MusicTrackId;
@@ -336,6 +364,11 @@ class SoundEngine {
   private onTrackChange?: (trackId: MusicTrackId) => void;
   private chordIndex = 0;
   private unlocked = false;
+  private lastPlayedAt: Partial<Record<SfxKind, number>> = {};
+
+  resetSfxCooldowns(): void {
+    this.lastPlayedAt = {};
+  }
 
   setTrackChangeListener(cb: ((trackId: MusicTrackId) => void) | undefined): void {
     this.onTrackChange = cb;
@@ -460,7 +493,7 @@ class SoundEngine {
 
   previewNotificationSound(kind: 'levelup' | 'loot' | 'chest' = 'levelup'): void {
     this.unlockAudio();
-    this.play(kind);
+    this.play(kind, { force: true });
   }
 
   unlockAudio(): void {
@@ -810,10 +843,17 @@ class SoundEngine {
     }
   }
 
-  play(kind: 'tick' | 'levelup' | 'loot' | 'pet' | 'hit' | 'crit' | 'death' | 'heal' | 'chest' | 'rebirth' | 'pinnacle' | 'boss_phase2'): void {
-    if (!this.soundEnabled || (this.muteWhenMinimized && this.windowHidden)) return;
+  play(kind: SfxKind, opts?: { force?: boolean; nowMs?: number }): boolean {
+    if (!this.soundEnabled || (this.muteWhenMinimized && this.windowHidden)) return false;
+    const nowMs = opts?.nowMs ?? Date.now();
+    if (!opts?.force) {
+      const cd = SFX_COOLDOWN_MS[kind] ?? 0;
+      const last = this.lastPlayedAt[kind];
+      if (last !== undefined && nowMs - last < cd) return false;
+    }
+    this.lastPlayedAt[kind] = nowMs;
     const ctx = this.ensureGraph();
-    if (!ctx || !this.sfxBus) return;
+    if (!ctx || !this.sfxBus) return false;
     if (ctx.state === 'suspended') {
       void ctx.resume().catch(() => {});
     }
@@ -885,6 +925,7 @@ class SoundEngine {
         this.softTone(ctx, now, 255, 225, 0.048, 'sine', 0.065);
         this.softNoise(ctx, now, 520, 0.025, 0.055);
     }
+    return true;
   }
 
   private voice(

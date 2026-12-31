@@ -22,8 +22,8 @@ export const CHEST_DROP_RATE_DAMPENING = 0.35;
 export const NON_BOSS_CHEST_CAP = 0.16;
 export const SKILLING_CHEST_CAP = 0.035;
 
-export const BASE_OFFLINE_EFFICIENCY = 0.6;
-export const MAX_OFFLINE_EFFICIENCY = 0.85;
+export const BASE_OFFLINE_EFFICIENCY = 0.8;
+export const MAX_OFFLINE_EFFICIENCY = 1.0;
 
 export function getChestDropRateMult(dropRateMult: number): number {
   return 1 + Math.max(0, dropRateMult - 1) * CHEST_DROP_RATE_DAMPENING;
@@ -116,7 +116,7 @@ import {
   getUnlockedEchoSlots,
   REBIRTH_TRIALS_BY_ID,
 } from '../data/rebirthMechanics';
-import { AGILITY_OBSTACLES_BY_ID, getMaxActivePrayers, PRAYERS_BY_ID } from '../data/supportSystems';
+import { getMaxActivePrayers, PRAYERS_BY_ID } from '../data/supportSystems';
 import { SKILLS } from '../data/skills';
 import type {
   ArmorSetId,
@@ -469,11 +469,6 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     }
   }
 
-  // Active Shrine Blessing (Random RNG micro-buff)
-  if (state.activeBlessing && state.activeBlessing.remainingMs > 0) {
-    merge(acc, state.activeBlessing.modifiers, 1);
-  }
-
   // Agility Level Passive Bonuses (scales every single level!)
   const agilLv = Math.max(0, state.skills.agility.level);
   if (agilLv > 0) {
@@ -488,6 +483,9 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
   if (trialRank > 0) {
     acc.evasionPct += Math.min(15, trialRank * 0.5);
     acc.intervalReductionPct += Math.min(5, trialRank * 0.15);
+    acc.damagePct += Math.min(6, Math.round(trialRank * 0.3 * 10) / 10);
+    acc.damageReductionPct += Math.min(4, Math.round(trialRank * 0.2 * 10) / 10);
+    acc.doublingPct += Math.min(6, Math.round(trialRank * 0.3 * 10) / 10);
   }
   if ((state.agilityCombo ?? 0) > 0) {
     acc.evasionPct += Math.min(10, state.agilityCombo);
@@ -523,7 +521,7 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
   if (state.skills.woodcutting.level >= 100) acc.skillIntervalReductionPct.woodcutting = (acc.skillIntervalReductionPct.woodcutting ?? 0) + 10;
   if (state.skills.mining.level >= 100) acc.skillDoublingPct.mining = (acc.skillDoublingPct.mining ?? 0) + 10;
   if (state.skills.fishing.level >= 100) acc.skillDoublingPct.fishing = (acc.skillDoublingPct.fishing ?? 0) + 12;
-  if (state.skills.hunting.level >= 100) acc.petChancePct += 20;
+  if (state.skills.hunting.level >= 100) acc.petChancePct += 12;
   if (state.skills.cultivating.level >= 100) {
     acc.farmYieldPct += 25;
     acc.farmSpeedPct += 20;
@@ -557,13 +555,6 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     acc.globalXpPct += state.bonfireBonusPct;
   }
 
-  // 6. Agility Course Obstacles (O(1) lookup)
-  for (const obsId of state.agilityCourse) {
-    if (!obsId) continue;
-    const obs = AGILITY_OBSTACLES_BY_ID[obsId];
-    if (obs && state.skills.agility.level >= obs.levelReq) merge(acc, obs.modifiers, 1);
-  }
-
   // 7. Factions (Sworn House + All House Rank Passives + Long-Term Rank Milestones)
   for (const [fid, def] of Object.entries(FACTIONS)) {
     const rep = state.factionRep[fid as keyof typeof FACTIONS] ?? 0;
@@ -581,7 +572,7 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
   const bcLv = Math.max(1, state.skills.beastcraft?.level ?? 1);
   const bcScaled = bcLv >= 100 ? 100 : bcLv - 1;
   if (bcScaled > 0) {
-    acc.petChancePct += bcScaled * 0.35;       // up to +35% Pet Find at Lv 100
+    acc.petChancePct += bcScaled * 0.21;       // up to +21% Pet Find at Lv 100
     acc.eggHatchSpeedPct += bcScaled * 0.4;    // up to +40% Egg Hatch Speed at Lv 100
     acc.petBondXpPct += bcScaled * 0.3;        // up to +30% Pet Bond XP at Lv 100
   }
@@ -790,10 +781,10 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
   const rawHp = 100 + (state.skills.hitpoints.level - 1) * 8 + maxHpItem + acc.maxHpFlat;
   const maxHp = Math.max(50, Math.floor(rawHp * (1 + Math.min(85 + bossMaxHpBonusPct, acc.maxHpPct + bossMaxHpBonusPct) / 100)));
   const maxPrayer = (50 + state.skills.prayer.level * 5 + prayerBonus) * 3;
-  const autoEatTier = state.qolUpgrades.qol_autoeat ?? 0;
-  const autoEatThresholdPct = autoEatTier === 0 ? 0 : autoEatTier === 1 ? 0.25 : autoEatTier === 2 ? 0.35 : 0.45;
+  const autoEatTier = 1 + (state.qolUpgrades.qol_autoeat ?? 0);
+  const autoEatThresholdPct = autoEatTier === 1 ? 0.2 : autoEatTier === 2 ? 0.3 : autoEatTier === 3 ? 0.4 : 0.5;
   const maxOfflineHours = 24 + (state.qolUpgrades.qol_offline_cap ?? 0) * 24;
-  const offlineEfficiency = Math.min(MAX_OFFLINE_EFFICIENCY, BASE_OFFLINE_EFFICIENCY + (state.qolUpgrades.qol_offline_eff ?? 0) * 0.05);
+  const offlineEfficiency = Math.min(MAX_OFFLINE_EFFICIENCY, BASE_OFFLINE_EFFICIENCY + (state.qolUpgrades.qol_offline_eff ?? 0) * 0.04);
   const combatSurgeGainMult =
     (1 + (state.huntingUpgrades.hunt_overdrive ?? 0) * 0.12) *
     (1 + (state.slayerUpgrades.slayerSurgeCharge ?? 0) * 0.2) *
@@ -1148,15 +1139,18 @@ export function computeStatBreakdown(state: GameState, nowMs = Date.now()): Stat
     rTemp.damagePct += 30;
   }
   if (state.bonfireRemainingMs > 0) rTemp.globalXpPct += state.bonfireBonusPct;
-  if (state.activeBlessing && state.activeBlessing.remainingMs > 0) addBundleToRow(rTemp, state.activeBlessing.modifiers, 1);
   const { event: worldEvent } = getActiveWorldEvent(nowMs, state.worldEventSeedOffset, state.attunedWorldEventId, state.rebirthCount);
   addBundleToRow(rTemp, worldEvent.modifiers, 1);
   const agilLv = Math.max(0, state.skills.agility.level);
   rTemp.intervalReductionPct += agilLv * 0.1;
   rTemp.attackSpeedPct += agilLv * 0.12;
   rTemp.goldPct += agilLv * 0.2;
-  for (const obsId of state.agilityCourse) {
-    if (obsId && AGILITY_OBSTACLES_BY_ID[obsId]) addBundleToRow(rTemp, AGILITY_OBSTACLES_BY_ID[obsId].modifiers, 1);
+  const trialRankBd = Math.floor((state.agilityTrialsCompleted ?? 0) / 5);
+  if (trialRankBd > 0) {
+    rTemp.intervalReductionPct += Math.min(5, trialRankBd * 0.15);
+    rTemp.damagePct += Math.min(6, Math.round(trialRankBd * 0.3 * 10) / 10);
+    rTemp.damageReductionPct += Math.min(4, Math.round(trialRankBd * 0.2 * 10) / 10);
+    rTemp.doublingPct += Math.min(6, Math.round(trialRankBd * 0.3 * 10) / 10);
   }
   if (state.prayerPoints > 0) {
     const maxPrayers = getMaxActivePrayers(state);

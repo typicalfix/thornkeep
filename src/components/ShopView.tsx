@@ -140,6 +140,17 @@ export const ShopView: React.FC = () => {
   const totalHiddenMaxed = qolProcessed.hiddenMaxedCount + huntingProcessed.hiddenMaxedCount;
 
   const threads = state.artisanThreads ?? 0;
+  const showTrophies =
+    state.huntingTrophies > 0 ||
+    Object.keys(state.huntingUpgrades ?? {}).length > 0 ||
+    (state.skills.hunting?.level ?? 1) >= 5 ||
+    state.rebirthCount > 0 ||
+    Boolean(state.settings?.showAllLockedContent);
+  const showThreads =
+    threads > 0 ||
+    (state.skills.salvaging?.level ?? 1) >= 5 ||
+    state.rebirthCount > 0 ||
+    Boolean(state.settings?.showAllLockedContent);
   const isIronman = state.gameMode === 'ironman';
   const skillingSorted = [...SKILLING_PIECE_IDS, 'sk_sovereign_scepter'].sort((a, b) => {
     const aFound = state.discoveredItems.includes(a) ? 1 : 0;
@@ -162,8 +173,22 @@ export const ShopView: React.FC = () => {
             </p>
             <div style={{ display: 'flex', gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
               <span className="badge badge-gold tabular">Gold: {formatNumber(state.gold)}</span>
-              <span className="badge badge-violet tabular">Hunting Trophies: {formatNumber(state.huntingTrophies)}</span>
-              <span className="badge badge-safe tabular">Artisan Threads: {formatNumber(threads)}</span>
+              {showTrophies && (
+                <span
+                  className="badge badge-violet tabular"
+                  title="Earned from Hunting & Beastcraft Expeditions — spent in Hunting Store (Rebirth-safe)."
+                >
+                  Hunting Trophies: {formatNumber(state.huntingTrophies)}
+                </span>
+              )}
+              {showThreads && (
+                <span
+                  className="badge badge-safe tabular"
+                  title="Earned from Salvaging spare gear & Tavern Bounties — spent in Treasury & Threads."
+                >
+                  Artisan Threads: {formatNumber(threads)}
+                </span>
+              )}
               <span className={`badge ${win.isOpen ? 'badge-safe' : ''}`}>
                 <Clock size={11} />{' '}
                 {win.isOpen
@@ -340,7 +365,7 @@ export const ShopView: React.FC = () => {
                     const maxed = cur >= u.maxLevel || unlockedViaBounty;
                     const cost = upgradeCost(u, cur);
                     const statusPill = (() => {
-                      if (u.id === 'qol_autoeat' && cur > 0) return { label: state.autoEatEnabled ? 'ACTIVE: ON' : 'PAUSED: OFF', on: state.autoEatEnabled };
+                      if (u.id === 'qol_autoeat') return { label: state.autoEatEnabled ? `ACTIVE: ON (T${1 + cur})` : 'PAUSED: OFF', on: state.autoEatEnabled };
                       if (u.id === 'qol_auto_loot' && cur > 0) return { label: `ROUTE: ${state.lootRouteMode.toUpperCase()}`, on: state.lootRouteMode !== 'loot_box' };
                       if (u.id === 'qol_auto_open_chests' && cur > 0) return { label: state.autoOpenChestsEnabled ? 'ACTIVE: ON' : 'PAUSED: OFF', on: state.autoOpenChestsEnabled };
                       if (u.id === 'qol_auto_bury' && cur > 0) return { label: state.autoBuryBonesEnabled ? 'ACTIVE: ON' : 'PAUSED: OFF', on: state.autoBuryBonesEnabled };

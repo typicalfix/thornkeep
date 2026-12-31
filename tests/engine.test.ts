@@ -29,7 +29,7 @@ import {
   isFeatureUnlocked,
 } from '../src/data/progressionUnlocks';
 import { AGILITY_TRIALS } from '../src/data/agilityTrials';
-import { AGILITY_OBSTACLES, applyBlessingPresetToState, getBossContractSealRange, getSlayerRerollCost } from '../src/data/supportSystems';
+import { applyBlessingPresetToState, getBossContractSealRange, getSlayerRerollCost } from '../src/data/supportSystems';
 import { ACTION_PROGRESSION_REPORTS, ACTIONS, ACTIONS_BY_ID, findSourceSkillForItem, getActionsForSkill } from '../src/data/actions';
 import {
   getMetaProgressionXpBonus,
@@ -61,7 +61,7 @@ import {
   recordTavernProgress,
 } from '../src/data/tavernSystems';
 import { EARLY_GAME_STEPS } from '../src/data/guideSteps';
-import { canAwakenPet, EGG_PITY_THRESHOLD, MYSTERY_EGGS, rollEggHatch } from '../src/data/petSystems';
+import { canAwakenPet, MYSTERY_EGGS, rollEggHatch } from '../src/data/petSystems';
 import { GAME_MODES, getGameModeBadge } from '../src/data/gameModes';
 import { detectNewTitleUnlocks, getEquippedTitle, getUnlockedTitleMilestones, getUnlockedTitles, getVisibleHeroTitles, HERO_TITLES, PUBLIC_HERO_TITLES, TITLE_COLLECTION_MILESTONES } from '../src/data/titles';
 import { autoEquipBestTools, getEffectivePetChance, getFarmingPetBaseChance, harvestPlotInternal, rollPetDrop, tickIncubatorSlots } from '../src/engine/skillEngine';
@@ -75,6 +75,7 @@ import {
   PAINTED_HEADS,
   PAINTED_HERO_PRESETS,
   randomizePaintedHero,
+  resolveGearArmorTints,
   resolvePaintedHero,
 } from '../src/data/paintedHero';
 import { getArtisanThreadCost, getChestLuckyTriggerChance, getMonsterLuckyTriggerChance, LUCKY_DROP_TABLE, LUCKY_RELIC_IDS, rollLuckyDropTable, SKILLING_PIECE_IDS, SOVEREIGN_SCEPTER_THREAD_COST } from '../src/data/luckyDropTable';
@@ -86,7 +87,6 @@ import { RIGHT_FACING_ENEMY_SPRITES, shouldFlipEnemySprite, SPRITE_PATHS } from 
 import { getBankTabIcon, getOrderedBankTabItemIds, itemMatchesBankRule, RECOMMENDED_BANK_SETUP, resolveItemBankTabId } from '../src/data/bankTabRules';
 import { sortRecordByMode } from '../src/data/itemSort';
 import { buildItemModifierBadges, buildItemStatBadges, buildItemTooltipLines } from '../src/data/itemTooltip';
-import { rollContract } from '../src/data/contracts';
 import { generateFactionOrder } from '../src/data/realmSystems';
 import { rollRandomEvent } from '../src/data/randomEvents';
 import * as creditsModule from '../src/data/credits';
@@ -133,7 +133,7 @@ import {
   triggerCombatSpecial,
 } from '../src/engine/combatEngine';
 import { CHALLENGES, EMBER_ECHOES, EMBER_ECHOES_BY_ID, getChallengeProgress, getMaxRefinementForRebirth, getRebirthHeadstartLevel, getRefinementCost, getUnlockedEchoSlots, REBIRTH_TRIALS } from '../src/data/rebirthMechanics';
-import { autoEquipMatchingPet, autoSwitchMatchingFaction, useGameStore } from '../src/engine/gameStore';
+import { autoEquipMatchingPet, autoSwitchMatchingFaction, filterTickSounds, isRoutineToastNotification, useGameStore } from '../src/engine/gameStore';
 import {
   ACTION_MIN_INTERVAL_MS,
   ARTISAN_DOUBLING_CAP,
@@ -160,7 +160,7 @@ import {
 } from '../src/engine/modifiers';
 import { resolveQuestDestination } from '../src/components/QuestsCodexView';
 import { simulateOfflineProgress } from '../src/engine/offlineEngine';
-import { soundEngine, MUSIC_TRACKS, NOTIFICATION_SOUND_PACKS } from '../src/engine/soundEngine';
+import { soundEngine, MUSIC_TRACKS, NOTIFICATION_SOUND_PACKS, SFX_COOLDOWN_MS } from '../src/engine/soundEngine';
 import { collectAllReadyInState } from '../src/engine/storeHelpers';
 import { calculateRebirthShards, canRebirth, countOwnedEternalItems, executeRebirth } from '../src/engine/rebirthEngine';
 import {
@@ -353,8 +353,8 @@ describe('Skilling, Agility & Parallel Cultivating', () => {
   it('balances pet drop rates across skill, farming, zone, and boss pets', () => {
     const nonBoss = PETS.filter((p) => p.sourceType !== 'boss');
     for (const p of nonBoss) {
-      if (p.id === 'pet_frost_owl') expect(p.dropChance).toBeCloseTo(0.012, 5);
-      else expect(p.dropChance).toBeLessThan(0.004);
+      if (p.id === 'pet_frost_owl') expect(p.dropChance).toBeCloseTo(0.0072, 5);
+      else expect(p.dropChance).toBeLessThan(0.0025);
     }
   });
 
@@ -1066,7 +1066,7 @@ describe('Rebirth Retention, Offline Simulation & Save Serialization', () => {
     state.equipmentSets[0].amulet = 'amulet_chrono_locket';
     state.equipmentSets[0].cape = 'cape_hunter_trophy';
     const accMods = computeModifiers(state);
-    expect(accMods.petChanceMult).toBeGreaterThan(1.15);
+    expect(accMods.petChanceMult).toBeGreaterThanOrEqual(1.1);
     expect(accMods.masterworkChance('smithing')).toBeGreaterThanOrEqual(0.1);
     expect(accMods.attackIntervalMs).toBeLessThan(computeModifiers(createInitialState(1)).attackIntervalMs);
 
@@ -1678,15 +1678,10 @@ describe('Rebirth Retention, Offline Simulation & Save Serialization', () => {
     tickCombat(dev, 3000, computeModifiers(dev), createEmptyTickEvents(), fixedRng(0.2));
     expect(dev.skills.slayer.xp).toBeGreaterThan(0);
 
-    // Cultivating farmXp boost, Contract nonlinear scaling, and Rebirth Collection Log shard bonus
+    // Cultivating farmXp boost and Rebirth Collection Log shard bonus
     expect(ITEMS.seed_turnip.farmXp).toBeGreaterThanOrEqual(160);
     expect(ITEMS.seed_spirit.farmXp).toBeGreaterThanOrEqual(4000);
     expect(GLOBAL_XP_PACE).toBeLessThan(0.6);
-
-    const lowCt = rollContract({ ...createInitialState(1), metaTotalLevel: 21 });
-    const hiCt = rollContract({ ...createInitialState(1), metaTotalLevel: 1000 });
-    expect(hiCt.rewardGold).toBeGreaterThan(lowCt.rewardGold * 5);
-    expect(hiCt.rewardSurge).toBe(25);
 
     const rbBase = createInitialState(1, 'ShardsA');
     rbBase.claimedQuests = Array.from({ length: 30 }, (_, i) => `q_${i}`);
@@ -2456,9 +2451,9 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     expect(affix20!.name.length).toBeGreaterThan(0);
   });
 
-  it('keeps APP_VERSION in sync with package.json (2.11.0-beta)', () => {
+  it('keeps APP_VERSION in sync with package.json (2.12.0-beta)', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8')) as { version: string };
-    expect(APP_VERSION).toBe('2.11.0-beta');
+    expect(APP_VERSION).toBe('2.12.0-beta');
     expect(pkg.version).toBe(APP_VERSION);
   });
 
@@ -2682,8 +2677,8 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     expect(useGameStore.getState().state.bank.mat_refine_stone).toBe(15);
 
     // Progressive World Boss HP buffs verified
-    expect(MONSTERS.boss_kaelith.maxHp).toBe(3600);
-    expect(MONSTERS.boss_thalor.maxHp).toBe(206800);
+    expect(MONSTERS.boss_kaelith.maxHp).toBe(4140);
+    expect(MONSTERS.boss_thalor.maxHp).toBe(237820);
   });
 
   it('implements R1–R20 milestones and all 5 tiered Rebirth mechanics (Auto-Tool, Overforge, 2nd Pet, Attunement, Infusion & Headstart)', () => {
@@ -3212,16 +3207,15 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
       1,
     );
 
-    // 2. collectAllReadyInState harvests ready plots & claims ready contracts/quests/challenges
+    // 2. collectAllReadyInState harvests ready plots & claims ready quests/challenges
     const crSt = createInitialState(1);
     crSt.cultivatingPlots[0].unlocked = true;
     crSt.cultivatingPlots[0].seedId = 'seed_turnip';
     crSt.cultivatingPlots[0].ready = true;
-    crSt.contracts = [{ id: 'ct_test_1', kind: 'mine', title: 'Test Contract', target: 5, progress: 5, rewardGold: 500, claimed: false }];
     crSt.bestKillStreak = 30; // completes ch_streak_25
     const crRes = collectAllReadyInState(crSt, computeModifiers(crSt), createEmptyTickEvents(), fixedRng(0.5));
     expect(crRes.plots).toBe(1);
-    expect(crRes.contracts).toBe(1);
+    expect(crRes.contracts).toBe(0);
     expect(crRes.challenges).toBeGreaterThanOrEqual(1);
 
     // 3. TTK & Player DPS in calculateCombatSafety
@@ -3651,8 +3645,9 @@ describe('Monster-Style Painted Hero System & Custom Upload', () => {
     const r2 = getRareVariantOdds(os);
     expect(r2.eternalUnlocked).toBe(true);
     expect(r2.monster.eternalPct).toBeGreaterThan(0);
-    expect(r2.pityThreshold).toBe(65);
-    expect(r2.pityCount).toBe(12);
+    expect(r2.pityThreshold).toBe(0);
+    expect(r2.pityCount).toBe(0);
+    expect(r2.catalystBonusPct).toBeCloseTo(1.0, 4);
     os.frenzyRemainingMs = 30_000;
     const r2Frenzy = getRareVariantOdds(os);
     expect(r2Frenzy.frenzyMult).toBe(1.45);
@@ -4578,8 +4573,6 @@ describe('Audit Wave 1-3 Regression Suite', () => {
 
     richSt.lastSaleUndo = { itemId: 'iron_sword', qty: 1, gold: 100, source: 'bank', expiresAt: Date.now() + 60_000 };
     richSt.activePrayers = ['p_strength'];
-    richSt.activeBlessing = { id: 'power', name: 'Power', label: '+10% DMG', remainingMs: 60_000, durationMs: 60_000, modifiers: { damagePct: 10 } };
-    richSt.agilityCourse = ['ag_1_a', null];
     richSt.cultivatingPlots[0] = { ...richSt.cultivatingPlots[0], unlocked: true, seedId: 'seed_turnip', plantedAt: 1, growTimeMs: 1000 };
     richSt.slayerUpgrades.sl_bounty_helm = 1;
     richSt.slayerUpgrades.sl_bounty_helm_imbued = 1;
@@ -4596,7 +4589,7 @@ describe('Audit Wave 1-3 Regression Suite', () => {
     expect(richSt.lastSaleUndo).toBeNull();
     expect(richSt.activePrayers).toHaveLength(0);
     expect(richSt.activeBlessing).toBeNull();
-    expect(richSt.agilityCourse.every((slot) => slot === null)).toBe(true);
+    expect(richSt.agilityCourse ?? []).toHaveLength(0);
     expect(richSt.cultivatingPlots[0].unlocked).toBe(true);
     expect(richSt.cultivatingPlots[0].seedId).toBeNull();
     for (const k of ['sl_bounty_helm', 'sl_bounty_helm_imbued', 'sl_bounty_cloak', 'sl_bounty_signet', 'sl_ward_shield', 'sl_miasma_amulet']) {
@@ -4736,12 +4729,10 @@ describe('Audit Wave 1-3 Regression Suite', () => {
     idleSt.bonfireRemainingMs = 300_000;
     idleSt.bonfireBonusPct = 5;
     idleSt.frenzyRemainingMs = 30_000;
-    idleSt.activeBlessing = { id: 'xp', name: 'XP Blessing', label: '+25% XP', remainingMs: 120_000, durationMs: 120_000, modifiers: { globalXpPct: 25 } };
     idleSt.phoenixWardCooldownMs = 120_000;
     simulateOfflineProgress(idleSt, 60_000, 100_000);
     expect(idleSt.bonfireRemainingMs).toBeCloseTo(240_000, -2);
     expect(idleSt.frenzyRemainingMs).toBe(0);
-    expect(idleSt.activeBlessing?.remainingMs ?? 0).toBeCloseTo(60_000, -2);
     expect(idleSt.phoenixWardCooldownMs).toBeCloseTo(60_000, -2);
 
     // 1h online vs offline wc_oak within 0.75x - 1.30x
@@ -4755,8 +4746,8 @@ describe('Audit Wave 1-3 Regression Suite', () => {
     }
     simulateOfflineProgress(offSt, 3_600_000, 3_600_000);
     const ratio = offSt.skills.woodcutting.xp / Math.max(1, onSt.skills.woodcutting.xp);
-    expect(ratio).toBeGreaterThanOrEqual(0.48);
-    expect(ratio).toBeLessThanOrEqual(0.75);
+    expect(ratio).toBeGreaterThanOrEqual(0.68);
+    expect(ratio).toBeLessThanOrEqual(0.92);
 
     // 24h offline auto-farming completes >500 harvests
     const farmSt = createInitialState(1, 'OffFarm');
@@ -4853,20 +4844,20 @@ describe('Audit Wave 1-3 Regression Suite', () => {
     expect(ITEMS.pinnacle_worldeater_greataxe.stats!.strengthBonus!).toBeGreaterThan(ITEMS.doomblade_sword.stats!.strengthBonus!);
   });
 
-  it('fixes Frost Owl farming harvest roll, scales by crop time, buffs pet rates, and applies soft pity', () => {
-    // Base chance scaling for Farming pet
-    expect(getFarmingPetBaseChance(45_000)).toBeCloseTo(0.012, 5);
-    expect(getFarmingPetBaseChance(600_000)).toBeCloseTo(0.06, 5);
-    expect(getFarmingPetBaseChance(1_200_000)).toBeCloseTo(0.06, 5);
-    expect(getFarmingPetBaseChance(322_500)).toBeCloseTo(0.036, 3);
+  it('fixes Frost Owl farming harvest roll, scales by crop time, trims pet rates 40%, and removes dry-streak pity', () => {
+    // Base chance scaling for Farming pet (-40%)
+    expect(getFarmingPetBaseChance(45_000)).toBeCloseTo(0.0072, 5);
+    expect(getFarmingPetBaseChance(600_000)).toBeCloseTo(0.036, 5);
+    expect(getFarmingPetBaseChance(1_200_000)).toBeCloseTo(0.036, 5);
+    expect(getFarmingPetBaseChance(322_500)).toBeCloseTo(0.0216, 4);
 
-    // Buffed base rates verified
-    expect(PETS.find((p) => p.id === 'pet_moss_stag')!.dropChance).toBeCloseTo(0.002, 5);
-    expect(PETS.find((p) => p.id === 'pet_ember_fox')!.dropChance).toBeCloseTo(0.00225, 5);
-    expect(PETS.find((p) => p.id === 'pet_bone_pup')!.dropChance).toBeCloseTo(0.0031, 5);
-    expect(PETS.find((p) => p.id === 'pet_frost_owl')!.dropChance).toBeCloseTo(0.012, 5);
+    // Trimmed base rates verified (-40%)
+    expect(PETS.find((p) => p.id === 'pet_moss_stag')!.dropChance).toBeCloseTo(0.0012, 5);
+    expect(PETS.find((p) => p.id === 'pet_ember_fox')!.dropChance).toBeCloseTo(0.00135, 5);
+    expect(PETS.find((p) => p.id === 'pet_bone_pup')!.dropChance).toBeCloseTo(0.00186, 5);
+    expect(PETS.find((p) => p.id === 'pet_frost_owl')!.dropChance).toBeCloseTo(0.0072, 5);
 
-    // harvestPlotInternal actually rolls Frost Owl & clears dry count on success
+    // harvestPlotInternal actually rolls Frost Owl with zero pity dry counts
     const st = createInitialState(1);
     const plot = st.cultivatingPlots[0];
     plot.unlocked = true;
@@ -4877,17 +4868,16 @@ describe('Audit Wave 1-3 Regression Suite', () => {
     const ok = harvestPlotInternal(st, plot, computeModifiers(st, 0), ev, fixedRng(0.001), false);
     expect(ok).toBe(true);
     expect(st.ownedPets).toContain('pet_frost_owl');
-    expect(st.petDryCounts?.pet_frost_owl).toBeUndefined();
 
-    // Soft bad-luck protection increments dry count on miss and boosts chance past 50% of expected
+    // Dry-streak pity completely removed
     const missSt = createInitialState(1);
     const missEv = createEmptyTickEvents();
     rollPetDrop(missSt, 'skill', computeModifiers(missSt, 0), missEv, fixedRng(0.999), { skillId: 'mining' });
-    expect(missSt.petDryCounts?.pet_iron_golemling).toBe(1);
+    expect(missSt.petDryCounts?.pet_iron_golemling ?? 0).toBe(0);
     const baseEff = getEffectivePetChance(0.01, 1, 0);
-    const pityEff = getEffectivePetChance(0.01, 1, 100);
-    expect(pityEff.pityMult).toBeGreaterThan(baseEff.pityMult);
-    expect(pityEff.finalChance).toBeGreaterThan(baseEff.finalChance);
+    const dryEff = getEffectivePetChance(0.01, 1, 500);
+    expect(dryEff.pityMult).toBe(1);
+    expect(dryEff.finalChance).toBeCloseTo(baseEff.finalChance, 6);
   });
 
   it('supports Turbo multipliers, Hardcore Fallen death rule, and Ironman shop locks', () => {
@@ -5031,16 +5021,16 @@ describe('Audit Wave 1-3 Regression Suite', () => {
   });
 
   it('tightens boss pet rates & pity cap, strips legacy log pin, and handles empty-slot cancel cleanly', async () => {
-    // All boss pets are rarer (<=2.5%, Pinnacle 1.0%, Mini Phoenix 1.5%)
-    expect(PETS.find((p) => p.id === 'pet_mini_phoenix')!.dropChance).toBe(0.015);
-    expect(PETS.find((p) => p.id === 'pet_kaelith')!.dropChance).toBe(0.025);
-    expect(PETS.find((p) => p.id === 'pet_malakor')!.dropChance).toBe(0.01);
-    expect(PETS.find((p) => p.id === 'pet_nyxara')!.dropChance).toBe(0.01);
-    expect(PETS.find((p) => p.id === 'pet_aurelion')!.dropChance).toBe(0.01);
+    // All boss pets trimmed 40% (<=1.5%, Pinnacle 0.6%, Mini Phoenix 0.9%)
+    expect(PETS.find((p) => p.id === 'pet_mini_phoenix')!.dropChance).toBeCloseTo(0.009, 5);
+    expect(PETS.find((p) => p.id === 'pet_kaelith')!.dropChance).toBeCloseTo(0.015, 5);
+    expect(PETS.find((p) => p.id === 'pet_malakor')!.dropChance).toBeCloseTo(0.006, 5);
+    expect(PETS.find((p) => p.id === 'pet_nyxara')!.dropChance).toBeCloseTo(0.006, 5);
+    expect(PETS.find((p) => p.id === 'pet_aurelion')!.dropChance).toBeCloseTo(0.006, 5);
 
-    // Boss pet soft pity caps at 2.5x while non-boss pets can ramp up to 3.5x
-    expect(getEffectivePetChance(0.01, 1, 1000, true).pityMult).toBeCloseTo(2.5, 5);
-    expect(getEffectivePetChance(0.01, 1, 1000, false).pityMult).toBeCloseTo(3.5, 5);
+    // Pity multiplier removed (always 1.0)
+    expect(getEffectivePetChance(0.01, 1, 1000, true).pityMult).toBe(1);
+    expect(getEffectivePetChance(0.01, 1, 1000, false).pityMult).toBe(1);
 
     // Legacy pinnedViews referencing removed left-sidebar 'log' gets stripped cleanly on hydrate
     const legacy = JSON.parse(JSON.stringify(createInitialState(1, 'PinHero', 'standard'))) as Record<string, unknown>;
@@ -5149,7 +5139,7 @@ describe('Audit Wave 1-3 Regression Suite', () => {
       expect(fs.existsSync(abs)).toBe(true);
     }
 
-    expect(PETS).toHaveLength(50);
+    expect(PETS).toHaveLength(55);
     expect(PETS.filter((p) => p.sourceType === 'egg')).toHaveLength(18);
 
     const st = createInitialState(1, 'HatchHero', 'standard');
@@ -5493,16 +5483,21 @@ describe('Audit Wave 1-3 Regression Suite', () => {
       expect(fs.existsSync(abs)).toBe(true);
     }
 
-    // 2. Egg Pity guarantees an unowned pet at streak >= EGG_PITY_THRESHOLD & hatch speed scales
+    // 2. Egg dupe pity removed: high dupe streak never guarantees unowned (pure 80% unowned bias / 20% full pool)
     const vEgg = MYSTERY_EGGS.find((e) => e.id === 'egg_verdant')!;
     const pityState = createInitialState(1, 'PityHero', 'standard');
     pityState.ownedPets = [vEgg.exclusivePetIds[0]];
-    pityState.eggDupeStreak = { egg_verdant: EGG_PITY_THRESHOLD };
-    const guaranteed = rollEggHatch(pityState, vEgg, PETS, fixedRng(0.99));
-    expect(guaranteed.isDuplicate).toBe(false);
-    expect(guaranteed.pityTriggered).toBe(true);
-    expect(guaranteed.petId).toBeTruthy();
-    expect(pityState.ownedPets).not.toContain(guaranteed.petId);
+    pityState.eggDupeStreak = { egg_verdant: 10 };
+    const unownedRoll = rollEggHatch(pityState, vEgg, PETS, fixedRng(0.1));
+    expect(unownedRoll.pityTriggered).toBe(false);
+    expect(unownedRoll.petId).toBeTruthy();
+    let dupeRollIdx = 0;
+    const dupeRoll = rollEggHatch(pityState, vEgg, PETS, () => {
+      // 1st call >= 0.8 (hits 20% full pool), 2nd call 0.0 (picks index 0, already owned)
+      return (dupeRollIdx++ === 0) ? 0.99 : 0.0;
+    });
+    expect(dupeRoll.isDuplicate).toBe(true);
+    expect(dupeRoll.pityTriggered).toBe(false);
 
     const speedState = createInitialState(1, 'SpeedHatch', 'standard');
     speedState.ownedPets = ['pet_chrono_owlet'];
@@ -6160,9 +6155,6 @@ describe('Audit Wave 1-3 Regression Suite', () => {
       expect(t.levelReq).toBeGreaterThanOrEqual(1);
       expect(t.levelReq).toBeLessThanOrEqual(100);
     }
-    for (const o of AGILITY_OBSTACLES) {
-      expect(o.levelReq === 1 || o.levelReq % 5 === 0, `${o.id} has Lv ${o.levelReq}`).toBe(true);
-    }
     for (const p of PRAYERS) {
       expect(p.levelReq === 1 || p.levelReq % 5 === 0, `${p.id} has Lv ${p.levelReq}`).toBe(true);
     }
@@ -6418,7 +6410,7 @@ describe('Audit Wave 1-3 Regression Suite', () => {
       }
       // Once all 6 exclusive pets are owned, rolls always yield duplicate bonus (never wild pets)
       stEgg.ownedPets = [...eggDef.exclusivePetIds];
-      stEgg.eggDupeStreak = { [eggDef.id]: EGG_PITY_THRESHOLD + 5 };
+      stEgg.eggDupeStreak = { [eggDef.id]: 10 };
       const dupeRes = rollEggHatch(stEgg, eggDef, PETS, fixedRng(0.1));
       expect(dupeRes.isDuplicate).toBe(true);
       expect(dupeRes.petId).toBeNull();
@@ -6561,12 +6553,12 @@ describe('Audit Wave 1-3 Regression Suite', () => {
     }
 
     // 3. Offline efficiency 60% base -> 85% max with Astral Hourglass; Farming & Eggs stay 100% real-time
-    expect(BASE_OFFLINE_EFFICIENCY).toBe(0.6);
-    expect(MAX_OFFLINE_EFFICIENCY).toBe(0.85);
+    expect(BASE_OFFLINE_EFFICIENCY).toBe(0.8);
+    expect(MAX_OFFLINE_EFFICIENCY).toBe(1.0);
     const offBase = createInitialState(1, 'OffBase', 'standard');
-    expect(computeModifiers(offBase).offlineEfficiency).toBeCloseTo(0.6, 5);
+    expect(computeModifiers(offBase).offlineEfficiency).toBeCloseTo(0.8, 5);
     offBase.qolUpgrades.qol_offline_eff = 5;
-    expect(computeModifiers(offBase).offlineEfficiency).toBeCloseTo(0.85, 5);
+    expect(computeModifiers(offBase).offlineEfficiency).toBeCloseTo(1.0, 5);
 
     const farmReal = createInitialState(1, 'FarmReal', 'standard');
     farmReal.incubatorSlots = [
@@ -6576,8 +6568,9 @@ describe('Audit Wave 1-3 Regression Suite', () => {
     ];
     farmReal.activeTask = { skillId: 'woodcutting', actionId: 'wc_oak', progressMs: 0, startedAt: 0, xpGainedSession: 0, itemsGainedSession: 0 };
     const rep = simulateOfflineProgress(farmReal, 600_000, 1_000_000);
-    expect(rep?.offlineEfficiency).toBeCloseTo(0.6, 5);
-    expect(rep?.effectiveActionMs).toBe(360_000);
+    expect(computeModifiers(farmReal).offlineEfficiency).toBeCloseTo(0.8, 5);
+    expect(rep?.offlineEfficiency).toBeCloseTo(0.8, 5);
+    expect(rep?.effectiveActionMs).toBe(480_000);
     // Egg hatches at 100% real-time (600s elapsed even though skilling ran at 60% = 360s!)
     expect(farmReal.incubatorSlots[0].ready).toBe(true);
 
@@ -6775,7 +6768,7 @@ describe('Audit Wave 1-3 Regression Suite', () => {
     // 3. Zero passive drift on Lv 1 saves; full scaling at Lv 100
     expect(getBeastcraftPassiveBonus(1).petChancePct).toBe(0);
     expect(getBeastcraftPassiveBonus(1).eggHatchSpeedPct).toBe(0);
-    expect(getBeastcraftPassiveBonus(100).petChancePct).toBe(35);
+    expect(getBeastcraftPassiveBonus(100).petChancePct).toBe(21);
     expect(getBeastcraftPassiveBonus(100).eggHatchSpeedPct).toBe(40);
     expect(getBeastcraftPassiveBonus(100).masterActiveMult).toBe(1.25);
     const bcPwrPet = PETS.find((p) => p.id === 'pet_thorn_griffin')!;
@@ -6997,23 +6990,570 @@ describe('Audit Wave 1-3 Regression Suite', () => {
     tickBeastExpeditions(sanct, 500_000, computeModifiers(sanct), createEmptyTickEvents(), () => 0.5);
     expect(sanct.beastExpeditions[0].elapsedMs).toBe(500_000);
 
-    // 10. 'Tame' contracts & Beast Census House Orders only appear once Beastcraft is unlocked
+    // 10. Beast Census House Orders only appear once Beastcraft is unlocked
     const lockC = createInitialState(1, 'LockContracts', 'standard');
-    for (let i = 0; i < 120; i++) expect(rollContract(lockC).kind).not.toBe('tame');
     let lockedOrders = 0;
     for (let i = 0; i < 120; i++) {
       if (generateFactionOrder(lockC, 'thorne', [], Math.random).templateId === 'tho_act_beast') lockedOrders++;
     }
     expect(lockedOrders).toBe(0);
-    const unlockC = createInitialState(1, 'UnlockContracts', 'standard');
-    unlockC.skills.hunting.level = 20;
-    let sawTame = false;
-    for (let i = 0; i < 400 && !sawTame; i++) sawTame = rollContract(unlockC).kind === 'tame';
-    expect(sawTame).toBe(true);
-    // Taming actions advance 'tame' contracts
-    unlockC.contracts = [{ id: 'ct_t', kind: 'tame', title: 'Tame 5 Beasts', target: 5, rewardGold: 100, rewardItemQty: 1, rewardSurge: 25, progress: 0, claimed: false }];
-    unlockC.activeTask = { skillId: 'beastcraft', actionId: 'bc_hare', progressMs: 2_500, startedAt: 0, xpGainedSession: 0, itemsGainedSession: 0 };
-    tickSkillTask(unlockC, 1, computeModifiers(unlockC), createEmptyTickEvents(), () => 0.99);
-    expect(unlockC.contracts[0].progress).toBe(1);
+  });
+
+  it('Pre-launch polish: 80%->100% offline, free Auto-Heal T1, Calm Notifications filter & migration, and 16 bespoke body/pet WebP sprites', () => {
+    // 1. Offline efficiency 80% base -> 100% at qol_offline_eff = 5
+    const off = createInitialState(1, 'OffPolish', 'standard');
+    expect(computeModifiers(off).offlineEfficiency).toBeCloseTo(0.8, 5);
+    off.qolUpgrades.qol_offline_eff = 5;
+    expect(computeModifiers(off).offlineEfficiency).toBeCloseTo(1.0, 5);
+
+    // 2. Built-in free Auto-Heal Tier 1 (20%) on brand-new Lv 1 save; upgrades raise threshold to 30/40/50%
+    const ah = createInitialState(1, 'FreeAH', 'standard');
+    expect(computeModifiers(ah).autoEatTier).toBe(1);
+    expect(computeModifiers(ah).autoEatThresholdPct).toBeCloseTo(0.2, 5);
+    ah.qolUpgrades.qol_autoeat = 1;
+    expect(computeModifiers(ah).autoEatThresholdPct).toBeCloseTo(0.3, 5);
+    ah.qolUpgrades.qol_autoeat = 2;
+    expect(computeModifiers(ah).autoEatThresholdPct).toBeCloseTo(0.4, 5);
+    ah.qolUpgrades.qol_autoeat = 3;
+    expect(computeModifiers(ah).autoEatThresholdPct).toBeCloseTo(0.5, 5);
+
+    // 3. Calm Notifications defaults true, migrates cleanly, and quiets only routine alerts
+    expect(ah.settings.calmNotifications).toBe(true);
+    const oldSave = JSON.parse(JSON.stringify(createInitialState(1, 'OldCalm', 'standard')));
+    delete oldSave.settings.calmNotifications;
+    expect(importSaveString(exportSaveString(oldSave), 1).settings.calmNotifications).toBe(true);
+
+    expect(isRoutineToastNotification({ title: 'Logging Level 3!', tone: 'emerald' })).toBe(true);
+    expect(isRoutineToastNotification({ title: 'Logging Level 5!', tone: 'emerald' })).toBe(false);
+    expect(isRoutineToastNotification({ title: 'Logging Level 100!', tone: 'gold' })).toBe(false);
+    expect(isRoutineToastNotification({ title: '✦ LUCKY FIND!', body: '+100g & 1× Ruby', tone: 'emerald' })).toBe(true);
+    expect(isRoutineToastNotification({ title: '⚡ GOLDEN FRENZY!', tone: 'gold' })).toBe(true);
+    expect(isRoutineToastNotification({ title: '🔮 Haste!', tone: 'violet' })).toBe(true);
+    expect(isRoutineToastNotification({ title: 'Knocked Out!', tone: 'crimson' })).toBe(false);
+    expect(isRoutineToastNotification({ title: '🥚 Mystery Egg Found: Verdant!', tone: 'violet' })).toBe(false);
+    expect(isRoutineToastNotification({ title: 'New Pet: Briar Griffin!', tone: 'violet' })).toBe(false);
+    expect(isRoutineToastNotification({ title: '★ Unique Drop!', tone: 'gold' })).toBe(false);
+    expect(isRoutineToastNotification({ title: 'Expedition Ready!', tone: 'gold' })).toBe(false);
+
+    // 4. All 8 skilling outfit bodies & 8 upgraded pets use bespoke sprites with NO spriteFilter, and files exist
+    const bodyIds = ['sk_thief_body','sk_cook_body','sk_farm_body','sk_mine_body','sk_wood_body','sk_alch_body','sk_hunt_body','sk_beast_body'];
+    for (const id of bodyIds) {
+      const it = ITEMS[id];
+      expect(it.spriteKey, id).toBe(`item_${id}`);
+      expect(it.spriteFilter, id).toBeUndefined();
+      const abs = path.join(process.cwd(), 'public', SPRITE_PATHS[it.spriteKey].replace(/^\.\//, ''));
+      expect(fs.existsSync(abs), abs).toBe(true);
+    }
+    const petIds = ['pet_kaelith','pet_vorgath','pet_morvane','pet_serath','pet_azhurak','pet_solarys','pet_bramble_sprite','pet_ash_hound'];
+    for (const id of petIds) {
+      const pet = PETS.find((p) => p.id === id)!;
+      expect(pet.spriteKey, id).toBe(id);
+      expect(pet.spriteFilter, id).toBeUndefined();
+      const abs = path.join(process.cwd(), 'public', SPRITE_PATHS[pet.spriteKey].replace(/^\.\//, ''));
+      expect(fs.existsSync(abs), abs).toBe(true);
+    }
+  });
+
+  it('Tier 1 de-bloat & Smart Calm Audio: Shadow Trial Rank scaling, Tavern Frenzy charge, migration cleanup, SFX filtering & cooldowns', () => {
+    // 1. Shadow Trial Rank scaling (+0.3% DMG cap +6%, +0.2% DR cap +4%, +0.3% Double cap +6%)
+    const baseSt = createInitialState(1, 'TrialRankBase', 'standard');
+    baseSt.agilityTrialsCompleted = 0;
+    const m0 = computeModifiers(baseSt, 0);
+
+    const midSt = structuredClone(baseSt);
+    midSt.agilityTrialsCompleted = 50; // Rank 10
+    const m10 = computeModifiers(midSt, 0);
+    expect(m10.damageMult('melee') - m0.damageMult('melee')).toBeCloseTo(0.03, 4);
+    expect(m10.damageReduction - m0.damageReduction).toBeCloseTo(2, 4);
+    expect(m10.doublingChance('woodcutting') - m0.doublingChance('woodcutting')).toBeCloseTo(0.03, 4);
+
+    const capSt = structuredClone(baseSt);
+    capSt.agilityTrialsCompleted = 150; // Rank 30 -> capped at Rank 20
+    const mCap = computeModifiers(capSt, 0);
+    expect(mCap.damageMult('melee') - m0.damageMult('melee')).toBeCloseTo(0.06, 4);
+    expect(mCap.damageReduction - m0.damageReduction).toBeCloseTo(4, 4);
+    expect(mCap.doublingChance('woodcutting') - m0.doublingChance('woodcutting')).toBeCloseTo(0.06, 4);
+
+    // 2. Legacy save migration clears removed Overview contracts, shrine blessings, and agilityCourse
+    const legacy = JSON.parse(JSON.stringify(createInitialState(1, 'LegacyDeBloat', 'standard')));
+    legacy.contracts = [{ id: 'old_ct', kind: 'mine', title: 'Old', target: 1, progress: 1, rewardGold: 10, claimed: false }];
+    legacy.activeBlessing = { id: 'xp', name: 'Old Shrine', label: '+20% XP', remainingMs: 5000, durationMs: 5000, modifiers: { globalXpPct: 20 } };
+    legacy.agilityCourse = ['ag_1_a', 'ag_2_b', null, null, null, null];
+    const migrated = importSaveString(exportSaveString(legacy), 1);
+    expect(migrated.contracts ?? []).toHaveLength(0);
+    expect(migrated.activeBlessing).toBeNull();
+    expect(migrated.agilityCourse ?? []).toHaveLength(0);
+
+    // 3. Tavern Bounty claim awards +25% Golden Frenzy Charge
+    const storeState = createInitialState(1, 'TavernFrenzy', 'standard');
+    ensureFreshTavernBoard(storeState);
+    const bounty = storeState.tavernBoard!.dailies[0];
+    bounty.progress = bounty.target;
+    bounty.claimed = false;
+    storeState.surgeCharge = 0;
+    storeState.frenzyRemainingMs = 0;
+    useGameStore.setState({ state: storeState });
+    useGameStore.getState().claimTavernBounty(bounty.id);
+    expect(useGameStore.getState().state.surgeCharge).toBe(25);
+
+    // Trigger Frenzy when crossing 100
+    const b2 = useGameStore.getState().state.tavernBoard!.dailies[1];
+    const s2 = structuredClone(useGameStore.getState().state);
+    const targetB2 = s2.tavernBoard!.dailies.find((d) => d.id === b2.id)!;
+    targetB2.progress = targetB2.target;
+    targetB2.claimed = false;
+    s2.surgeCharge = 80;
+    s2.frenzyRemainingMs = 0;
+    useGameStore.setState({ state: s2 });
+    useGameStore.getState().claimTavernBounty(b2.id);
+    expect(useGameStore.getState().state.surgeCharge).toBe(0);
+    expect(useGameStore.getState().state.frenzyRemainingMs).toBeGreaterThan(0);
+
+    // 4. Smart Calm Audio: filterTickSounds silences routine sounds while preserving milestones & rares
+    expect(
+      filterTickSounds(
+        {
+          sounds: ['levelup'],
+          levelsGained: [{ skillId: 'mining', from: 12, to: 13 }],
+          notifications: [{ title: 'Mining Level 13!', tone: 'emerald' }],
+          rareHighlights: [],
+          petsFound: [],
+          eggsReady: 0,
+        },
+        true,
+      ),
+    ).toEqual([]);
+    expect(
+      filterTickSounds(
+        {
+          sounds: ['levelup'],
+          levelsGained: [{ skillId: 'mining', from: 12, to: 13 }],
+          notifications: [{ title: 'Mining Level 13!', tone: 'emerald' }],
+          rareHighlights: [],
+          petsFound: [],
+          eggsReady: 0,
+        },
+        false,
+      ),
+    ).toEqual(['levelup']);
+    expect(
+      filterTickSounds(
+        {
+          sounds: ['levelup'],
+          levelsGained: [{ skillId: 'mining', from: 14, to: 15 }],
+          notifications: [{ title: 'Mining Level 15!', tone: 'emerald' }],
+          rareHighlights: [],
+          petsFound: [],
+          eggsReady: 0,
+        },
+        true,
+      ),
+    ).toEqual(['levelup']);
+    expect(
+      filterTickSounds(
+        {
+          sounds: ['chest'],
+          levelsGained: [],
+          notifications: [{ title: '✦ LUCKY FIND!', body: '+50g', tone: 'emerald' }],
+          rareHighlights: [],
+          petsFound: [],
+          eggsReady: 0,
+        },
+        true,
+      ),
+    ).toEqual([]);
+    expect(
+      filterTickSounds(
+        {
+          sounds: ['loot'],
+          levelsGained: [],
+          notifications: [],
+          rareHighlights: [],
+          petsFound: [],
+          eggsReady: 0,
+        },
+        true,
+      ),
+    ).toEqual([]);
+    expect(
+      filterTickSounds(
+        {
+          sounds: ['loot', 'chest', 'pinnacle'],
+          levelsGained: [],
+          notifications: [{ title: '★ Unique Drop!', tone: 'gold' }],
+          rareHighlights: ['unique_ember_blade'],
+          petsFound: [],
+          eggsReady: 0,
+        },
+        true,
+      ),
+    ).toEqual(['loot', 'chest', 'pinnacle']);
+    expect(
+      filterTickSounds(
+        {
+          sounds: ['levelup'],
+          levelsGained: [],
+          notifications: [{ title: '🏆 Collection Milestone: Relic Seeker!', tone: 'gold' }],
+          rareHighlights: [],
+          petsFound: [],
+          eggsReady: 0,
+        },
+        true,
+      ),
+    ).toEqual(['levelup']);
+
+    // 5. SoundEngine per-sound cooldowns & { force: true } bypass
+    expect(SFX_COOLDOWN_MS.chest).toBe(4500);
+    expect(SFX_COOLDOWN_MS.loot).toBe(4000);
+    expect(SFX_COOLDOWN_MS.levelup).toBe(4000);
+
+    const prevWindow = (globalThis as { window?: unknown }).window;
+    const makeNode = () => ({
+      gain: { value: 0, setValueAtTime: () => {}, setTargetAtTime: () => {}, linearRampToValueAtTime: () => {}, exponentialRampToValueAtTime: () => {}, cancelScheduledValues: () => {} },
+      frequency: { value: 0, setValueAtTime: () => {}, exponentialRampToValueAtTime: () => {} },
+      delayTime: { value: 0 },
+      threshold: { value: 0 },
+      knee: { value: 0 },
+      ratio: { value: 0 },
+      attack: { value: 0 },
+      release: { value: 0 },
+      Q: { value: 0 },
+      type: 'sine',
+      buffer: null,
+      connect: () => {},
+      start: () => {},
+      stop: () => {},
+      onended: null,
+    });
+    class FakeAudioContext {
+      state = 'running';
+      sampleRate = 44100;
+      currentTime = 0;
+      destination = {};
+      createBiquadFilter() { return makeNode(); }
+      createDynamicsCompressor() { return makeNode(); }
+      createGain() { return makeNode(); }
+      createDelay() { return makeNode(); }
+      createOscillator() { return makeNode(); }
+      createBufferSource() { return makeNode(); }
+      createBuffer(_ch: number, len: number) { return { getChannelData: () => new Float32Array(len) }; }
+      resume() { return Promise.resolve(); }
+      close() { return Promise.resolve(); }
+    }
+    try {
+      (globalThis as { window?: unknown }).window = { AudioContext: FakeAudioContext };
+      soundEngine.resetSfxCooldowns();
+      soundEngine.setConfig(true, 0.5, false, 0);
+      expect(soundEngine.play('chest', { nowMs: 10_000 })).toBe(true);
+      expect(soundEngine.play('chest', { nowMs: 12_000 })).toBe(false);
+      expect(soundEngine.play('chest', { nowMs: 12_000, force: true })).toBe(true);
+      expect(soundEngine.play('chest', { nowMs: 16_500 })).toBe(true);
+    } finally {
+      soundEngine.dispose();
+      soundEngine.resetSfxCooldowns();
+      if (prevWindow === undefined) delete (globalThis as { window?: unknown }).window;
+      else (globalThis as { window?: unknown }).window = prevWindow;
+    }
+  });
+
+  it('Tier 2 de-bloat & bespoke pet roster: collapsible inventory migration, consolidated nav/bounties routing, zero tinted pets & dead field cleanup', () => {
+    // 1. inventoryCollapsed defaults false, migrates cleanly from older saves, round-trips export/import & persists across Rebirth
+    const fresh = createInitialState(1, 'InvFresh', 'standard');
+    expect(fresh.settings.inventoryCollapsed).toBe(false);
+
+    const legacy = JSON.parse(JSON.stringify(createInitialState(1, 'InvLegacy', 'standard')));
+    delete legacy.settings.inventoryCollapsed;
+    expect(importSaveString(exportSaveString(legacy), 1).settings.inventoryCollapsed).toBe(false);
+
+    const collapsed = createInitialState(1, 'InvCollapsed', 'standard');
+    collapsed.settings.inventoryCollapsed = true;
+    const roundTripped = importSaveString(exportSaveString(collapsed), 1);
+    expect(roundTripped.settings.inventoryCollapsed).toBe(true);
+    executeRebirth(roundTripped);
+    expect(roundTripped.settings.inventoryCollapsed).toBe(true);
+
+    // 2. Zero CSS-tinted pets remain; all 12 new bespoke pet WebPs exist & are mapped in SPRITE_PATHS
+    const newPetIds = [
+      'pet_sly_raccoon',
+      'pet_crucible_wisp',
+      'pet_brook_otter',
+      'pet_pyre_beetle',
+      'pet_starlight_fox',
+      'pet_nebula_wyrm',
+      'pet_kaelor',
+      'pet_veyla',
+      'pet_thalor',
+      'pet_malakor',
+      'pet_nyxara',
+      'pet_aurelion',
+    ];
+    for (const pet of PETS) {
+      expect(pet.spriteFilter, pet.id).toBeUndefined();
+      expect(SPRITE_PATHS[pet.spriteKey], pet.id).toBeTruthy();
+    }
+    for (const id of newPetIds) {
+      const pet = PETS.find((p) => p.id === id);
+      expect(pet, id).toBeDefined();
+      expect(pet!.spriteKey, id).toBe(id);
+      const abs = path.join(process.cwd(), 'public', SPRITE_PATHS[id].replace(/^\.\//, ''));
+      expect(fs.existsSync(abs), abs).toBe(true);
+    }
+
+    // 3. Dead field petTrinketId removed from fresh state
+    expect('petTrinketId' in fresh).toBe(false);
+
+    // 4. Consolidated Sidebar (8 Adventure entries) while preserving all deep-link routes & TitleBar Stats button
+    const sidebarSrc = fs.readFileSync(path.resolve('src/components/Sidebar.tsx'), 'utf8');
+    const advMatch = sidebarSrc.match(/const adventureItems:[^=]+= \[([\s\S]*?)\n  \];/);
+    expect(advMatch).not.toBeNull();
+    const advBlock = advMatch![1];
+    for (const removed of ["id: 'dungeons'", "id: 'bosses'", "id: 'tavern'", "id: 'stats'"]) {
+      expect(advBlock).not.toContain(removed);
+    }
+    const appSrc = fs.readFileSync(path.resolve('src/App.tsx'), 'utf8');
+    for (const keptRoute of ["case 'dungeons':", "case 'bosses':", "case 'tavern':", "case 'stats':", "case 'log':"]) {
+      expect(appSrc).toContain(keptRoute);
+    }
+    const titleBarSrc = fs.readFileSync(path.resolve('src/components/TitleBar.tsx'), 'utf8');
+    expect(titleBarSrc).toContain("setView('stats')");
+    expect(titleBarSrc).toContain('Open Stats and Caps');
+  });
+
+  it('Batch 1: Guide #5 equipment detection, Open vs Total playtime & compactInventory migration/Rebirth parity', () => {
+    const step5 = EARLY_GAME_STEPS.find((s) => s.id === 'step_equip')!;
+    expect(step5).toBeDefined();
+
+    // Starter kit (only bronze_sword in set 0) -> incomplete
+    const fresh = createInitialState(1, 'Guide5', 'standard');
+    fresh.equipmentSets[0].weapon = 'bronze_sword';
+    expect(step5.done(fresh)).toBe(false);
+
+    // Swapping weapon to iron_sword -> complete
+    const swapped = structuredClone(fresh);
+    swapped.equipmentSets[0].weapon = 'iron_sword';
+    expect(step5.done(swapped)).toBe(true);
+
+    // Equipping into an inactive Bank set (set #2) -> complete
+    const inactive = structuredClone(fresh);
+    inactive.equipmentSets[1].helm = 'iron_helm';
+    expect(step5.done(inactive)).toBe(true);
+
+    // Equipping a second slot in active set -> complete
+    const secondSlot = structuredClone(fresh);
+    secondSlot.equipmentSets[0].body = 'iron_platebody';
+    expect(step5.done(secondSlot)).toBe(true);
+
+    // activeOpenPlaytimeMs & compactInventory defaults + legacy migration + round-trip
+    expect(fresh.activeOpenPlaytimeMs).toBe(0);
+    expect(fresh.settings.compactInventory).toBe(false);
+
+    const legacy = JSON.parse(JSON.stringify(createInitialState(1, 'LegacyB1', 'standard')));
+    delete legacy.activeOpenPlaytimeMs;
+    delete legacy.settings.compactInventory;
+    legacy.totalPlaytimeMs = 120_000;
+    const migrated = importSaveString(exportSaveString(legacy), 1);
+    expect(migrated.activeOpenPlaytimeMs).toBe(0);
+    expect(migrated.totalPlaytimeMs).toBe(120_000);
+    expect(migrated.settings.compactInventory).toBe(false);
+
+    // Round-trip & Rebirth persistence (keeps open + total playtime, resets per-Rebirth time)
+    const active = createInitialState(1, 'PlaytimeRB', 'standard');
+    active.activeOpenPlaytimeMs = 90_000;
+    active.totalPlaytimeMs = 150_000;
+    active.totalTimePlayedRebirthMs = 150_000;
+    active.settings.compactInventory = true;
+    const rt = importSaveString(exportSaveString(active), 1);
+    expect(rt.activeOpenPlaytimeMs).toBe(90_000);
+    expect(rt.totalPlaytimeMs).toBe(150_000);
+    expect(rt.settings.compactInventory).toBe(true);
+
+    // Offline sim increments totalPlaytimeMs WITHOUT incrementing activeOpenPlaytimeMs
+    simulateOfflineProgress(rt, 60_000, 100_000);
+    expect(rt.activeOpenPlaytimeMs).toBe(90_000);
+    expect(rt.totalPlaytimeMs).toBeGreaterThan(150_000);
+
+    const totalBeforeRb = rt.totalPlaytimeMs;
+    executeRebirth(rt);
+    expect(rt.activeOpenPlaytimeMs).toBe(90_000);
+    expect(rt.totalPlaytimeMs).toBe(totalBeforeRb);
+    expect(rt.totalTimePlayedRebirthMs).toBe(0);
+    expect(rt.settings.compactInventory).toBe(true);
+  });
+
+  it('Batch 2: no RNG pity, -40% pet bonuses, monster buff + Hit%/Crit% telemetry/crits, and -75% chest craftable gear weights', () => {
+    // 1. Emberforged Catalyst adds flat +0.5% per rank without pity counter
+    const baseOdds = getRareVariantOdds(createInitialState(1, 'NoCat', 'standard'));
+    const catSt = createInitialState(1, 'Cat', 'standard');
+    catSt.qolUpgrades.qol_ember_pity = 3;
+    const catOdds = getRareVariantOdds(catSt);
+    expect(catOdds.pityThreshold).toBe(0);
+    expect(catOdds.catalystBonusPct).toBeCloseTo(1.5, 4);
+    expect(catOdds.monster.shinyPct).toBeGreaterThan(baseOdds.monster.shinyPct);
+
+    // 2. Hunting Lv 100 (+12%) & Beastcraft Lv 100 (+21%) petChancePct trims
+    const pSt = createInitialState(1, 'PetTrim', 'standard');
+    const pm0 = computeModifiers(pSt, 0);
+    pSt.skills.hunting.level = 100;
+    const pmHunt = computeModifiers(pSt, 0);
+    expect(pmHunt.petChanceMult - pm0.petChanceMult).toBeCloseTo(0.12, 4);
+    expect(getBeastcraftPassiveBonus(100).petChancePct).toBeCloseTo(21, 3);
+
+    // 3. Monsters carry critChance & critMult, calculateCombatSafety reports Hit%/Crit%, and tickCombat triggers enemy crits
+    const wolf = MONSTERS.dire_wolf;
+    expect(wolf.critChance).toBeGreaterThanOrEqual(0.05);
+    expect(wolf.critChance).toBeLessThanOrEqual(0.1);
+    expect(wolf.critMult).toBe(1.4);
+    expect(MONSTERS.boss_kaelith.critChance).toBeGreaterThanOrEqual(0.08);
+    expect(MONSTERS.boss_kaelith.critChance).toBeLessThanOrEqual(0.12);
+
+    const combatSt = createInitialState(1, 'CritProbe', 'standard');
+    combatSt.skills.hitpoints.level = 50;
+    combatSt.currentHp = 2000;
+    const mods = computeModifiers(combatSt, 0);
+    const safety = calculateCombatSafety(combatSt, wolf, mods);
+    expect(safety.enemyHitChancePct).toBeGreaterThan(0);
+    expect(safety.enemyCritChancePct).toBeCloseTo((wolf.critChance ?? 0) * 100, 1);
+    expect(safety.enemyCritMult).toBe(1.4);
+    expect(safety.playerHitChancePct).toBeGreaterThan(0);
+
+    combatSt.activeCombat = {
+      mode: 'zone',
+      zoneId: wolf.zoneId,
+      monsterId: wolf.id,
+      enemyVariant: 'normal',
+      enemyHp: wolf.maxHp,
+      enemyMaxHp: wolf.maxHp,
+      enemyPhase: 1,
+      enemyAttackProgressMs: wolf.attackIntervalMs,
+      enemyAttackCount: 0,
+      enemyTelegraph: null,
+      playerAttackProgressMs: 0,
+      petCooldownProgressMs: 0,
+      respawnTimerMs: 0,
+      killsThisSession: 0,
+      goldThisSession: 0,
+      xpThisSession: 0,
+      lastDamageDealt: 0,
+      lastDamageTaken: 0,
+      lastHitSeq: 0,
+      lastHitCrit: false,
+      lastPlayerHitSeq: 0,
+      lastHealSeq: 0,
+      lastHealAmount: 0,
+      lastPetEvent: null,
+      lastPetEventSeq: 0,
+      recentLogs: [],
+    };
+    tickCombat(combatSt, 1, mods, createEmptyTickEvents(), () => 0.01);
+    expect(combatSt.activeCombat?.lastEnemyHitWasCrit).toBe(true);
+    expect(combatSt.activeCombat?.recentLogs.some((l) => l.includes('Critical Hit'))).toBe(true);
+
+    // 4. Craftable/smithable gear weights in treasure chests reduced by ~75%
+    const wood = ITEMS.chest_wood.chestTable!;
+    expect(wood.find((e) => e.itemId === 'iron_sword')!.weight).toBeLessThanOrEqual(1.5);
+    expect(wood.find((e) => e.itemId === 'tool_pick_iron')!.weight).toBeLessThanOrEqual(1);
+    const ashen = ITEMS.chest_ashen.chestTable!;
+    expect(ashen.find((e) => e.itemId === 'obsidian_sword')!.weight).toBeLessThanOrEqual(0.5);
+    const voidC = ITEMS.chest_void.chestTable!;
+    expect(voidC.find((e) => e.itemId === 'celestial_blade')!.weight).toBeLessThanOrEqual(0.25);
+    expect(voidC.find((e) => e.itemId === 'egg_astral')!.weight).toBe(1);
+  });
+
+  it('Batch 3: 5 new bespoke Beastcraft pets with action/expedition gating & hero worn gear tints/offhand rendering', () => {
+    const newIds = [
+      'pet_timber_cub',
+      'pet_moss_antler',
+      'pet_cinder_boar',
+      'pet_storm_gryphon',
+      'pet_rift_hound',
+    ];
+    const allBcPets = PETS.filter((p) => p.sourceSkill === 'beastcraft');
+    expect(allBcPets.length).toBeGreaterThanOrEqual(6);
+
+    const eggExclusive = new Set(MYSTERY_EGGS.flatMap((e) => e.exclusivePetIds));
+    for (const id of newIds) {
+      const pet = PETS.find((p) => p.id === id);
+      expect(pet, id).toBeDefined();
+      expect(pet!.sourceSkill, id).toBe('beastcraft');
+      expect(pet!.spriteFilter, id).toBeUndefined();
+      expect(eggExclusive.has(id), id).toBe(false);
+      expect(SPRITE_PATHS[pet!.spriteKey], id).toBeTruthy();
+      const abs = path.join(process.cwd(), 'public', SPRITE_PATHS[pet!.spriteKey].replace(/^\.\//, ''));
+      expect(fs.existsSync(abs), abs).toBe(true);
+    }
+
+    // Action-specific Taming drop gating
+    const hareSt = createInitialState(1, 'BcHare', 'standard');
+    rollPetDrop(hareSt, 'skill', computeModifiers(hareSt, 0), createEmptyTickEvents(), () => 0.0001, {
+      skillId: 'beastcraft',
+      actionId: 'bc_hare',
+    });
+    expect(hareSt.ownedPets).toContain('pet_timber_cub');
+    expect(hareSt.ownedPets).toContain('pet_thorn_griffin');
+    expect(hareSt.ownedPets).not.toContain('pet_rift_hound');
+
+    const wyrmSt = createInitialState(1, 'BcWyrm', 'standard');
+    rollPetDrop(wyrmSt, 'skill', computeModifiers(wyrmSt, 0), createEmptyTickEvents(), () => 0.0001, {
+      skillId: 'beastcraft',
+      actionId: 'bc_astral_wyrm',
+    });
+    expect(wyrmSt.ownedPets).toContain('pet_rift_hound');
+    expect(wyrmSt.ownedPets).toContain('pet_thorn_griffin');
+    expect(wyrmSt.ownedPets).not.toContain('pet_timber_cub');
+
+    // Expedition completion rolls matching expedition pet
+    const expSt = createInitialState(1, 'BcExp', 'standard');
+    expSt.skills.beastcraft.level = 90;
+    expSt.beastExpeditions = createDefaultBeastExpeditions();
+    expSt.beastExpeditions[0] = { slotIndex: 0, missionId: 'exp_woods', petId: null, elapsedMs: 900_000, durationMs: 900_000, ready: true };
+    expSt.beastExpeditions[1] = { slotIndex: 1, missionId: 'exp_astral', petId: null, elapsedMs: 7_200_000, durationMs: 7_200_000, ready: true };
+    useGameStore.setState({ state: expSt });
+    useGameStore.getState().claimBeastExpeditionSlot(0);
+    expect(useGameStore.getState().state.beastExpeditions![0].missionId).toBeNull();
+    // Direct roll check for exp_astral matching pet_rift_hound
+    const astSt = createInitialState(1, 'AstExp', 'standard');
+    rollPetDrop(astSt, 'skill', computeModifiers(astSt, 0), createEmptyTickEvents(), () => 0.0001, {
+      skillId: 'beastcraft',
+      expeditionId: 'exp_astral',
+      baseChanceOverride: 0.024,
+    });
+    expect(astSt.ownedPets).toContain('pet_rift_hound');
+    expect(astSt.ownedPets).not.toContain('pet_timber_cub');
+
+    // resolveGearArmorTints & autoOutfitMode handling
+    const emptyLoadout = createInitialState(1, 'EmptyGear', 'standard').equipmentSets[0];
+    expect(resolveGearArmorTints({ ...emptyLoadout, weapon: null, body: null, helm: null }, ITEMS)).toEqual({});
+    expect(
+      resolveGearArmorTints({ ...emptyLoadout, body: 'dragonite_body', helm: 'obsidian_helm' }, ITEMS),
+    ).toEqual({ bodyTint: 'crimson', helmTint: 'obsidian' });
+    expect(
+      resolveGearArmorTints({ ...emptyLoadout, body: 'celestial_body' }, ITEMS),
+    ).toEqual({ bodyTint: 'gilded' });
+
+    const heroBase = createInitialState(1, 'TintHero', 'standard').characterAppearance;
+    const tintedRes = resolvePaintedHero(
+      { ...heroBase, paintedHero: { ...heroBase.paintedHero!, headId: 'greathelm', armorTint: 'original', autoOutfitMode: 'both' } },
+      { gearStyle: 'melee', gearTints: { bodyTint: 'crimson', helmTint: 'obsidian' }, target: 'fighter' },
+    );
+    expect(tintedRes.tint.id).toBe('crimson');
+    expect(tintedRes.helmTint.id).toBe('obsidian');
+
+    const offRes = resolvePaintedHero(
+      { ...heroBase, paintedHero: { ...heroBase.paintedHero!, headId: 'greathelm', armorTint: 'emerald', autoOutfitMode: 'off' } },
+      { gearStyle: 'melee', gearTints: { bodyTint: 'crimson', helmTint: 'obsidian' }, target: 'fighter' },
+    );
+    expect(offRes.tint.id).toBe('emerald');
+
+    // BattleArena3D & CombatView wire heroOffhandSpriteKey
+    const arenaSrc = fs.readFileSync(path.resolve('src/components/BattleArena3D.tsx'), 'utf8');
+    expect(arenaSrc).toContain('heroOffhandSpriteKey');
+    expect(arenaSrc).toContain('offhandPivot');
+    const combatSrc = fs.readFileSync(path.resolve('src/components/CombatView.tsx'), 'utf8');
+    expect(combatSrc).toContain('heroOffhandSpriteKey');
+    expect(combatSrc).toContain('resolveGearArmorTints');
   });
 });
+
+
+
+

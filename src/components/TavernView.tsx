@@ -24,7 +24,7 @@ function formatRewardsSummary(r: TavernBountyRewards): string[] {
   return parts;
 }
 
-export const TavernView: React.FC = () => {
+export const TavernView: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const state = useGameStore((s) => s.state);
   const claimTavernBounty = useGameStore((s) => s.claimTavernBounty);
   const claimTavernWeeklyBonus = useGameStore((s) => s.claimTavernWeeklyBonus);
@@ -93,6 +93,9 @@ export const TavernView: React.FC = () => {
                 {part}
               </span>
             ))}
+            <span className="badge badge-gold" style={{ fontSize: 10.5, padding: '2px 7px' }}>
+              ⚡ +25% Frenzy
+            </span>
           </div>
           {ready && (
             <button type="button" className="btn btn-sm btn-gold" onClick={() => claimTavernBounty(b.id)}>
@@ -107,6 +110,44 @@ export const TavernView: React.FC = () => {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {/* Header */}
+      {embedded ? (
+        <div
+          className="panel"
+          style={{
+            padding: '10px 14px',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 10,
+          }}
+        >
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+            <span className={`badge ${win.isOpen ? 'badge-safe' : ''}`}>
+              <Clock size={11} />{' '}
+              {win.isOpen
+                ? `Caravan In Town · ${formatDuration(win.msRemaining)} left`
+                : `Next Caravan in ${formatDuration(win.msUntilNext)}`}
+            </span>
+            {claimableCount > 0 && (
+              <span className="badge badge-gold">✓ {claimableCount} Bounty Reward{claimableCount === 1 ? '' : 's'} Ready</span>
+            )}
+            {(state.sovereignSeals ?? 0) > 0 && (
+              <span className="badge tabular">👑 {state.sovereignSeals ?? 0} Seals</span>
+            )}
+          </div>
+          <button
+            type="button"
+            className={`btn btn-sm ${win.isOpen ? 'btn-gold' : ''}`}
+            onClick={() => {
+              setShopTab('caravan');
+              setView('shop');
+            }}
+          >
+            <ShoppingBag size={13} /> {win.isOpen ? 'Caravan in Shop (OPEN) →' : 'Caravan in Shop →'}
+          </button>
+        </div>
+      ) : (
       <div className="page-header" style={{ flexWrap: 'wrap', gap: 12 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
           <div
@@ -142,7 +183,9 @@ export const TavernView: React.FC = () => {
               <span className="badge tabular">
                 <Coins size={11} /> {formatNumber(state.gold)}g
               </span>
-              <span className="badge tabular">👑 {state.sovereignSeals ?? 0} Seals</span>
+              {(state.sovereignSeals ?? 0) > 0 && (
+                <span className="badge tabular">👑 {state.sovereignSeals ?? 0} Seals</span>
+              )}
             </div>
           </div>
         </div>
@@ -157,6 +200,7 @@ export const TavernView: React.FC = () => {
           <ShoppingBag size={13} /> {win.isOpen ? 'Caravan in Shop (OPEN) →' : 'Caravan in Shop →'}
         </button>
       </div>
+      )}
 
       {/* Tavern Notice Board (Daily & Weekly Bounties) */}
       <div className="panel">

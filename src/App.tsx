@@ -3,6 +3,7 @@ import { HeaderStatusBar } from './components/HeaderStatusBar';
 import { HomeView } from './components/HomeView';
 import { InventorySidebar } from './components/InventorySidebar';
 import { ModalsAndToasts } from './components/Modals';
+import { NextGoalBar } from './components/NextGoalBar';
 import { PinnedBar } from './components/PinnedBar';
 import { RandomEventBanner } from './components/RandomEventBanner';
 import { Sidebar } from './components/Sidebar';
@@ -36,7 +37,6 @@ const RebirthView = lazy(() => import('./components/RebirthView').then((m) => ({
 const SalvagingView = lazy(() => import('./components/SalvagingView').then((m) => ({ default: m.SalvagingView })));
 const ShopView = lazy(() => import('./components/ShopView').then((m) => ({ default: m.ShopView })));
 const StatsView = lazy(() => import('./components/StatsView').then((m) => ({ default: m.StatsView })));
-const TavernView = lazy(() => import('./components/TavernView').then((m) => ({ default: m.TavernView })));
 
 const CharacterCreatorHost: React.FC = React.memo(() => {
   const characterCreated = useGameStore((s) => s.state.characterCreated);
@@ -155,6 +155,7 @@ export const App: React.FC = () => {
   const highReadability = useGameStore((s) => s.state.settings.highReadability);
   const uiScale = useGameStore((s) => s.state.settings.uiScale);
   const autoFitUi = useGameStore((s) => s.state.settings.autoFitUi !== false);
+  const inventoryCollapsed = useGameStore((s) => Boolean(s.state.settings.inventoryCollapsed));
   const lastDailyClaimDay = useGameStore((s) => s.state.lastDailyClaimDay);
   const setView = useGameStore((s) => s.setView);
   const initGame = useGameStore((s) => s.initGame);
@@ -314,8 +315,8 @@ export const App: React.FC = () => {
       case 'shop': return <ShopView />;
       case 'factions': return <FactionsView />;
       case 'pets': return <PetsView />;
-      case 'quests': return <QuestsCodexView />;
-      case 'tavern': return <TavernView />;
+      case 'quests': return <QuestsCodexView key="quests" initialTab="quests" />;
+      case 'tavern': return <QuestsCodexView key="tavern" initialTab="bounties" />;
       case 'stats': return <StatsView />;
       case 'rebirth': return <RebirthView />;
       case 'cultivating': return <CultivatingView />;
@@ -344,11 +345,12 @@ export const App: React.FC = () => {
   return (
     <div className="app-shell" data-has-bottom-banner={hasBottomBanner ? 'true' : 'false'}>
       <TitleBar />
-      <div className="workspace">
+      <div className="workspace" data-inv-collapsed={inventoryCollapsed ? 'true' : 'false'}>
         <Sidebar />
         <div className="content-col">
           <HeaderStatusBar />
           <PinnedBar />
+          <NextGoalBar />
           <main className="view-scroll">
             <Suspense
               fallback={

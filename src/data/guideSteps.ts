@@ -54,19 +54,23 @@ export const EARLY_GAME_STEPS: GuideStep[] = [
     sprite: 'sys_chest',
     targetView: 'bank',
     actionLabel: 'Open Bank & Gear',
-    done: (s) => {
-      const filled = Object.values(s.equipmentSets[s.activeEquipmentSet]).filter(Boolean).length;
-      return filled >= 2;
-    },
+    done: (s) =>
+      s.equipmentSets.some((set) => {
+        const entries = Object.entries(set).filter(([, id]) => Boolean(id));
+        if (entries.length >= 2) return true;
+        return entries.some(([slot, id]) => slot !== 'weapon' || id !== 'bronze_sword');
+      }),
   },
   {
     id: 'step_autoeat',
-    title: '6. Buy Auto-Heal Tier 1',
-    tip: 'The #1 early upgrade! Visit Shop to unlock automatic healing so you can safely idle Combat, Heisting & Acrobatics.',
-    sprite: 'item_gold',
-    targetView: 'shop',
-    actionLabel: 'Shop',
-    done: (s) => (s.qolUpgrades.qol_autoeat ?? 0) >= 1,
+    title: '6. Keep Food Equipped (Auto-Heal)',
+    tip: 'Tier 1 Auto-Heal (20% HP) is built-in free! Keep cooked fish equipped to idle Combat, Heisting & Acrobatics — Shop upgrades raise the threshold to 30% / 40% / 50%.',
+    sprite: 'item_food_trout',
+    targetView: 'combat',
+    actionLabel: 'Combat Zones',
+    done: (s) =>
+      (s.qolUpgrades.qol_autoeat ?? 0) >= 1 ||
+      (s.autoEatEnabled && Boolean(s.equippedFoodId) && ((s.bank[s.equippedFoodId!] ?? 0) + (s.inventory?.[s.equippedFoodId!] ?? 0)) >= 1 && s.skills.cooking.level >= 2),
   },
   {
     id: 'step_fight',

@@ -1019,6 +1019,7 @@ export interface RareVariantOdds {
   eternalCapPct: number;
   frenzyMult: number;
   lensBonusPct: number;
+  catalystBonusPct: number;
   dropScaleMult: number;
   gearMult: number;
   pityCount: number;
@@ -1029,6 +1030,7 @@ export function getRareVariantOdds(state: GameState, mods?: ComputedModifiers): 
   const m = mods ?? computeModifiers(state);
   const frenzyMult = state.frenzyRemainingMs > 0 ? 1.45 : 1;
   const lensBonus = (state.qolUpgrades.qol_shiny_lens ?? 0) * 0.004;
+  const catalystBonus = (state.qolUpgrades.qol_ember_pity ?? 0) * 0.005;
   const dropScaleMult = Math.max(1, m.dropRateMult * 0.5 + 0.5);
   const gearMult = m.shinyGearChanceMult ?? 1;
   const eternalCap = state.rebirthCount >= 12 ? 0.045 : 0.035;
@@ -1036,16 +1038,13 @@ export function getRareVariantOdds(state: GameState, mods?: ComputedModifiers): 
     state.rebirthCount >= 1 ? 0.042 * (1 + Math.min(5, state.rebirthCount - 1) * 0.1) : 0;
 
   const calc = (baseChance: number) => {
-    const sc = Math.min(0.18, (baseChance + lensBonus) * frenzyMult * dropScaleMult * gearMult);
+    const sc = Math.min(0.18, (baseChance + lensBonus + catalystBonus) * frenzyMult * dropScaleMult * gearMult);
     const ec = state.rebirthCount >= 1 ? Math.min(eternalCap, sc * eternalScale) : 0;
     return {
       shinyPct: Math.round(sc * 10000) / 100,
       eternalPct: Math.round(ec * 10000) / 100,
     };
   };
-
-  const pityRank = state.qolUpgrades.qol_ember_pity ?? 0;
-  const pityThreshold = pityRank === 1 ? 90 : pityRank === 2 ? 65 : pityRank >= 3 ? 45 : 0;
 
   const craftMwBoost = 1 + m.masterworkChance('smithing') * 1.5;
   return {
@@ -1058,10 +1057,11 @@ export function getRareVariantOdds(state: GameState, mods?: ComputedModifiers): 
     eternalCapPct: eternalCap * 100,
     frenzyMult,
     lensBonusPct: Math.round(lensBonus * 10000) / 100,
+    catalystBonusPct: Math.round(catalystBonus * 10000) / 100,
     dropScaleMult: Math.round(dropScaleMult * 100) / 100,
     gearMult: Math.round(gearMult * 100) / 100,
-    pityCount: state.emberforgedPityCounter ?? 0,
-    pityThreshold,
+    pityCount: 0,
+    pityThreshold: 0,
   };
 }
 

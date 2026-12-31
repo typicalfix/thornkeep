@@ -551,6 +551,8 @@ export interface MonsterDef {
   maxHit: number;
   attackIntervalMs: number;
   damageReduction: number;
+  critChance?: number;
+  critMult?: number;
   goldMin: number;
   goldMax: number;
   xpReward: number;
@@ -678,6 +680,7 @@ export interface PersonalRecords {
   highestDungeonFloor: number;
   bestSingleGoldDrop: number;
   totalPlaytimeMs: number;
+  activeOpenPlaytimeMs?: number;
   rarestDropLabel?: string | null;
   rarestDropChancePct?: number | null;
   bossRushStandardBestMs?: number | null;
@@ -837,6 +840,8 @@ export interface PetDef {
   name: string;
   sourceLabel: string;
   sourceSkill?: SkillId;
+  sourceActionIds?: string[];
+  sourceExpeditionId?: BeastExpeditionId;
   sourceZoneId?: string;
   sourceBossId?: string;
   sourceType: 'skill' | 'combat' | 'dungeon' | 'boss' | 'egg';
@@ -1065,6 +1070,7 @@ export interface ActiveCombatState {
   xpThisSession: number;
   lastDamageDealt: number;
   lastDamageTaken: number;
+  lastEnemyHitWasCrit?: boolean;
   lastHitSeq: number;
   lastSpecialSeq?: number;
   lastHitCrit: boolean;
@@ -1204,6 +1210,7 @@ export interface GameSettings {
   autoFitUi?: boolean;
   shopSortMode?: ShopSortMode;
   shopHideMaxed?: boolean;
+  calmNotifications?: boolean;
   showSkillStoppedPopup?: boolean;
   showCombatStoppedPopup?: boolean;
   skipEggHatchAnimation?: boolean;
@@ -1250,6 +1257,8 @@ export interface GameSettings {
   lastCombatTab?: 'zones' | 'dungeons' | 'bosses' | 'slayer';
   eventChimeEnabled?: boolean;
   farmPreferredSeeds?: Partial<Record<'allotment' | 'herb' | 'spirit', string>>;
+  inventoryCollapsed?: boolean;
+  compactInventory?: boolean;
 }
 
 export interface EquipmentLoadout {
@@ -1371,6 +1380,7 @@ export interface GameState {
   createdAt: number;
   lastSavedAt: number;
   totalPlaytimeMs: number;
+  activeOpenPlaytimeMs?: number;
 
   // Core currencies
   gold: number;
@@ -1480,7 +1490,7 @@ export interface GameState {
   lastDailyClaimDay: string | null;
 
   // Support Systems (Shadow Trials Agility rework)
-  agilityCourse: Array<string | null>;
+  agilityCourse?: Array<string | null>;
   agilityTrialId: string;
   agilityStance: AgilityStance;
   agilityCombo: number;
@@ -1510,7 +1520,6 @@ export interface GameState {
   beastExpeditions?: BeastExpeditionSlot[];
   beastAutoDispatch?: boolean;
   totalExpeditionsCompleted?: number;
-  petTrinketId: string | null;
   qolUpgrades: Record<string, number>;
   huntingUpgrades: Record<string, number>;
   rebirthTalents: Record<string, number>;
@@ -1546,8 +1555,8 @@ export interface GameState {
   goblinsSlain: number;
   shinyFound: number;
   eternalFound?: number;
-  activeBlessing: ShrineBlessing | null;
-  contracts: ContractState[];
+  activeBlessing?: ShrineBlessing | null;
+  contracts?: ContractState[];
 
   // World event
   worldEventSeedOffset: number;

@@ -562,10 +562,10 @@ export const CHALLENGES: ChallengeDef[] = [
     description: 'Discover 20 Wild & Boss Companion Pets.',
     category: 'economy',
     target: 20,
-    rewardLabel: '+15% Pet Chance & +8% Global XP',
+    rewardLabel: '+9% Pet Chance & +8% Global XP',
     rewardGold: 160000,
     rewardItems: [{ itemId: 'chest_void', qty: 3 }],
-    modifiers: { petChancePct: 15, globalXpPct: 8 },
+    modifiers: { petChancePct: 9, globalXpPct: 8 },
   },
   {
     id: 'ch_rb_5',
