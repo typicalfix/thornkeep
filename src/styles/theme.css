@@ -871,6 +871,31 @@ textarea {
   100% { opacity: 0; transform: translateY(-48px) scale(0.95); }
 }
 
+.float-dmg-crit {
+  font-size: 26px;
+  color: #ffe066 !important;
+  white-space: nowrap;
+  letter-spacing: 0.03em;
+  text-shadow: 0 0 12px rgba(255, 200, 60, 0.9), 0 2px 10px rgba(0, 0, 0, 0.98);
+  animation: floatUpCrit 1.05s cubic-bezier(0.18, 0.85, 0.32, 1) forwards;
+}
+
+.float-dmg-enemy-crit {
+  font-size: 23px;
+  color: #ff4d6d !important;
+  white-space: nowrap;
+  letter-spacing: 0.02em;
+  text-shadow: 0 0 12px rgba(255, 65, 95, 0.88), 0 2px 10px rgba(0, 0, 0, 0.98);
+  animation: floatUpCrit 1.0s cubic-bezier(0.18, 0.85, 0.32, 1) forwards;
+}
+
+@keyframes floatUpCrit {
+  0% { opacity: 1; transform: translateY(0) scale(0.85); }
+  16% { opacity: 1; transform: translateY(-10px) scale(1.24); }
+  35% { opacity: 1; transform: translateY(-18px) scale(1.06); }
+  100% { opacity: 0; transform: translateY(-58px) scale(0.98); }
+}
+
 .battle-center {
   position: relative;
   z-index: 2;
@@ -1252,12 +1277,76 @@ dialog.thornkeep-dialog::backdrop {
 
 .inv-top-right {
   position: absolute;
-  right: 3px;
+  right: 21px;
   top: 2px;
   display: inline-flex;
   align-items: center;
   gap: 3px;
   pointer-events: none;
+}
+
+.inventory-sidebar.compact-inv .inv-top-right {
+  right: 18px;
+}
+
+.item-tooltip-wrap {
+  position: relative;
+  display: block;
+  width: 100%;
+}
+
+.item-info-anchor {
+  position: absolute;
+  z-index: 6;
+  line-height: 1;
+}
+
+.item-info-anchor.corner-top-right {
+  top: 2px;
+  right: 2px;
+}
+
+.item-info-anchor.corner-top-left {
+  top: 2px;
+  left: 2px;
+}
+
+.item-info-anchor.corner-bottom-right {
+  bottom: 2px;
+  right: 2px;
+}
+
+.item-info-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  font-style: italic;
+  font-family: Georgia, serif;
+  background: rgba(12, 16, 26, 0.88);
+  color: #9fc5e8;
+  border: 1px solid rgba(160, 195, 235, 0.5);
+  cursor: help;
+  transition: background 0.12s, color 0.12s, border-color 0.12s;
+  user-select: none;
+}
+
+.item-info-badge:hover,
+.item-info-badge:focus-visible {
+  background: rgba(212, 168, 79, 0.3);
+  color: #ffe484;
+  border-color: rgba(242, 204, 118, 0.95);
+  outline: none;
+}
+
+.inventory-sidebar.compact-inv .item-info-badge {
+  width: 14px;
+  height: 14px;
+  font-size: 9px;
 }
 
 .inv-worn-dot {
@@ -1290,10 +1379,35 @@ dialog.thornkeep-dialog::backdrop {
 }
 
 /* ∞ Eternal Artifact Frame & Badge (carries over Rebirth!) */
+@keyframes eternalAuraPulse {
+  0%, 100% {
+    box-shadow: 0 0 14px rgba(102, 240, 255, 0.55), 0 0 26px rgba(168, 124, 255, 0.28), inset 0 0 16px rgba(124, 246, 255, 0.24);
+  }
+  50% {
+    box-shadow: 0 0 22px rgba(124, 246, 255, 0.85), 0 0 34px rgba(186, 134, 255, 0.45), inset 0 0 22px rgba(148, 250, 255, 0.36);
+  }
+}
+
 .eternal-frame {
-  border-color: rgba(124, 246, 255, 0.92) !important;
-  box-shadow: 0 0 18px rgba(102, 240, 255, 0.34), inset 0 0 14px rgba(124, 246, 255, 0.14);
-  background-image: linear-gradient(135deg, rgba(102, 240, 255, 0.14), rgba(168, 124, 255, 0.11), rgba(246, 211, 127, 0.09));
+  border: 2px solid rgba(118, 246, 255, 0.98) !important;
+  box-shadow: 0 0 16px rgba(102, 240, 255, 0.62), 0 0 28px rgba(168, 124, 255, 0.32), inset 0 0 18px rgba(124, 246, 255, 0.26);
+  background-image: linear-gradient(135deg, rgba(84, 232, 255, 0.22), rgba(168, 124, 255, 0.18), rgba(246, 211, 127, 0.12));
+  animation: eternalAuraPulse 2.8s ease-in-out infinite;
+}
+
+.eternal-corner-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(12, 46, 62, 0.94);
+  border: 1px solid rgba(124, 246, 255, 0.95);
+  color: #b8fbff;
+  font-weight: 900;
+  border-radius: 4px;
+  padding: 0 3px;
+  font-size: 11px;
+  line-height: 1.15;
+  box-shadow: 0 0 8px rgba(102, 240, 255, 0.72);
 }
 
 .badge-eternal {
@@ -1487,6 +1601,10 @@ dialog.thornkeep-dialog::backdrop {
   pointer-events: none;
   font-size: 12.5px;
   line-height: 1.4;
+}
+
+.av-tooltip.is-pinned {
+  pointer-events: auto;
 }
 
 .av-tooltip-title {
@@ -1766,6 +1884,18 @@ dialog.thornkeep-dialog::backdrop {
 .tier-obsidian { border-color: #7b4cb8 !important; box-shadow: inset 0 -3px 0 #50307a; }
 .tier-void { border-color: #c255ff !important; box-shadow: inset 0 -3px 0 #c255ff, 0 0 10px rgba(194, 85, 255, 0.25); }
 .tier-celestial { border-color: #9beeff !important; box-shadow: inset 0 -3px 0 #9beeff, 0 0 12px rgba(155, 238, 255, 0.35); }
+
+/* Keep Eternal cyan & Pinnacle gold borders strictly higher priority than metal .tier-* borders */
+.eternal-frame,
+.eternal-frame[class*="tier-"] {
+  border: 2px solid rgba(118, 246, 255, 0.98) !important;
+}
+
+.pinnacle-frame,
+.pinnacle-frame[class*="tier-"] {
+  border: 2px solid rgba(255, 204, 96, 0.95) !important;
+  box-shadow: 0 0 16px rgba(255, 198, 92, 0.5), inset 0 0 14px rgba(255, 128, 224, 0.16);
+}
 
 /* Bank Vault Grid & Slots (sleek dark themed cards — zero browser default grey!) */
 .bank-grid {
@@ -2656,7 +2786,10 @@ dialog.thornkeep-dialog::backdrop {
 .battle-3d-float-anchor {
   position: absolute;
   transform: translateX(-50%);
-  width: 140px;
+  min-width: 240px;
+  width: auto;
+  display: flex;
+  justify-content: center;
   text-align: center;
   pointer-events: none;
 }
@@ -2976,8 +3109,8 @@ dialog.thornkeep-dialog::backdrop {
 
 .rarity-pip {
   position: absolute;
-  top: 2px;
-  right: 2px;
+  bottom: 3px;
+  left: 3px;
   width: 7px;
   height: 7px;
   border-radius: 50%;
@@ -3129,6 +3262,7 @@ dialog.thornkeep-dialog::backdrop {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .eternal-frame,
   .hatch-egg-wobble,
   .hatch-egg-crack,
   .hatch-burst-ring,

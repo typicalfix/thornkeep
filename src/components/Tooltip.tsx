@@ -8,6 +8,9 @@ export interface TooltipProps {
   accent?: string;
   lines?: Array<string | { text: string; color?: string }>;
   footer?: string;
+  triggerOnClick?: boolean;
+  triggerClassName?: string;
+  triggerStyle?: React.CSSProperties;
   children: React.ReactElement;
 }
 
@@ -17,16 +20,46 @@ export const Tooltip: React.FC<TooltipProps> = ({
   accent,
   lines,
   footer,
+  triggerOnClick = false,
+  triggerClassName,
+  triggerStyle,
   children,
 }) => {
   const showTooltips = useGameStore((s) => s.state.settings.showTooltips !== false);
   const triggerRef = useRef<HTMLSpanElement>(null);
   const tipRef = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const open = hovered || pinned;
   const [pos, setPos] = useState<{ top: number; left: number }>({ top: -9999, left: -9999 });
 
   useEffect(() => {
-    if (!open || !showTooltips || !triggerRef.current) return;
+    if (!pinned) return;
+    const onDocDown = (e: MouseEvent) => {
+      const target = e.target as Node | null;
+      if (triggerRef.current?.contains(target) || tipRef.current?.contains(target)) return;
+      setPinned(false);
+      setHovered(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPinned(false);
+        setHovered(false);
+      }
+    };
+    window.addEventListener('mousedown', onDocDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', onDocDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [pinned]);
+
+  useEffect(() => {
+    if (!open || !showTooltips || !triggerRef.current) {
+      setPos({ top: -9999, left: -9999 });
+      return;
+    }
     const update = () => {
       const el = triggerRef.current;
       const tip = tipRef.current;
@@ -60,29 +93,44 @@ export const Tooltip: React.FC<TooltipProps> = ({
       window.removeEventListener('scroll', update, true);
       window.removeEventListener('resize', update);
     };
-  }, [open, showTooltips]);
+  }, [open, showTooltips, lines?.length]);
 
   if (!showTooltips) return children;
+
+  const portalTarget =
+    typeof document !== 'undefined'
+      ? (triggerRef.current?.closest('dialog[open]') ?? document.body)
+      : null;
 
   return (
     <>
       <span
         ref={triggerRef}
-        className="tooltip-trigger"
-        onMouseEnter={() => setOpen(true)}
-        onMouseLeave={() => setOpen(false)}
-        onFocus={() => setOpen(true)}
-        onBlur={() => setOpen(false)}
+        className={`tooltip-trigger ${triggerClassName ?? ''}`}
+        style={triggerStyle}
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => setHovered(false)}
+        onFocus={() => setHovered(true)}
+        onBlur={() => setHovered(false)}
+        onClick={
+          triggerOnClick
+            ? (e) => {
+                e.stopPropagation();
+                e.preventDefault();
+                setPinned((v) => !v);
+              }
+            : undefined
+        }
       >
         {children}
       </span>
       {open &&
-        typeof document !== 'undefined' &&
+        portalTarget &&
         createPortal(
           <div
             ref={tipRef}
             role="tooltip"
-            className="av-tooltip"
+            className={`av-tooltip ${pinned ? 'is-pinned' : ''}`}
             style={{
               top: pos.top,
               left: pos.left,
@@ -108,8 +156,64 @@ export const Tooltip: React.FC<TooltipProps> = ({
             )}
             {footer && <div className="av-tooltip-footer">{footer}</div>}
           </div>,
-          document.body,
+          portalTarget,
         )}
     </>
+  );
+};
+
+export interface ItemTooltipAnchorProps extends TooltipProps {
+  iconCorner?: 'top-right' | 'top-left' | 'bottom-right';
+  wrapperClassName?: string;
+  wrapperStyle?: React.CSSProperties;
+  showIcon?: boolean;
+}
+
+export const ItemTooltipAnchor: React.FC<ItemTooltipAnchorProps> = ({
+  iconCorner = 'top-right',
+  wrapperClassName,
+  wrapperStyle,
+  showIcon = true,
+  children,
+  ...tooltipProps
+}) => {
+  const showTooltips = useGameStore((s) => s.state.settings.showTooltips !== false);
+  const mode = useGameStore((s) => s.state.settings.itemTooltipMode ?? 'icon');
+
+  if (!showTooltips) return children;
+  if (mode === 'tile') {
+    return (
+      <Tooltip {...tooltipProps} triggerClassName={wrapperClassName} triggerStyle={wrapperStyle}>
+        {children}
+      </Tooltip>
+    );
+  }
+
+  return (
+    <div className={`item-tooltip-wrap ${wrapperClassName ?? ''}`} style={wrapperStyle}>
+      {children}
+      {showIcon && (
+        <span className={`item-info-anchor corner-${iconCorner}`}>
+          <Tooltip {...tooltipProps} triggerOnClick>
+            <span
+              role="button"
+              tabIndex={0}
+              className="item-info-badge"
+              aria-label={`Inspect ${tooltipProps.title}`}
+              onMouseDown={(e) => e.stopPropagation()}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.stopPropagation();
+                  e.preventDefault();
+                  e.currentTarget.click();
+                }
+              }}
+            >
+              i
+            </span>
+          </Tooltip>
+        </span>
+      )}
+    </div>
   );
 };

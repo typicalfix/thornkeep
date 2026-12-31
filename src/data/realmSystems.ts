@@ -42,7 +42,7 @@ export const CHARACTER_ORIGINS: Record<CharacterOriginId, CharacterOriginDef> = 
     id: 'ironclad',
     name: 'Adventurer',
     title: 'Champion of Thornkeep',
-    description: 'Every champion enters Thornkeep on equal footing and may freely master Melee, Ranged, Magic, and all 22 skills.',
+    description: 'Every champion enters Thornkeep on equal footing and may freely master Melee, Ranged, Magic, and all 23 skills.',
     bonusLabel: 'Purely cosmetic portrait — no class stat bias',
     accentColor: '#d4a84f',
     previewWeapon: 'bronze_sword',
@@ -57,7 +57,7 @@ export const CHARACTER_ORIGINS: Record<CharacterOriginId, CharacterOriginDef> = 
     id: 'grovestalker',
     name: 'Adventurer',
     title: 'Champion of Thornkeep',
-    description: 'Every champion enters Thornkeep on equal footing and may freely master Melee, Ranged, Magic, and all 22 skills.',
+    description: 'Every champion enters Thornkeep on equal footing and may freely master Melee, Ranged, Magic, and all 23 skills.',
     bonusLabel: 'Purely cosmetic portrait — no class stat bias',
     accentColor: '#34c27d',
     previewWeapon: 'bronze_sword',
@@ -72,7 +72,7 @@ export const CHARACTER_ORIGINS: Record<CharacterOriginId, CharacterOriginDef> = 
     id: 'riftscholar',
     name: 'Adventurer',
     title: 'Champion of Thornkeep',
-    description: 'Every champion enters Thornkeep on equal footing and may freely master Melee, Ranged, Magic, and all 22 skills.',
+    description: 'Every champion enters Thornkeep on equal footing and may freely master Melee, Ranged, Magic, and all 23 skills.',
     bonusLabel: 'Purely cosmetic portrait — no class stat bias',
     accentColor: '#9564ed',
     previewWeapon: 'bronze_sword',
@@ -87,7 +87,7 @@ export const CHARACTER_ORIGINS: Record<CharacterOriginId, CharacterOriginDef> = 
     id: 'nomad',
     name: 'Adventurer',
     title: 'Champion of Thornkeep',
-    description: 'Every champion enters Thornkeep on equal footing and may freely master Melee, Ranged, Magic, and all 22 skills.',
+    description: 'Every champion enters Thornkeep on equal footing and may freely master Melee, Ranged, Magic, and all 23 skills.',
     bonusLabel: 'Purely cosmetic portrait — no class stat bias',
     accentColor: '#d4a84f',
     previewWeapon: 'bronze_sword',
@@ -568,7 +568,7 @@ export const PETS: PetDef[] = [
 
 export const PETS_BY_ID: Record<string, PetDef> = Object.fromEntries(PETS.map((p) => [p.id, p]));
 
-// ============ QOL & HUNTING STORE (Hunting Store survives Rebirth) ============
+// ============ QOL & HUNTING STORE (QoL survives Rebirth; Hunting Store resets on Rebirth) ============
 export const SHOP_UPGRADES: ShopUpgradeDef[] = [
   { id: 'qol_autoeat', store: 'qol', name: 'Auto-Heal Mastery', description: 'Tier 1 Auto-Heal (20% HP) is built-in for free! Automatically eats equipped food in Combat, Heisting, and Acrobatics before knockout. Each Shop rank raises the safe HP threshold (30% / 40% / 50%).', baseCost: 1250, costScale: 4.8, maxLevel: 3, currency: 'gold', effectLabel: 'Auto-Heal Threshold +10% (30% / 40% / 50%)' },
   { id: 'qol_bank_slots', store: 'qol', name: 'Vault Expansion', description: 'Adds +40 permanent Bank slots (up to 640 total).', baseCost: 1250, costScale: 1.95, maxLevel: 12, currency: 'gold', effectLabel: '+40 Bank Slots' },
@@ -610,20 +610,20 @@ export const SHOP_UPGRADES: ShopUpgradeDef[] = [
   { id: 'qol_blessing_slot', store: 'qol', name: 'Sanctified Altar', description: 'Expands your simultaneous Active Blessings cap by +1 (stacks with Rebirth 1 and Blessings Lv 100 / R5 up to 4 active).', baseCost: 14000, costScale: 1, maxLevel: 1, currency: 'gold', effectLabel: '+1 Active Blessing Slot' },
   { id: 'qol_unique_compass', store: 'qol', name: "Relic Seeker's Lens", description: 'Boosts non-Pinnacle ★ Unique relic drop odds (tiered cap: 3.2% early/mid, 2.2% Ridge, 1.25% endgame; Pinnacle <1%).', baseCost: 27000, costScale: 3.4, maxLevel: 3, currency: 'gold', effectLabel: '+10% Relative ★ Unique Odds / lv' },
 
-  { id: 'hunt_whistle', store: 'hunting', name: 'Beastcaller’s Whistle', description: 'Permanent account-wide boost to finding Wild Pets online & offline.', baseCost: 75, costScale: 2.35, maxLevel: 5, currency: 'huntingTrophies', modifiersPerLevel: { petChancePct: 11 }, effectLabel: '+11% Pet Chance / lv' },
-  { id: 'hunt_charm', store: 'hunting', name: 'Tracker’s Fortune Charm', description: 'Permanent account-wide drop rate and chest luck bonus.', baseCost: 100, costScale: 2.45, maxLevel: 5, currency: 'huntingTrophies', modifiersPerLevel: { dropRatePct: 8, chestLuckPct: 10 }, effectLabel: '+8% Drop Rate & +10% Chest Luck' },
-  { id: 'hunt_snare', store: 'hunting', name: 'Swift Snare', description: 'Accelerates gathering & artisan actions permanently across Rebirths.', baseCost: 125, costScale: 2.65, maxLevel: 5, currency: 'huntingTrophies', modifiersPerLevel: { intervalReductionPct: 3 }, effectLabel: '-3% Global Interval / lv' },
-  { id: 'hunt_trophy', store: 'hunting', name: 'Trophy Hunter Codex', description: 'Permanently boosts Global XP across every skill and Rebirth.', baseCost: 150, costScale: 2.75, maxLevel: 5, currency: 'huntingTrophies', modifiersPerLevel: { globalXpPct: 8 }, effectLabel: '+8% Global XP / lv' },
-  { id: 'hunt_frenzy', store: 'hunting', name: 'Apex Predator Horn', description: 'Permanent combat power relic surviving every Rebirth.', baseCost: 175, costScale: 2.85, maxLevel: 4, currency: 'huntingTrophies', modifiersPerLevel: { damagePct: 6, critChancePct: 5 }, effectLabel: '+6% Damage & +5% Crit / lv' },
+  { id: 'hunt_whistle', store: 'hunting', name: 'Beastcaller’s Whistle', description: 'Boosts Wild Pet find odds online & offline for this run (resets on Rebirth).', baseCost: 75, costScale: 2.35, maxLevel: 5, currency: 'huntingTrophies', modifiersPerLevel: { petChancePct: 11 }, effectLabel: '+11% Pet Chance / lv' },
+  { id: 'hunt_charm', store: 'hunting', name: 'Tracker’s Fortune Charm', description: 'Drop rate and chest luck bonus for this run (resets on Rebirth).', baseCost: 100, costScale: 2.45, maxLevel: 5, currency: 'huntingTrophies', modifiersPerLevel: { dropRatePct: 8, chestLuckPct: 10 }, effectLabel: '+8% Drop Rate & +10% Chest Luck' },
+  { id: 'hunt_snare', store: 'hunting', name: 'Swift Snare', description: 'Accelerates gathering & artisan actions for this run (resets on Rebirth).', baseCost: 125, costScale: 2.65, maxLevel: 5, currency: 'huntingTrophies', modifiersPerLevel: { intervalReductionPct: 3 }, effectLabel: '-3% Global Interval / lv' },
+  { id: 'hunt_trophy', store: 'hunting', name: 'Trophy Hunter Codex', description: 'Boosts Global XP across every skill for this run (resets on Rebirth).', baseCost: 150, costScale: 2.75, maxLevel: 5, currency: 'huntingTrophies', modifiersPerLevel: { globalXpPct: 8 }, effectLabel: '+8% Global XP / lv' },
+  { id: 'hunt_frenzy', store: 'hunting', name: 'Apex Predator Horn', description: 'Potent combat power relic for this run (resets on Rebirth).', baseCost: 175, costScale: 2.85, maxLevel: 4, currency: 'huntingTrophies', modifiersPerLevel: { damagePct: 6, critChancePct: 5 }, effectLabel: '+6% Damage & +5% Crit / lv' },
   { id: 'qol_beast_sanctuary', store: 'qol', name: 'Sanctuary Expansion', description: 'Expands your Beastcraft Sanctuary with extra expedition capacity and faster expedition runs.', baseCost: 65000, costScale: 3.0, maxLevel: 2, currency: 'gold', effectLabel: '+1 Expedition Slot & +15% Expedition Speed / lv' },
   { id: 'qol_beast_auto_dispatch', store: 'qol', name: 'Sanctuary Bell', description: 'Unlocks Auto-Dispatch in Beastcraft to automatically claim and restart completed expeditions.', baseCost: 140000, costScale: 1, maxLevel: 1, currency: 'gold', effectLabel: 'Auto-claim & restart Beast Expeditions' },
-  { id: 'hunt_event', store: 'hunting', name: "Wayfarer's Compass", description: 'Increases fortune from every expedition and random encounter.', baseCost: 125, costScale: 2.55, maxLevel: 4, currency: 'huntingTrophies', modifiersPerLevel: { goldPct: 10, doublingPct: 8 }, effectLabel: '+10% Gold & +8% Double Loot / lv' },
-  { id: 'hunt_slayer_sigil', store: 'hunting', name: "Hunter's Guild Sigil", description: 'Permanent bounty charter increasing Bounty Marks and rare drops.', baseCost: 150, costScale: 2.55, maxLevel: 5, currency: 'huntingTrophies', modifiersPerLevel: { slayerCoinsPct: 12, dropRatePct: 8 }, effectLabel: '+12% Bounty Marks & +8% Drop Rate / lv' },
-  { id: 'hunt_preservation', store: 'hunting', name: 'Artisan’s Quiver', description: 'Sharpens crafting Masterwork odds and doubles gathered yields.', baseCost: 140, costScale: 2.6, maxLevel: 5, currency: 'huntingTrophies', modifiersPerLevel: { masterworkPct: 4, doublingPct: 4 }, effectLabel: '+4% Masterwork & +4% Double / lv' },
-  { id: 'hunt_vitality', store: 'hunting', name: 'Heart of the Wild', description: 'Fortify your maximum Health and Damage Reduction permanently.', baseCost: 160, costScale: 2.65, maxLevel: 5, currency: 'huntingTrophies', modifiersPerLevel: { maxHpPct: 5, damageReductionPct: 2 }, effectLabel: '+5% Max HP & +2% DR / lv' },
-  { id: 'hunt_prayer_beads', store: 'hunting', name: "Druid's Totem", description: 'Conserve Blessing Points and strengthen food healing permanently.', baseCost: 130, costScale: 2.55, maxLevel: 4, currency: 'huntingTrophies', modifiersPerLevel: { prayerCostReductionPct: 8, foodHealingPct: 12 }, effectLabel: '-8% Blessing Drain & +12% Heal / lv' },
-  { id: 'hunt_crit_lens', store: 'hunting', name: 'Hawkeye Scope', description: 'Sharpen critical strikes and boost attack speed across every style.', baseCost: 180, costScale: 2.7, maxLevel: 5, currency: 'huntingTrophies', modifiersPerLevel: { critDamagePct: 10, attackSpeedPct: 4 }, effectLabel: '+10% Crit DMG & +4% ASPD / lv' },
-  { id: 'hunt_overdrive', store: 'hunting', name: 'Feral Instinct', description: 'Charges Battle Overdrive faster in combat and boosts Lifesteal.', baseCost: 210, costScale: 2.85, maxLevel: 3, currency: 'huntingTrophies', modifiersPerLevel: { lifestealPct: 6 }, effectLabel: '+12% Battle Surge & +6% Lifesteal / lv' },
+  { id: 'hunt_event', store: 'hunting', name: "Wayfarer's Compass", description: 'Increases fortune from every expedition and random encounter (resets on Rebirth).', baseCost: 125, costScale: 2.55, maxLevel: 4, currency: 'huntingTrophies', modifiersPerLevel: { goldPct: 10, doublingPct: 8 }, effectLabel: '+10% Gold & +8% Double Loot / lv' },
+  { id: 'hunt_slayer_sigil', store: 'hunting', name: "Hunter's Guild Sigil", description: 'Bounty charter increasing Bounty Marks and rare drops (resets on Rebirth).', baseCost: 150, costScale: 2.55, maxLevel: 5, currency: 'huntingTrophies', modifiersPerLevel: { slayerCoinsPct: 12, dropRatePct: 8 }, effectLabel: '+12% Bounty Marks & +8% Drop Rate / lv' },
+  { id: 'hunt_preservation', store: 'hunting', name: 'Artisan’s Quiver', description: 'Sharpens crafting Masterwork odds and doubles gathered yields (resets on Rebirth).', baseCost: 140, costScale: 2.6, maxLevel: 5, currency: 'huntingTrophies', modifiersPerLevel: { masterworkPct: 4, doublingPct: 4 }, effectLabel: '+4% Masterwork & +4% Double / lv' },
+  { id: 'hunt_vitality', store: 'hunting', name: 'Heart of the Wild', description: 'Fortify your maximum Health and Damage Reduction for this run (resets on Rebirth).', baseCost: 160, costScale: 2.65, maxLevel: 5, currency: 'huntingTrophies', modifiersPerLevel: { maxHpPct: 5, damageReductionPct: 2 }, effectLabel: '+5% Max HP & +2% DR / lv' },
+  { id: 'hunt_prayer_beads', store: 'hunting', name: "Druid's Totem", description: 'Conserve Blessing Points and strengthen food healing for this run (resets on Rebirth).', baseCost: 130, costScale: 2.55, maxLevel: 4, currency: 'huntingTrophies', modifiersPerLevel: { prayerCostReductionPct: 8, foodHealingPct: 12 }, effectLabel: '-8% Blessing Drain & +12% Heal / lv' },
+  { id: 'hunt_crit_lens', store: 'hunting', name: 'Hawkeye Scope', description: 'Sharpen critical strikes and boost attack speed across every style (resets on Rebirth).', baseCost: 180, costScale: 2.7, maxLevel: 5, currency: 'huntingTrophies', modifiersPerLevel: { critDamagePct: 10, attackSpeedPct: 4 }, effectLabel: '+10% Crit DMG & +4% ASPD / lv' },
+  { id: 'hunt_overdrive', store: 'hunting', name: 'Feral Instinct', description: 'Charges Battle Overdrive faster in combat and boosts Lifesteal (resets on Rebirth).', baseCost: 210, costScale: 2.85, maxLevel: 3, currency: 'huntingTrophies', modifiersPerLevel: { lifestealPct: 6 }, effectLabel: '+12% Battle Surge & +6% Lifesteal / lv' },
 ];
 
 export const SHOP_UPGRADES_BY_ID: Record<string, ShopUpgradeDef> = Object.fromEntries(SHOP_UPGRADES.map((u) => [u.id, u]));
@@ -632,9 +632,8 @@ export function upgradeCost(u: ShopUpgradeDef, currentLevel: number): number {
   return Math.floor(u.baseCost * 2 * Math.pow(u.costScale, currentLevel));
 }
 
-export function getMaxHuntingUpgradeRank(u: ShopUpgradeDef, rebirthCount: number): number {
-  if (u.store !== 'hunting') return u.maxLevel;
-  return Math.min(u.maxLevel, 2 + Math.max(0, rebirthCount));
+export function getMaxHuntingUpgradeRank(u: ShopUpgradeDef, _rebirthCount: number): number {
+  return u.maxLevel;
 }
 
 // ============ ROTATING WORLD EVENTS (Every 15 Minutes) ============

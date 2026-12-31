@@ -198,7 +198,7 @@ export const GuideView: React.FC = () => {
               <li><strong>SAFE / RISKY / LETHAL Badge:</strong> Compares the monster&apos;s worst-case hit (including zone hazards &amp; boss specials) against your <strong>Auto-Heal</strong> threshold. Always aim for <span style={{ color: '#5ce09d' }}>SAFE</span> before leaving combat idle!</li>
               <li><strong>Battle Overdrive &amp; Specials:</strong> Fighting charges <strong>Battle Surge</strong>; at 100% you trigger <strong>Battle Overdrive</strong> (+ASPD, +DMG, +Crit, +Lifesteal). Your style Special Attack fires automatically when Auto-Special is ON.</li>
               <li><strong>Blessings &amp; Auto-Bury:</strong> Bury bones (or buy <em>Bonekeeper&apos;s Urn</em> in the Shop to auto-bury bones in combat!) to sustain vows like Ward of Steel, Ward of Gales, and Ward of Null.</li>
-              <li><strong>Zone Hazards:</strong> Crypts, Citadel, Dreadspire, Void, and Sanctum deal hazard damage unless countered with Warden&apos;s Ward Shield, Purifier Pendant, high-tier armor, or Aegis Sigils.</li>
+              <li><strong>Zone Hazards:</strong> Crypts, Citadel, Dreadspire, Void, Sanctum, Sundered Throne, and Abyssal Crucible deal hazard damage unless countered with Warden&apos;s Ward Shield, Purifier Pendant, high-tier armor, or Aegis Sigils.</li>
             </ul>
           </div>
         </div>
@@ -257,7 +257,7 @@ export const GuideView: React.FC = () => {
               <li><strong>Collection Log Milestones:</strong> Discovering items, monsters, bosses, and pets unlocks <strong>10 permanent stacking buffs</strong> (XP, Gold, Drop Rate, Damage, Speed, Crit &amp; Double Loot).</li>
               <li><strong>Great Houses &amp; Pets:</strong> Swear an oath to a Great House for active buffs and earn permanent Rank passives. Pets grant passive bonuses just by owning them — and fight beside you!</li>
               <li><strong>Endless Dungeons &amp; World Bosses:</strong> Push repeatable zone gauntlets for milestones &amp; checkpoints, and defeat 2-phase World Bosses for mythic sets.</li>
-              <li><strong>Altar of Rebirth (Top Bar):</strong> Once all 23 skills hit Lv 100 and all quests are claimed, ascend for huge permanent multipliers, a 16-node Talent Tree — and keep your Pets, Houses, Achievements, QoL/Hunting upgrades, Bank Tabs, and <strong>∞ Eternal Gear!</strong></li>
+              <li><strong>Altar of Rebirth (Top Bar):</strong> Once all 23 skills hit Lv 100 and all quests are claimed, ascend for huge permanent multipliers, a 16-node Talent Tree — and keep your Pets, Houses, Achievements, Gold QoL upgrades, Bank Tabs, and <strong>∞ Eternal Gear!</strong> (Hunting Store &amp; Trophies reset each run.)</li>
             </ul>
           </div>
         </div>
@@ -277,7 +277,7 @@ export const GuideView: React.FC = () => {
           <div><strong style={{ color: 'var(--text-main)' }}>M</strong> — Mining</div>
           <div><strong style={{ color: 'var(--text-main)' }}>S</strong> — Smithing</div>
           <div><strong style={{ color: 'var(--text-main)' }}>P</strong> — Blessings</div>
-          <div><strong style={{ color: 'var(--text-main)' }}>T</strong> — Stats Breakdown</div>
+          <div><strong style={{ color: 'var(--text-main)' }}>T</strong> — Hero Titles · <strong style={{ color: 'var(--text-main)' }}>K</strong> — Stats &amp; Records</div>
           <div><strong style={{ color: 'var(--text-main)' }}>?</strong> — Credits &amp; Hotkeys</div>
           <div><strong style={{ color: 'var(--text-main)' }}>Esc</strong> — Close dialogs</div>
         </div>

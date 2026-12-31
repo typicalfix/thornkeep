@@ -40,6 +40,7 @@ import { computeEffectiveUiScale, readUnzoomedViewportSize } from '../engine/uiS
 import { findEnemyDropSources } from '../engine/itemHelpers';
 import type { CharacterAppearance, EggHatchRevealItem, MusicPlayMode, MusicTrackId, NotificationSoundPack } from '../types/game';
 import { Sprite } from './Sprite';
+import { Tooltip } from './Tooltip';
 
 const ComposedSlotPortrait: React.FC<{ appearance: CharacterAppearance }> = ({ appearance }) => {
   const { portraitSrc } = useComposedHero(appearance, 'melee', 'melee');
@@ -418,49 +419,95 @@ const SaveSettingsDialogContent: React.FC = () => {
                 const portraitAppearance = isCurrent
                   ? state.characterAppearance
                   : ((info?.characterAppearance as CharacterAppearance | null | undefined) ?? null);
+                const gm = isCurrent ? state.gameMode : info?.gameMode;
+                const fallen = isCurrent ? state.hardcoreFallen : info?.hardcoreFallen;
+                const tId = isCurrent ? state.activeTitleId : info?.activeTitleId;
+                const tLabel = tId && HERO_TITLES_BY_ID[tId] ? HERO_TITLES_BY_ID[tId].label : null;
+                const slotBadges = info?.exists
+                  ? isCurrent
+                    ? getPinnedBadges(state)
+                    : getPinnedBadgesFromIds(info.pinnedBadgeIds)
+                  : [];
+                const openMs = isCurrent ? (state.activeOpenPlaytimeMs ?? 0) : (info?.activeOpenPlaytimeMs ?? 0);
+                const totalMs = Math.max(
+                  openMs,
+                  isCurrent ? (state.totalPlaytimeMs ?? 0) : (info?.totalPlaytimeMs ?? 0),
+                );
+                const slotExists = Boolean(info?.exists || isCurrent);
+                const dispName = isCurrent ? state.characterName : (info?.characterName ?? '');
+                const dispTotalLv = isCurrent ? state.metaTotalLevel : (info?.totalLevel ?? 0);
+                const dispCombatLv = isCurrent ? state.metaCombatLevel : (info?.combatLevel ?? '—');
+                const dispRebirth = isCurrent ? state.rebirthCount : (info?.rebirthCount ?? 0);
+                const dispGold = isCurrent ? state.gold : (info?.gold ?? 0);
+                const slotTooltipLines = slotExists
+                  ? [
+                      `${dispName}${tLabel ? ` «${tLabel}»` : ''}`,
+                      `Total Lv ${dispTotalLv} · Combat Lv ${dispCombatLv} · Rebirth R${dispRebirth}`,
+                      `Gold: ${formatNumber(dispGold)}g`,
+                      ...(slotBadges.length > 0
+                        ? [`Badges: ${slotBadges.map((b) => `${b.icon} ${b.label}`).join(' · ')}`]
+                        : []),
+                      `Active Open Playtime: ${formatDuration(openMs)}`,
+                      `Total Playtime: ${formatDuration(totalMs)}`,
+                      ...(info?.updatedAt ? [`Last Saved: ${new Date(info.updatedAt).toLocaleString()}`] : []),
+                    ]
+                  : [];
                 return (
                   <div key={slot} className={`card ${isCurrent ? 'active-card' : ''}`} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                      <SaveSlotPortrait appearance={portraitAppearance} exists={Boolean(info?.exists || isCurrent)} />
-                      <div style={{ minWidth: 0 }}>
-                        <div style={{ fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <span>Slot {slot} {isCurrent ? '(Active)' : ''}</span>
-                          {(info?.exists || isCurrent) && (() => {
-                            const gm = isCurrent ? state.gameMode : info?.gameMode;
-                            const fallen = isCurrent ? state.hardcoreFallen : info?.hardcoreFallen;
-                            if ((!gm || gm === 'standard') && !fallen) return null;
-                            const mb = getGameModeBadge(gm, fallen);
-                            return (
-                              <span
-                                className="badge"
-                                style={{ fontSize: 10, padding: '0 5px', color: mb.color, borderColor: mb.border, background: mb.bg }}
-                              >
-                                {mb.icon} {mb.shortLabel}
-                              </span>
-                            );
-                          })()}
-                        </div>
-                        <div style={{ fontSize: 13, color: 'var(--text-dim)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                          {info?.exists
-                            ? (() => {
-                                const tId = isCurrent ? state.activeTitleId : info.activeTitleId;
-                                const tLabel = tId && HERO_TITLES_BY_ID[tId] ? ` «${HERO_TITLES_BY_ID[tId].label}»` : '';
-                                const slotBadges = isCurrent
-                                  ? getPinnedBadges(state)
-                                  : getPinnedBadgesFromIds(info.pinnedBadgeIds);
-                                const bLabel = slotBadges.length > 0 ? ` · ${slotBadges.map((b) => b.icon).join(' ')}` : '';
-                                const openMs = isCurrent ? (state.activeOpenPlaytimeMs ?? 0) : (info.activeOpenPlaytimeMs ?? 0);
-                                const totalMs = Math.max(
-                                  openMs,
-                                  isCurrent ? (state.totalPlaytimeMs ?? 0) : (info.totalPlaytimeMs ?? 0),
+                    {slotExists ? (
+                      <Tooltip
+                        title={`Slot ${slot}${isCurrent ? ' (Active)' : ''} — ${dispName}`}
+                        subtitle={tLabel ? `«${tLabel}»` : undefined}
+                        lines={slotTooltipLines}
+                        triggerStyle={{ flex: 1, minWidth: 0, display: 'flex' }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1, cursor: 'help' }}>
+                          <SaveSlotPortrait appearance={portraitAppearance} exists />
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'flex', alignItems: 'center', gap: 6 }}>
+                              <span>Slot {slot} {isCurrent ? '(Active)' : ''} · {dispName}</span>
+                              {((gm && gm !== 'standard') || fallen) && (() => {
+                                const mb = getGameModeBadge(gm, fallen);
+                                return (
+                                  <span
+                                    className="badge"
+                                    style={{ fontSize: 10, padding: '0 5px', color: mb.color, borderColor: mb.border, background: mb.bg }}
+                                  >
+                                    {mb.icon} {mb.shortLabel}
+                                  </span>
                                 );
-                                const timeLabel = totalMs > 0 ? ` · ⏱ ${formatDuration(openMs)} open / ${formatDuration(totalMs)} total` : '';
-                                return `${info.characterName}${tLabel}${bLabel} · Total Lv ${info.totalLevel} · R${info.rebirthCount ?? 0} · ${formatNumber(info.gold ?? 0)}g${timeLabel}`;
-                              })()
-                            : 'Empty Slot'}
+                              })()}
+                            </div>
+                            <div style={{ fontSize: 12.5, color: 'var(--text-dim)', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 2 }}>
+                              <span className="tabular">
+                                Total Lv {dispTotalLv} · R{dispRebirth} · {formatNumber(dispGold)}g
+                              </span>
+                              {state.settings.showTooltips !== false && (
+                                <span
+                                  style={{
+                                    fontSize: 10.5,
+                                    color: '#9fc5e8',
+                                    border: '1px solid rgba(159,197,232,0.4)',
+                                    borderRadius: 999,
+                                    padding: '0 6px',
+                                  }}
+                                >
+                                  ⓘ Details
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      </Tooltip>
+                    ) : (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                        <SaveSlotPortrait appearance={portraitAppearance} exists={Boolean(isCurrent)} />
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontWeight: 700 }}>Slot {slot} {isCurrent ? '(Active)' : ''}</div>
+                          <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>Empty Slot</div>
                         </div>
                       </div>
-                    </div>
+                    )}
                     <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
                       {info?.exists && firstEmptySlot && (
                         <button
@@ -713,6 +760,19 @@ const SaveSettingsDialogContent: React.FC = () => {
                   checked={state.settings.showTooltips !== false}
                   onChange={(e) => updateSettings({ showTooltips: e.target.checked })}
                 />
+              </label>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>Item Stat Tooltips</span>
+                <select
+                  className="sort-select"
+                  style={{ flex: '0 0 auto', width: 175 }}
+                  disabled={state.settings.showTooltips === false}
+                  value={state.settings.itemTooltipMode ?? 'icon'}
+                  onChange={(e) => updateSettings({ itemTooltipMode: e.target.value as 'icon' | 'tile' })}
+                >
+                  <option value="icon">Info Icon (ⓘ) Hover/Click</option>
+                  <option value="tile">Whole Item Tile Hover</option>
+                </select>
               </label>
               <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span>Calm Notifications (quiet routine toasts)</span>

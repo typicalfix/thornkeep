@@ -1041,9 +1041,14 @@ export function computeStatBreakdown(state: GameState, nowMs = Date.now()): Stat
     if (count >= 4) addBundleToRow(rSets, def.fourPieceMods, 1);
   }
 
+  const bcLvBd = Math.max(1, state.skills.beastcraft?.level ?? 1);
+  const bcMasterActiveMultBd = bcLvBd >= 100 ? 1.25 : 1.0;
+  const bcMasterAuraBonusBd = bcLvBd >= 100 ? 0.15 : 0;
   const activePetSet = new Set<string>();
   if (state.activePetId) activePetSet.add(state.activePetId);
   if (state.rebirthCount >= 3 && state.secondaryPetId) activePetSet.add(state.secondaryPetId);
+  const supportPetActiveBd =
+    bcLvBd >= 75 && state.supportPetId && !activePetSet.has(state.supportPetId) ? state.supportPetId : null;
   let activePetCount = 0;
   let inactivePetCount = 0;
   for (const petId of state.ownedPets) {
@@ -1053,9 +1058,15 @@ export function computeStatBreakdown(state: GameState, nowMs = Date.now()): Stat
     const bondMult = getPetBondInfo(state.petBondXp?.[petId] ?? 0).bonusMult;
     const awakenedPassiveMult = isAwakened ? 1.25 : 1.0;
     const isAct = activePetSet.has(petId);
-    if (isAct) activePetCount += 1;
+    const isSup = petId === supportPetActiveBd;
+    if (isAct || isSup) activePetCount += 1;
     else inactivePetCount += 1;
-    addBundleToRow(rPets, pet.passiveModifiers, bondMult * awakenedPassiveMult * (isAct ? 1.0 : (isAwakened ? 0.4 : 0.3)));
+    const auraMult = isAct
+      ? 1.0 * bcMasterActiveMultBd
+      : isSup
+        ? (isAwakened ? 0.8 : 0.7) * bcMasterActiveMultBd
+        : (isAwakened ? 0.4 : 0.3) + bcMasterAuraBonusBd;
+    addBundleToRow(rPets, pet.passiveModifiers, bondMult * awakenedPassiveMult * auraMult);
   }
 
   for (const [fid, def] of Object.entries(FACTIONS)) {

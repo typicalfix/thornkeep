@@ -1,10 +1,10 @@
 import { ACTIONS, getActionsForSkill } from '../data/actions';
-import { ALL_MONSTERS, COMBAT_ZONES, WORLD_BOSSES } from '../data/combat';
+import { ALL_MONSTERS, COMBAT_ZONES, getWorldTierDef, WORLD_BOSSES } from '../data/combat';
 import { ALL_ITEMS, ARMOR_SETS, getEquippedSetCounts, getEquipmentStyleTag, ITEMS, SKILLING_SET_BY_SKILL } from '../data/items';
 import { getChestLuckyTriggerChance, LUCKY_DROP_TABLE } from '../data/luckyDropTable';
 import { SKILLS } from '../data/skills';
 import { computeModifiers } from './modifiers';
-import { computePlayerMaxHit, EQUIPMENT_SET_META, getCombatTriangle, getLoadoutCombatStyle, isItemAllowedInSet } from './combatEngine';
+import { calculateCombatSafety, computePlayerMaxHit, EQUIPMENT_SET_META, getCombatTriangle, getLoadoutCombatStyle, isItemAllowedInSet } from './combatEngine';
 import type {
   ArmorSetId,
   CombatStyle,
@@ -366,7 +366,7 @@ export function evaluateCraftUpgrade(state: GameState, itemId: string): CraftUpg
   if (isWearable && !sameFamilyEquipped && !blockedByEternalProtection && isJewelry) {
     // If ring slot 2 is empty, don't flag crafting a weaker starter ring if a strictly stronger unequipped ring is already owned
     if (wornItemId === null && item.slot === 'ring') {
-      const pool = getTotalOwnedPool(state);
+      const pool = Array.from(getTotalOwnedPool(state));
       const equippedIds = new Set([eq.ring, eq.ring2].filter(Boolean));
       for (const ownedId of pool) {
         const owned = ITEMS[ownedId];
@@ -458,6 +458,125 @@ export function getCraftableUpgradeSummary(
   return { count: actionIds.size, actionIds, categories, evalByActionId };
 }
 
+export function inferSkillingSetSkill(eq: EquipmentLoadout): SkillId | undefined {
+  const counts = getEquippedSetCounts(eq);
+  let bestSetId: ArmorSetId | undefined;
+  let bestCount = 0;
+  for (const [sid, count] of Object.entries(counts)) {
+    if (count > bestCount) {
+      bestCount = count;
+      bestSetId = sid as ArmorSetId;
+    }
+  }
+  if (!bestSetId) return undefined;
+  const entry = Object.entries(SKILLING_SET_BY_SKILL).find(([, setId]) => setId === bestSetId);
+  return entry ? (entry[0] as NonCombatSkillId) : undefined;
+}
+
+function scoreModifierBundleForLoadout(
+  m: ItemDef['modifiers'] | undefined,
+  style: CombatStyle | 'skilling' | 'flex',
+  priority: LoadoutStatPriority,
+): number {
+  if (!m) return 0;
+  const dmgW = priority === 'dps' ? 5.5 : priority === 'tank' ? 1.5 : priority === 'loot' ? 1.5 : 3.2;
+  const drW = priority === 'tank' ? 9 : priority === 'dps' ? 1.8 : 4.5;
+  const hpW = priority === 'tank' ? 0.45 : priority === 'dps' ? 0.08 : 0.2;
+  const lootW = priority === 'loot' ? 6 : 1.4;
+  const styleDmg =
+    style === 'melee'
+      ? (m.meleeDamagePct ?? 0)
+      : style === 'ranged'
+        ? (m.rangedDamagePct ?? 0)
+        : style === 'magic'
+          ? (m.magicDamagePct ?? 0)
+          : Math.max(m.meleeDamagePct ?? 0, m.rangedDamagePct ?? 0, m.magicDamagePct ?? 0) * 0.7;
+  return (
+    ((m.damagePct ?? 0) + styleDmg) * dmgW +
+    (m.bossDamagePct ?? 0) * dmgW * 0.55 +
+    (m.attackSpeedPct ?? 0) * dmgW * 0.9 +
+    (m.critChancePct ?? 0) * dmgW * 1.1 +
+    (m.critDamagePct ?? 0) * dmgW * 0.35 +
+    (m.accuracyPct ?? 0) * dmgW * 0.45 +
+    (m.damageReductionPct ?? 0) * drW +
+    (m.evasionPct ?? 0) * drW * 0.35 +
+    (m.lifestealPct ?? 0) * drW * 1.15 +
+    (m.maxHpFlat ?? 0) * hpW +
+    (m.dropRatePct ?? 0) * lootW +
+    (m.goldPct ?? 0) * lootW * 0.65 +
+    (m.globalXpPct ?? 0) * lootW * 0.7 +
+    (m.doublingPct ?? 0) * lootW * 0.8 +
+    (m.slayerCoinsPct ?? 0) * lootW * 0.45
+  );
+}
+
+function isSkillingArmorSetId(sid: ArmorSetId): boolean {
+  return (Object.values(SKILLING_SET_BY_SKILL) as ArmorSetId[]).includes(sid);
+}
+
+function scoreArmorSetBonuses(
+  counts: Partial<Record<ArmorSetId, number>>,
+  style: CombatStyle | 'skilling' | 'flex',
+  priority: LoadoutStatPriority,
+): number {
+  if (style === 'skilling') return 0;
+  let total = 0;
+  for (const [sid, count] of Object.entries(counts) as Array<[ArmorSetId, number]>) {
+    const def = ARMOR_SETS[sid];
+    if (!def || isSkillingArmorSetId(sid)) continue;
+    if (count >= 2) total += scoreModifierBundleForLoadout(def.twoPieceMods, style, priority);
+    if (count >= 3) total += scoreModifierBundleForLoadout(def.threePieceMods, style, priority);
+    if (count >= 4) total += scoreModifierBundleForLoadout(def.fourPieceMods, style, priority);
+  }
+  return total;
+}
+
+function scoreTotalCombatLoadout(
+  state: GameState,
+  eq: EquipmentLoadout,
+  style: CombatStyle | 'skilling' | 'flex',
+  priority: LoadoutStatPriority,
+  activeSkillId?: SkillId,
+): number {
+  let sum = 0;
+  for (const slot of COMBAT_EQUIP_SLOTS) {
+    const id = eq[slot];
+    if (!id) continue;
+    sum += scoreItemPower(id, style, state.itemRefinement[id] ?? 0, priority, activeSkillId);
+  }
+  return sum + scoreArmorSetBonuses(getEquippedSetCounts(eq), style, priority);
+}
+
+function inferBestOwnedSkillingSkill(
+  state: GameState,
+  pool: string[],
+  setIdx: EquipmentSetIndex,
+  priority: LoadoutStatPriority,
+): NonCombatSkillId | undefined {
+  let bestSkill: NonCombatSkillId | undefined;
+  let bestCount = 0;
+  let bestScore = -1;
+  for (const [sk, setId] of Object.entries(SKILLING_SET_BY_SKILL) as Array<[NonCombatSkillId, ArmorSetId]>) {
+    const bestBySlot = new Map<EquipmentSlot, number>();
+    for (const id of pool) {
+      const it = ITEMS[id];
+      if (!it || !it.slot || it.setId !== setId) continue;
+      if (!canWearItem(state, it) || !isItemAllowedInSet(it, setIdx)) continue;
+      const sc = scoreItemPower(id, 'skilling', state.itemRefinement[id] ?? 0, priority, sk);
+      if (sc > (bestBySlot.get(it.slot) ?? -1)) bestBySlot.set(it.slot, sc);
+    }
+    const count = bestBySlot.size;
+    if (count === 0) continue;
+    const total = Array.from(bestBySlot.values()).reduce((a, b) => a + b, 0);
+    if (count > bestCount || (count === bestCount && total > bestScore)) {
+      bestCount = count;
+      bestScore = total;
+      bestSkill = sk;
+    }
+  }
+  return bestSkill;
+}
+
 export function getLoadoutUpgrades(
   state: GameState,
   setIdx: EquipmentSetIndex,
@@ -475,26 +594,33 @@ export function getLoadoutUpgrades(
     meta.fixedStyle ?? (setIdx === 4 ? 'skilling' : 'flex');
   const priority: LoadoutStatPriority =
     state.settings.loadoutPriorities?.[setIdx] ?? (setIdx === 4 ? 'active_skill' : 'balanced');
-  const activeSkillId = options?.activeSkillId ?? state.activeTask?.skillId;
+  const pool = Array.from(getTotalOwnedPool(state));
+  const activeSkillId =
+    options?.activeSkillId ??
+    state.activeTask?.skillId ??
+    (setIdx === 4 ? (inferSkillingSetSkill(eq) ?? inferBestOwnedSkillingSkill(state, pool, setIdx, priority)) : undefined);
   const respectExcluded = options?.respectExcludedSlots !== false;
   const includeTools = options?.includeTools !== false;
   const protectEternalPinnacle =
     options?.protectEternalPinnacle ?? (state.settings.protectEternalPinnacle !== false);
   const excluded = new Set(respectExcluded ? (state.settings.autoEquipExcludedSlots ?? []) : []);
-  const pool = getTotalOwnedPool(state);
   const bySlot: Partial<Record<EquipmentSlot, string>> = {};
-  const checkSlots: EquipmentSlot[] = includeTools
-    ? [...COMBAT_EQUIP_SLOTS, 'toolPickaxe', 'toolHatchet', 'toolRod']
-    : [...COMBAT_EQUIP_SLOTS];
+  const ownedQty = (id: string) =>
+    (state.bank[id] ?? 0) +
+    (state.inventory?.[id] ?? 0) +
+    state.equipmentSets.reduce((n, s) => n + Object.values(s).filter((x) => x === id).length, 0);
 
-  for (const slot of checkSlots) {
-    if (!includeTools && slot.startsWith('tool')) continue;
-    if (excluded.has(slot)) continue;
-    const curId = eq[slot];
+  const pickBestForSlot = (
+    slot: EquipmentSlot,
+    baseEq: EquipmentLoadout,
+    slotStyle: CombatStyle | 'skilling' | 'flex',
+    forcedSetId?: ArmorSetId,
+    skipSetWeaponBonus = false,
+  ): string | null => {
+    const curId = baseEq[slot];
     const curItem = curId ? ITEMS[curId] : null;
     const curIsProtected =
       protectEternalPinnacle && Boolean(curItem?.isEternal || curItem?.isPinnacle);
-    const slotStyle = slot.startsWith('tool') ? 'skilling' : style;
     const curScore = scoreItemPower(
       curId,
       slotStyle,
@@ -503,33 +629,35 @@ export function getLoadoutUpgrades(
       activeSkillId,
     );
     let bestId: string | null = null;
-    let bestScore = curScore;
+    let bestScore = forcedSetId ? -1 : curScore;
 
     for (const id of pool) {
       const it = ITEMS[id];
       if (!it || !it.slot) continue;
-      // Match ring items against both ring and ring2 slots
-      const slotMatch =
-        it.slot === slot || (slot === 'ring2' && it.slot === 'ring');
+      const slotMatch = it.slot === slot || (slot === 'ring2' && it.slot === 'ring');
       if (!slotMatch) continue;
       if (it.kind === 'potion') continue;
-      if (id === curId) continue;
+      if (forcedSetId && it.setId !== forcedSetId) continue;
       if (curIsProtected && !it.isEternal && !it.isPinnacle) continue;
-      if (slot === 'ring2' && id === (bySlot.ring ?? eq.ring) && (state.bank[id] ?? 0) + (state.inventory?.[id] ?? 0) < 2) {
-        continue;
-      }
-      if (slot === 'ring' && id === (bySlot.ring2 ?? eq.ring2) && (state.bank[id] ?? 0) + (state.inventory?.[id] ?? 0) < 2) {
-        continue;
-      }
+      if (!forcedSetId && id === curId) continue;
+      if (slot === 'ring2' && id === baseEq.ring && ownedQty(id) < 2) continue;
+      if (slot === 'ring' && id === baseEq.ring2 && ownedQty(id) < 2) continue;
       if (!canWearItem(state, it)) continue;
       if (!isItemAllowedInSet(it, setIdx)) continue;
-      const sc = scoreItemPower(
-        id,
-        slotStyle,
-        state.itemRefinement[id] ?? 0,
-        priority,
-        activeSkillId,
-      );
+      let sc = scoreItemPower(id, slotStyle, state.itemRefinement[id] ?? 0, priority, activeSkillId);
+      if (skipSetWeaponBonus && slot === 'weapon' && slotStyle === 'skilling' && it.setId && activeSkillId) {
+        const targetSkSet = SKILLING_SET_BY_SKILL[activeSkillId as NonCombatSkillId];
+        if (targetSkSet && it.setId === targetSkSet) {
+          sc -= 5000 + (it.isEternal ? 300 : it.isShiny ? 150 : 0) + (state.itemRefinement[id] ?? 0) * 10;
+        }
+      }
+      if (forcedSetId) {
+        if (sc > bestScore) {
+          bestScore = sc;
+          bestId = id;
+        }
+        continue;
+      }
       if (!curId) {
         if (sc > bestScore + 0.01) {
           bestScore = sc;
@@ -538,7 +666,7 @@ export function getLoadoutUpgrades(
         continue;
       }
       const isJewelrySlot = slot === 'ring' || slot === 'ring2' || slot === 'amulet';
-      let minScoreNeeded = bestScore + Math.max(1.5, bestScore * 0.03);
+      let requiredMinFromCur = curScore + Math.max(1.5, curScore * 0.03);
       if (isJewelrySlot && priority === 'balanced' && curItem) {
         const curRole = getJewelryRole(curItem);
         const candRole = getJewelryRole(it);
@@ -547,15 +675,151 @@ export function getLoadoutUpgrades(
         const domAxis = curRole === 'dps' ? 'dps' : curRole === 'tank' ? 'tank' : curRole === 'loot' ? 'loot' : null;
         const preservesDom = !domAxis || candAxes[domAxis] >= curAxes[domAxis] * 0.9;
         if (curRole !== candRole && !preservesDom) {
-          minScoreNeeded = Math.max(minScoreNeeded, bestScore * 1.25);
+          requiredMinFromCur = Math.max(requiredMinFromCur, curScore * 1.25);
         }
       }
-      if (sc > minScoreNeeded) {
+      if (sc > requiredMinFromCur && sc > bestScore) {
         bestScore = sc;
         bestId = id;
       }
     }
-    if (bestId) bySlot[slot] = bestId;
+    return bestId;
+  };
+
+  if (style === 'skilling') {
+    const working: EquipmentLoadout = { ...eq };
+    const nonWeaponSlots = COMBAT_EQUIP_SLOTS.filter((s) => s !== 'weapon');
+    for (const slot of nonWeaponSlots) {
+      if (excluded.has(slot)) continue;
+      const cand = pickBestForSlot(slot, working, 'skilling');
+      if (cand) working[slot] = cand;
+    }
+    const targetSkSet = activeSkillId ? SKILLING_SET_BY_SKILL[activeSkillId as NonCombatSkillId] : undefined;
+    const armorSetCount = targetSkSet
+      ? nonWeaponSlots.filter((s) => {
+          const id = working[s];
+          return id && ITEMS[id]?.setId === targetSkSet;
+        }).length
+      : 0;
+    if (!excluded.has('weapon')) {
+      // Once 4 armor/offhand slots already fulfill the 4-piece skilling set bonus, let utility weapons (e.g. Sovereign Scepter) win!
+      const cand = pickBestForSlot('weapon', working, 'skilling', undefined, armorSetCount >= 4);
+      if (cand) working.weapon = cand;
+    }
+    for (const slot of COMBAT_EQUIP_SLOTS) {
+      if (working[slot] !== eq[slot] && working[slot]) {
+        bySlot[slot] = working[slot]!;
+      }
+    }
+  } else {
+    // Combat / Flex holistic evaluation: compares current eq, best raw items, and every owned 2+/3+/4+ combat armor set!
+    const baseTotal = scoreTotalCombatLoadout(state, eq, style, priority, activeSkillId);
+    const rawCand: EquipmentLoadout = { ...eq };
+    for (const slot of COMBAT_EQUIP_SLOTS) {
+      if (excluded.has(slot)) continue;
+      const cand = pickBestForSlot(slot, rawCand, style);
+      if (cand) rawCand[slot] = cand;
+    }
+
+    const candidates: EquipmentLoadout[] = [rawCand];
+
+    // Collect owned combat sets with >= 2 wearable slots in pool
+    const setSlotsOwned = new Map<ArmorSetId, Set<EquipmentSlot>>();
+    for (const id of pool) {
+      const it = ITEMS[id];
+      if (!it || !it.slot || !it.setId || !ARMOR_SETS[it.setId] || isSkillingArmorSetId(it.setId)) continue;
+      if (!COMBAT_EQUIP_SLOTS.includes(it.slot)) continue;
+      if (!canWearItem(state, it) || !isItemAllowedInSet(it, setIdx)) continue;
+      if (!setSlotsOwned.has(it.setId)) setSlotsOwned.set(it.setId, new Set());
+      setSlotsOwned.get(it.setId)!.add(it.slot);
+    }
+    for (const [sid, slots] of setSlotsOwned.entries()) {
+      if (slots.size < 2) continue;
+      const setEq: EquipmentLoadout = { ...rawCand };
+      for (const slot of slots) {
+        if (excluded.has(slot)) continue;
+        const curId = setEq[slot];
+        const curItem = curId ? ITEMS[curId] : null;
+        if (protectEternalPinnacle && (curItem?.isEternal || curItem?.isPinnacle)) continue;
+        const bestSetPiece = pickBestForSlot(slot, setEq, style, sid);
+        if (bestSetPiece) setEq[slot] = bestSetPiece;
+      }
+      // Re-check jewelry/weapon ring duplicate safety
+      if (setEq.ring && setEq.ring === setEq.ring2 && ownedQty(setEq.ring) < 2) {
+        setEq.ring2 = eq.ring2 !== setEq.ring ? eq.ring2 : null;
+      }
+      candidates.push(setEq);
+    }
+
+    // Greedy single-slot refinement over eq (protects current set when swapping 1 marginal piece)
+    const greedy: EquipmentLoadout = { ...eq };
+    let greedyTotal = baseTotal;
+    for (const slot of COMBAT_EQUIP_SLOTS) {
+      if (excluded.has(slot)) continue;
+      const curId = greedy[slot];
+      const curItem = curId ? ITEMS[curId] : null;
+      if (protectEternalPinnacle && (curItem?.isEternal || curItem?.isPinnacle)) continue;
+      const curSlotScore = scoreItemPower(curId, style, curId ? state.itemRefinement[curId] ?? 0 : 0, priority, activeSkillId);
+      const minDelta = curId ? Math.max(1.5, curSlotScore * 0.03) : 0.01;
+      let bestItem: string | null = null;
+      let bestTotal = greedyTotal;
+      for (const id of pool) {
+        const it = ITEMS[id];
+        if (!it || !it.slot) continue;
+        const slotMatch = it.slot === slot || (slot === 'ring2' && it.slot === 'ring');
+        if (!slotMatch || it.kind === 'potion' || id === curId) continue;
+        if (slot === 'ring2' && id === greedy.ring && ownedQty(id) < 2) continue;
+        if (slot === 'ring' && id === greedy.ring2 && ownedQty(id) < 2) continue;
+        if (!canWearItem(state, it) || !isItemAllowedInSet(it, setIdx)) continue;
+        const nextTotal = scoreTotalCombatLoadout(state, { ...greedy, [slot]: id }, style, priority, activeSkillId);
+        if (nextTotal > bestTotal + minDelta && nextTotal > bestTotal) {
+          bestTotal = nextTotal;
+          bestItem = id;
+        }
+      }
+      if (bestItem) {
+        greedy[slot] = bestItem;
+        greedyTotal = bestTotal;
+      }
+    }
+    candidates.push(greedy);
+
+    let winner: EquipmentLoadout = eq;
+    let bestTotal = baseTotal;
+    for (const cand of candidates) {
+      const changedSlots = COMBAT_EQUIP_SLOTS.filter((s) => cand[s] !== eq[s]);
+      if (changedSlots.length === 0) continue;
+      const candTotal = scoreTotalCombatLoadout(state, cand, style, priority, activeSkillId);
+      const filledChanged = changedSlots.filter((s) => Boolean(eq[s]));
+      const requiredMargin =
+        filledChanged.length === 0
+          ? 0.01
+          : Math.max(
+              1.5,
+              filledChanged.reduce(
+                (acc, s) => acc + scoreItemPower(eq[s], style, state.itemRefinement[eq[s]!] ?? 0, priority, activeSkillId),
+                0,
+              ) * 0.03,
+            );
+      if (candTotal > baseTotal + requiredMargin && candTotal > bestTotal) {
+        bestTotal = candTotal;
+        winner = cand;
+      }
+    }
+
+    for (const slot of COMBAT_EQUIP_SLOTS) {
+      if (winner[slot] !== eq[slot] && winner[slot]) {
+        bySlot[slot] = winner[slot]!;
+      }
+    }
+  }
+
+  if (includeTools) {
+    for (const slot of ['toolPickaxe', 'toolHatchet', 'toolRod'] as EquipmentSlot[]) {
+      if (excluded.has(slot)) continue;
+      const cand = pickBestForSlot(slot, eq, 'skilling');
+      if (cand) bySlot[slot] = cand;
+    }
   }
 
   return { count: Object.keys(bySlot).length, bySlot };
@@ -920,62 +1184,34 @@ export function estimateCombatSuccess(
   state: GameState,
   enemy: MonsterDef,
   isBoss = false,
+  cachedMods?: ComputedModifiers,
 ): CombatSuccessEstimate {
-  const mods = computeModifiers(state);
+  const mods = cachedMods ?? computeModifiers(state);
+  const wt = getWorldTierDef(state.worldTier, state.rebirthCount);
+  const safety = calculateCombatSafety(state, enemy, mods);
   const tri = getCombatTriangle(state.combatStyle, enemy.style);
   const maxHit = computePlayerMaxHit(state, mods) * tri.damageMult;
-  const enemyMaxRaw = enemy.maxHit * (isBoss ? 1.35 : 1) * mods.trialEnemyHitMult;
-  const effDr = Math.min(isBoss ? 74 : 70, mods.damageReduction + (isBoss ? mods.bossDrBonus : 0));
-  const hazardHit = enemy.hazardDamagePct
-    ? mods.maxHp * (enemy.hazardDamagePct / 100) * Math.max(0, 1 - mods.hazardResist / 100)
-    : 0;
-  const worstHit = Math.max(1, enemyMaxRaw * (1 - effDr / 100) + hazardHit);
-
   const playerDps = Math.max(1, (maxHit * 0.55) / Math.max(0.5, mods.attackIntervalMs / 1000));
-  const enemyDps = Math.max(0.2, (worstHit * 0.55) / Math.max(0.6, enemy.attackIntervalMs / 1000));
-  const ttkSec = enemy.maxHp / playerDps;
-  const surviveSec = mods.maxHp / enemyDps;
+  const scaledHp = enemy.maxHp * wt.enemyHpMult * (mods.trialEnemyHpMult ?? 1);
+  const ttkSec = Math.max(1, Math.round(scaledHp / playerDps));
+  const worstHit = safety.enemyMaxHitAfterDr;
 
-  const hasAutoEat = mods.autoEatTier > 0 && state.autoEatEnabled && !mods.disableCombatFood;
-  const foodItem = state.equippedFoodId ? ITEMS[state.equippedFoodId] : null;
-  const foodHeal = foodItem?.healAmount ? foodItem.healAmount * mods.foodHealingMult : 0;
-  const thresholdHp = mods.maxHp * mods.autoEatThresholdPct;
-  const canOneShot = worstHit >= mods.maxHp * 0.96 || (hasAutoEat && worstHit >= thresholdHp + foodHeal * 0.45 && worstHit >= mods.maxHp * 0.72);
-
-  if (canOneShot || (surviveSec < ttkSec * 0.45 && !hasAutoEat)) {
+  if (safety.status === 'LETHAL') {
     return {
       tier: 'impossible',
-      label: 'Impossible',
+      label: 'Lethal',
       color: '#ff6e7f',
       bg: 'rgba(217,75,91,0.2)',
-      detail: `Worst hit ~${Math.round(worstHit)} vs ${mods.maxHp} HP — likely instant KO.`,
+      detail: safety.safetyReason,
     };
   }
-  if (!hasAutoEat && surviveSec < ttkSec * 1.1) {
-    return {
-      tier: 'very_hard',
-      label: 'Very Hard',
-      color: '#ff9070',
-      bg: 'rgba(240,115,65,0.2)',
-      detail: `Low sustain (~${Math.round(surviveSec)}s survival vs ~${Math.round(ttkSec)}s kill).`,
-    };
-  }
-  if (worstHit >= thresholdHp * 1.05 && hasAutoEat) {
+  if (safety.status === 'RISKY') {
     return {
       tier: 'risky',
       label: 'Risky',
       color: '#f5b85c',
       bg: 'rgba(245,184,92,0.18)',
-      detail: `Hits ~${Math.round(worstHit)} exceed Auto-Heal trigger (${Math.round(thresholdHp)} HP).`,
-    };
-  }
-  if (worstHit >= mods.maxHp * 0.28 || (ttkSec > 25 && isBoss)) {
-    return {
-      tier: 'even',
-      label: 'Even',
-      color: '#e8d275',
-      bg: 'rgba(232,210,117,0.16)',
-      detail: `Steady fight (~${Math.round(ttkSec)}s/kill · ~${Math.round(worstHit)} max hit).`,
+      detail: safety.safetyReason,
     };
   }
   if (worstHit <= mods.maxHp * 0.08 && ttkSec <= 12) {
@@ -984,15 +1220,15 @@ export function estimateCombatSuccess(
       label: 'Guaranteed',
       color: '#7cf6ff',
       bg: 'rgba(124,246,255,0.14)',
-      detail: `Effortless farm (~${Math.max(1, Math.round(ttkSec))}s/kill · max hit ~${Math.round(worstHit)}).`,
+      detail: `Effortless farm (~${ttkSec}s/kill · worst hit ~${worstHit}).`,
     };
   }
   return {
     tier: 'safe',
-    label: 'Safe',
+    label: isBoss ? 'Safe (Boss)' : 'Safe',
     color: '#5ce09d',
     bg: 'rgba(92,224,157,0.16)',
-    detail: `Safe to idle (~${Math.round(ttkSec)}s/kill · max hit ~${Math.round(worstHit)}).`,
+    detail: `Safe to idle (~${ttkSec}s/kill · worst hit ~${worstHit}).`,
   };
 }
 

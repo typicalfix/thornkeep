@@ -106,8 +106,11 @@ import {
   EGG_SHARDS_PER_EGG,
   getBeastcraftPassiveBonus,
   getExpeditionDurationMs,
+  getHighestUnlockedExpeditionId,
   getUnlockedBeastExpeditionSlots,
   PET_TREATS,
+  pickLowestBondAvailablePet,
+  sortPetsByLowestBond,
 } from '../src/data/beastcraft';
 import { levelForXp, MAX_SKILL_LEVEL, xpForLevel } from '../src/data/xp';
 import {
@@ -555,8 +558,8 @@ describe('Combat Triangle, Safety Calculator, Bosses & Dungeons', () => {
 
   it('gives every monster and boss >= 6 varied drops and a dedicated unique or ultra-rare set drop', () => {
     expect(WORLD_BOSSES).toHaveLength(12);
-    expect(ALL_MONSTERS).toHaveLength(107);
-    expect(UNIQUE_DROP_ITEMS).toHaveLength(107);
+    expect(ALL_MONSTERS).toHaveLength(114);
+    expect(UNIQUE_DROP_ITEMS).toHaveLength(114);
     const setBossIds = new Set(['boss_kaelor', 'boss_veyla', 'boss_thalor']);
     for (const m of ALL_MONSTERS) {
       expect(m.drops.length).toBeGreaterThanOrEqual(6);
@@ -574,7 +577,7 @@ describe('Combat Triangle, Safety Calculator, Bosses & Dungeons', () => {
 });
 
 describe('Rebirth Retention, Offline Simulation & Save Serialization', () => {
-  it('preserves appearance, Pets, House Rep, and Hunting Store across Rebirth', () => {
+  it('preserves appearance, Pets, and House Rep across Rebirth (resets Hunting Store)', () => {
     const state = createInitialState(1, 'Veyra');
     state.characterCreated = true;
     state.characterAppearance = {
@@ -610,7 +613,8 @@ describe('Rebirth Retention, Offline Simulation & Save Serialization', () => {
     expect(state.characterAppearance.origin).toBe('riftscholar');
     expect(state.ownedPets).toContain('pet_ember_fox');
     expect(state.factionRep.valen).toBe(420);
-    expect(state.huntingUpgrades.hunt_whistle).toBe(2);
+    expect(state.huntingUpgrades.hunt_whistle).toBeUndefined();
+    expect(state.huntingTrophies).toBe(0);
   });
 
   it('simulates 4 hours of offline woodcutting + cultivating swiftly', () => {
@@ -2451,9 +2455,9 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     expect(affix20!.name.length).toBeGreaterThan(0);
   });
 
-  it('keeps APP_VERSION in sync with package.json (2.12.0-beta)', () => {
+  it('keeps APP_VERSION in sync with package.json (2.13.0-beta)', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8')) as { version: string };
-    expect(APP_VERSION).toBe('2.12.0-beta');
+    expect(APP_VERSION).toBe('2.13.0-beta');
     expect(pkg.version).toBe(APP_VERSION);
   });
 
@@ -2956,7 +2960,7 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
       expect(buf.subarray(8, 12).toString('ascii')).toBe('WEBP');
     }
     const zoneTotal = COMBAT_ZONES.reduce((sum, z) => sum + z.monsterIds.length, 0);
-    expect(zoneTotal).toBe(95);
+    expect(zoneTotal).toBe(102);
   });
 
   it('protects 6 ❖ Pinnacle Ultra-Uniques (<1% drop, no auto-sell/salvage, Rebirth-safe with Forge rank)', () => {
@@ -3379,16 +3383,19 @@ describe('Monster-Style Painted Hero System & Custom Upload', () => {
   });
 
   it('flags right-facing enemy sprites for horizontal mirroring in combat', () => {
-    expect(RIGHT_FACING_ENEMY_SPRITES.size).toBe(19);
+    expect(RIGHT_FACING_ENEMY_SPRITES.size).toBe(13);
     for (const key of RIGHT_FACING_ENEMY_SPRITES) {
       expect(SPRITE_PATHS[key], `Missing SPRITE_PATHS entry for ${key}`).toBeTruthy();
     }
-    expect(shouldFlipEnemySprite('mon_bone_archer')).toBe(true);
-    expect(shouldFlipEnemySprite('mon_obsidian_drake')).toBe(true);
+    expect(shouldFlipEnemySprite('mon_bone_dragon')).toBe(true);
+    expect(shouldFlipEnemySprite('mon_bone_archer')).toBe(false);
+    expect(shouldFlipEnemySprite('mon_obsidian_drake')).toBe(false);
+    expect(shouldFlipEnemySprite('mon_spire_harpy')).toBe(false);
+    expect(shouldFlipEnemySprite('mon_barrow_knight')).toBe(false);
     expect(shouldFlipEnemySprite('boss_veyla')).toBe(true);
-    expect(shouldFlipEnemySprite('mon_bandit_cutthroat')).toBe(true);
+    expect(shouldFlipEnemySprite('mon_bandit_cutthroat')).toBe(false);
     expect(shouldFlipEnemySprite('mon_void_stalker')).toBe(false);
-    expect(shouldFlipEnemySprite('mon_cosmic_serpent')).toBe(false);
+    expect(shouldFlipEnemySprite('mon_cosmic_serpent')).toBe(true);
     expect(shouldFlipEnemySprite('mon_banshee_cantor')).toBe(false);
     expect(shouldFlipEnemySprite('mon_cinder_archer')).toBe(false);
   });
@@ -5301,7 +5308,7 @@ describe('Audit Wave 1-3 Regression Suite', () => {
     // R0 players never roll R1+ Zone 7 monsters in Sovereign bounties
     const r0 = createInitialState(1, 'R0Hunter');
     for (let i = 0; i < 40; i++) {
-      assignSlayerTask(r0, 'mythic', () => (i * 0.073) % 1);
+      assignSlayerTask(r0, 'mythic', () => (i * 0.073) % 1, { forceNew: true });
       expect(z7.monsterIds).not.toContain(r0.slayerTask?.monsterId);
     }
 
@@ -6168,9 +6175,9 @@ describe('Audit Wave 1-3 Regression Suite', () => {
 
     // 3. Hunting Store & Slot Empowering Rebirth soft-caps and steeper costs
     const huntDef = SHOP_UPGRADES_BY_ID.hunt_whistle;
-    expect(getMaxHuntingUpgradeRank(huntDef, 0)).toBe(2);
-    expect(getMaxHuntingUpgradeRank(huntDef, 1)).toBe(3);
-    expect(getMaxHuntingUpgradeRank(huntDef, 3)).toBe(5);
+    expect(getMaxHuntingUpgradeRank(huntDef, 0)).toBe(huntDef.maxLevel);
+    expect(getMaxHuntingUpgradeRank(huntDef, 1)).toBe(huntDef.maxLevel);
+    expect(getMaxHuntingUpgradeRank(huntDef, 3)).toBe(huntDef.maxLevel);
     expect(upgradeCost(huntDef, 0)).toBeGreaterThanOrEqual(150);
 
     expect(getMaxSlotEmpowerRank(0)).toBe(3);
@@ -6233,18 +6240,12 @@ describe('Audit Wave 1-3 Regression Suite', () => {
       useGameStore.getState().empowerEquipmentSlot('weapon');
       expect(useGameStore.getState().state.slotEmpowerLevels?.weapon).toBe(4);
 
-      // Hunting store capped at Rank 2 on R0, allowed Rank 3 on R1
+      // Hunting store has NO Rebirth cap on R0 (all ranks purchasable) and resets on Rebirth
       const hSt = createInitialState(1, 'HuntHero', 'standard');
       hSt.rebirthCount = 0;
       hSt.huntingTrophies = 50_000;
       hSt.huntingUpgrades.hunt_whistle = 2;
       useGameStore.setState({ state: hSt });
-      useGameStore.getState().buyShopUpgrade('hunt_whistle');
-      expect(useGameStore.getState().state.huntingUpgrades.hunt_whistle).toBe(2);
-
-      const hStR1 = structuredClone(useGameStore.getState().state);
-      hStR1.rebirthCount = 1;
-      useGameStore.setState({ state: hStR1 });
       useGameStore.getState().buyShopUpgrade('hunt_whistle');
       expect(useGameStore.getState().state.huntingUpgrades.hunt_whistle).toBe(3);
 
@@ -6435,10 +6436,8 @@ describe('Audit Wave 1-3 Regression Suite', () => {
       const initialBossTask = { ...sl.slayerTask! };
       sl.slayerTask!.progress = 1;
       sl.slayerTasksByTier!.boss!.progress = 1;
-      // Switching to easy and back to boss restores the EXACT same boss contract & progress
+      // 1 active contract enforced across ALL tiers — calling assignSlayerTask without forceNew never switches or rerolls
       assignSlayerTask(sl, 'easy', fixedRng(0.2));
-      expect(sl.slayerTask?.tier).toBe('easy');
-      assignSlayerTask(sl, 'boss', fixedRng(0.99));
       expect(sl.slayerTask?.tier).toBe('boss');
       expect(sl.slayerTask?.monsterId).toBe(initialBossTask.monsterId);
       expect(sl.slayerTask?.progress).toBe(1);
@@ -6450,6 +6449,13 @@ describe('Audit Wave 1-3 Regression Suite', () => {
       expect(afterReroll.slayerCoins).toBe(550);
       expect(afterReroll.slayerTask?.monsterId).not.toBe(initialBossTask.monsterId);
       expect(afterReroll.slayerTask?.progress).toBe(0);
+
+      // Paid tier switch from boss -> easy deducts 450 Marks (boss cost) and switches cleanly
+      useGameStore.getState().rerollSlayerTask('easy');
+      const afterSwitch = useGameStore.getState().state;
+      expect(afterSwitch.slayerCoins).toBe(100);
+      expect(afterSwitch.slayerTask?.tier).toBe('easy');
+      expect(afterSwitch.slayerTask?.progress).toBe(0);
 
       // 3. Great Houses: 3 rotating orders (>=1 activity), overflow preservation, Turn In All, free+paid shuffle, passive Rep
       const fac = createInitialState(1, 'HouseTester', 'standard');
@@ -7551,6 +7557,445 @@ describe('Audit Wave 1-3 Regression Suite', () => {
     const combatSrc = fs.readFileSync(path.resolve('src/components/CombatView.tsx'), 'utf8');
     expect(combatSrc).toContain('heroOffhandSpriteKey');
     expect(combatSrc).toContain('resolveGearArmorTints');
+  });
+
+  it('resolves supportPetId collision, fixes Equip Best loop/set protection, and recalibrates Danger Tag', () => {
+    // 1. autoEquipMatchingPet resolves supportPetId collision & scores Egg/Beastcraft pets for skilling
+    const ps = createInitialState(1, 'PetSlotTester');
+    ps.qolUpgrades.qol_auto_pet = 1;
+    ps.autoEquipPetEnabled = true;
+    ps.rebirthCount = 3;
+    ps.skills.beastcraft.level = 80;
+    ps.ownedPets = ['pet_iron_golemling', 'pet_bone_pup', 'pet_moss_antler'];
+    ps.activePetId = 'pet_bone_pup';
+    ps.supportPetId = 'pet_iron_golemling';
+    expect(autoEquipMatchingPet(ps, { skillId: 'mining' })).toBe('Iron Golemling');
+    expect(ps.activePetId).toBe('pet_iron_golemling');
+    expect(ps.supportPetId).not.toBe('pet_iron_golemling');
+    expect(ps.supportPetId).toBe('pet_bone_pup');
+    // Beastcraft auto-equip picks the highest-scoring Beastcraft pet even if multiple are owned
+    ps.ownedPets.push('pet_rift_hound');
+    const bcPick = autoEquipMatchingPet(ps, { skillId: 'beastcraft' });
+    expect(bcPick).toBeTruthy();
+    expect(ps.activePetId).not.toBe(ps.supportPetId);
+    expect(ps.activePetId).not.toBe(ps.secondaryPetId);
+
+    // 2. getLoadoutUpgrades checks margin against worn item (not running bestScore) and infers Set #5 skilling outfit
+    const eqSt = createInitialState(1, 'EquipLoopTester');
+    eqSt.qolUpgrades.qol_equip_sets = 4;
+    eqSt.skills.attack.level = 99;
+    eqSt.skills.strength.level = 99;
+    eqSt.skills.defence.level = 99;
+    eqSt.equipmentSets[0].weapon = 'bronze_sword';
+    eqSt.bank = {};
+    eqSt.bank.iron_sword = 1;
+    eqSt.bank.steel_sword = 1;
+    const picked = getLoadoutUpgrades(eqSt, 0, { includeTools: false }).bySlot.weapon;
+    expect(picked).toBe('steel_sword');
+
+    // Set #5 infers skilling set from worn pieces when idle
+    eqSt.equipmentSets[4] = {
+      weapon: null, offhand: null, helm: 'sk_mine_helm', body: 'sk_mine_body', legs: null,
+      ring: null, ring2: null, amulet: null, cape: null, potion: null,
+      toolPickaxe: null, toolHatchet: null, toolRod: null,
+    };
+    eqSt.skills.mining.level = 50;
+    eqSt.skills.woodcutting.level = 50;
+    eqSt.bank = { sk_mine_legs: 1, sk_wood_legs: 1 };
+    const set5Legs = getLoadoutUpgrades(eqSt, 4, { includeTools: false }).bySlot.legs;
+    expect(set5Legs).toBe('sk_mine_legs');
+
+    // 3. calculateCombatSafety recalibrates SAFE/RISKY/LETHAL using food buffer & lifesteal
+    const stSafe = createInitialState(1, 'SafetyTester');
+    stSafe.autoEatEnabled = true;
+    stSafe.equippedFoodId = 'food_trout';
+    stSafe.bank.food_trout = 50;
+    stSafe.skills.attack.level = 30;
+    stSafe.skills.strength.level = 30;
+    stSafe.skills.defence.level = 30;
+    stSafe.skills.hitpoints.level = 30;
+    const safeReport = calculateCombatSafety(stSafe, MONSTERS.dire_wolf, computeModifiers(stSafe));
+    expect(safeReport.status).toBe('SAFE');
+    expect(safeReport.autoEatSafeCeilingHp).toBeGreaterThan(safeReport.autoEatThresholdHp);
+    expect(safeReport.safetyReason.length).toBeGreaterThan(10);
+
+    const stLethal = createInitialState(1, 'LethalTester');
+    stLethal.autoEatEnabled = true;
+    stLethal.equippedFoodId = 'food_minnow';
+    stLethal.bank.food_minnow = 50;
+    const lethalReport = calculateCombatSafety(stLethal, MONSTERS.boss_aurelion, computeModifiers(stLethal));
+    expect(lethalReport.status).toBe('LETHAL');
+  });
+
+  it('Batch 2: sorts/picks lowest-Bond pets, rotates & auto-fills Sanctuary Bell expeditions, bulk-feeds treats, and resets Hunting Store on Rebirth', () => {
+    const st = createInitialState(1, 'Batch2Hero');
+    st.skills.beastcraft.level = 60;
+    st.qolUpgrades.qol_beast_sanctuary = 2;
+    st.qolUpgrades.qol_beast_auto_dispatch = 1;
+    st.beastAutoDispatch = true;
+    st.ownedPets = ['pet_ember_fox', 'pet_iron_golemling', 'pet_moss_stag'];
+    st.petBondXp = {
+      pet_ember_fox: 15000, // Bond Lv 10 (maxed)
+      pet_iron_golemling: 400, // Bond Lv 3
+      pet_moss_stag: 50, // Bond Lv 1 (lowest)
+    };
+    st.beastExpeditions = createDefaultBeastExpeditions();
+
+    // 1. Lowest-Bond sorting puts non-maxed pets ascending, then maxed pets last
+    expect(sortPetsByLowestBond(st, st.ownedPets)).toEqual([
+      'pet_moss_stag',
+      'pet_iron_golemling',
+      'pet_ember_fox',
+    ]);
+    expect(pickLowestBondAvailablePet(st, 0)).toBe('pet_moss_stag');
+    expect(getHighestUnlockedExpeditionId(st)).toBe('exp_citadel');
+
+    // 2. Sanctuary Bell auto-fills unlocked idle slots with distinct lowest-Bond pets & highest unlocked expedition
+    tickBeastExpeditions(st, 1000, computeModifiers(st), createEmptyTickEvents(), () => 0.99);
+    expect(st.beastExpeditions[0].missionId).toBe('exp_citadel');
+    expect(st.beastExpeditions[0].petId).toBe('pet_moss_stag');
+    expect(st.beastExpeditions[1].missionId).toBe('exp_citadel');
+    expect(st.beastExpeditions[1].petId).toBe('pet_iron_golemling');
+
+    // 3. When slot 0 finishes, it keeps busy pets locked on slots 1 & 2 and rotates to the lowest-Bond free pet
+    st.ownedPets.push('pet_abyssal_crab');
+    st.petBondXp.pet_moss_stag = 99999; // maxed after run
+    st.petBondXp.pet_abyssal_crab = 15; // lowest free pet
+    st.beastExpeditions[0].ready = true;
+    claimBeastExpedition(st, 0, computeModifiers(st), createEmptyTickEvents(), () => 0.99);
+    expect(st.beastExpeditions[0].missionId).toBe('exp_citadel');
+    expect(st.beastExpeditions[0].petId).toBe('pet_abyssal_crab');
+    expect(st.beastExpeditions[2].petId).toBe('pet_ember_fox');
+
+    // 4. Bulk treat feeding keeps base treat XP intact [60, 220, 650]
+    expect(PET_TREATS.map((t) => t.bondXp)).toEqual([60, 220, 650]);
+    st.bank.treat_herb = 12;
+    const prevState = useGameStore.getState().state;
+    try {
+      useGameStore.setState({ state: st });
+      useGameStore.getState().feedPetTreat('pet_abyssal_crab', 'treat_herb', 5);
+      const after = useGameStore.getState().state;
+      expect((after.bank.treat_herb ?? 0) + (after.inventory.treat_herb ?? 0)).toBe(7);
+      expect(after.petBondXp?.pet_abyssal_crab ?? 0).toBeGreaterThan(15 + 250);
+    } finally {
+      useGameStore.setState({ state: prevState });
+    }
+
+    // 5. Hunting Store & Trophies reset on Rebirth
+    const rb = createInitialState(1, 'HuntReset');
+    rb.huntingTrophies = 1234;
+    rb.huntingUpgrades = { hunt_whistle: 5, hunt_charm: 3 };
+    executeRebirth(rb);
+    expect(rb.huntingTrophies).toBe(0);
+    expect(rb.huntingUpgrades).toEqual({});
+  });
+
+  it('Batch 3: persists itemTooltipMode, adds Forge Eternal-first sort, Eternal aura pulse & Save Slot hover details', () => {
+    // 1. Default itemTooltipMode is 'icon', older saves default to 'icon', and 'tile' survives export/import & Rebirth
+    const st = createInitialState(1, 'TooltipHero');
+    expect(st.settings.itemTooltipMode).toBe('icon');
+    const legacy = JSON.parse(Buffer.from(exportSaveString(st), 'base64').toString('utf8'));
+    delete legacy.settings.itemTooltipMode;
+    const migrated = importSaveString(Buffer.from(JSON.stringify(legacy), 'utf8').toString('base64'), 2);
+    expect(migrated.settings.itemTooltipMode).toBe('icon');
+
+    st.settings.itemTooltipMode = 'tile';
+    const rt = importSaveString(exportSaveString(st), 3);
+    expect(rt.settings.itemTooltipMode).toBe('tile');
+    executeRebirth(rt);
+    expect(rt.settings.itemTooltipMode).toBe('tile');
+
+    // 2. UI wiring checks
+    const tooltipSrc = fs.readFileSync(path.resolve('src/components/Tooltip.tsx'), 'utf8');
+    expect(tooltipSrc).toContain('export const ItemTooltipAnchor');
+    const forgeSrc = fs.readFileSync(path.resolve('src/components/ForgeView.tsx'), 'utf8');
+    expect(forgeSrc).toContain("eternal_first");
+    const cssSrc = fs.readFileSync(path.resolve('src/styles/theme.css'), 'utf8');
+    expect(cssSrc).toContain('eternalAuraPulse');
+    expect(cssSrc).toContain('.item-info-badge');
+    const modalsSrc = fs.readFileSync(path.resolve('src/components/Modals.tsx'), 'utf8');
+    expect(modalsSrc).toContain('Active Open Playtime');
+    expect(modalsSrc).toContain('ⓘ Details');
+    expect(modalsSrc).toContain('itemTooltipMode');
+  });
+
+  it('Batch 4: adds Zone 8 (The Abyssal Crucible), Dungeon 8, 7 mythic Uniques, sprites & 20 post-Rebirth challenges', () => {
+    // 1. Zone 8 & Dungeon 8 definitions
+    const z8 = COMBAT_ZONES.find((z) => z.id === 'zone_abyssal_crucible')!;
+    expect(z8).toBeDefined();
+    expect(z8.rebirthReq).toBe(3);
+    expect(z8.slayerReq).toBe(96);
+    expect(z8.monsterIds).toHaveLength(7);
+
+    const dg8 = DUNGEONS_BY_ID['dg_abyssal_crucible'];
+    expect(dg8).toBeDefined();
+    expect(dg8.rebirthReq).toBe(3);
+    for (const mid of z8.monsterIds) {
+      expect(dg8.monsterPool).toContain(mid);
+    }
+
+    // 2. 7 monsters (Lv 145–175, >= 6 drops) + 7 mythic Uniques (no setId) + valid WebP assets on disk
+    const bdPath = path.join(process.cwd(), 'public', 'assets/sprites/backdrops/zone_abyssal_crucible.webp');
+    expect(fs.existsSync(bdPath)).toBe(true);
+    const bdBuf = fs.readFileSync(bdPath);
+    expect(bdBuf.subarray(0, 4).toString('ascii')).toBe('RIFF');
+    expect(bdBuf.subarray(8, 12).toString('ascii')).toBe('WEBP');
+    expect(SPRITE_PATHS.zone_sundered_throne).toBeDefined();
+    expect(SPRITE_PATHS.zone_abyssal_crucible).toBeDefined();
+
+    const z8UniqueIds = [
+      'uniq_crucible_greatsword',
+      'uniq_abyssal_arbalest',
+      'uniq_voidfire_staff',
+      'uniq_leviathan_mantle',
+      'uniq_crucible_cuirass',
+      'uniq_seraph_aegis',
+      'uniq_devourer_amulet',
+    ];
+    for (const mid of z8.monsterIds) {
+      const m = MONSTERS[mid];
+      expect(m).toBeDefined();
+      expect(m.combatLevel).toBeGreaterThanOrEqual(145);
+      expect(m.combatLevel).toBeLessThanOrEqual(175);
+      expect(m.drops.length).toBeGreaterThanOrEqual(6);
+      const rel = SPRITE_PATHS[m.spriteKey];
+      expect(rel).toBeTruthy();
+      const abs = path.join(process.cwd(), 'public', rel.replace(/^\.\//, ''));
+      expect(fs.existsSync(abs)).toBe(true);
+      const buf = fs.readFileSync(abs);
+      expect(buf.subarray(0, 4).toString('ascii')).toBe('RIFF');
+      expect(buf.subarray(8, 12).toString('ascii')).toBe('WEBP');
+    }
+    for (const uid of z8UniqueIds) {
+      const it = ITEMS[uid];
+      expect(it).toBeDefined();
+      expect(it.rarity).toBe('mythic');
+      expect(it.setId).toBeUndefined();
+      expect(it.uniqueDropFrom).toBeTruthy();
+      const dropper = ALL_MONSTERS.find((m) => m.name === it.uniqueDropFrom);
+      expect(dropper).toBeDefined();
+      expect(z8.monsterIds).toContain(dropper!.id);
+    }
+
+    // 3. R0–R2 players never roll Zone 8 in Sovereign bounties; R3+ can
+    const r2 = createInitialState(1, 'R2Hunter');
+    r2.rebirthCount = 2;
+    r2.skills.slayer.level = 99;
+    for (let i = 0; i < 60; i++) {
+      assignSlayerTask(r2, 'mythic', () => (i * 0.061) % 1, { forceNew: true });
+      expect(z8.monsterIds).not.toContain(r2.slayerTask?.monsterId);
+    }
+    const r3 = createInitialState(1, 'R3Hunter');
+    r3.rebirthCount = 3;
+    r3.skills.slayer.level = 99;
+    const rolledZ8 = new Set<string>();
+    for (let i = 0; i < 120; i++) {
+      assignSlayerTask(r3, 'mythic', () => (i * 0.029) % 1, { forceNew: true });
+      if (r3.slayerTask && z8.monsterIds.includes(r3.slayerTask.monsterId)) {
+        rolledZ8.add(r3.slayerTask.monsterId);
+      }
+    }
+    expect(rolledZ8.size).toBeGreaterThanOrEqual(1);
+
+    // 4. 55 unique Challenges (+20 post-Rebirth R1–R20) & accurate progress tracking
+    expect(CHALLENGES).toHaveLength(55);
+    expect(new Set(CHALLENGES.map((c) => c.id)).size).toBe(55);
+    const newRbIds = [
+      'ch_rb_8', 'ch_rb_10', 'ch_rb_15', 'ch_rb_20',
+      'ch_rb_wt3_kills', 'ch_rb_wt5_kills',
+      'ch_rb_boss_rush_std', 'ch_rb_boss_rush_apex',
+      'ch_rb_awaken_5', 'ch_rb_awaken_15',
+      'ch_rb_bond_10', 'ch_rb_expeditions_50',
+      'ch_rb_overforge_25', 'ch_rb_overforge_30',
+      'ch_rb_eternal_15', 'ch_rb_pinnacle_3',
+      'ch_rb_dg_200', 'ch_rb_dg_300',
+      'ch_rb_zone7_250', 'ch_rb_zone8_250',
+    ];
+    for (const cid of newRbIds) {
+      const ch = CHALLENGES.find((c) => c.id === cid)!;
+      expect(ch).toBeDefined();
+      expect(ch.category).toBe('rebirth');
+      expect(ch.rebirthReq).toBeGreaterThanOrEqual(1);
+    }
+
+    const csState = createInitialState(1, 'ChallengeHero');
+    csState.rebirthCount = 12;
+    csState.challengeStats = {
+      worldTier3PlusKills: 160,
+      worldTier5Kills: 42,
+      maxRefinementEver: 26,
+      zone7DungeonKills: 30,
+      zone8DungeonKills: 55,
+    };
+    csState.monsterKills = { sundered_vanguard: 120, crucible_sentinel: 80 };
+    csState.personalRecords = {
+      ...(csState.personalRecords ?? {
+        biggestHit: 0, highestDps: 0, longestKillStreak: 0,
+        fastestBossKillMs: {}, highestDungeonFloor: 0, bestSingleGoldDrop: 0, totalPlaytimeMs: 0,
+      }),
+      bossRushStandardBestMs: 180000,
+      bossRushApexBestMs: 420000,
+    };
+    csState.awakenedPets = ['pet_ember_fox', 'pet_moss_stag', 'pet_frost_owl', 'pet_cinder_drake', 'pet_bone_pup'];
+    csState.ownedPets = ['pet_ember_fox', 'pet_moss_stag'];
+    csState.petBondXp = { pet_ember_fox: 13500, pet_moss_stag: 500 };
+    csState.totalExpeditionsCompleted = 51;
+    csState.eternalFound = 16;
+    csState.discoveredItems = ['pinnacle_worldeater_greataxe', 'pinnacle_ashen_heart', 'pinnacle_veil_longbow'];
+    csState.dungeonBestFloors = { dg_abyssal_crucible: 205 };
+
+    const progOf = (id: string) => getChallengeProgress(csState, CHALLENGES.find((c) => c.id === id)!);
+    expect(progOf('ch_rb_8')).toBe(12);
+    expect(progOf('ch_rb_10')).toBe(12);
+    expect(progOf('ch_rb_15')).toBe(12);
+    expect(progOf('ch_rb_wt3_kills')).toBe(160);
+    expect(progOf('ch_rb_wt5_kills')).toBe(42);
+    expect(progOf('ch_rb_boss_rush_std')).toBe(1);
+    expect(progOf('ch_rb_boss_rush_apex')).toBe(1);
+    expect(progOf('ch_rb_awaken_5')).toBe(5);
+    expect(progOf('ch_rb_bond_10')).toBe(1);
+    expect(progOf('ch_rb_expeditions_50')).toBe(51);
+    expect(progOf('ch_rb_overforge_25')).toBe(26);
+    expect(progOf('ch_rb_eternal_15')).toBe(16);
+    expect(progOf('ch_rb_pinnacle_3')).toBe(3);
+    expect(progOf('ch_rb_dg_200')).toBe(205);
+    expect(progOf('ch_rb_zone7_250')).toBe(150);
+    expect(progOf('ch_rb_zone8_250')).toBe(135);
+
+    // 5. Save export/import round-trip & Rebirth keep maxRefinementEver
+    csState.claimedChallenges.push('ch_rb_8');
+    const rt = importSaveString(exportSaveString(csState), 2);
+    expect(rt.challengeStats.maxRefinementEver).toBe(26);
+    expect(rt.challengeStats.zone8DungeonKills).toBe(55);
+    expect(rt.claimedChallenges).toContain('ch_rb_8');
+    executeRebirth(rt);
+    expect(rt.challengeStats.maxRefinementEver).toBe(26);
+    expect(getChallengeProgress(rt, CHALLENGES.find((c) => c.id === 'ch_rb_overforge_25')!)).toBe(26);
+  });
+
+  it('Audit Bug-Fix Regression Suite: set-swap Equip Best, Bounty slayerReq, Danger Tag, Bond Lv 10 cap, Awakening, offline expeditions, maxRefinementEver backfill & dialog Tooltip', () => {
+    // 1. Holistic armor set upgrades (no flat -280 trap!)
+    const eqSt = createInitialState(1, 'SetSwapHero');
+    eqSt.skills.attack.level = 99;
+    eqSt.skills.defence.level = 99;
+    eqSt.skills.strength.level = 99;
+    eqSt.equipmentSets[0] = {
+      weapon: 'iron_sword',
+      offhand: 'iron_shield',
+      helm: 'iron_helm',
+      body: 'iron_body',
+      legs: 'iron_legs',
+      ring: null, ring2: null, amulet: null, cape: null,
+      toolPickaxe: null, toolHatchet: null, toolRod: null, potion: null,
+    };
+    eqSt.bank = {
+      celestial_helm: 1,
+      celestial_body: 1,
+      celestial_legs: 1,
+      celestial_shield: 1,
+    };
+    const upg = getLoadoutUpgrades(eqSt, 0, { includeTools: false, respectExcludedSlots: false });
+    expect(upg.bySlot.helm).toBe('celestial_helm');
+    expect(upg.bySlot.body).toBe('celestial_body');
+    expect(upg.bySlot.legs).toBe('celestial_legs');
+    expect(upg.bySlot.offhand).toBe('celestial_shield');
+
+    // 2. assignSlayerTask never rolls monsters above player's slayerReq (no Zone 8 R3+ soft-lock)
+    const r3LowSlayer = createInitialState(1, 'LowSlayer');
+    r3LowSlayer.rebirthCount = 3;
+    r3LowSlayer.metaCombatLevel = 100;
+    r3LowSlayer.skills.slayer.level = 75;
+    for (let i = 0; i < 60; i++) {
+      assignSlayerTask(r3LowSlayer, 'mythic', () => (i * 0.043) % 1, { forceNew: true });
+      const mon = MONSTERS[r3LowSlayer.slayerTask!.monsterId];
+      const z = COMBAT_ZONES.find((cz) => cz.id === mon.zoneId);
+      expect(Math.max(mon.slayerReq ?? 0, z?.slayerReq ?? 0)).toBeLessThanOrEqual(75);
+    }
+
+    // 3. calculateCombatSafety never falsely marks spikes > autoEatThresholdHp as SAFE
+    const hc = createInitialState(1, 'HardcoreCheck');
+    hc.gameMode = 'hardcore';
+    hc.autoEatEnabled = true;
+    hc.qolUpgrades.qol_auto_eat = 0; // Tier 1 = 20% trigger
+    hc.equippedFoodId = 'food_leviathan';
+    hc.bank.food_leviathan = 50;
+    hc.skills.hitpoints.level = 50; // 500 HP -> 100 HP trigger
+    const hcMods = computeModifiers(hc);
+    const bossSafety = calculateCombatSafety(hc, MONSTERS.boss_kaelith, hcMods);
+    expect(bossSafety.status).not.toBe('SAFE');
+
+    // 4. estimateCombatSuccess agrees with calculateCombatSafety on 0 food
+    const noFood = createInitialState(1, 'NoFood');
+    noFood.autoEatEnabled = true;
+    noFood.equippedFoodId = 'food_trout';
+    noFood.bank = {};
+    noFood.inventory = {};
+    const nfMods = computeModifiers(noFood);
+    const nfSafety = calculateCombatSafety(noFood, MONSTERS.boss_morvane, nfMods);
+    const nfEst = estimateCombatSuccess(noFood, MONSTERS.boss_morvane, true, nfMods);
+    expect(nfSafety.status).toBe('LETHAL');
+    expect(nfEst.tier).toBe('impossible');
+
+    // 5. canAwakenPet requires Bond Lv 10 (5..9 must be false!) & feedPetTreat refuses/clamps past Lv 10
+    const awkSt = createInitialState(1, 'AwkHero');
+    awkSt.gold = 999_999_999;
+    awkSt.huntingTrophies = 9999;
+    awkSt.bank.ess_ember_dust = 9999;
+    awkSt.bank.mat_void_crystal = 9999;
+    awkSt.ownedPets = ['pet_ember_fox'];
+    awkSt.petBondXp = { pet_ember_fox: 5000 }; // Bond Lv 7
+    const fox = PETS.find((p) => p.id === 'pet_ember_fox')!;
+    expect(canAwakenPet(awkSt, fox).ok).toBe(false);
+    awkSt.petBondXp.pet_ember_fox = 12_950; // 50 XP below Lv 10 (13,000)
+    awkSt.bank.treat_herb = 10;
+    const prev = useGameStore.getState().state;
+    try {
+      useGameStore.setState({ state: awkSt });
+      useGameStore.getState().feedPetTreat('pet_ember_fox', 'treat_herb', 10);
+      const afterClamp = useGameStore.getState().state;
+      // Only 1 treat consumed to cross 13,000 XP (9 remain!)
+      expect((afterClamp.bank.treat_herb ?? 0) + (afterClamp.inventory.treat_herb ?? 0)).toBe(9);
+      expect(canAwakenPet(afterClamp, fox).ok).toBe(true);
+      // Feeding again at Bond Lv 10 consumes 0 treats!
+      useGameStore.getState().feedPetTreat('pet_ember_fox', 'treat_herb', 9);
+      const afterMax = useGameStore.getState().state;
+      expect((afterMax.bank.treat_herb ?? 0) + (afterMax.inventory.treat_herb ?? 0)).toBe(9);
+    } finally {
+      useGameStore.setState({ state: prev });
+    }
+
+    // 6. tickBeastExpeditions carries over coarse offline overshoot & upgrades mission
+    const exSt = createInitialState(1, 'ExpHero');
+    exSt.skills.beastcraft = { level: 85, xp: xpForLevel(85) };
+    exSt.qolUpgrades.qol_beast_sanctuary = 2;
+    exSt.qolUpgrades.qol_beast_auto_dispatch = 1;
+    exSt.beastAutoDispatch = true;
+    exSt.ownedPets = ['pet_ember_fox'];
+    exSt.beastExpeditions = [
+      { slotIndex: 0, missionId: 'exp_woods', petId: 'pet_ember_fox', elapsedMs: 0, durationMs: 600_000, ready: false },
+      { slotIndex: 1, missionId: null, petId: null, elapsedMs: 0, durationMs: 0, ready: false },
+      { slotIndex: 2, missionId: null, petId: null, elapsedMs: 0, durationMs: 0, ready: false },
+    ];
+    tickBeastExpeditions(exSt, 3_600_000 * 10, computeModifiers(exSt), createEmptyTickEvents(), () => 0.99);
+    expect(exSt.totalExpeditionsCompleted ?? 0).toBeGreaterThanOrEqual(5);
+    expect(exSt.beastExpeditions![0].missionId).toBe('exp_astral');
+
+    // 7. Legacy save migration & Rebirth backfill maxRefinementEver
+    const leg = createInitialState(1, 'LegRefine');
+    leg.itemRefinement = { bronze_sword: 25 };
+    leg.challengeStats = {};
+    const b64 = exportSaveString(leg);
+    const hydrated = importSaveString(b64, 2);
+    expect(hydrated.challengeStats.maxRefinementEver).toBe(25);
+    executeRebirth(hydrated);
+    expect(hydrated.challengeStats.maxRefinementEver).toBe(25);
+
+    // 8. Tooltip top-layer dialog portal & Eternal border priority CSS checks
+    const tipSrc = fs.readFileSync(path.resolve('src/components/Tooltip.tsx'), 'utf8');
+    expect(tipSrc).toContain("closest('dialog[open]')");
+    const cssSrc = fs.readFileSync(path.resolve('src/styles/theme.css'), 'utf8');
+    expect(cssSrc).toContain('.eternal-frame[class*="tier-"]');
+    expect(cssSrc).toContain('.av-tooltip.is-pinned');
   });
 });
 

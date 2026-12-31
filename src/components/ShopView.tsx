@@ -7,7 +7,7 @@ import {
   SOVEREIGN_SCEPTER_THREAD_COST,
 } from '../data/luckyDropTable';
 import { ITEMS } from '../data/items';
-import { getMaxHuntingUpgradeRank, getTreasuryOfferCost, ROYAL_TREASURY_OFFERS, SHOP_UPGRADES, upgradeCost } from '../data/realmSystems';
+import { getTreasuryOfferCost, ROYAL_TREASURY_OFFERS, SHOP_UPGRADES, upgradeCost } from '../data/realmSystems';
 import { getShopUpgradeUnlockInfo } from '../data/progressionUnlocks';
 import { getMerchantDealPurchased, getMerchantDeals, getMerchantWindow } from '../data/tavernSystems';
 import { formatDuration, formatNumber } from '../data/xp';
@@ -169,14 +169,14 @@ export const ShopView: React.FC = () => {
           <div>
             <h1 className="page-title">Shop</h1>
             <p className="page-subtitle">
-              Permanent Gold &amp; Hunting Trophy upgrades (all carry over Rebirth!), the Traveling Merchant Caravan, Royal Treasury, and Artisan Thread Exchange.
+              Permanent Gold QoL upgrades (carry over Rebirth), Hunting Trophy relics (reset on Rebirth), the Traveling Merchant Caravan, Royal Treasury, and Artisan Thread Exchange.
             </p>
             <div style={{ display: 'flex', gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
               <span className="badge badge-gold tabular">Gold: {formatNumber(state.gold)}</span>
               {showTrophies && (
                 <span
                   className="badge badge-violet tabular"
-                  title="Earned from Hunting & Beastcraft Expeditions — spent in Hunting Store (Rebirth-safe)."
+                  title="Earned from Hunting & Beastcraft Expeditions — spent in Hunting Store (resets on Rebirth)."
                 >
                   Hunting Trophies: {formatNumber(state.huntingTrophies)}
                 </span>
@@ -451,10 +451,9 @@ export const ShopView: React.FC = () => {
             </div>
 
             <div className="panel">
-              <h3 style={{ margin: '0 0 12px', color: '#c4a4fa' }}>Hunting Store (Trophies — Rebirth-Safe)</h3>
+              <h3 style={{ margin: '0 0 12px', color: '#c4a4fa' }}>Hunting Store (Trophies — Resets on Rebirth)</h3>
               <p style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 0 }}>
-                Train the <strong>Hunting</strong> skill to earn Trophies for permanent account-wide relics.
-                {' '}Current Rebirth cap: <strong>Rank {2 + Math.max(0, state.rebirthCount)}</strong> (+1 rank per Rebirth).
+                Train <strong>Hunting</strong> &amp; run Beast Expeditions to earn Trophies for powerful run-wide relics. All ranks are unlocked immediately and reset on Rebirth.
               </p>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 {huntingProcessed.items.length === 0 ? (
@@ -465,8 +464,6 @@ export const ShopView: React.FC = () => {
                   huntingProcessed.items.map((u) => {
                     const cur = state.huntingUpgrades[u.id] ?? 0;
                     const maxed = cur >= u.maxLevel;
-                    const maxAllowed = getMaxHuntingUpgradeRank(u, state.rebirthCount);
-                    const rebirthCapped = !maxed && cur >= maxAllowed;
                     const cost = upgradeCost(u, cur);
                     return (
                       <div key={u.id} className="card rarity-epic" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
@@ -474,11 +471,6 @@ export const ShopView: React.FC = () => {
                           <div style={{ fontWeight: 700, fontSize: 14.5 }}>
                             {u.name} <span className="tabular" style={{ color: '#c4a4fa', fontSize: 13 }}>({cur}/{u.maxLevel})</span>
                             {maxed && <span className="badge badge-safe" style={{ fontSize: 10, marginLeft: 6 }}>✓ MAXED</span>}
-                            {rebirthCapped && (
-                              <span className="badge badge-gold" style={{ fontSize: 10, marginLeft: 6 }}>
-                                🔒 Rebirth {state.rebirthCount + 1} for Rank {Math.min(u.maxLevel, maxAllowed + 1)}
-                              </span>
-                            )}
                           </div>
                           <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>{u.description}</div>
                           <div style={{ fontSize: 13, color: 'var(--gold-bright)', marginTop: 2 }}>{u.effectLabel}</div>
@@ -497,10 +489,10 @@ export const ShopView: React.FC = () => {
                           <button
                             type="button"
                             className="btn btn-sm btn-violet"
-                            disabled={maxed || rebirthCapped || state.huntingTrophies < cost}
+                            disabled={maxed || state.huntingTrophies < cost}
                             onClick={() => buyShopUpgrade(u.id)}
                           >
-                            {maxed ? 'MAXED' : rebirthCapped ? `Needs R${state.rebirthCount + 1}` : `${cost} Trophies`}
+                            {maxed ? 'MAXED' : `${cost} Trophies`}
                           </button>
                         </div>
                       </div>

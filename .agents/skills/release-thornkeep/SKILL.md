@@ -14,7 +14,7 @@ Follow this runbook when preparing or publishing a new release of **Thornkeep: A
 - **Never** commit, tag, push, or publish a GitHub Release without explicit user approval.
 - **Always ship both Windows & Linux** on every GitHub release (`Thornkeep-Age-of-Embers-Portable.exe` + `Thornkeep-Age-of-Embers-Linux-x86_64.AppImage`).
 - **Always include all changes since the last GitHub release** — audit both `git log <last-tag>..HEAD` and `git status --short` so every pending commit and working-tree change ships in the build and appears in `CHANGELOG.md`, GitHub Release notes, and Discord patch notes.
-- **Write readable, player-friendly release notes** — short one-line bullets under clear themed headings (*Highlights*, *Balance*, *Fixes*), plain English with bold lead-ins, no dense paragraphs or raw code identifiers (`BONFIRE_MAX_DURATION_MS`, `qol_auto_replant`, etc.) so both GitHub Releases and Discord embeds read effortlessly.
+- **Write readable, player-friendly release notes** — **one short, clear bullet point per change** (never cram multiple changes into a single long semicolon-chained bullet), grouped under clear themed headings (*Highlights*, *Balance*, *UI & QoL*, *Fixes*) in plain English with bold lead-ins, no dense summary walls, and no raw code identifiers (`BONFIRE_MAX_DURATION_MS`, `qol_auto_replant`, etc.) so both GitHub Releases and Discord embeds are effortless to scan.
 - **Never** commit `.tmp/`, `release/`, or `.~lock.*#`.
 - Ensure `Thornkeep*.exe` is closed before packaging (Windows locks the executable).
 
@@ -40,7 +40,7 @@ Follow this runbook when preparing or publishing a new release of **Thornkeep: A
    - Inspect outputs in `.tmp/visual-qa/` and copy updated README screenshots into `docs/screenshots/` only if visuals materially changed.
 
 4. **Update `CHANGELOG.md` & `README.md` with readable notes**
-   - Prepend `## [<ver>] — YYYY-MM-DD` to `CHANGELOG.md` using clean, scannable player-facing bullets.
+   - Prepend `## [<ver>] — YYYY-MM-DD` to `CHANGELOG.md` using one short, clear bullet point per individual change (no multi-change mega-bullets).
    - Update `README.md` version banner, feature counts, and Windows `.exe` SHA-256 (with a temporary note for the Linux `.AppImage` SHA-256 until CI finishes).
 
 5. **Commit, push `main`, and push tag `v<ver>`**

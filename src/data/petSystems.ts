@@ -184,7 +184,7 @@ export function canAwakenPet(
 
   if (!owned) missing.push('Own this pet');
   if (alreadyAwakened) missing.push('Already Awakened');
-  if (bondRank < 5) missing.push(`Bond Lv 5+ (now ${bondRank})`);
+  if (bondRank < 10) missing.push(`Bond Lv 10 (now ${bondRank})`);
   if (state.gold < cost.gold) missing.push(`${cost.gold.toLocaleString()} Gold`);
   const dust = getItemTotalOwned(state, 'ess_ember_dust');
   if (dust < cost.dust) missing.push(`${cost.dust.toLocaleString()} Ember Dust`);

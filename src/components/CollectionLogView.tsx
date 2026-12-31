@@ -674,7 +674,7 @@ export const CollectionLogView: React.FC = () => {
                 <div>
                   <h3 style={{ margin: 0, color: '#5ce09d' }}>Shared Lucky Drop Table (&lt; 2% Trigger)</h3>
                   <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-dim)' }}>
-                    Every monster kill and opened treasure chest rolls a shared sub-2% Lucky Drop Table containing all <strong>28 skilling outfit pieces</strong>, <strong>4 Lucky-Exclusive Relics</strong>, upgrade caches, and a <strong>Prismatic Jackpot</strong>. Missing skilling pieces get a <strong>2× smart-bias</strong>!
+                    Every monster kill and opened treasure chest rolls a shared sub-2% Lucky Drop Table containing all <strong>40 skilling outfit pieces</strong> (including Beastmaster!), <strong>4 Lucky-Exclusive Relics</strong>, upgrade caches, and a <strong>Prismatic Jackpot</strong>. Missing skilling pieces get a <strong>2× smart-bias</strong>!
                   </p>
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
                     <span className="badge badge-safe tabular">Monsters: {normalTrigger}%</span>
@@ -696,7 +696,7 @@ export const CollectionLogView: React.FC = () => {
 
             {/* 7-Set Skilling Outfit Checklist */}
             <div className="panel">
-              <h3 style={{ margin: '0 0 10px', color: 'var(--gold-bright)' }}>7 Skilling Outfits (Lucky Drops &amp; Chests Only)</h3>
+              <h3 style={{ margin: '0 0 10px', color: 'var(--gold-bright)' }}>8 Skilling Outfits (Lucky Drops &amp; Chests Only)</h3>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: 10 }}>
                 {SKILLING_SET_IDS.map((setId) => {
                   const def = ARMOR_SETS[setId];

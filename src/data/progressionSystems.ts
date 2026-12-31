@@ -266,6 +266,8 @@ const DUNGEON_AFFIX_OFFSET: Record<string, number> = {
   dg_drake_ridge: 3,
   dg_abyss: 4,
   dg_sanctum: 2,
+  dg_sundered_throne: 6,
+  dg_abyssal_crucible: 7,
 };
 
 export function getDungeonFloorAffix(dungeonId: string | undefined, floor: number | undefined): SpireAffixDef | null {

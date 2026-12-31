@@ -13,11 +13,14 @@ import {
   getBeastcraftPassiveBonus,
   getExpeditionDurationMs,
   getExpeditionSpeedMult,
+  getHighestUnlockedExpeditionId,
   getUnlockedBeastExpeditionSlots,
   PET_TREATS,
+  pickLowestBondAvailablePet,
+  sortPetsByLowestBond,
 } from '../data/beastcraft';
 import { ITEMS } from '../data/items';
-import { getPetBondInfo } from '../data/progressionSystems';
+import { getPetBondInfo, PET_BOND_THRESHOLDS } from '../data/progressionSystems';
 import { PETS } from '../data/realmSystems';
 import { SKILLS } from '../data/skills';
 import { formatDuration, formatNumber, skillProgressPct, xpForLevel } from '../data/xp';
@@ -38,6 +41,7 @@ export const BeastcraftView: React.FC = () => {
     toggleBeastcraftBait,
     toggleBeastAutoDispatch,
     startBeastExpedition,
+    dispatchAllIdleExpeditionsLowestBond,
     claimBeastExpeditionSlot,
     claimAllReadyExpeditions,
     craftPetTreat,
@@ -51,6 +55,7 @@ export const BeastcraftView: React.FC = () => {
       toggleBeastcraftBait: s.toggleBeastcraftBait,
       toggleBeastAutoDispatch: s.toggleBeastAutoDispatch,
       startBeastExpedition: s.startBeastExpedition,
+      dispatchAllIdleExpeditionsLowestBond: s.dispatchAllIdleExpeditionsLowestBond,
       claimBeastExpeditionSlot: s.claimBeastExpeditionSlot,
       claimAllReadyExpeditions: s.claimAllReadyExpeditions,
       craftPetTreat: s.craftPetTreat,
@@ -61,13 +66,9 @@ export const BeastcraftView: React.FC = () => {
 
   const [tab, setTab] = useState<TabId>('taming');
   const [showWiki, setShowWiki] = useState(false);
-  const [selectedMission, setSelectedMission] = useState<Record<number, BeastExpeditionId>>({
-    0: 'exp_woods',
-    1: 'exp_woods',
-    2: 'exp_woods',
-  });
+  const [selectedMission, setSelectedMission] = useState<Record<number, BeastExpeditionId>>({});
   const [selectedPet, setSelectedPet] = useState<Record<number, string>>({});
-  const [feedTargetPet, setFeedTargetPet] = useState<string>(state.activePetId ?? state.ownedPets[0] ?? '');
+  const [feedTargetPet, setFeedTargetPet] = useState<string>('');
 
   const def = SKILLS.beastcraft;
   const sk = state.skills.beastcraft ?? { xp: 0, level: 1 };
@@ -105,10 +106,34 @@ export const BeastcraftView: React.FC = () => {
   const autoDispatchOwned = (state.qolUpgrades.qol_beast_auto_dispatch ?? 0) >= 1;
   const expSpeedPct = Math.round((getExpeditionSpeedMult(state) - 1) * 100);
   const busyPetIds = new Set(expeditions.filter((sl) => sl.missionId && sl.petId).map((sl) => sl.petId as string));
+  const sortedOwnedPetIds = sortPetsByLowestBond(state, state.ownedPets);
+  const idleUnlockedCount = expeditions.filter((sl, i) => i < unlockedExpSlots && !sl.missionId).length;
+  const highestUnlockedExpId = getHighestUnlockedExpeditionId(state);
+
+  // Two-pass reservation: respect manual selections that are still free, then assign distinct lowest-Bond defaults
+  const defaultPetBySlot: Record<number, string> = {};
+  const reservedDefaultPets = new Set<string>(busyPetIds);
+  for (let i = 0; i < unlockedExpSlots; i++) {
+    if (expeditions[i]?.missionId) continue;
+    const manual = selectedPet[i];
+    if (manual && !busyPetIds.has(manual) && !reservedDefaultPets.has(manual)) {
+      reservedDefaultPets.add(manual);
+    }
+  }
+  for (let i = 0; i < unlockedExpSlots; i++) {
+    if (expeditions[i]?.missionId) continue;
+    const manual = selectedPet[i];
+    if (manual && !busyPetIds.has(manual)) continue;
+    const nextPet = sortedOwnedPetIds.find((pid) => !reservedDefaultPets.has(pid));
+    if (nextPet) {
+      defaultPetBySlot[i] = nextPet;
+      reservedDefaultPets.add(nextPet);
+    }
+  }
 
   const resolvedFeedPet = state.ownedPets.includes(feedTargetPet)
     ? feedTargetPet
-    : state.activePetId ?? state.ownedPets[0] ?? '';
+    : sortedOwnedPetIds[0] ?? state.activePetId ?? state.ownedPets[0] ?? '';
 
   return (
     <div>
@@ -315,6 +340,18 @@ export const BeastcraftView: React.FC = () => {
               )}
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {idleUnlockedCount > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-emerald"
+                  onClick={() => {
+                    dispatchAllIdleExpeditionsLowestBond(selectedMission);
+                    setSelectedPet({});
+                  }}
+                >
+                  Dispatch All Idle (Lowest Bond)
+                </button>
+              )}
               {readyExpCount > 0 && (
                 <button type="button" className="btn btn-sm btn-gold" onClick={claimAllReadyExpeditions}>
                   Claim All Ready ({readyExpCount})
@@ -325,6 +362,7 @@ export const BeastcraftView: React.FC = () => {
                   type="button"
                   className={`btn btn-sm ${state.beastAutoDispatch ? 'btn-emerald' : ''}`}
                   onClick={toggleBeastAutoDispatch}
+                  title="Automatically fills idle slots, claims finished runs, and rotates to your lowest-Bond available pets."
                 >
                   Auto-Dispatch: {state.beastAutoDispatch ? 'ON' : 'OFF'}
                 </button>
@@ -340,8 +378,11 @@ export const BeastcraftView: React.FC = () => {
               const assignedPet = slot.petId ? PETS.find((p) => p.id === slot.petId) : null;
               const expPct = slot.durationMs > 0 ? Math.min(100, (slot.elapsedMs / slot.durationMs) * 100) : 0;
               const remMs = Math.max(0, slot.durationMs - slot.elapsedMs);
-              const pickId = selectedMission[idx] ?? 'exp_woods';
-              const pickPet = selectedPet[idx] ?? '';
+              const pickId = selectedMission[idx] ?? highestUnlockedExpId;
+              const manualPet = selectedPet[idx];
+              const pickPet = manualPet !== undefined && !(manualPet && busyPetIds.has(manualPet))
+                ? manualPet
+                : (defaultPetBySlot[idx] ?? '');
 
               return (
                 <div key={idx} className="panel" style={{ padding: 14, opacity: unlocked ? 1 : 0.6 }}>
@@ -386,7 +427,7 @@ export const BeastcraftView: React.FC = () => {
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                       <select
-                        className="input"
+                        className="sort-select"
                         value={pickId}
                         onChange={(e) => setSelectedMission((p) => ({ ...p, [idx]: e.target.value as BeastExpeditionId }))}
                       >
@@ -421,29 +462,56 @@ export const BeastcraftView: React.FC = () => {
                         );
                       })()}
                       <select
-                        className="input"
+                        className="sort-select"
                         value={pickPet}
                         onChange={(e) => setSelectedPet((p) => ({ ...p, [idx]: e.target.value }))}
                       >
                         <option value="">No Pet (Base Rewards)</option>
-                        {state.ownedPets.map((pid) => {
+                        {sortedOwnedPetIds.map((pid) => {
                           const p = PETS.find((x) => x.id === pid);
                           const busy = busyPetIds.has(pid);
+                          const b = getPetBondInfo(state.petBondXp?.[pid] ?? 0);
                           return p ? (
                             <option key={pid} value={pid} disabled={busy}>
-                              {p.name}{busy ? ' (on another expedition)' : ' (+25% Rewards & Bond)'}
+                              {p.name} — Bond Lv {b.rank}/10{b.rank >= 10 ? ' (Max)' : ''}{busy ? ' (Exploring)' : ' (+25% Rewards)'}
                             </option>
                           ) : null;
                         })}
                       </select>
-                      <button
-                        type="button"
-                        className="btn btn-emerald"
-                        disabled={sk.level < (BEAST_EXPEDITIONS_BY_ID[pickId]?.levelReq ?? 1) || Boolean(pickPet && busyPetIds.has(pickPet))}
-                        onClick={() => startBeastExpedition(idx, pickId, pickPet || null)}
-                      >
-                        Dispatch Expedition
-                      </button>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className="btn btn-emerald"
+                          style={{ flex: 1 }}
+                          disabled={sk.level < (BEAST_EXPEDITIONS_BY_ID[pickId]?.levelReq ?? 1) || Boolean(pickPet && busyPetIds.has(pickPet))}
+                          onClick={() => {
+                            startBeastExpedition(idx, pickId, pickPet || null);
+                            setSelectedPet((p) => {
+                              const next = { ...p };
+                              delete next[idx];
+                              return next;
+                            });
+                          }}
+                        >
+                          Dispatch Expedition
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          disabled={sk.level < (BEAST_EXPEDITIONS_BY_ID[pickId]?.levelReq ?? 1) || !pickLowestBondAvailablePet(state, idx)}
+                          onClick={() => {
+                            startBeastExpedition(idx, pickId, pickLowestBondAvailablePet(state, idx));
+                            setSelectedPet((p) => {
+                              const next = { ...p };
+                              delete next[idx];
+                              return next;
+                            });
+                          }}
+                          title="Immediately dispatch with your lowest-Bond available pet."
+                        >
+                          Send Lowest Bond
+                        </button>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -502,12 +570,12 @@ export const BeastcraftView: React.FC = () => {
               {state.ownedPets.length > 0 && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Feed Pet:</span>
-                  <select className="input" style={{ width: 'auto' }} value={resolvedFeedPet} onChange={(e) => setFeedTargetPet(e.target.value)}>
-                    {state.ownedPets.map((pid) => {
+                  <select className="sort-select" style={{ width: 'auto' }} value={resolvedFeedPet} onChange={(e) => setFeedTargetPet(e.target.value)}>
+                    {sortedOwnedPetIds.map((pid) => {
                       const p = PETS.find((x) => x.id === pid);
                       if (!p) return null;
                       const b = getPetBondInfo(state.petBondXp?.[pid] ?? 0);
-                      return <option key={pid} value={pid}>{p.name} (Bond Lv {b.rank})</option>;
+                      return <option key={pid} value={pid}>{p.name} (Bond Lv {b.rank}/10{b.rank >= 10 ? ' Max' : ''})</option>;
                     })}
                   </select>
                 </div>
@@ -534,7 +602,7 @@ export const BeastcraftView: React.FC = () => {
                     <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>
                       Recipe: {tr.inputs.map((i) => `${i.qty}× ${ITEMS[i.itemId]?.name ?? i.itemId} (${getOwnedQty(state, i.itemId)})`).join(' · ')}
                     </div>
-                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
                       <button
                         type="button"
                         className="btn btn-sm"
@@ -551,14 +619,64 @@ export const BeastcraftView: React.FC = () => {
                       >
                         Craft ×{Math.max(1, Math.min(10, maxCraft))}
                       </button>
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-emerald"
-                        disabled={owned < 1 || !resolvedFeedPet}
-                        onClick={() => feedPetTreat(resolvedFeedPet, tr.id, 1)}
-                      >
-                        Feed ×1
-                      </button>
+                    </div>
+                    <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                    {(() => {
+                      const targetBond = getPetBondInfo(state.petBondXp?.[resolvedFeedPet] ?? 0);
+                      if (targetBond.rank >= 10) {
+                        return (
+                          <span className="badge badge-gold" style={{ fontSize: 10.5, alignSelf: 'center' }}>
+                            Max Bond Lv 10 ✓
+                          </span>
+                        );
+                      }
+                      const bondMult = mods.petBondXpMult ?? 1;
+                      const maxThreshold = PET_BOND_THRESHOLDS[PET_BOND_THRESHOLDS.length - 1];
+                      let allQty = owned;
+                      for (let n = 1; n <= owned; n++) {
+                        if (targetBond.xp + Math.round(tr.bondXp * n * bondMult) >= maxThreshold) {
+                          allQty = n;
+                          break;
+                        }
+                      }
+                      return (
+                        <>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-emerald"
+                            disabled={owned < 1 || !resolvedFeedPet}
+                            onClick={() => feedPetTreat(resolvedFeedPet, tr.id, 1)}
+                          >
+                            Feed ×1
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-emerald"
+                            disabled={owned < 1 || !resolvedFeedPet}
+                            onClick={() => feedPetTreat(resolvedFeedPet, tr.id, 5)}
+                          >
+                            ×5
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-emerald"
+                            disabled={owned < 1 || !resolvedFeedPet}
+                            onClick={() => feedPetTreat(resolvedFeedPet, tr.id, 10)}
+                          >
+                            ×10
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-gold"
+                            disabled={owned < 1 || !resolvedFeedPet}
+                            onClick={() => feedPetTreat(resolvedFeedPet, tr.id, allQty)}
+                            title={`Feeds exact count (${allQty}×) to reach Bond Lv 10.`}
+                          >
+                            All (×{Math.max(1, allQty)})
+                          </button>
+                        </>
+                      );
+                    })()}
                     </div>
                   </div>
                 );

@@ -37,6 +37,9 @@ import {
   BEASTCRAFT_SUPPORT_PET_LEVEL,
   createDefaultBeastExpeditions,
   getExpeditionDurationMs,
+  getHighestUnlockedExpeditionId,
+  getUnlockedBeastExpeditionSlots,
+  pickLowestBondAvailablePet,
 } from '../data/beastcraft';
 import { createDefaultIncubatorSlots, MYSTERY_EGGS_BY_ID } from '../data/petSystems';
 import type {
@@ -1055,13 +1058,46 @@ export function scorePetForCombatStyle(pet: PetDef, style: CombatStyle): number 
   );
 }
 
+export function scorePetForSkill(state: GameState, pet: PetDef, skillId: SkillId): number {
+  const m = pet.passiveModifiers;
+  let score =
+    (m.skillXpPct?.[skillId] ?? 0) * 60 +
+    (m.skillDoublingPct?.[skillId] ?? 0) * 55 +
+    (m.skillMasterworkPct?.[skillId] ?? 0) * 55 +
+    (m.skillIntervalReductionPct?.[skillId] ?? 0) * 65;
+
+  if (skillId === 'cultivating') {
+    score += (m.farmYieldPct ?? 0) * 55 + (m.farmSpeedPct ?? 0) * 55;
+  } else if (skillId === 'beastcraft') {
+    score += (m.petBondXpPct ?? 0) * 45 + (m.eggHatchSpeedPct ?? 0) * 40 + (m.petChancePct ?? 0) * 35;
+  } else if (skillId === 'thieving') {
+    score += (m.thievingSuccessPct ?? 0) * 55 + (m.goldPct ?? 0) * 20 + (m.dropRatePct ?? 0) * 15;
+  } else if (skillId === 'agility') {
+    score += (m.agilityDodgePct ?? 0) * 55;
+  } else if (skillId === 'prayer') {
+    score += (m.prayerCostReductionPct ?? 0) * 40;
+  } else if (skillId === 'slayer') {
+    score += (m.slayerCoinsPct ?? 0) * 45;
+  }
+
+  if (pet.sourceSkill === skillId) score += 200;
+  if (score <= 0) return 0;
+
+  const bondRank = getPetBondInfo(state.petBondXp?.[pet.id] ?? 0).rank;
+  const awkMult = state.awakenedPets?.includes(pet.id) ? 1.25 : 1;
+  return score * (1 + bondRank * 0.03) * awkMult;
+}
+
 export function selectBestCombatPet(state: GameState, style: CombatStyle): PetDef | null {
   if (!state.ownedPets || state.ownedPets.length === 0) return null;
   let best: PetDef | null = null;
   let bestScore = -1;
   for (const pet of PETS) {
     if (!state.ownedPets.includes(pet.id)) continue;
-    const score = scorePetForCombatStyle(pet, style);
+    const raw = scorePetForCombatStyle(pet, style);
+    const bondRank = getPetBondInfo(state.petBondXp?.[pet.id] ?? 0).rank;
+    const awkMult = state.awakenedPets?.includes(pet.id) ? 1.08 : 1;
+    const score = raw > 0 ? raw * awkMult + bondRank * 0.5 : raw;
     if (score > bestScore) {
       bestScore = score;
       best = pet;
@@ -1077,9 +1113,15 @@ export function autoEquipMatchingPet(
   if ((state.qolUpgrades.qol_auto_pet ?? 0) < 1 || !state.autoEquipPetEnabled) return null;
   let match: PetDef | null = null;
   if (opts.skillId) {
-    match =
-      PETS.find((p) => p.sourceType === 'skill' && p.sourceSkill === opts.skillId && state.ownedPets.includes(p.id)) ??
-      null;
+    let bestScore = 0;
+    for (const pet of PETS) {
+      if (!state.ownedPets.includes(pet.id)) continue;
+      const sc = scorePetForSkill(state, pet, opts.skillId);
+      if (sc > bestScore) {
+        bestScore = sc;
+        match = pet;
+      }
+    }
   } else {
     // Combat: pick the owned pet with the highest bonus for the active Combat Style (Melee/Ranged/Magic)!
     match = selectBestCombatPet(state, opts.combatStyle ?? state.combatStyle);
@@ -1097,11 +1139,26 @@ export function autoEquipMatchingPet(
   if (match && state.activePetId !== match.id) {
     const prevActive = state.activePetId;
     state.activePetId = match.id;
-    // Prevent R3+ secondaryPetId collision from silently disabling the 2nd pet slot!
+    // Prevent R3+ secondaryPetId and BC Lv 75 supportPetId collisions from double-slotting or silently disabling slots!
     if (state.secondaryPetId === match.id) {
-      state.secondaryPetId = prevActive && prevActive !== match.id ? prevActive : null;
+      state.secondaryPetId =
+        prevActive && prevActive !== match.id && prevActive !== state.supportPetId ? prevActive : null;
+    }
+    if (state.supportPetId === match.id) {
+      state.supportPetId =
+        prevActive && prevActive !== match.id && prevActive !== state.secondaryPetId ? prevActive : null;
+    }
+    if (state.secondaryPetId && state.secondaryPetId === state.supportPetId) {
+      state.supportPetId = null;
     }
     return match.name;
+  }
+  if (state.activePetId) {
+    if (state.secondaryPetId === state.activePetId) state.secondaryPetId = null;
+    if (state.supportPetId === state.activePetId) state.supportPetId = null;
+  }
+  if (state.secondaryPetId && state.secondaryPetId === state.supportPetId) {
+    state.supportPetId = null;
   }
   return null;
 }
@@ -1225,8 +1282,13 @@ export function claimBeastExpedition(
   ev.sounds.push('chest');
 
   if (state.beastAutoDispatch && (state.qolUpgrades.qol_beast_auto_dispatch ?? 0) >= 1) {
+    const highestId = getHighestUnlockedExpeditionId(state);
+    const highestMission = BEAST_EXPEDITIONS_BY_ID[highestId];
+    const nextMission = highestMission && highestMission.levelReq > mission.levelReq ? highestMission : mission;
+    slot.missionId = nextMission.id;
+    slot.petId = pickLowestBondAvailablePet(state, slotIndex);
     slot.elapsedMs = 0;
-    slot.durationMs = getExpeditionDurationMs(state, mission.durationMs);
+    slot.durationMs = getExpeditionDurationMs(state, nextMission.durationMs);
     slot.ready = false;
   } else {
     slot.missionId = null;
@@ -1245,28 +1307,65 @@ export function tickBeastExpeditions(
   ev: TickEvents,
   rng: () => number,
 ): void {
-  if (!Array.isArray(state.beastExpeditions) || state.beastExpeditions.length !== 3) return;
-  // Speed (Sanctuary + Turbo) is baked into durationMs at dispatch, so expeditions tick at exactly 100% real-time here.
+  if (!Array.isArray(state.beastExpeditions) || state.beastExpeditions.length !== 3) {
+    state.beastExpeditions = createDefaultBeastExpeditions();
+  }
+  const autoOn = Boolean(state.beastAutoDispatch && (state.qolUpgrades.qol_beast_auto_dispatch ?? 0) >= 1);
+  const unlockedSlots = getUnlockedBeastExpeditionSlots(state);
+  // Speed (Sanctuary + Turbo) is baked into durationMs at dispatch, so expeditions tick at 100% real time with overshoot carry-over.
   for (let i = 0; i < state.beastExpeditions.length; i++) {
     const slot = state.beastExpeditions[i];
-    if (!slot || !slot.missionId) continue;
-    if (!slot.ready) {
-      slot.elapsedMs = Math.min(slot.durationMs, slot.elapsedMs + dtMs);
-      if (slot.elapsedMs >= slot.durationMs) {
-        slot.ready = true;
-        if (state.beastAutoDispatch && (state.qolUpgrades.qol_beast_auto_dispatch ?? 0) >= 1) {
-          claimBeastExpedition(state, i, mods, ev, rng);
+    if (!slot) continue;
+    let remaining = Math.max(0, dtMs);
+    let iter = 0;
+    while (iter < 500) {
+      iter += 1;
+      if (!slot.missionId) {
+        if (autoOn && i < unlockedSlots) {
+          const missionId = getHighestUnlockedExpeditionId(state);
+          const mission = BEAST_EXPEDITIONS_BY_ID[missionId];
+          if (mission) {
+            slot.missionId = missionId;
+            slot.petId = pickLowestBondAvailablePet(state, i);
+            slot.elapsedMs = 0;
+            slot.durationMs = getExpeditionDurationMs(state, mission.durationMs);
+            slot.ready = false;
+          } else {
+            break;
+          }
         } else {
-          ev.notifications.push({
-            title: 'Expedition Ready!',
-            body: `${BEAST_EXPEDITIONS_BY_ID[slot.missionId]?.name ?? 'Beast Expedition'} has returned to Beastcraft.`,
-            tone: 'gold',
-            spriteKey: 'skill_beastcraft',
-          });
+          break;
         }
       }
-    } else if (state.beastAutoDispatch && (state.qolUpgrades.qol_beast_auto_dispatch ?? 0) >= 1) {
-      claimBeastExpedition(state, i, mods, ev, rng);
+      if (slot.ready) {
+        if (autoOn) {
+          claimBeastExpedition(state, i, mods, ev, rng);
+          if (remaining <= 0) break;
+          continue;
+        }
+        break;
+      }
+      if (remaining <= 0) break;
+      const needed = Math.max(1, slot.durationMs - slot.elapsedMs);
+      if (remaining >= needed) {
+        remaining -= needed;
+        slot.elapsedMs = slot.durationMs;
+        slot.ready = true;
+        if (autoOn) {
+          claimBeastExpedition(state, i, mods, ev, rng);
+          continue;
+        }
+        ev.notifications.push({
+          title: 'Expedition Ready!',
+          body: `${BEAST_EXPEDITIONS_BY_ID[slot.missionId]?.name ?? 'Beast Expedition'} has returned to Beastcraft.`,
+          tone: 'gold',
+          spriteKey: 'skill_beastcraft',
+        });
+        break;
+      }
+      slot.elapsedMs += remaining;
+      remaining = 0;
+      break;
     }
   }
 }

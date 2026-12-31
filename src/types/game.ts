@@ -1216,6 +1216,7 @@ export interface GameSettings {
   skipEggHatchAnimation?: boolean;
   showAllLockedContent?: boolean;
   showTooltips: boolean;
+  itemTooltipMode?: 'icon' | 'tile';
   showSkillProgressBars: boolean;
   enableToasts: boolean;
   enableRandomEvents: boolean;

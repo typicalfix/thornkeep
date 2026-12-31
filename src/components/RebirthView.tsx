@@ -66,7 +66,7 @@ export const RebirthView: React.FC = () => {
             className="btn btn-violet"
             disabled={!check.ready}
             onClick={() => {
-              if (window.confirm(`Perform Rebirth #${state.rebirthCount + 1}? Skills, Gold, and regular Bank items reset (with a rich Rebirth care package!), while ∞ Eternal Gear (${ownedEternals} owned + Forge ranks), Pets, Appearance, House Rep, Hunting Store, Bank Tabs, Achievements & Talents are KEPT.`)) {
+              if (window.confirm(`Perform Rebirth #${state.rebirthCount + 1}? Skills, Gold, Hunting Store, and regular Bank items reset (with a rich Rebirth care package!), while ∞ Eternal Gear (${ownedEternals} owned + Forge ranks), Pets, Appearance, House Rep, QoL Shop, Bank Tabs, Achievements & Talents are KEPT.`)) {
                 performRebirth();
               }
             }}
@@ -124,7 +124,7 @@ export const RebirthView: React.FC = () => {
           <div style={{ fontWeight: 700, fontSize: 12.5, color: '#5ce09d', marginBottom: 4 }}>✓ Kept Forever</div>
           <div style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.55 }}>
             <strong>∞ Eternal &amp; ❖ Pinnacle Gear</strong> (+ Forge ranks), <strong>Slot Empowering</strong>, <strong>Pets, Bond, Incubator &amp; Awakened Pets</strong>,{' '}
-            <strong>Hero Titles &amp; Records</strong>, <strong>Combat Style Perks</strong>, <strong>Factions &amp; Rep</strong>, <strong>Shop</strong> (Gold &amp; Trophies),{' '}
+            <strong>Hero Titles &amp; Records</strong>, <strong>Combat Style Perks</strong>, <strong>Factions &amp; Rep</strong>, <strong>Shop (Gold QoL Upgrades)</strong>,{' '}
             <strong>Sovereign Seals &amp; Vault</strong>, <strong>Artisan Threads</strong>, <strong>Bank Tabs</strong>, <strong>Achievements, Challenges &amp; Collection Log</strong>,{' '}
             <strong>Appearance</strong>, <strong>Dungeon Checkpoints</strong>, <strong>Rebirth Talents</strong> &amp; <strong>Shards</strong>.
           </div>
@@ -132,7 +132,7 @@ export const RebirthView: React.FC = () => {
         <div className="panel" style={{ padding: '12px 14px', borderColor: 'rgba(242,124,139,0.4)' }}>
           <div style={{ fontWeight: 700, fontSize: 12.5, color: '#f28b97', marginBottom: 4 }}>↺ Resets (with Care Package)</div>
           <div style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.55 }}>
-            All 22 skill levels (back to Lv 1, or R5–R20 headstart levels), regular Gold &amp; Bank items, and active Bounty/Combat tasks. You restart with{' '}
+            All 23 skill levels (back to Lv 1, or R5–R20 headstart levels), regular Gold &amp; Bank items, <strong>Hunting Store &amp; Trophies</strong>, and active Bounty/Combat tasks. You restart with{' '}
             <strong>{(5000 * (state.rebirthCount + 1)).toLocaleString()}g</strong>, Salmon food, Ashen Chests &amp; Refinement Stones.
           </div>
         </div>

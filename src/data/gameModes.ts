@@ -19,7 +19,7 @@ export const GAME_MODES: GameModeDef[] = [
     name: 'Standard',
     shortLabel: 'Standard',
     tagline: 'Classic Thornkeep progression',
-    description: 'The balanced experience across all 22 skills, world bosses, endless dungeons, and rebirths.',
+    description: 'The balanced experience across all 23 skills, world bosses, endless dungeons, and rebirths.',
     color: '#d9a441',
     bg: 'rgba(217,164,65,0.14)',
     border: 'rgba(217,164,65,0.45)',

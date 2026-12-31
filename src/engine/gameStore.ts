@@ -20,7 +20,7 @@ import {
   getMerchantWindow,
   WEEKLY_BONUS_REWARD,
 } from '../data/tavernSystems';
-import { getDungeonFloorAffix } from '../data/progressionSystems';
+import { getDungeonFloorAffix, PET_BOND_THRESHOLDS } from '../data/progressionSystems';
 import { rollRandomEvent } from '../data/randomEvents';
 import {
   ACHIEVEMENTS,
@@ -74,8 +74,10 @@ import {
   createDefaultBeastExpeditions,
   EGG_SHARD_RECIPES,
   getExpeditionDurationMs,
+  getHighestUnlockedExpeditionId,
   getUnlockedBeastExpeditionSlots,
   PET_TREATS_BY_ID,
+  pickLowestBondAvailablePet,
 } from '../data/beastcraft';
 import { getArtisanThreadCost } from '../data/luckyDropTable';
 import { ITEMS, MAX_INVENTORY_SLOTS, toShinyId } from '../data/items';
@@ -92,6 +94,7 @@ import {
   getSlayerRerollCost,
   PRAYERS_BY_ID,
   SLAYER_SHOP,
+  SLAYER_TIERS,
   SOVEREIGN_SHOP,
 } from '../data/supportSystems';
 import type {
@@ -154,6 +157,7 @@ import {
   autoEquipSkillingSetForSkill,
   getMaxSlotEmpowerRank,
   getSlotEmpowerCost,
+  inferSkillingSetSkill,
   runAutoEquipBestSweep,
   scoreItemPower,
 } from './itemHelpers';
@@ -444,7 +448,7 @@ export interface GameStore {
   setDungeonAutoExit: (dungeonId: string, floor: number) => void;
   toggleDungeonHardcore: (dungeonId: string) => void;
   takeSlayerTask: (tier: SlayerTierDef['id']) => void;
-  rerollSlayerTask: () => void;
+  rerollSlayerTask: (targetTier?: SlayerTierDef['id']) => void;
   buySlayerItem: (shopId: string, qty?: number) => void;
   buySovereignItem: (shopId: string, qty?: number) => void;
   setAttunedBoss: (bossId: string | null) => void;
@@ -529,6 +533,7 @@ export interface GameStore {
   toggleBeastcraftBait: () => void;
   toggleBeastAutoDispatch: () => void;
   startBeastExpedition: (slotIndex: number, missionId: import('../types/game').BeastExpeditionId, petId: string | null) => void;
+  dispatchAllIdleExpeditionsLowestBond: (preferredMissionBySlot?: Record<number, string>) => void;
   claimBeastExpeditionSlot: (slotIndex: number) => void;
   claimAllReadyExpeditions: () => void;
   craftPetTreat: (treatId: string, qty?: number) => void;
@@ -982,27 +987,32 @@ export const useGameStore = create<GameStore>((set, get) => ({
       try {
         const now = Date.now();
         const rawDt = now - lastTickWallMs;
-        lastTickWallMs = now;
         if (rawDt <= 0) return;
 
         const store = get();
-        if (!store.state.characterCreated) return;
+        if (!store.state.characterCreated) {
+          lastTickWallMs = now;
+          return;
+        }
 
-        // Throttle completely idle ticks to 1 Hz to save CPU & React renders
+        // Throttle completely idle ticks to 1 Hz to save CPU & React renders without dropping elapsed time
         const cur = store.state;
         const hasGrowingPlot = cur.cultivatingPlots.some((p) => p.unlocked && p.seedId && !p.ready);
         const hasHatchingEgg = Boolean(cur.incubatorSlots?.some((sl) => sl.eggId && !sl.ready));
+        const hasActiveExpedition = Boolean(cur.beastExpeditions?.some((sl) => sl.missionId && !sl.ready));
         const isIdle =
           !cur.activeTask &&
           !cur.activeCombat &&
           !hasGrowingPlot &&
           !hasHatchingEgg &&
+          !hasActiveExpedition &&
           cur.bonfireRemainingMs <= 0 &&
           cur.frenzyRemainingMs <= 0 &&
           cur.agilityDashCooldownMs <= 0 &&
           !cur.activeRandomEvent;
         if (isIdle && now - lastIdleTickMs < 1000) return;
         lastIdleTickMs = now;
+        lastTickWallMs = now;
 
         const state = cloneTickState(cur);
         const ev = createEmptyTickEvents();
@@ -2526,28 +2536,66 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   takeSlayerTask: (tier) => {
     const state = structuredClone(get().state);
+    const tierDef = SLAYER_TIERS.find((t) => t.id === tier);
+    if (!tierDef || state.metaCombatLevel < tierDef.combatLevelReq) {
+      get().pushToast('Tier Locked', `Requires Combat Lv ${tierDef?.combatLevelReq ?? 1}.`, 'crimson');
+      return;
+    }
+    if (state.slayerTask && state.slayerTask.progress < state.slayerTask.required) {
+      get().pushToast(
+        'Contract Already Active',
+        'Complete your active contract or use Paid Reroll to change target or tier.',
+        'gold',
+      );
+      return;
+    }
+    if (tier !== 'boss') {
+      const slayerLv = state.skills.slayer?.level ?? 1;
+      const hasUnlocked = tierDef.monsterPool.some((id) => {
+        const mon = MONSTERS[id];
+        if (!mon) return false;
+        const z = COMBAT_ZONES.find((cz) => cz.id === mon.zoneId);
+        return state.rebirthCount >= (z?.rebirthReq ?? 0) && slayerLv >= Math.max(mon.slayerReq ?? 0, z?.slayerReq ?? 0);
+      });
+      if (!hasUnlocked) {
+        get().pushToast('Bounties Level Too Low', 'Unlock at least one zone in this contract tier first.', 'crimson');
+        return;
+      }
+    }
     assignSlayerTask(state, tier, Math.random);
     soundEngine.play('loot');
     set({ state });
+    void saveGameState(state);
   },
 
-  rerollSlayerTask: () => {
+  rerollSlayerTask: (targetTier) => {
     const state = structuredClone(get().state);
     const cur = state.slayerTask;
     if (!cur) return;
-    const cost = getSlayerRerollCost(cur.tier);
+    const nextTier = targetTier ?? cur.tier;
+    const tierDef = SLAYER_TIERS.find((t) => t.id === nextTier);
+    if (!tierDef || state.metaCombatLevel < tierDef.combatLevelReq) {
+      get().pushToast('Tier Locked', `Requires Combat Lv ${tierDef?.combatLevelReq ?? 1}.`, 'crimson');
+      return;
+    }
+    const cost = getSlayerRerollCost(nextTier === 'boss' || cur.tier === 'boss' ? 'boss' : nextTier);
     if (state.slayerCoins < cost) {
       get().pushToast('Not Enough Bounty Marks', `Rerolling this contract costs ${cost} Bounty Marks.`, 'crimson');
       return;
     }
     state.slayerCoins -= cost;
-    assignSlayerTask(state, cur.tier, Math.random, {
+    assignSlayerTask(state, nextTier, Math.random, {
       forceNew: true,
       excludeMonsterId: cur.monsterId,
     });
     soundEngine.play('loot');
     const nextName = MONSTERS[state.slayerTask?.monsterId ?? '']?.name ?? 'new target';
-    get().pushToast('Bounty Rerolled', `New target: ${nextName} (-${cost} Marks).`, 'gold', 'skill_slayer');
+    get().pushToast(
+      nextTier !== cur.tier ? `Switched to ${tierDef.name}` : 'Bounty Rerolled',
+      `New target: ${nextName} (-${cost} Marks).`,
+      'gold',
+      'skill_slayer',
+    );
     set({ state });
     void saveGameState(state);
   },
@@ -3294,7 +3342,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const idx = setIdx ?? state.activeEquipmentSet;
     const unlocked = 1 + (state.qolUpgrades.qol_equip_sets ?? 0);
     if (idx >= unlocked) return;
-    const applied = applyBestGearToLoadout(state, idx, { includeTools: true });
+    const applied = applyBestGearToLoadout(state, idx, {
+      includeTools: true,
+      activeSkillId: idx === 4 ? (state.activeTask?.skillId ?? inferSkillingSetSkill(state.equipmentSets[4])) : undefined,
+    });
     if (applied.length === 0) {
       get().pushToast('Loadout Already Optimal', `Set #${idx + 1} has no stronger wearable upgrades owned.`, 'info');
       return;
@@ -3550,6 +3601,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       applied += 1;
     }
     if (applied > 0) {
+      if (!state.challengeStats) state.challengeStats = {};
+      state.challengeStats.maxRefinementEver = Math.max(state.challengeStats.maxRefinementEver ?? 0, cur);
       runAutoEquipBestSweep(state);
       if (ITEMS[itemId]?.slot?.startsWith('tool') && state.autoEquipBestToolUnlocked && state.autoEquipBestToolEnabled !== false) {
         autoEquipBestTools(state);
@@ -4007,15 +4060,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const bucket = def.store === 'qol' ? state.qolUpgrades : state.huntingUpgrades;
     const cur = bucket[upgradeId] ?? 0;
     if (cur >= def.maxLevel) return;
-    const maxAllowed = getMaxHuntingUpgradeRank(def, state.rebirthCount);
-    if (cur >= maxAllowed) {
-      get().pushToast(
-        'Rebirth Cap Reached',
-        `Reach Rebirth ${state.rebirthCount + 1} to unlock Rank ${Math.min(def.maxLevel, maxAllowed + 1)}.`,
-        'gold',
-      );
-      return;
-    }
     const cost = upgradeCost(def, cur);
     if (def.currency === 'gold') {
       if (state.gold < cost) return;
@@ -4377,7 +4421,77 @@ export const useGameStore = create<GameStore>((set, get) => ({
       return;
     }
     state.beastAutoDispatch = !state.beastAutoDispatch;
+    if (state.beastAutoDispatch) {
+      if (!Array.isArray(state.beastExpeditions) || state.beastExpeditions.length !== 3) {
+        state.beastExpeditions = createDefaultBeastExpeditions();
+      }
+      const unlocked = getUnlockedBeastExpeditionSlots(state);
+      const missionId = getHighestUnlockedExpeditionId(state);
+      const mission = BEAST_EXPEDITIONS_BY_ID[missionId];
+      let filled = 0;
+      for (let i = 0; i < unlocked; i++) {
+        const slot = state.beastExpeditions[i];
+        if (slot && !slot.missionId && mission) {
+          slot.missionId = missionId;
+          slot.petId = pickLowestBondAvailablePet(state, i);
+          slot.elapsedMs = 0;
+          slot.durationMs = getExpeditionDurationMs(state, mission.durationMs);
+          slot.ready = false;
+          filled += 1;
+        }
+      }
+      if (filled > 0) {
+        get().pushToast('Auto-Dispatch Active!', `Filled ${filled} idle slot${filled > 1 ? 's' : ''} with lowest-Bond pets.`, 'emerald', 'skill_beastcraft');
+      }
+    }
     set({ state });
+    void saveGameState(state);
+  },
+
+  dispatchAllIdleExpeditionsLowestBond: (preferredMissionBySlot) => {
+    const state = structuredClone(get().state);
+    if (!Array.isArray(state.beastExpeditions) || state.beastExpeditions.length !== 3) {
+      state.beastExpeditions = createDefaultBeastExpeditions();
+    }
+    const unlocked = getUnlockedBeastExpeditionSlots(state);
+    const defaultMissionId = getHighestUnlockedExpeditionId(state);
+    const bcLv = state.skills.beastcraft?.level ?? 1;
+    let count = 0;
+    let skippedNoPet = 0;
+    let lastMissionName = BEAST_EXPEDITIONS_BY_ID[defaultMissionId]?.name ?? 'Expedition';
+    for (let i = 0; i < unlocked; i++) {
+      const slot = state.beastExpeditions[i];
+      if (!slot || slot.missionId) continue;
+      const petId = pickLowestBondAvailablePet(state, i);
+      if (!petId && state.ownedPets.length > 0) {
+        skippedNoPet += 1;
+        continue;
+      }
+      const pref = preferredMissionBySlot?.[i];
+      const prefDef = pref ? BEAST_EXPEDITIONS_BY_ID[pref as keyof typeof BEAST_EXPEDITIONS_BY_ID] : null;
+      const mission = prefDef && bcLv >= prefDef.levelReq ? prefDef : BEAST_EXPEDITIONS_BY_ID[defaultMissionId];
+      if (!mission) continue;
+      slot.missionId = mission.id;
+      slot.petId = petId;
+      slot.elapsedMs = 0;
+      slot.durationMs = getExpeditionDurationMs(state, mission.durationMs);
+      slot.ready = false;
+      lastMissionName = mission.name;
+      count += 1;
+    }
+    if (count > 0) {
+      soundEngine.play('loot');
+      get().pushToast(
+        `Dispatched ${count} Expedition${count > 1 ? 's' : ''}!`,
+        `Sent lowest-Bond available pets (${lastMissionName})${skippedNoPet > 0 ? ` · ${skippedNoPet} slot(s) idle (no free pets).` : '.'}`,
+        'emerald',
+        'skill_beastcraft',
+      );
+      set({ state });
+      void saveGameState(state);
+    } else if (skippedNoPet > 0) {
+      get().pushToast('No Free Pets', 'All owned pets are already exploring on expeditions.', 'gold', 'skill_beastcraft');
+    }
   },
 
   startBeastExpedition: (slotIndex, missionId, petId) => {
@@ -4477,15 +4591,30 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (!state.ownedPets.includes(petId)) return;
     const def = PET_TREATS_BY_ID[treatId];
     if (!def) return;
+    const curXp = state.petBondXp?.[petId] ?? 0;
+    const maxXp = PET_BOND_THRESHOLDS[PET_BOND_THRESHOLDS.length - 1];
+    if (curXp >= maxXp) {
+      get().pushToast('Max Bond Reached', 'This companion is already at Bond Lv 10!', 'gold', def.spriteKey);
+      return;
+    }
     const owned = getOwnedQty(state, treatId);
-    const count = Math.max(0, Math.min(qty, owned));
-    if (count <= 0) {
+    const requested = Math.max(0, Math.min(qty, owned));
+    if (requested <= 0) {
       get().pushToast('No Treats Owned', `Craft or loot ${def.name} first.`, 'crimson');
       return;
     }
+    const mods = computeModifiers(state);
+    const bondMult = mods.petBondXpMult ?? 1;
+    // Clamp to the exact minimum treats needed to hit Bond Lv 10 using the engine's batch rounding
+    let count = requested;
+    for (let n = 1; n <= requested; n++) {
+      if (curXp + Math.round(def.bondXp * n * bondMult) >= maxXp) {
+        count = n;
+        break;
+      }
+    }
     const ev = createEmptyTickEvents();
     consumeOwnedItem(state, treatId, count, ev);
-    const mods = computeModifiers(state);
     grantPetBondXp(state, def.bondXp * count, ev, petId, mods);
     const xp = Math.max(1, Math.floor(def.beastcraftXp * count * mods.skillXpMult('beastcraft')));
     addSkillXp(state, 'beastcraft', xp, ev);

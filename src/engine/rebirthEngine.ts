@@ -146,6 +146,13 @@ export function executeRebirth(state: GameState): {
   }
   const eternalsKept = Object.values(keptEternals).reduce((s, q) => s + q, 0);
 
+  // Backfill Overforge challenge high-water mark before wiping non-Eternal refinements
+  if (!state.challengeStats) state.challengeStats = {};
+  state.challengeStats.maxRefinementEver = Math.max(
+    state.challengeStats.maxRefinementEver ?? 0,
+    0,
+    ...Object.values(state.itemRefinement ?? {}),
+  );
   // Preserve permanent Rebirth-safe Equipment Slot Empowering levels alongside ∞ Eternal & ❖ Pinnacle gear!
   const keptSlotEmpower = { ...(state.slotEmpowerLevels ?? {}) };
   state.rebirthCount += 1;
@@ -159,6 +166,8 @@ export function executeRebirth(state: GameState): {
   }
 
   state.gold = 5000 * state.rebirthCount;
+  state.huntingUpgrades = {};
+  state.huntingTrophies = 0;
   state.activeTask = null;
   state.activeCombat = null;
   state.slayerTask = null;
@@ -195,9 +204,10 @@ export function executeRebirth(state: GameState): {
   state.treasuryFrenzyBuysThisRebirth = 0;
 
   // Preserve: characterCreated, characterAppearance, ownedPets, activePetId,
-  // factionRep, swornFaction, huntingUpgrades, huntingTrophies, qolUpgrades,
+  // factionRep, swornFaction, qolUpgrades,
   // maxBankSlots, dungeonCheckpoints, dungeonBestFloors, unlockedAchievements,
   // rebirthTalents, bossFirstCleared, bankTabs, settings, AND ∞ Eternal gear (+ its Forge refinement)!
+  // (Hunting Store upgrades & unspent Trophies intentionally reset each Rebirth run.)
 
   state.inventory = {};
   state.lootBox = {};

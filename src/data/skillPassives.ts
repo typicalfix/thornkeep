@@ -80,7 +80,7 @@ export function getSkillPassiveSummary(state: GameState, skillId: SkillId): Skil
       break;
     case 'hunting':
       liveBadges.push(`+${(lv * 0.4).toFixed(1)}% Trophy Drop Scaling`);
-      scalingNote = 'Higher-tier hunts yield more Hunting Trophies & unlock permanent Hunting Store relics.';
+      scalingNote = 'Higher-tier hunts yield more Hunting Trophies to spend on Hunting Store relics (reset on Rebirth).';
       break;
     case 'cultivating':
       liveBadges.push('Real-time parallel plots', lv >= 100 ? '+25% Yield & +20% Speed Active' : 'Lv 100: +25% Yield & +20% Growth');

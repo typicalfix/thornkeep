@@ -259,8 +259,8 @@ export const SkillWikiModal: React.FC<SkillWikiModalProps> = ({ skillId, onClose
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 6 }}>
               {COMBAT_ZONES.map((z) => (
                 <div key={z.id} className="card" style={{ padding: 7, fontSize: 12 }}>
-                  <div style={{ fontWeight: 700, color: progress.level >= (z.slayerReq ?? 1) ? '#6ef0b4' : 'var(--text-main)' }}>
-                    {z.name} <span className="tabular" style={{ color: 'var(--text-dim)' }}>(Lv {z.slayerReq ?? 1})</span>
+                  <div style={{ fontWeight: 700, color: progress.level >= (z.slayerReq ?? 1) && state.rebirthCount >= (z.rebirthReq ?? 0) ? '#6ef0b4' : 'var(--text-main)' }}>
+                    {z.name} <span className="tabular" style={{ color: 'var(--text-dim)' }}>(Lv {z.slayerReq ?? 1}{z.rebirthReq ? ` · R${z.rebirthReq}+` : ''})</span>
                   </div>
                   <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>{z.description}</div>
                 </div>

@@ -178,10 +178,10 @@ export const SKILL_WIKI_GUIDES: Record<SkillId, SkillWikiGuide> = {
   hunting: {
     howToTrain: [
       'Track the highest unlocked beast to farm Hides, Bones, and Hunting Trophies.',
-      'Spend Hunting Trophies in the Shop on permanent Rebirth-safe relics!',
+      'Spend Hunting Trophies in the Shop on potent run-long relics (reset on Rebirth)!',
       'Offer looted bones in Blessings or let Bonekeeper’s Urn auto-bury them.',
     ],
-    synergies: 'Supplies hides for Crafting (ranged armor), bones for Blessings, and Trophy relics that survive Rebirth.',
+    synergies: 'Supplies hides for Crafting (ranged armor), bones for Blessings, and Trophy relics for the current run.',
     tips: [
       'Every Hunting level scales Trophy drop rates; high-tier hunts yield 2× base trophies.',
       'Lv 100 grants +20% Pet Find Chance & +15% Trophy drops.',
@@ -226,7 +226,7 @@ export const SKILL_WIKI_GUIDES: Record<SkillId, SkillWikiGuide> = {
       'Always keep a Bonfire running before long Combat or Skilling sessions for free +XP%.',
       'Higher-tier logs give stronger Global XP bonuses (up to +20% XP, +25% at Lv 100).',
     ],
-    synergies: 'Directly boosts XP across all 22 skills and combat while the Bonfire burns.',
+    synergies: 'Directly boosts XP across all 23 skills and combat while the Bonfire burns.',
     tips: [
       'Masterwork procs on Bonfires add +35% extra duration (still capped at 4h).',
       'Lv 100 adds +5% permanent Global XP even with no Bonfire lit.',

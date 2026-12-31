@@ -1,4 +1,5 @@
 import type { BeastExpeditionId, BeastExpeditionSlot, GameState, ItemDef } from '../types/game';
+import { getPetBondInfo } from './progressionSystems';
 
 export const BEASTCRAFT_SUPPORT_PET_LEVEL = 75;
 export const SUPPORT_PET_BASE_MULT = 0.7;
@@ -26,6 +27,50 @@ export function getExpeditionSpeedMult(state: GameState): number {
 
 export function getExpeditionDurationMs(state: GameState, baseMs: number): number {
   return Math.max(60_000, Math.round(baseMs / getExpeditionSpeedMult(state)));
+}
+
+/** Sorts pet IDs so non-maxed pets come first, ascending by Bond XP (lowest Bond first). */
+export function sortPetsByLowestBond(state: GameState, petIds: string[]): string[] {
+  return [...petIds].sort((a, b) => {
+    const xpA = state.petBondXp?.[a] ?? 0;
+    const xpB = state.petBondXp?.[b] ?? 0;
+    const maxA = getPetBondInfo(xpA).rank >= 10 ? 1 : 0;
+    const maxB = getPetBondInfo(xpB).rank >= 10 ? 1 : 0;
+    if (maxA !== maxB) return maxA - maxB;
+    return xpA - xpB;
+  });
+}
+
+/** Picks the lowest-Bond owned pet not currently busy on another expedition slot. */
+export function pickLowestBondAvailablePet(
+  state: GameState,
+  excludeSlotIndex?: number,
+): string | null {
+  const busy = new Set<string>();
+  if (Array.isArray(state.beastExpeditions)) {
+    for (let i = 0; i < state.beastExpeditions.length; i++) {
+      if (i === excludeSlotIndex) continue;
+      const sl = state.beastExpeditions[i];
+      if (sl?.missionId && sl.petId) busy.add(sl.petId);
+    }
+  }
+  const available = (state.ownedPets ?? []).filter((pid) => !busy.has(pid));
+  if (available.length === 0) return null;
+  return sortPetsByLowestBond(state, available)[0] ?? null;
+}
+
+/** Returns the highest-level Beast Expedition unlocked at the player's current Beastcraft level. */
+export function getHighestUnlockedExpeditionId(state: GameState): BeastExpeditionId {
+  const lv = state.skills?.beastcraft?.level ?? 1;
+  let best: BeastExpeditionId = 'exp_woods';
+  let bestReq = 0;
+  for (const m of BEAST_EXPEDITIONS) {
+    if (lv >= m.levelReq && m.levelReq >= bestReq) {
+      best = m.id;
+      bestReq = m.levelReq;
+    }
+  }
+  return best;
 }
 
 export const BEAST_BAIT_BY_ACTION: Record<string, { itemId: string; label: string }> = {

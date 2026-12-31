@@ -366,7 +366,11 @@ export function calculateHitChance(attackerAcc: number, defenderEva: number): nu
 
 export interface CombatSafetyReport {
   enemyMaxHitAfterDr: number;
+  normalMaxHitAfterDr: number;
   autoEatThresholdHp: number;
+  healPerFood: number;
+  autoEatSafeCeilingHp: number;
+  safetyReason: string;
   hasFood: boolean;
   status: 'SAFE' | 'RISKY' | 'LETHAL';
   effectiveDrPct: number;
@@ -407,21 +411,29 @@ export function calculateCombatSafety(state: GameState, enemy: MonsterDef, mods:
   const enemyCritChance = enemy.critChance ?? 0.05;
   const enemyCritMult = enemy.critMult ?? 1.4;
   const worstHitMult = Math.max(specMult, enemyCritMult);
-  let rawMax = Math.floor(
-    enemy.maxHit *
-      enrageMult *
-      worstHitMult *
-      variantHit *
-      (mods.trialEnemyHitMult ?? 1) *
-      wt.enemyHitMult *
-      awkHit *
-      (activeAffixHit?.enemyHitMult ?? 1),
-  );
+  const baseHitMult =
+    enrageMult *
+    variantHit *
+    (mods.trialEnemyHitMult ?? 1) *
+    wt.enemyHitMult *
+    awkHit *
+    (activeAffixHit?.enemyHitMult ?? 1);
+
+  let rawMax = Math.floor(enemy.maxHit * baseHitMult * worstHitMult);
+  let normalRawMax = Math.floor(enemy.maxHit * baseHitMult);
   if (mods.protectStyles.has(enemy.style)) {
     rawMax = Math.floor(rawMax * 0.55);
+    normalRawMax = Math.floor(normalRawMax * 0.55);
   }
+  const isLiveElite = Boolean(state.activeCombat?.isEliteWanted && state.activeCombat.monsterId === enemy.id);
+  const eliteVoltaicMult = isLiveElite && state.activeCombat?.eliteAffixes?.includes('voltaic') ? 1.25 : 1;
+  const eliteHastedMult = isLiveElite && state.activeCombat?.eliteAffixes?.includes('hasted') ? 0.75 : 1;
+  const eliteHpMult = isLiveElite ? 1.85 : 1;
+  const awkHpMult = state.activeCombat?.mode === 'boss' && (state.awakenedBossCharges ?? 0) > 0 ? 1.5 : 1;
+
   const drAfterBypass = Math.max(0, effectiveDr - specBypass);
-  const afterDr = Math.max(1, Math.floor(rawMax * (1 - drAfterBypass / 100)));
+  const afterDr = Math.max(1, Math.floor(rawMax * eliteVoltaicMult * (1 - drAfterBypass / 100)));
+  const normalAfterDr = Math.max(1, Math.floor(normalRawMax * (1 - effectiveDr / 100)));
 
   let hazardDamage = 0;
   if (enemy.hazardDamagePct) {
@@ -430,44 +442,93 @@ export function calculateCombatSafety(state: GameState, enemy: MonsterDef, mods:
   }
 
   const totalWorstHit = afterDr + hazardDamage;
+  const normalMaxHitAfterDr = normalAfterDr + hazardDamage;
   const autoEatThresholdHp = Math.floor(mods.maxHp * mods.autoEatThresholdPct);
-  const hasFood = !mods.disableCombatFood && Boolean(state.equippedFoodId && getOwnedQty(state, state.equippedFoodId) > 0);
-
-  let status: 'SAFE' | 'RISKY' | 'LETHAL' = 'LETHAL';
-  if (state.autoEatEnabled && hasFood && mods.autoEatTier > 0) {
-    if (totalWorstHit <= autoEatThresholdHp) status = 'SAFE';
-    else if (totalWorstHit <= mods.maxHp * 0.72) status = 'RISKY';
-    else status = 'LETHAL';
-  } else if (totalWorstHit < mods.maxHp * 0.25) {
-    status = 'RISKY';
-  } else {
-    status = 'LETHAL';
-  }
+  const bossRushOutOfFood =
+    state.activeCombat?.mode === 'boss_rush' && (state.activeCombat.bossRushFoodRemaining ?? 0) <= 0;
+  const hasFood =
+    !mods.disableCombatFood &&
+    !bossRushOutOfFood &&
+    Boolean(state.equippedFoodId && getOwnedQty(state, state.equippedFoodId) > 0);
+  const foodItem = state.equippedFoodId ? ITEMS[state.equippedFoodId] : null;
+  const healPerFood = foodItem?.healAmount ? Math.max(1, Math.floor(foodItem.healAmount * mods.foodHealingMult)) : 0;
+  const autoEatActive = state.autoEatEnabled && hasFood && mods.autoEatTier > 0;
+  const autoEatSafeCeilingHp = autoEatActive ? Math.min(mods.maxHp, autoEatThresholdHp + healPerFood) : 0;
 
   // Live Combat Sustain Telemetry (Incoming Enemy DPS vs Lifesteal HP/s vs Est. Food/min)
   const eHitChance = calculateHitChance(enemy.accuracy, computePlayerEvasion(state, mods));
   const avgEnemyCritFactor = 1 + enemyCritChance * (enemyCritMult - 1);
   const avgEnemyDmg = Math.max(1, (0.625 * rawMax / worstHitMult) * avgEnemyCritFactor * (1 - effectiveDr / 100)) + hazardDamage;
-  const enemyDps = Math.round((avgEnemyDmg * eHitChance) / Math.max(0.5, enemy.attackIntervalMs / 1000) * 10) / 10;
+  const effIntervalSec = Math.max(0.5, (enemy.attackIntervalMs * eliteHastedMult) / 1000);
+  const enemyDps = Math.round((avgEnemyDmg * eHitChance) / effIntervalSec * 10) / 10;
 
   const pHitChance = calculateHitChance(computePlayerAccuracy(state, mods) * tri.accuracyMult, enemy.defence);
   const pMax = Math.floor(computePlayerMaxHit(state, mods) * tri.damageMult);
   const avgPlayerDmg = Math.max(1, 0.675 * pMax * (1 - Math.min(80, enemy.damageReduction + wt.enemyDrBonus) / 100));
   const playerDps = Math.round(((avgPlayerDmg * pHitChance) / Math.max(0.5, mods.attackIntervalMs / 1000)) * 10) / 10;
-  const scaledEnemyHp = Math.max(1, Math.round(enemy.maxHp * variantHit * (mods.trialEnemyHpMult ?? 1) * wt.enemyHpMult));
+  const variantHpMult = isActiveEnemy
+    ? getMonsterVariantStats(state.activeCombat!.enemyVariant).hpMult
+    : 1;
+  const scaledEnemyHp = Math.max(
+    1,
+    Math.round(enemy.maxHp * variantHpMult * eliteHpMult * awkHpMult * (mods.trialEnemyHpMult ?? 1) * wt.enemyHpMult),
+  );
   const estKillTimeSec = Math.round((scaledEnemyHp / Math.max(0.1, playerDps)) * 10) / 10;
   const perHitLsCap = Math.max(1, Math.floor(mods.maxHp * (enemy.isBoss ? 0.02 : 0.04)));
   const avgHealPerHit = mods.lifestealPct > 0 ? Math.min(perHitLsCap, avgPlayerDmg * (mods.lifestealPct / 100)) : 0;
   const lifestealHps = Math.round((avgHealPerHit * pHitChance) / Math.max(0.6, mods.attackIntervalMs / 1000) * 10) / 10;
 
   const netDrainHps = Math.max(0, Math.round((enemyDps - lifestealHps) * 10) / 10);
-  const foodItem = state.equippedFoodId ? ITEMS[state.equippedFoodId] : null;
-  const healPerFood = foodItem?.healAmount ? Math.max(1, Math.floor(foodItem.healAmount * mods.foodHealingMult)) : 0;
   const foodPerMin = healPerFood > 0 && netDrainHps > 0 ? Math.round((netDrainHps * 60) / healPerFood * 10) / 10 : 0;
+
+  let status: 'SAFE' | 'RISKY' | 'LETHAL' = 'LETHAL';
+  let safetyReason = '';
+  if (autoEatActive) {
+    if (totalWorstHit <= autoEatThresholdHp && foodPerMin <= 60) {
+      status = 'SAFE';
+      safetyReason = `100% AFK-safe: worst hit (${totalWorstHit}) is at or below Auto-Heal trigger (${autoEatThresholdHp} HP).`;
+    } else if (
+      netDrainHps <= 0 &&
+      totalWorstHit <= Math.min(autoEatThresholdHp, Math.floor(mods.maxHp * 0.35))
+    ) {
+      status = 'SAFE';
+      safetyReason = `Sustain-safe: lifesteal (${lifestealHps} HP/s) outheals enemy DPS (${enemyDps}) and worst hit (${totalWorstHit}) stays below Auto-Heal (${autoEatThresholdHp} HP).`;
+    } else if (
+      totalWorstHit >= mods.maxHp * 0.85 ||
+      (normalMaxHitAfterDr > autoEatThresholdHp && totalWorstHit > autoEatSafeCeilingHp) ||
+      totalWorstHit > autoEatThresholdHp * 1.55 ||
+      foodPerMin > 90
+    ) {
+      status = 'LETHAL';
+      safetyReason =
+        foodPerMin > 90
+          ? `Lethal drain: incoming damage requires ~${foodPerMin} food/min with worst hit ${totalWorstHit} vs ${autoEatSafeCeilingHp} HP buffer.`
+          : `Lethal danger: worst hit (${totalWorstHit}) can one-shot you past your Auto-Heal trigger (${autoEatThresholdHp} HP).`;
+    } else {
+      status = 'RISKY';
+      safetyReason =
+        normalMaxHitAfterDr <= autoEatThresholdHp
+          ? `Risky: normal hits (${normalMaxHitAfterDr}) stay below Auto-Heal (${autoEatThresholdHp} HP), but a crit/special (${totalWorstHit}) can spike past it — boost DR, Max HP, or Auto-Heal tier.`
+          : `Risky: worst hit (${totalWorstHit}) exceeds Auto-Heal trigger (${autoEatThresholdHp} HP) — boost DR, Max HP, or Auto-Heal tier.`;
+    }
+  } else if (netDrainHps <= 0 && totalWorstHit <= Math.floor(mods.maxHp * 0.15)) {
+    status = 'SAFE';
+    safetyReason = `Sustain-safe without food: lifesteal (${lifestealHps} HP/s) outheals enemy DPS (${enemyDps}) and worst hit is only ${totalWorstHit}.`;
+  } else if (totalWorstHit < mods.maxHp * 0.25) {
+    status = 'RISKY';
+    safetyReason = 'No Auto-Heal food active — keep an eye on HP or equip cooked food.';
+  } else {
+    status = 'LETHAL';
+    safetyReason = `No Auto-Heal food active and enemy hits hard (${totalWorstHit} max). Equip food first!`;
+  }
 
   return {
     enemyMaxHitAfterDr: totalWorstHit,
+    normalMaxHitAfterDr,
     autoEatThresholdHp,
+    healPerFood,
+    autoEatSafeCeilingHp,
+    safetyReason,
     hasFood,
     status,
     effectiveDrPct: effectiveDr,
@@ -493,18 +554,9 @@ export function assignSlayerTask(
   options?: { forceNew?: boolean; excludeMonsterId?: string },
 ): void {
   if (!state.slayerTasksByTier) state.slayerTasksByTier = {};
-  // Persist the current unfinished contract under its tier before switching away
-  if (state.slayerTask && state.slayerTask.progress < state.slayerTask.required) {
-    state.slayerTasksByTier[state.slayerTask.tier] = state.slayerTask;
-  }
-
-  // Restore saved unfinished contract when switching tiers without paying for a reroll
-  if (!options?.forceNew) {
-    const saved = state.slayerTasksByTier[tierId];
-    if (saved && saved.progress < saved.required) {
-      state.slayerTask = saved;
-      return;
-    }
+  // Lock to 1 active contract across ALL tiers unless forceNew (completion, Auto-Bounty, or Paid Reroll)
+  if (!options?.forceNew && state.slayerTask && state.slayerTask.progress < state.slayerTask.required) {
+    return;
   }
 
   const tier = SLAYER_TIERS.find((t) => t.id === tierId) ?? SLAYER_TIERS[0];
@@ -517,13 +569,24 @@ export function assignSlayerTask(
     });
     if (pool.length === 0) pool = ['wb_kaelith'];
   } else {
+    const slayerLv = state.skills.slayer?.level ?? 1;
     pool = tier.monsterPool.filter((id) => {
       const mon = MONSTERS[id];
       if (!mon) return false;
       const z = COMBAT_ZONES.find((cz) => cz.id === mon.zoneId);
-      return state.rebirthCount >= (z?.rebirthReq ?? 0);
+      const reqRebirth = z?.rebirthReq ?? 0;
+      const reqSlayer = Math.max(mon.slayerReq ?? 0, z?.slayerReq ?? 0);
+      return state.rebirthCount >= reqRebirth && slayerLv >= reqSlayer;
     });
-    if (pool.length === 0) pool = ['dire_wolf'];
+    if (pool.length === 0) {
+      // Never lock a player into an unreachable monster — fall back to lowest-req unlocked monster
+      pool = Object.values(MONSTERS).filter((mon) => {
+        if (mon.isBoss) return false;
+        const z = COMBAT_ZONES.find((cz) => cz.id === mon.zoneId);
+        return state.rebirthCount >= (z?.rebirthReq ?? 0) && slayerLv >= Math.max(mon.slayerReq ?? 0, z?.slayerReq ?? 0);
+      }).map((m) => m.id);
+      if (pool.length === 0) pool = ['dire_wolf'];
+    }
   }
   if (options?.excludeMonsterId && pool.length > 1) {
     const filtered = pool.filter((id) => {
@@ -552,7 +615,7 @@ export function assignSlayerTask(
     ...(isBossContract ? { isBossContract: true, bossId: pickedId, rewardSeals } : {}),
   };
   state.slayerTask = nextTask;
-  state.slayerTasksByTier[tier.id] = nextTask;
+  state.slayerTasksByTier = { [tier.id]: nextTask };
 }
 
 function pushLog(state: GameState, line: string): void {
@@ -638,7 +701,12 @@ function grantSlayerProgress(
       const nextTask = state.slayerTask as GameState['slayerTask'];
       if (nextTask && state.activeCombat && state.activeCombat.mode === 'zone') {
         const nextMon = MONSTERS[nextTask.monsterId];
-        if (nextMon) {
+        const nextZone = nextMon ? COMBAT_ZONES.find((cz) => cz.id === nextMon.zoneId) : null;
+        const canEnterZone =
+          nextMon &&
+          state.rebirthCount >= (nextZone?.rebirthReq ?? 0) &&
+          (state.skills.slayer?.level ?? 1) >= Math.max(nextMon.slayerReq ?? 0, nextZone?.slayerReq ?? 0);
+        if (nextMon && canEnterZone) {
           const nextVariant = rollMonsterVariant(mods, rng, false);
           const vStats = getMonsterVariantStats(nextVariant);
           state.activeCombat.zoneId = nextMon.zoneId;
@@ -795,6 +863,14 @@ function handleEnemyDefeat(
       });
       checkCollectionMilestoneUnlock(state, prevCollectionMs, ev);
     }
+  } else if (c.mode === 'dungeon') {
+    if (enemy.zoneId === 'zone_sundered_throne') {
+      if (!state.challengeStats) state.challengeStats = {};
+      state.challengeStats.zone7DungeonKills = (state.challengeStats.zone7DungeonKills ?? 0) + 1;
+    } else if (enemy.zoneId === 'zone_abyssal_crucible') {
+      if (!state.challengeStats) state.challengeStats = {};
+      state.challengeStats.zone8DungeonKills = (state.challengeStats.zone8DungeonKills ?? 0) + 1;
+    }
   }
 
   const bestiary = getBestiaryBonuses(
@@ -805,6 +881,13 @@ function handleEnemyDefeat(
   );
   const spireAffix = c.mode === 'dungeon' ? getDungeonFloorAffix(c.dungeonId, c.dungeonFloor) : null;
   const wt = getWorldTierDef(state.worldTier, state.rebirthCount);
+  if (wt.tier >= 3) {
+    if (!state.challengeStats) state.challengeStats = {};
+    state.challengeStats.worldTier3PlusKills = (state.challengeStats.worldTier3PlusKills ?? 0) + 1;
+    if (wt.tier >= 5) {
+      state.challengeStats.worldTier5Kills = (state.challengeStats.worldTier5Kills ?? 0) + 1;
+    }
+  }
   const rawGold = enemy.goldMin + rng() * (enemy.goldMax - enemy.goldMin);
   const titheBonus = mods.uniqueEffects.has('greeds_tithe') ? 25 : 0;
   const eliteGoldMult = isEliteKill ? 2.4 : 1;
@@ -1895,6 +1978,7 @@ export function tickCombat(
       // Phase Drift: 12% dodge non-special hits
       if (!isSpecial && fx.has('phase_drift') && rng() < 0.12) {
         c.lastDamageTaken = 0;
+        c.lastEnemyHitWasCrit = false;
         c.lastPlayerHitSeq += 1;
         continue;
       }

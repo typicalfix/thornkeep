@@ -34,7 +34,7 @@ import { PETS, PETS_BY_ID } from '../data/realmSystems';
 import { getEffectivePetChance } from '../engine/skillEngine';
 import { getSkillPassiveSummary } from '../data/skillPassives';
 import { SKILLS, SKILLS_BY_CATEGORY } from '../data/skills';
-import { getMaxActivePrayers, getSlayerRerollCost, PRAYERS, SLAYER_SHOP, SLAYER_TIERS, SOVEREIGN_SHOP } from '../data/supportSystems';
+import { getMaxActivePrayers, getSlayerRerollCost, PRAYERS, PRAYERS_BY_ID, SLAYER_SHOP, SLAYER_TIERS, SOVEREIGN_SHOP } from '../data/supportSystems';
 import { formatDuration, formatNumber, xpForLevel } from '../data/xp';
 import {
   calculateCombatSafety,
@@ -55,7 +55,7 @@ import { getCachedUiModifiers, getEffectiveChestDropChance, getUniqueDropCap, NO
 import { REBIRTH_TRIALS_BY_ID, EMBER_ECHOES_BY_ID } from '../data/rebirthMechanics';
 import { isSalvageableItem, ONE_TIME_BOUNTY_GEAR_IDS } from '../engine/salvageEngine';
 import { Tooltip } from './Tooltip';
-import type { CombatXpSkill, ItemDef, LootRouteCategory, LootRouteMode, MonsterDef } from '../types/game';
+import type { CombatXpSkill, ItemDef, LootRouteCategory, LootRouteMode, MonsterDef, SlayerTierDef } from '../types/game';
 import { getFeatureUnlockInfo, isFeatureUnlocked } from '../data/progressionUnlocks';
 import { getGearOutfitStyle, resolveGearArmorTints } from '../data/paintedHero';
 import { useComposedHero } from '../engine/heroCompositor';
@@ -193,6 +193,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
   const [webglFailed, setWebglFailed] = useState(false);
   const [bossRushTier, setBossRushTier] = useState<'standard' | 'apex'>('standard');
   const [hcConfirmTier, setHcConfirmTier] = useState<'standard' | 'apex' | null>(null);
+  const [rerollTier, setRerollTier] = useState<SlayerTierDef['id'] | ''>('');
   const [phase2Banner, setPhase2Banner] = useState<{ key: number; phaseTwoName: string; enragePct: number } | null>(null);
   const focusedCombatTarget = useGameStore((s) => s.focusedCombatTarget);
   const clearFocusedCombatTarget = useGameStore((s) => s.clearFocusedCombatTarget);
@@ -201,6 +202,9 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
   const toggleAutoSwitchBlessings = useGameStore((s) => s.toggleAutoSwitchBlessings);
   const prevBossPhaseRef = useRef<{ enemyId: string; phase: 1 | 2 }>({ enemyId: '', phase: 1 });
   const dropDialogRef = useRef<HTMLDialogElement>(null);
+  const mountHitSeqRef = useRef<number>(state.activeCombat?.lastHitSeq ?? 0);
+  const mountPlayerHitSeqRef = useRef<number>(state.activeCombat?.lastPlayerHitSeq ?? 0);
+  const mountHealSeqRef = useRef<number>(state.activeCombat?.lastHealSeq ?? 0);
 
   // Sync deep-linked enemy highlight, zone switch & smooth scroll
   useEffect(() => {
@@ -423,28 +427,32 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
 
           {/* Floating damage & heal popups positioned directly over 3D combatants */}
           <div className="battle-3d-float-layer">
-            {c && c.lastPlayerHitSeq > 0 && c.lastDamageTaken > 0 && (
+            {c && c.lastPlayerHitSeq > mountPlayerHitSeqRef.current && c.lastDamageTaken > 0 && (
               <div className="battle-3d-float-anchor" style={{ left: 'var(--hero-x, 30%)', top: '28%' }}>
-                <div key={`p3d-${c.lastPlayerHitSeq}`} className="float-dmg" style={{ color: '#ff6e7f' }}>
-                  -{c.lastDamageTaken}
+                <div
+                  key={`p3d-${c.lastPlayerHitSeq}`}
+                  className={c.lastEnemyHitWasCrit ? 'float-dmg float-dmg-enemy-crit' : 'float-dmg'}
+                  style={{ color: c.lastEnemyHitWasCrit ? '#ff4d6d' : '#ff6e7f' }}
+                >
+                  {c.lastEnemyHitWasCrit ? `ENEMY CRIT! -${c.lastDamageTaken}` : `-${c.lastDamageTaken}`}
                 </div>
               </div>
             )}
-            {c && c.lastHealSeq > 0 && c.lastHealAmount > 0 && (
+            {c && c.lastHealSeq > mountHealSeqRef.current && c.lastHealAmount > 0 && (
               <div className="battle-3d-float-anchor" style={{ left: 'var(--hero-x, 30%)', top: '20%' }}>
                 <div key={`h3d-${c.lastHealSeq}`} className="float-dmg" style={{ color: '#5ef0a2', fontSize: 18 }}>
                   +{c.lastHealAmount}
                 </div>
               </div>
             )}
-            {c && c.lastHitSeq > 0 && (
+            {c && c.lastHitSeq > mountHitSeqRef.current && (
               <div className="battle-3d-float-anchor" style={{ left: 'var(--enemy-x, 70%)', top: '24%' }}>
                 <div
                   key={`e3d-${c.lastHitSeq}`}
-                  className="float-dmg"
-                  style={{ color: c.lastHitCrit ? '#f2cc76' : c.lastDamageDealt === 0 ? '#9ba5b8' : '#fff' }}
+                  className={c.lastHitCrit && c.lastDamageDealt > 0 ? 'float-dmg float-dmg-crit' : 'float-dmg'}
+                  style={{ color: c.lastHitCrit && c.lastDamageDealt > 0 ? '#ffe066' : c.lastDamageDealt === 0 ? '#9ba5b8' : '#fff' }}
                 >
-                  {c.lastDamageDealt === 0 ? 'MISS' : c.lastHitCrit ? `★${c.lastDamageDealt}` : c.lastDamageDealt}
+                  {c.lastDamageDealt === 0 ? 'MISS' : c.lastHitCrit ? `CRIT! ${c.lastDamageDealt}` : c.lastDamageDealt}
                 </div>
               </div>
             )}
@@ -455,13 +463,29 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
             <Swords size={16} color="var(--gold-bright)" />
             {safety ? (
               <>
-                <span
-                  className={`badge ${
-                    safety.status === 'SAFE' ? 'badge-safe' : safety.status === 'RISKY' ? 'badge-risky' : 'badge-lethal'
-                  }`}
+                <Tooltip
+                  title={`Danger Rating: ${safety.status}`}
+                  accent={safety.status === 'SAFE' ? '#5ce09d' : safety.status === 'RISKY' ? '#f6d37f' : '#ff6e7f'}
+                  lines={[
+                    safety.safetyReason,
+                    `Normal Max: ${safety.normalMaxHitAfterDr} · Worst Crit/Spec: ${safety.enemyMaxHitAfterDr}`,
+                    !state.autoEatEnabled
+                      ? 'Auto-Heal: OFF'
+                      : mods.disableCombatFood
+                        ? 'Auto-Heal: Disabled (Ironclad)'
+                        : `Auto-Heal Trigger: ${safety.autoEatThresholdHp} HP${safety.autoEatSafeCeilingHp > 0 ? ` (Buffer w/ food: ${safety.autoEatSafeCeilingHp} HP)` : ' (No food owned)'}`,
+                    `Incoming: ${safety.enemyDps} DPS vs ${safety.lifestealHps} Leech (${safety.foodPerMin} food/min)`,
+                  ]}
                 >
-                  {safety.status === 'SAFE' ? '✓ SAFE' : safety.status === 'RISKY' ? '⚠ RISKY' : '✕ LETHAL'}
-                </span>
+                  <span
+                    className={`badge ${
+                      safety.status === 'SAFE' ? 'badge-safe' : safety.status === 'RISKY' ? 'badge-risky' : 'badge-lethal'
+                    }`}
+                    style={{ cursor: 'help' }}
+                  >
+                    {safety.status === 'SAFE' ? '✓ SAFE' : safety.status === 'RISKY' ? '⚠ RISKY' : '✕ LETHAL'}
+                  </span>
+                </Tooltip>
                 <span className="tabular" style={{ fontSize: 12, color: 'var(--text-main)' }}>
                   Enemy Max: {safety.enemyMaxHitAfterDr} · Hit {safety.enemyHitChancePct}% · Crit {safety.enemyCritChancePct}%
                 </span>
@@ -574,9 +598,10 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                 const sLines = secondaryPet
                   ? (() => {
                       const sAwk = Boolean(state.awakenedPets?.includes(secondaryPet.id));
+                      const sInterval = Math.floor(secondaryPet.companionSkillIntervalMs * (sAwk ? 0.85 : 1));
                       return [
                         `2nd: ${sAwk ? '✦ ' : ''}${secondaryPet.name} — ${secondaryPet.companionSkillName} (${COMPANION_SKILL_INFO[secondaryPet.companionSkillKind].label})`,
-                        formatCompanionSkillEffect(secondaryPet.companionSkillKind, getCompanionSkillPower(state, secondaryPet), pInterval),
+                        formatCompanionSkillEffect(secondaryPet.companionSkillKind, getCompanionSkillPower(state, secondaryPet), sInterval),
                       ];
                     })()
                   : [];
@@ -692,6 +717,54 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
         {/* Left: Hero & Active Companion */}
         <div className="battle-combatant">
           <div style={{ display: 'flex', alignItems: 'flex-end', gap: 10 }}>
+            {(activePet || secondaryPet) && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'center', marginRight: 2 }}>
+                {activePet && (() => {
+                  const pInfo = COMPANION_SKILL_INFO[activePet.companionSkillKind];
+                  const pAwk = Boolean(state.awakenedPets?.includes(activePet.id));
+                  const pInterval = Math.floor(activePet.companionSkillIntervalMs * (pAwk ? 0.85 : 1));
+                  const pEff = formatCompanionSkillEffect(activePet.companionSkillKind, getCompanionSkillPower(state, activePet), pInterval);
+                  return (
+                    <Tooltip
+                      title={`Companion: ${pAwk ? '✦ ' : ''}${activePet.name}${pAwk ? ' (Awakened)' : ''}`}
+                      accent={pAwk ? '#ffd670' : pInfo.color}
+                      lines={[
+                        `${activePet.companionSkillName} (${pInfo.label} · ${pInfo.short})`,
+                        pEff,
+                        pInfo.description,
+                      ]}
+                    >
+                      <div style={{ textAlign: 'center', cursor: 'help' }}>
+                        <Sprite spriteKey={activePet.spriteKey} filter={activePet.spriteFilter} size={50} style={{ filter: activePet.spriteFilter ? `${activePet.spriteFilter} drop-shadow(0 4px 12px ${pAwk ? 'rgba(255,214,112,0.85)' : 'rgba(149,100,237,0.75)'})` : `drop-shadow(0 4px 12px ${pAwk ? 'rgba(255,214,112,0.85)' : 'rgba(149,100,237,0.75)'})` }} />
+                        <div style={{ fontSize: 11, color: pAwk ? '#ffd670' : '#c4a4fa', fontWeight: 700, maxWidth: 74, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{pAwk ? '✦ ' : ''}{activePet.name}</div>
+                      </div>
+                    </Tooltip>
+                  );
+                })()}
+                {secondaryPet && (() => {
+                  const sInfo = COMPANION_SKILL_INFO[secondaryPet.companionSkillKind];
+                  const sAwk = Boolean(state.awakenedPets?.includes(secondaryPet.id));
+                  const sInterval = Math.floor(secondaryPet.companionSkillIntervalMs * (sAwk ? 0.85 : 1));
+                  const sEff = formatCompanionSkillEffect(secondaryPet.companionSkillKind, getCompanionSkillPower(state, secondaryPet), sInterval);
+                  return (
+                    <Tooltip
+                      title={`2nd Companion (R3+): ${sAwk ? '✦ ' : ''}${secondaryPet.name}${sAwk ? ' (Awakened)' : ''}`}
+                      accent={sInfo.color}
+                      lines={[
+                        `${secondaryPet.companionSkillName} (${sInfo.label} · ${sInfo.short})`,
+                        sEff,
+                        sInfo.description,
+                      ]}
+                    >
+                      <div style={{ textAlign: 'center', cursor: 'help' }}>
+                        <Sprite spriteKey={secondaryPet.spriteKey} filter={secondaryPet.spriteFilter} size={42} style={{ filter: secondaryPet.spriteFilter ? `${secondaryPet.spriteFilter} drop-shadow(0 4px 10px rgba(124,246,255,0.65))` : 'drop-shadow(0 4px 10px rgba(124,246,255,0.65))' }} />
+                        <div style={{ fontSize: 10.5, color: '#7cf6ff', fontWeight: 700, maxWidth: 74, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{secondaryPet.name}</div>
+                      </div>
+                    </Tooltip>
+                  );
+                })()}
+              </div>
+            )}
             {heroDisplayMode === 'fighter' ? (
               <div className="battle-enemy-frame" style={{ position: 'relative' }}>
                 <img
@@ -725,63 +798,31 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                   </div>
                 )}
                 {c && c.lastPlayerHitSeq > 0 && c.lastDamageTaken > 0 && (
-                  <div key={`p-${c.lastPlayerHitSeq}`} className="float-dmg" style={{ left: '42%', color: '#ff6e7f' }}>
-                    -{c.lastDamageTaken}
+                  <div
+                    key={`p-${c.lastPlayerHitSeq}`}
+                    className={c.lastEnemyHitWasCrit ? 'float-dmg float-dmg-enemy-crit' : 'float-dmg'}
+                    style={{ left: c.lastEnemyHitWasCrit ? '18%' : '42%', color: c.lastEnemyHitWasCrit ? '#ff4d6d' : '#ff6e7f' }}
+                  >
+                    {c.lastEnemyHitWasCrit ? `ENEMY CRIT! -${c.lastDamageTaken}` : `-${c.lastDamageTaken}`}
                   </div>
                 )}
               </div>
             ) : (
-              <div className="battle-hero-frame">
-                <img src={heroPortraitSrc} alt="Hero" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                {c && c.lastPlayerHitSeq > 0 && c.lastDamageTaken > 0 && (
-                  <div key={`p-${c.lastPlayerHitSeq}`} className="float-dmg" style={{ left: '42%', color: '#ff6e7f' }}>
-                    -{c.lastDamageTaken}
+              <div style={{ position: 'relative' }}>
+                <div className="battle-hero-frame">
+                  <img src={heroPortraitSrc} alt="Hero" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                </div>
+                {c && c.lastPlayerHitSeq > mountPlayerHitSeqRef.current && c.lastDamageTaken > 0 && (
+                  <div
+                    key={`p-${c.lastPlayerHitSeq}`}
+                    className={c.lastEnemyHitWasCrit ? 'float-dmg float-dmg-enemy-crit' : 'float-dmg'}
+                    style={{ left: '50%', transform: 'translateX(-50%)', color: c.lastEnemyHitWasCrit ? '#ff4d6d' : '#ff6e7f' }}
+                  >
+                    {c.lastEnemyHitWasCrit ? `ENEMY CRIT! -${c.lastDamageTaken}` : `-${c.lastDamageTaken}`}
                   </div>
                 )}
               </div>
             )}
-            {activePet && (() => {
-              const pInfo = COMPANION_SKILL_INFO[activePet.companionSkillKind];
-              const pAwk = Boolean(state.awakenedPets?.includes(activePet.id));
-              const pInterval = Math.floor(activePet.companionSkillIntervalMs * (pAwk ? 0.85 : 1));
-              const pEff = formatCompanionSkillEffect(activePet.companionSkillKind, getCompanionSkillPower(state, activePet), pInterval);
-              return (
-                <Tooltip
-                  title={`Companion: ${pAwk ? '✦ ' : ''}${activePet.name}${pAwk ? ' (Awakened)' : ''}`}
-                  accent={pAwk ? '#ffd670' : pInfo.color}
-                  lines={[
-                    `${activePet.companionSkillName} (${pInfo.label} · ${pInfo.short})`,
-                    pEff,
-                    pInfo.description,
-                  ]}
-                >
-                  <div style={{ textAlign: 'center', cursor: 'help' }}>
-                    <Sprite spriteKey={activePet.spriteKey} filter={activePet.spriteFilter} size={54} style={{ filter: activePet.spriteFilter ? `${activePet.spriteFilter} drop-shadow(0 4px 12px ${pAwk ? 'rgba(255,214,112,0.85)' : 'rgba(149,100,237,0.75)'})` : `drop-shadow(0 4px 12px ${pAwk ? 'rgba(255,214,112,0.85)' : 'rgba(149,100,237,0.75)'})` }} />
-                    <div style={{ fontSize: 12, color: pAwk ? '#ffd670' : '#c4a4fa', fontWeight: 700 }}>{pAwk ? '✦ ' : ''}{activePet.name}</div>
-                  </div>
-                </Tooltip>
-              );
-            })()}
-            {secondaryPet && (() => {
-              const sInfo = COMPANION_SKILL_INFO[secondaryPet.companionSkillKind];
-              const sEff = formatCompanionSkillEffect(secondaryPet.companionSkillKind, getCompanionSkillPower(state, secondaryPet), secondaryPet.companionSkillIntervalMs);
-              return (
-                <Tooltip
-                  title={`2nd Companion (R3+): ${secondaryPet.name}`}
-                  accent={sInfo.color}
-                  lines={[
-                    `${secondaryPet.companionSkillName} (${sInfo.label} · ${sInfo.short})`,
-                    sEff,
-                    sInfo.description,
-                  ]}
-                >
-                  <div style={{ textAlign: 'center', cursor: 'help' }}>
-                    <Sprite spriteKey={secondaryPet.spriteKey} filter={secondaryPet.spriteFilter} size={46} style={{ filter: secondaryPet.spriteFilter ? `${secondaryPet.spriteFilter} drop-shadow(0 4px 10px rgba(124,246,255,0.65))` : 'drop-shadow(0 4px 10px rgba(124,246,255,0.65))' }} />
-                    <div style={{ fontSize: 11, color: '#7cf6ff', fontWeight: 700 }}>{secondaryPet.name}</div>
-                  </div>
-                </Tooltip>
-              );
-            })()}
           </div>
 
           <div style={{ width: 224 }}>
@@ -835,13 +876,25 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
           <Swords size={28} color="var(--gold-bright)" />
           {safety ? (
             <>
-              <span
-                className={`badge ${
-                  safety.status === 'SAFE' ? 'badge-safe' : safety.status === 'RISKY' ? 'badge-risky' : 'badge-lethal'
-                }`}
+              <Tooltip
+                title={`Danger Rating: ${safety.status}`}
+                accent={safety.status === 'SAFE' ? '#5ce09d' : safety.status === 'RISKY' ? '#f6d37f' : '#ff6e7f'}
+                lines={[
+                  safety.safetyReason,
+                  `Normal Max: ${safety.normalMaxHitAfterDr} · Worst Crit/Spec: ${safety.enemyMaxHitAfterDr}`,
+                  `Auto-Heal Trigger: ${safety.autoEatThresholdHp} HP${safety.autoEatSafeCeilingHp > 0 ? ` (Buffer w/ food: ${safety.autoEatSafeCeilingHp} HP)` : ' (No food buffer)'}`,
+                  `Incoming: ${safety.enemyDps} DPS vs ${safety.lifestealHps} Leech (${safety.foodPerMin} food/min)`,
+                ]}
               >
-                {safety.status === 'SAFE' ? '✓ SAFE' : safety.status === 'RISKY' ? '⚠ RISKY' : '✕ LETHAL'}
-              </span>
+                <span
+                  className={`badge ${
+                    safety.status === 'SAFE' ? 'badge-safe' : safety.status === 'RISKY' ? 'badge-risky' : 'badge-lethal'
+                  }`}
+                  style={{ cursor: 'help' }}
+                >
+                  {safety.status === 'SAFE' ? '✓ SAFE' : safety.status === 'RISKY' ? '⚠ RISKY' : '✕ LETHAL'}
+                </span>
+              </Tooltip>
               <span className="tabular" style={{ fontSize: 12, color: 'var(--text-main)' }}>
                 Enemy Max: {safety.enemyMaxHitAfterDr} · Hit {safety.enemyHitChancePct}% · Crit {safety.enemyCritChancePct}%
               </span>
@@ -899,10 +952,10 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                 {c.lastHitSeq > 0 && (
                   <div
                     key={`e-${c.lastHitSeq}`}
-                    className="float-dmg"
-                    style={{ left: '42%', color: c.lastHitCrit ? '#f2cc76' : c.lastDamageDealt === 0 ? '#9ba5b8' : '#fff' }}
+                    className={c.lastHitCrit && c.lastDamageDealt > 0 ? 'float-dmg float-dmg-crit' : 'float-dmg'}
+                    style={{ left: c.lastHitCrit && c.lastDamageDealt > 0 ? '20%' : '42%', color: c.lastHitCrit && c.lastDamageDealt > 0 ? '#ffe066' : c.lastDamageDealt === 0 ? '#9ba5b8' : '#fff' }}
                   >
-                    {c.lastDamageDealt === 0 ? 'MISS' : c.lastHitCrit ? `★${c.lastDamageDealt}` : c.lastDamageDealt}
+                    {c.lastDamageDealt === 0 ? 'MISS' : c.lastHitCrit ? `CRIT! ${c.lastDamageDealt}` : c.lastDamageDealt}
                   </div>
                 )}
               </div>
@@ -1273,8 +1326,9 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                       title={`Click to loot ${it.name}`}
                     >
                       <Sprite spriteKey={it.spriteKey} filter={it.spriteFilter} size={30} />
-                      <span style={{ fontWeight: 700, color: it.isPinnacle ? '#ff9de8' : it.isEternal ? '#7cf6ff' : `var(--rarity-${it.rarity})` }}>
-                        {it.isPinnacle ? '❖ ' : it.isEternal ? '∞ ' : it.isShiny ? '✨ ' : it.uniqueDropFrom ? '★ ' : ''}{it.name}
+                      <span style={{ fontWeight: 700, color: it.isPinnacle ? '#ff9de8' : it.isEternal ? '#7cf6ff' : `var(--rarity-${it.rarity})`, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                        {it.isEternal && !it.isPinnacle ? <span className="eternal-corner-badge">∞</span> : it.isPinnacle ? '❖ ' : it.isShiny ? '✨ ' : it.uniqueDropFrom ? '★ ' : ''}
+                        <span>{it.name}</span>
                       </span>
                       <span className="tabular" style={{ color: 'var(--gold-bright)', fontWeight: 800 }}>
                         ×{formatNumber(qty)}
@@ -1650,65 +1704,121 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
       })()}
 
       {/* Compact Active Blessings Quick Bar */}
-      <div className="panel" style={{ padding: '7px 12px', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-        <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--gold-bright)', marginRight: 2 }}>
-          Blessings ({state.activePrayers.length}/{getMaxActivePrayers(state)} · {Math.floor(state.prayerPoints)}/{mods.maxPrayer} pts):
-        </span>
-        {PRAYERS.filter((p) => p.category !== 'skilling' && (state.activePrayers.includes(p.id) || state.skills.prayer.level >= p.levelReq))
-          .slice(0, 6)
-          .map((pr) => {
-            const active = state.activePrayers.includes(pr.id);
-            return (
-              <Tooltip key={pr.id} title={pr.name} subtitle={`Blessings Lv ${pr.levelReq}`} lines={[pr.description]}>
-                <button
-                  type="button"
-                  className={`btn btn-sm ${active ? 'btn-gold' : ''}`}
-                  style={{ fontSize: 11, padding: '2px 7px' }}
-                  onClick={() => togglePrayer(pr.id)}
-                >
-                  {active ? '◆ ' : ''}{pr.name.replace('Vow of ', '')}
-                </button>
-              </Tooltip>
-            );
-          })}
-        <div style={{ display: 'inline-flex', gap: 4, marginLeft: 'auto', flexWrap: 'wrap', alignItems: 'center' }}>
-          <button
-            type="button"
-            className={`btn btn-sm ${state.autoSwitchBlessingsEnabled !== false ? 'btn-emerald' : ''}`}
-            style={{ fontSize: 10.5, padding: '2px 6px' }}
-            onClick={toggleAutoSwitchBlessings}
-            title="Auto-switch between Combat & Skilling Blessing presets and turn off opposite vows"
-          >
-            Auto: {state.autoSwitchBlessingsEnabled !== false ? 'ON' : 'OFF'}
-          </button>
-          <button
-            type="button"
-            className="btn btn-sm"
-            style={{ fontSize: 10.5, padding: '2px 6px' }}
-            onClick={() => saveBlessingPreset(state.combatStyle)}
-            title={`Save active combat blessings to your ${state.combatStyle.toUpperCase()} preset`}
-          >
-            Save {state.combatStyle.slice(0, 1).toUpperCase() + state.combatStyle.slice(1)}
-          </button>
-          <button
-            type="button"
-            className="btn btn-sm"
-            style={{ fontSize: 10.5, padding: '2px 6px' }}
-            onClick={() => applyBlessingPreset(state.combatStyle)}
-            title={`Apply your ${state.combatStyle.toUpperCase()} blessing preset`}
-          >
-            Apply
-          </button>
-          <button
-            type="button"
-            className="btn btn-sm"
-            style={{ fontSize: 11, padding: '2px 8px' }}
-            onClick={() => setView('prayer')}
-          >
-            Manage →
-          </button>
-        </div>
-      </div>
+      {(() => {
+        const activeCombatIds = state.activePrayers.filter((id) => PRAYERS_BY_ID[id]?.category !== 'skilling');
+        const activeSkillingCount = state.activePrayers.length - activeCombatIds.length;
+        const maxBlessings = getMaxActivePrayers(state);
+        const enemyCounterWard =
+          enemy?.style === 'melee'
+            ? 'pr_prot_melee'
+            : enemy?.style === 'ranged'
+              ? 'pr_prot_ranged'
+              : enemy?.style === 'magic'
+                ? 'pr_prot_magic'
+                : null;
+        const stylePriority = new Set<string>([
+          ...(state.combatStyle === 'melee'
+            ? ['pr_ferocity']
+            : state.combatStyle === 'ranged'
+              ? ['pr_eagle']
+              : ['pr_mystic']),
+          ...(enemyCounterWard ? [enemyCounterWard] : ['pr_prot_melee', 'pr_prot_ranged', 'pr_prot_magic']),
+        ]);
+        const unlockedCombat = PRAYERS.filter(
+          (p) => p.category !== 'skilling' && (state.activePrayers.includes(p.id) || state.skills.prayer.level >= p.levelReq),
+        );
+        const activeVows = unlockedCombat.filter((p) => state.activePrayers.includes(p.id));
+        const inactiveVows = unlockedCombat
+          .filter((p) => !state.activePrayers.includes(p.id))
+          .sort((a, b) => {
+            const pa = stylePriority.has(a.id) ? 1 : 0;
+            const pb = stylePriority.has(b.id) ? 1 : 0;
+            if (pa !== pb) return pb - pa;
+            return b.levelReq - a.levelReq;
+          });
+        const allCombatVows = [...activeVows, ...inactiveVows];
+        const shownVows = allCombatVows.slice(0, Math.max(10, activeVows.length + 5));
+        const hiddenVowsCount = Math.max(0, allCombatVows.length - shownVows.length);
+        return (
+          <div className="panel" style={{ padding: '7px 12px', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--gold-bright)', marginRight: 2 }}>
+              Blessings ({activeSkillingCount > 0 ? `${activeCombatIds.length}C+${activeSkillingCount}S` : activeCombatIds.length}/{maxBlessings} · {Math.floor(state.prayerPoints)}/{mods.maxPrayer} pts):
+            </span>
+            {activeSkillingCount > 0 && (
+              <span
+                className="badge badge-risky"
+                style={{ fontSize: 10.5 }}
+                title="Skilling vows are currently active and occupying blessing slots. Switch to Blessings or click Apply to swap."
+              >
+                +{activeSkillingCount} Skilling
+              </span>
+            )}
+            {shownVows.map((pr) => {
+              const active = state.activePrayers.includes(pr.id);
+              return (
+                <Tooltip key={pr.id} title={pr.name} subtitle={`Blessings Lv ${pr.levelReq}`} lines={[pr.description]}>
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${active ? 'btn-gold' : ''}`}
+                    style={{ fontSize: 11, padding: '2px 7px' }}
+                    onClick={() => togglePrayer(pr.id)}
+                  >
+                    {active ? '◆ ' : ''}{pr.name.replace('Vow of ', '')}
+                  </button>
+                </Tooltip>
+              );
+            })}
+            {hiddenVowsCount > 0 && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                style={{ fontSize: 10.5, padding: '2px 6px', color: 'var(--text-dim)' }}
+                onClick={() => setView('prayer')}
+                title="Open Blessings to view all unlocked combat vows"
+              >
+                +{hiddenVowsCount} more →
+              </button>
+            )}
+            <div style={{ display: 'inline-flex', gap: 4, marginLeft: 'auto', flexWrap: 'wrap', alignItems: 'center' }}>
+              <button
+                type="button"
+                className={`btn btn-sm ${state.autoSwitchBlessingsEnabled !== false ? 'btn-emerald' : ''}`}
+                style={{ fontSize: 10.5, padding: '2px 6px' }}
+                onClick={toggleAutoSwitchBlessings}
+                title="Auto-switch between Combat & Skilling Blessing presets and turn off opposite vows"
+              >
+                Auto: {state.autoSwitchBlessingsEnabled !== false ? 'ON' : 'OFF'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                style={{ fontSize: 10.5, padding: '2px 6px' }}
+                onClick={() => saveBlessingPreset(state.combatStyle)}
+                title={`Save active combat blessings to your ${state.combatStyle.toUpperCase()} preset`}
+              >
+                Save {state.combatStyle.slice(0, 1).toUpperCase() + state.combatStyle.slice(1)}
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                style={{ fontSize: 10.5, padding: '2px 6px' }}
+                onClick={() => applyBlessingPreset(state.combatStyle)}
+                title={`Apply your ${state.combatStyle.toUpperCase()} blessing preset`}
+              >
+                Apply
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                style={{ fontSize: 11, padding: '2px 8px' }}
+                onClick={() => setView('prayer')}
+              >
+                Manage →
+              </button>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Sub-navigation Tabs */}
       <div className="tabs-row">
@@ -1749,7 +1859,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
           Bounties {state.slayerTask ? `(${state.slayerTask.progress}/${state.slayerTask.required})` : ''}
         </button>
         <button type="button" className="tab-btn" onClick={() => setView('prayer')}>
-          Blessings ({state.activePrayers.length}/{getMaxActivePrayers(state)}) →
+          Blessings ({state.activePrayers.filter((id) => PRAYERS_BY_ID[id]?.category !== 'skilling').length}/{getMaxActivePrayers(state)}) →
         </button>
       </div>
 
@@ -1789,7 +1899,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                     const m = MONSTERS[mid];
                     if (!m) return null;
                     const sInfo = calculateCombatSafety(state, m, mods);
-                    const est = estimateCombatSuccess(state, m, false);
+                    const est = estimateCombatSuccess(state, m, false, mods);
                     const locked = Boolean((zone.rebirthReq && state.rebirthCount < zone.rebirthReq) || (m.slayerReq && state.skills.slayer.level < m.slayerReq));
                     const uniqDrop = m.drops.map((d) => ITEMS[d.itemId]).find((it) => it?.uniqueDropFrom);
                     const uniqFound = uniqDrop ? state.discoveredItems.includes(uniqDrop.id) : false;
@@ -1814,7 +1924,15 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                               Lv {m.combatLevel} · {m.style} · {formatNumber(m.maxHp)} HP
                             </div>
                             <div style={{ display: 'flex', gap: 4, marginTop: 4, flexWrap: 'wrap' }}>
-                              <Tooltip title={`Success Estimate: ${est.label}`} accent={est.color} lines={[est.detail]}>
+                              <Tooltip
+                                title={`Danger Rating: ${sInfo.status} (${est.label})`}
+                                accent={est.color}
+                                lines={[
+                                  sInfo.safetyReason,
+                                  `Normal Max: ${sInfo.normalMaxHitAfterDr} · Worst Crit/Spec: ${sInfo.enemyMaxHitAfterDr}`,
+                                  `Auto-Heal Trigger: ${sInfo.autoEatThresholdHp} HP${sInfo.autoEatSafeCeilingHp > 0 ? ` (Buffer: ${sInfo.autoEatSafeCeilingHp} HP)` : ''}`,
+                                ]}
+                              >
                                 <span
                                   className="badge"
                                   style={{ fontSize: 11, color: est.color, background: est.bg, borderColor: est.color, cursor: 'help' }}
@@ -2053,7 +2171,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
             const locked = Boolean(wb.rebirthReq && state.rebirthCount < wb.rebirthReq);
             const kills = state.bossKills[wb.id] ?? 0;
             const bossSafety = calculateCombatSafety(state, mon, mods);
-            const bossEst = estimateCombatSuccess(state, mon, true);
+            const bossEst = estimateCombatSuccess(state, mon, true, mods);
             const uniqDrop = mon.drops.map((d) => ITEMS[d.itemId]).find((it) => it?.uniqueDropFrom);
             const uniqFound = uniqDrop ? state.discoveredItems.includes(uniqDrop.id) : false;
             const bossPet = PETS.find((p) => p.sourceBossId === wb.monsterId);
@@ -2074,7 +2192,15 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                     <div style={{ fontWeight: 700, fontSize: 15, color: '#ff8da8' }}>{wb.name}</div>
                     <div style={{ fontSize: 13, color: 'var(--gold)', fontStyle: 'italic' }}>{wb.title}</div>
                     <div style={{ display: 'flex', gap: 5, marginTop: 6, flexWrap: 'wrap' }}>
-                      <Tooltip title={`Success Estimate: ${bossEst.label}`} accent={bossEst.color} lines={[bossEst.detail]}>
+                      <Tooltip
+                        title={`Danger Rating: ${bossSafety.status} (${bossEst.label})`}
+                        accent={bossEst.color}
+                        lines={[
+                          bossSafety.safetyReason,
+                          `Normal Max: ${bossSafety.normalMaxHitAfterDr} · Worst Crit/Spec: ${bossSafety.enemyMaxHitAfterDr}`,
+                          `Auto-Heal Trigger: ${bossSafety.autoEatThresholdHp} HP${bossSafety.autoEatSafeCeilingHp > 0 ? ` (Buffer: ${bossSafety.autoEatSafeCeilingHp} HP)` : ''}`,
+                        ]}
+                      >
                         <span
                           className="badge"
                           style={{ fontSize: 11, color: bossEst.color, background: bossEst.bg, borderColor: bossEst.color, cursor: 'help' }}
@@ -2170,7 +2296,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
               <span className="badge badge-gold tabular">{formatNumber(state.slayerCoins)} Marks</span>
             </div>
             <div style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 10 }}>
-              Every matching kill grants Bounties XP. Higher Bounties Lv unlocks stronger Combat Zones (Lv 25 / 50 / 70 / 85). Boss Contracts award <strong>👑 Sovereign Seals</strong> scaled by boss difficulty (2–10 base + World Tier + Writ). Switching tiers saves your unfinished contract!
+              Every matching kill grants Bounties XP. Higher Bounties Lv unlocks stronger Combat Zones (Lv 25 / 50 / 70 / 85 / 92 / 96). Boss Contracts award <strong>👑 Sovereign Seals</strong> scaled by boss difficulty (2–10 base + World Tier + Writ). One active contract at a time across all tiers — complete it or use Paid Reroll to switch target or tier.
             </div>
             {state.slayerTask ? (
               <div className="card active-card" style={{ marginBottom: 12 }}>
@@ -2231,17 +2357,40 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                     Jump to Target
                   </button>
                   {(() => {
-                    const rerollCost = getSlayerRerollCost(state.slayerTask!.tier);
+                    const effectiveTier = (rerollTier && SLAYER_TIERS.some((t) => t.id === rerollTier && state.metaCombatLevel >= t.combatLevelReq)
+                      ? rerollTier
+                      : state.slayerTask!.tier) as SlayerTierDef['id'];
+                    const rerollCost = getSlayerRerollCost(
+                      effectiveTier === 'boss' || state.slayerTask!.tier === 'boss' ? 'boss' : effectiveTier,
+                    );
                     return (
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        disabled={state.slayerCoins < rerollCost}
-                        onClick={() => rerollSlayerTask()}
-                        title={`Spend ${rerollCost} Bounty Marks to reroll this contract to a different target. Switching tiers preserves your current target and progress.`}
-                      >
-                        Reroll ({rerollCost} BM)
-                      </button>
+                      <>
+                        <select
+                          className="sort-select"
+                          style={{ width: 'auto', fontSize: 12, padding: '3px 8px' }}
+                          value={effectiveTier}
+                          onChange={(e) => setRerollTier(e.target.value as SlayerTierDef['id'])}
+                          aria-label="Target tier for paid reroll"
+                        >
+                          {SLAYER_TIERS.map((t) => (
+                            <option key={t.id} value={t.id} disabled={state.metaCombatLevel < t.combatLevelReq}>
+                              {t.id === 'boss' ? '👑 ' : ''}{t.name} (Cb {t.combatLevelReq}+)
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          disabled={state.slayerCoins < rerollCost}
+                          onClick={() => {
+                            rerollSlayerTask(effectiveTier);
+                            setRerollTier('');
+                          }}
+                          title={`Spend ${rerollCost} Bounty Marks to reroll to a new target in the selected tier. One active contract is enforced across all tiers.`}
+                        >
+                          {effectiveTier !== state.slayerTask!.tier ? `Switch & Reroll (${rerollCost} BM)` : `Reroll (${rerollCost} BM)`}
+                        </button>
+                      </>
                     );
                   })()}
                 </div>
@@ -2251,31 +2400,27 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
             )}
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
               {SLAYER_TIERS.map((t) => {
-                const saved = state.slayerTasksByTier?.[t.id];
+                const hasActive = Boolean(state.slayerTask && state.slayerTask.progress < state.slayerTask.required);
                 const isActive = state.slayerTask?.tier === t.id;
-                const savedName = saved ? MONSTERS[saved.monsterId]?.name : undefined;
                 const baseTip = t.id === 'boss'
                   ? 'Boss Contract: slay 2–4 World Bosses for 👑 Sovereign Seals (2–10 base, scaled by boss tier) + bonus Chest!'
                   : undefined;
-                const savedTip = saved && savedName
-                  ? `Saved: ${savedName} (${saved.progress}/${saved.required}). Switching back restores this contract.`
-                  : undefined;
+                const lockTip = hasActive && !isActive
+                  ? 'Active contract locked — complete it or use Paid Reroll above to switch tiers.'
+                  : hasActive && isActive
+                    ? 'Current active contract tier.'
+                    : undefined;
                 return (
                   <button
                     key={t.id}
                     type="button"
                     className={`btn btn-sm ${t.id === 'boss' ? 'btn-crimson' : isActive ? 'btn-gold' : ''}`}
                     style={isActive ? { boxShadow: '0 0 0 1px rgba(242,204,118,0.85)' } : undefined}
-                    disabled={state.metaCombatLevel < t.combatLevelReq}
+                    disabled={state.metaCombatLevel < t.combatLevelReq || hasActive}
                     onClick={() => takeSlayerTask(t.id)}
-                    title={[baseTip, savedTip].filter(Boolean).join(' ') || undefined}
+                    title={[baseTip, lockTip].filter(Boolean).join(' ') || undefined}
                   >
                     {t.id === 'boss' ? '👑 ' : ''}{t.name} (Cb {t.combatLevelReq}+)
-                    {saved && saved.progress < saved.required && (
-                      <span className="tabular" style={{ marginLeft: 5, opacity: 0.9, fontSize: 10.5 }}>
-                        · {saved.progress}/{saved.required}
-                      </span>
-                    )}
                   </button>
                 );
               })}

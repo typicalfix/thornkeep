@@ -6,6 +6,27 @@ import type {
   RebirthTrialDef,
   RebirthTrialId,
 } from '../types/game';
+import { getPetBondInfo } from './progressionSystems';
+
+const ZONE7_MONSTER_IDS = [
+  'sundered_vanguard',
+  'obsidian_riftstalker',
+  'throne_pyromancer',
+  'sundered_abyssdrake',
+  'cataclysm_juggernaut',
+  'eclipse_inquisitor',
+  'throne_archon',
+] as const;
+
+const ZONE8_MONSTER_IDS = [
+  'crucible_sentinel',
+  'abyssal_arbalest',
+  'voidfire_archmage',
+  'cinder_leviathan',
+  'obsidian_colossus',
+  'eclipse_seraph',
+  'eternity_devourer',
+] as const;
 
 export function getUnlockedEchoSlots(rebirthCount: number): number {
   if (rebirthCount >= 15) return 5;
@@ -579,6 +600,247 @@ export const CHALLENGES: ChallengeDef[] = [
     rewardRebirthShards: 260,
     modifiers: { globalXpPct: 25, goldPct: 20 },
   },
+  // Batch 4 Post-Rebirth Challenges (R1–R20)
+  {
+    id: 'ch_rb_8',
+    title: 'Eighth Ember',
+    description: 'Reach Rebirth Tier 8.',
+    category: 'rebirth',
+    rebirthReq: 1,
+    target: 8,
+    rewardLabel: '+12% Global XP & +10% Gold',
+    rewardGold: 520000,
+    rewardRebirthShards: 360,
+    modifiers: { globalXpPct: 12, goldPct: 10 },
+  },
+  {
+    id: 'ch_rb_10',
+    title: 'Decade of Ash',
+    description: 'Reach Rebirth Tier 10.',
+    category: 'rebirth',
+    rebirthReq: 3,
+    target: 10,
+    rewardLabel: '+15% Global XP & +8% All Damage',
+    rewardGold: 750000,
+    rewardRebirthShards: 500,
+    modifiers: { globalXpPct: 15, damagePct: 8 },
+  },
+  {
+    id: 'ch_rb_15',
+    title: 'Ashen Paragon',
+    description: 'Reach Rebirth Tier 15.',
+    category: 'rebirth',
+    rebirthReq: 5,
+    target: 15,
+    rewardLabel: '+18% Global XP & +10% Drop Rate',
+    rewardGold: 1200000,
+    rewardRebirthShards: 750,
+    modifiers: { globalXpPct: 18, dropRatePct: 10 },
+  },
+  {
+    id: 'ch_rb_20',
+    title: 'Undying Sovereign',
+    description: 'Reach Rebirth Tier 20.',
+    category: 'rebirth',
+    rebirthReq: 10,
+    target: 20,
+    rewardLabel: '+25% Global XP, +12% All Damage & +10% Gold',
+    rewardGold: 2000000,
+    rewardRebirthShards: 1200,
+    modifiers: { globalXpPct: 25, damagePct: 12, goldPct: 10 },
+  },
+  {
+    id: 'ch_rb_wt3_kills',
+    title: 'Ashen World Conqueror',
+    description: 'Defeat 150 foes on World Tier III or higher.',
+    category: 'rebirth',
+    rebirthReq: 2,
+    target: 150,
+    rewardLabel: '+8% All Damage & +6% Drop Rate',
+    rewardGold: 260000,
+    rewardRebirthShards: 180,
+    modifiers: { damagePct: 8, dropRatePct: 6 },
+  },
+  {
+    id: 'ch_rb_wt5_kills',
+    title: 'Sovereign Tier Tyrant',
+    description: 'Defeat 250 foes on World Tier V (Sovereign).',
+    category: 'rebirth',
+    rebirthReq: 5,
+    target: 250,
+    rewardLabel: '+14% All Damage, +8% Drop Rate & +4% DR',
+    rewardGold: 650000,
+    rewardRebirthShards: 450,
+    modifiers: { damagePct: 14, dropRatePct: 8, damageReductionPct: 4 },
+  },
+  {
+    id: 'ch_rb_boss_rush_std',
+    title: 'Gauntlet Challenger',
+    description: 'Complete a Standard Boss Rush Gauntlet (6/6 Bosses).',
+    category: 'rebirth',
+    rebirthReq: 1,
+    target: 1,
+    rewardLabel: '+10% Boss Damage & +6% Crit Chance',
+    rewardGold: 240000,
+    rewardRebirthShards: 160,
+    modifiers: { bossDamagePct: 10, critChancePct: 6 },
+  },
+  {
+    id: 'ch_rb_boss_rush_apex',
+    title: 'Apex Gauntlet Sovereign',
+    description: 'Complete an Apex Boss Rush Gauntlet (all 12 Bosses).',
+    category: 'rebirth',
+    rebirthReq: 2,
+    target: 1,
+    rewardLabel: '+16% Boss Damage, +8% ASPD & +15% Crit DMG',
+    rewardGold: 560000,
+    rewardRebirthShards: 380,
+    modifiers: { bossDamagePct: 16, attackSpeedPct: 8, critDamagePct: 15 },
+  },
+  {
+    id: 'ch_rb_awaken_5',
+    title: 'Pack Awakener',
+    description: 'Awaken 5 Companion Pets.',
+    category: 'rebirth',
+    rebirthReq: 1,
+    target: 5,
+    rewardLabel: '+10% Pet Bond XP & +6% Pet Chance',
+    rewardGold: 210000,
+    rewardRebirthShards: 150,
+    modifiers: { petBondXpPct: 10, petChancePct: 6 },
+  },
+  {
+    id: 'ch_rb_awaken_15',
+    title: 'Sovereign Menagerie',
+    description: 'Awaken 15 Companion Pets.',
+    category: 'rebirth',
+    rebirthReq: 2,
+    target: 15,
+    rewardLabel: '+15% Pet Bond XP, +8% Global XP & +6% All DMG',
+    rewardGold: 480000,
+    rewardRebirthShards: 340,
+    modifiers: { petBondXpPct: 15, globalXpPct: 8, damagePct: 6 },
+  },
+  {
+    id: 'ch_rb_bond_10',
+    title: 'Devoted Companions',
+    description: 'Raise 10 Companion Pets to Max Bond Lv 10.',
+    category: 'rebirth',
+    rebirthReq: 1,
+    target: 10,
+    rewardLabel: '+12% Egg Hatch Speed & +8% Double Loot',
+    rewardGold: 310000,
+    rewardRebirthShards: 220,
+    modifiers: { eggHatchSpeedPct: 12, doublingPct: 8 },
+  },
+  {
+    id: 'ch_rb_expeditions_50',
+    title: 'Master Beastmaster',
+    description: 'Complete 50 Beastcraft Expeditions.',
+    category: 'rebirth',
+    rebirthReq: 1,
+    target: 50,
+    rewardLabel: '+15% Pet Bond XP & +10% Gold',
+    rewardGold: 250000,
+    rewardRebirthShards: 180,
+    modifiers: { petBondXpPct: 15, goldPct: 10 },
+  },
+  {
+    id: 'ch_rb_overforge_25',
+    title: 'Overforged Edge',
+    description: 'Overforge any piece of gear to +25 in The Forge.',
+    category: 'rebirth',
+    rebirthReq: 2,
+    target: 25,
+    rewardLabel: '+10% All Damage & +3% DR',
+    rewardGold: 350000,
+    rewardRebirthShards: 240,
+    modifiers: { damagePct: 10, damageReductionPct: 3 },
+  },
+  {
+    id: 'ch_rb_overforge_30',
+    title: 'Mythic Transcendence',
+    description: 'Overforge any piece of gear to +30 in The Forge.',
+    category: 'rebirth',
+    rebirthReq: 10,
+    target: 30,
+    rewardLabel: '+15% All Damage, +5% DR & +12% Crit DMG',
+    rewardGold: 950000,
+    rewardRebirthShards: 650,
+    modifiers: { damagePct: 15, damageReductionPct: 5, critDamagePct: 12 },
+  },
+  {
+    id: 'ch_rb_eternal_15',
+    title: 'Vault of Eternity',
+    description: 'Discover 15 ∞ Eternal Artifacts across Rebirths.',
+    category: 'rebirth',
+    rebirthReq: 2,
+    target: 15,
+    rewardLabel: '+14% Global XP, +10% Drop Rate & +8% Double Loot',
+    rewardGold: 520000,
+    rewardRebirthShards: 350,
+    modifiers: { globalXpPct: 14, dropRatePct: 10, doublingPct: 8 },
+  },
+  {
+    id: 'ch_rb_pinnacle_3',
+    title: 'Pinnacle Archivist',
+    description: 'Discover 3 distinct ❖ Pinnacle Ultra-Uniques.',
+    category: 'rebirth',
+    rebirthReq: 2,
+    target: 3,
+    rewardLabel: '+18% Boss Damage, +10% All DMG & +10% Drop Rate',
+    rewardGold: 750000,
+    rewardRebirthShards: 500,
+    modifiers: { bossDamagePct: 18, damagePct: 10, dropRatePct: 10 },
+  },
+  {
+    id: 'ch_rb_dg_200',
+    title: 'Abyssal Spire Climber',
+    description: 'Reach Floor 200 in any Endless Dungeon.',
+    category: 'rebirth',
+    rebirthReq: 2,
+    target: 200,
+    rewardLabel: '+12% All Damage & +4% DR',
+    rewardGold: 460000,
+    rewardRebirthShards: 300,
+    modifiers: { damagePct: 12, damageReductionPct: 4 },
+  },
+  {
+    id: 'ch_rb_dg_300',
+    title: 'Infinite Spire Monarch',
+    description: 'Reach Floor 300 in any Endless Dungeon.',
+    category: 'rebirth',
+    rebirthReq: 4,
+    target: 300,
+    rewardLabel: '+16% All Damage, +5% DR & +12% Gold',
+    rewardGold: 850000,
+    rewardRebirthShards: 550,
+    modifiers: { damagePct: 16, damageReductionPct: 5, goldPct: 12 },
+  },
+  {
+    id: 'ch_rb_zone7_250',
+    title: 'Thronebreaker Vanguard',
+    description: 'Defeat 250 monsters from The Sundered Throne (Zone 7).',
+    category: 'rebirth',
+    rebirthReq: 1,
+    target: 250,
+    rewardLabel: '+10% All Damage & +8% Drop Rate',
+    rewardGold: 280000,
+    rewardRebirthShards: 180,
+    modifiers: { damagePct: 10, dropRatePct: 8 },
+  },
+  {
+    id: 'ch_rb_zone8_250',
+    title: 'Crucible Conqueror',
+    description: 'Defeat 250 titans from The Abyssal Crucible (Zone 8).',
+    category: 'rebirth',
+    rebirthReq: 3,
+    target: 250,
+    rewardLabel: '+15% All Damage, +10% Boss DMG & +10% Drop Rate',
+    rewardGold: 620000,
+    rewardRebirthShards: 420,
+    modifiers: { damagePct: 15, bossDamagePct: 10, dropRatePct: 10 },
+  },
 ];
 
 export const CHALLENGES_BY_ID: Record<string, ChallengeDef> = Object.fromEntries(
@@ -599,7 +861,10 @@ export function getChallengeProgress(state: GameState, ch: ChallengeDef): number
     case 'ch_salvage_150':
     case 'ch_salvage_500': return state.totalItemsSalvaged ?? 0;
     case 'ch_refine_10':
-    case 'ch_refine_20': return Math.max(0, ...Object.values(state.itemRefinement ?? {}));
+    case 'ch_refine_20':
+    case 'ch_rb_overforge_25':
+    case 'ch_rb_overforge_30':
+      return Math.max(cs.maxRefinementEver ?? 0, 0, ...Object.values(state.itemRefinement ?? {}));
     case 'ch_shiny_10':
     case 'ch_shiny_25': return (state.shinyFound ?? 0) + (state.eternalFound ?? 0);
     case 'ch_eternal_1':
@@ -615,7 +880,29 @@ export function getChallengeProgress(state: GameState, ch: ChallengeDef): number
     case 'ch_farm_100': return state.totalFarmHarvests ?? 0;
     case 'ch_bones_500': return state.bonesOffered ?? 0;
     case 'ch_pets_20': return (state.ownedPets ?? []).length;
-    case 'ch_rb_5': return state.rebirthCount ?? 0;
+    case 'ch_rb_5':
+    case 'ch_rb_8':
+    case 'ch_rb_10':
+    case 'ch_rb_15':
+    case 'ch_rb_20': return state.rebirthCount ?? 0;
+    case 'ch_rb_wt3_kills': return cs.worldTier3PlusKills ?? 0;
+    case 'ch_rb_wt5_kills': return cs.worldTier5Kills ?? 0;
+    case 'ch_rb_boss_rush_std': return (state.personalRecords?.bossRushStandardBestMs ?? 0) > 0 ? 1 : 0;
+    case 'ch_rb_boss_rush_apex': return (state.personalRecords?.bossRushApexBestMs ?? 0) > 0 ? 1 : 0;
+    case 'ch_rb_awaken_5':
+    case 'ch_rb_awaken_15': return (state.awakenedPets ?? []).length;
+    case 'ch_rb_bond_10':
+      return (state.ownedPets ?? []).filter((pid) => getPetBondInfo(state.petBondXp?.[pid] ?? 0).rank >= 10).length;
+    case 'ch_rb_expeditions_50': return state.totalExpeditionsCompleted ?? 0;
+    case 'ch_rb_eternal_15': return state.eternalFound ?? 0;
+    case 'ch_rb_pinnacle_3':
+      return new Set((state.discoveredItems ?? []).filter((id) => id.startsWith('pinnacle_'))).size;
+    case 'ch_rb_dg_200':
+    case 'ch_rb_dg_300': return Math.max(0, ...Object.values(state.dungeonBestFloors ?? {}));
+    case 'ch_rb_zone7_250':
+      return ZONE7_MONSTER_IDS.reduce((sum, id) => sum + (state.monsterKills?.[id] ?? 0), 0) + (cs.zone7DungeonKills ?? 0);
+    case 'ch_rb_zone8_250':
+      return ZONE8_MONSTER_IDS.reduce((sum, id) => sum + (state.monsterKills?.[id] ?? 0), 0) + (cs.zone8DungeonKills ?? 0);
     case 'ch_rb_ironclad_50': return cs.ironcladKills ?? 0;
     case 'ch_rb_glass_100': return cs.glassCannonKills ?? 0;
     case 'ch_rb_apex_50': return cs.apexKills ?? 0;

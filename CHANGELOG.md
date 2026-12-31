@@ -4,6 +4,57 @@ All notable changes to **Thornkeep: Age of Embers** are documented here. Release
 
 ---
 
+## [2.13.0-beta] — 2026-12-31
+
+> **Zone 8: *The Abyssal Crucible*, 20 New Post-Rebirth Challenges, Eternal Gear Glow, Pet Bond & Expedition QoL, Combat Safety Overhaul & Bug-Fix Pass:** Introduces the R3+ endgame volcanic-void zone with 7 hand-painted titans and Dungeon 8, adds 20 new R1–R20 post-Rebirth challenges (55 total), brings vivid pulsing Eternal gear frames, Pet Bond sorting/bulk feeding, lowest-Bond Beast Expeditions, an upgraded Danger Tag & Crit popup experience, and fixes over a dozen audit bugs.
+
+### Highlights
+- **New Zone 8 — *The Abyssal Crucible* (R3+):** Opens a mythic volcanic-void chasm for Bounties Lv 96+ (Combat Lv 145–175) with a new `1344×756` seamless panoramic backdrop and rising crimson-violet magma spark weather.
+- **7 New Bespoke Abyssal Titans:** Battle **Crucible Sentinel**, **Abyssal Arbalest**, **Voidfire Archmage**, **Cinder Leviathan**, **Obsidian Colossus**, **Eclipse Seraph**, and **Eternity Devourer** (all hand-painted left-facing sprites).
+- **Dungeon 8 — *The Abyssal Crucible Depths*:** Endless R3+ dungeon cycling all 7 Zone 8 titans with escalating Celestial Bars, Void Crystals, Refinement Stones, Void Caches, and Astral Eggs.
+- **7 New Mythic `★ Unique` Relics:** Every Zone 8 titan drops its own dedicated endgame relic (kept separate from armor set bonuses).
+- **20 New Post-Rebirth Challenges (55 Total):** Fresh R1–R20 challenges across Rebirth tiers (R8–R20), World Tiers III–V, Standard & Apex Boss Rush, Awakened & Bond Lv 10 Pets, Beastcraft Expeditions, Overforge +25/+30, Eternal & Pinnacle collections, Deep Dungeons (F200/F300), and Zone 7 & 8 slaying.
+- **Vivid Eternal Gear Glow & Forge Sort:** `∞ Eternal` items now feature a pulsing cyan-violet border and corner badge that stands out above metal tier colors, plus a new **∞ Eternal / Pinnacle First** sort option in The Forge.
+- **Pet Bond Sorting & Bulk Treat Feeding:** Sort Pets by **Bond Lv (High/Low)**, filter by **Ready to Awaken** or **Needs Bond**, and feed treats in **×1 / ×5 / ×10 / All** batches (clamped to never waste treats past Bond Lv 10).
+- **Lowest-Bond Expeditions & Sanctuary Bell Auto-Fill:** Expedition dropdowns sort lowest-Bond pets first with distinct defaults across idle slots, plus **Send Lowest Bond** and **Dispatch All Idle** buttons.
+- **Big Crit Popups:** Critical hits now pop clearly as **`CRIT!`** in gold and enemy crits as **`ENEMY CRIT!`** in crimson in both 3D and 2D combat.
+
+### Balance
+- **Hunting Store Resets on Rebirth:** Removed the Rebirth rank lock on Hunting Store upgrades; all Hunting Store ranks and unspent Trophies now reset cleanly each Rebirth run while Gold QoL upgrades remain permanent.
+- **Smarter Equip Best & Armor Set Upgrades:** Rebuilt loadout scoring to evaluate full armor set bonuses holistically instead of flat per-slot penalties, so upgrading from a full lower-tier set to a higher-tier set works seamlessly while still protecting your active set bonus against lone marginal swaps.
+- **Hardcore-Safe Danger Tag:** Tightened `SAFE / RISKY / LETHAL` rules so fights with crits or boss specials that exceed your Auto-Heal trigger never display a misleading `SAFE` tag.
+- **One Active Bounty Contract:** Locked Bounty Contracts to a single active task across all tiers (no free rerolls by switching tiers or clicking Go To) with immediate save persistence.
+- **Bounty Level Filtering:** Bounty Contracts now only roll monsters whose Zone and Bounties level requirements you actually meet, preventing locked Zone 8 soft-locks and unintended Auto-Bounty teleports.
+- **Zone 8 Added to Sovereign Bounties:** R3+ players with Bounties Lv 96+ can now roll Zone 8 titans in Sovereign contracts.
+
+### UI & QoL
+- **Item Info Icon (`ⓘ`) Tooltip Mode:** Added a clean `ⓘ` badge on items (hover or click to pin) to avoid blocking drag/click gestures, with a Settings toggle to switch back to whole-tile hover anytime.
+- **Compact Save Slot Cards:** Slimmed Save Slot rows to 2 tidy lines with an **`ⓘ Details`** hover tooltip showing live Title, Badges, Combat Lv, Active Open Playtime, Total Playtime, and Last Saved time.
+- **Danger Tag Breakdown Tooltips:** Hovering any Zone, Boss, or live Danger Tag now shows your Normal Max, Worst Crit/Spec, Auto-Heal trigger/buffer, incoming DPS vs Lifesteal, and estimated food/min.
+- **Combat Blessings Quick Bar:** Prioritizes the active enemy's counter-Ward, shows occupied slot counts clearly when Skilling vows are active, and adds a **`+N more →`** button to view remaining vows.
+- **Updated Theme & Reduced Motion Support:** Added Pinnacle gold item borders, paused Eternal glow animations under reduced-motion settings, and fixed unstyled dropdown menus across Pets, Beastcraft, and Combat.
+- **Cleaner Text & Guide Copy:** Updated Hunting Store reset notes, `23 skills` counts, `8 skilling outfits (40 pieces)` references, Zone 7 & 8 hazards/unlock tags, and `T` / `K` hotkey hints across Shop, Rebirth, Guide, Collection Log, and Skill Wiki.
+
+### Fixes
+- **Top-Layer Dialog Tooltips Fixed:** Tooltips inside native modal dialogs (like Save Slot **`ⓘ Details`**) now render above the dialog and backdrop instead of behind it.
+- **Save Slot Active Data Live:** The currently active Save Slot now displays live level, gold, name, and playtime rather than a stale disk snapshot.
+- **Idle Beast Expeditions Fixed:** Fixed an idle tick throttle that slowed Beast Expeditions down ~10× when idling in town and fixed background state updates for expeditions, records, and skill counts.
+- **Offline Expedition Overshoot Carry-Over:** Sanctuary Bell now carries over extra offline time across multiple expedition completions instead of losing progress on coarse chunks, and auto-upgrades restarted missions as Beastcraft levels up.
+- **Pet Awakening Requirement Synced:** Pet Awakening eligibility now matches the **Bond Lv 10** UI requirement so the **Ready to Awaken** filter and Sidebar alerts stay accurate.
+- **Bulk Treat Anti-Waste Guard:** Prevents wasting treats past Bond Lv 10, matches UI `All` counts to engine rounding, disables feeding on maxed pets, and labels which treat will be fed.
+- **Expedition Dropdown Desync Fixed:** Fixed stale busy pets locking the Dispatch button, prevented duplicate default pets across slots, and respected chosen missions in **Dispatch All Idle**.
+- **2D & 3D Combat Arena Fixes:** Moved 2D Portrait floating popups outside the clipped frame, prevented stale popups from replaying when revisiting Combat, grounded companion pets clear of the Hero HUD card, added an enemy texture race guard, and fixed projectile cleanup on unmount.
+- **Enemy Facing Audit:** Fixed 10 mirrored/unmirrored monsters for proper enemy facing orientation (all Zone 8 sprites face left natively).
+- **Info Badge & Rarity Pip Layout:** Repositioned item rarity dots to bottom-left and added right-side clearance on Paper-Doll, Tool, and Loadout Picker rows so `ⓘ` badges never cover pips or buttons.
+- **Overforge Challenge Backfill:** Older saves and Rebirths now backfill all-time Forge refinement progress from existing refined gear so `+25`/`+30` progress is never lost on Rebirth.
+- **Auto-Equip Pet & Set #5 Fixes:** Resolved Support Companion slot collisions, prevented redundant 5th skilling weapons from overriding omni-skilling weapons like the Sovereign Scepter, and stopped mixing sets when Set #5 is empty while idle.
+- **Phase Drift, Dungeon Music & Stat Breakdown:** Reset crit flag on Phase Drift dodge, mapped dungeon tracks in Auto Zone music mode, and included Support Pet & Beastcraft Lv 100 scaling in the Stats breakdown.
+
+### Verification
+- `156/156` unit & regression tests passing, `0` TypeScript errors, clean Vite + Electron build, and Windows Portable `.exe` + Linux `x86_64 AppImage` releases.
+
+---
+
 ## [2.12.0-beta] — 2026-12-31
 
 > **5 New Beastcraft Pets, 100% Bespoke Companion Art, Hero Worn Equipment Visuals, Streamlined UI & Major Balance Pass:** Adds 5 new Beastcraft companions (55 pets total), finishes hand-painted art for every pet and skilling outfit torso, reflects your equipped armor tier and shields on your hero, streamlines navigation and audio, restores offline progress to 80%–100%, removes RNG drop pity, buffs monsters with Hit% and Crits, and trims craftable gear clutter from chests.

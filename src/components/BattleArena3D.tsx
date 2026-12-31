@@ -45,7 +45,7 @@ export interface BattleArena3DProps {
   onWebGLError?: () => void;
 }
 
-type WeatherMode = 'fireflies' | 'mist' | 'cinders' | 'snow' | 'void' | 'cosmic' | 'eclipse';
+type WeatherMode = 'fireflies' | 'mist' | 'cinders' | 'snow' | 'void' | 'cosmic' | 'eclipse' | 'crucible';
 
 interface ZonePalette {
   weatherMode: WeatherMode;
@@ -176,6 +176,22 @@ const ZONE_PALETTES: Record<string, ZonePalette> = {
     particleSize: 0.21,
     particleOpacity: 0.88,
     particleRise: 0.42,
+  },
+  zone_abyssal_crucible: {
+    weatherMode: 'crucible',
+    fogColor: 0x1a0814,
+    fogDensity: 0.05,
+    ambientColor: 0xb05c84,
+    ambientIntensity: 0.96,
+    keyColor: 0xffa878,
+    rimColor: 0xd94dff,
+    floorTint: 0x2b1724,
+    runeColor: 0xff5e4d,
+    particleColor: 0xff5533,
+    particleColor2: 0xc966ff,
+    particleSize: 0.22,
+    particleOpacity: 0.9,
+    particleRise: 0.85,
   },
 };
 
@@ -795,8 +811,8 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
     const heroShadow = makeShadow(2.25, 0.92);
 
     // ================= PETS =================
-    const PET1_HOME = new THREE.Vector3(-3.45, 0.68, 0.92);
-    const PET2_HOME = new THREE.Vector3(-3.3, 0.72, -0.68);
+    const PET1_HOME = new THREE.Vector3(-3.22, 0.56, 0.42);
+    const PET2_HOME = new THREE.Vector3(-3.16, 0.56, -0.72);
     const pet1Mat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, alphaTest: 0.05 });
     const pet1Mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.95), pet1Mat);
     pet1Mesh.position.copy(PET1_HOME);
@@ -1203,8 +1219,10 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
           const sizeBase = p.enemy.isBoss ? 2.95 : 2.32;
           const enemySpriteKey = p.enemy.spriteKey;
           const flipSign = shouldFlipEnemySprite(enemySpriteKey) ? -1 : 1;
+          const expectedKey = eKey;
           if (src) {
             getTexture(src, p.enemy.spriteFilter, (tex, aspect) => {
+              if (disposed || curEnemyKey !== expectedKey) return;
               enemyMat.map = tex;
               enemyMat.needsUpdate = true;
               const safeAspect = Math.max(0.55, Math.min(1.65, aspect));
@@ -1399,8 +1417,8 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
       const fighterX = Math.min(3.35, Math.max(2.15, visW0 * 0.17));
       HERO_HOME.x = -fighterX;
       ENEMY_HOME.x = fighterX;
-      PET1_HOME.x = -fighterX - 1.25;
-      PET2_HOME.x = -fighterX - 1.08;
+      PET1_HOME.x = -fighterX - 1.55;
+      PET2_HOME.x = -fighterX - 1.45;
 
       // Project hero & enemy anchor X into screen % so floating damage/heal numbers stay dead-center above fighters
       const parentEl = container?.parentElement;
@@ -1866,6 +1884,14 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
               lum = 0.4 + 0.6 * tw;
               break;
             }
+            case 'crucible': {
+              // Abyssal Crucible: rising crimson-violet magma sparks drifting in a helical swirl
+              py += (0.72 + sd * 0.85) * rateMult * dt;
+              px += Math.sin(t * 2.3 + ph) * 0.55 * rateMult * dt;
+              if (py > 4.9) { py = 0.08; px = (Math.random() - 0.5) * particleSpreadX; }
+              lum = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(t * (4.6 + sd * 2.8) + ph));
+              break;
+            }
             default: {
               // cosmic (Astral Sanctum)
               py += pal.particleRise * sp * dt;
@@ -2045,7 +2071,7 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
       for (const fx of particles) (fx.mesh.material as THREE.Material).dispose();
       for (const fx of projectiles) {
         fx.group.traverse((child) => {
-          if (child instanceof THREE.Mesh && child.material instanceof THREE.Material) {
+          if ((child instanceof THREE.Mesh || child instanceof THREE.Sprite) && child.material instanceof THREE.Material) {
             child.material.dispose();
           }
         });

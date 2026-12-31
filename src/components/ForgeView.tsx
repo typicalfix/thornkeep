@@ -17,7 +17,7 @@ import { EMPOWERABLE_SLOTS, getMaxSlotEmpowerRank, getSlotEmpowerCost } from '..
 import { getOwnedQty } from '../engine/skillEngine';
 import type { EquipmentTag } from '../types/game';
 import { Sprite } from './Sprite';
-import { Tooltip } from './Tooltip';
+import { ItemTooltipAnchor, Tooltip } from './Tooltip';
 
 type ForgeFilter = 'all' | 'equipped' | 'weapon' | 'armor' | 'accessory' | 'tool';
 
@@ -35,7 +35,7 @@ export const ForgeView: React.FC = () => {
   const [forgeTab, setForgeTab] = useState<'refine' | 'empower'>('refine');
   const [filter, setFilter] = useState<ForgeFilter>('all');
   const [variantFilter, setVariantFilter] = useState<'all' | 'shiny_plus' | 'eternal' | 'unmaxed'>('all');
-  const [sortBy, setSortBy] = useState<'default' | 'rarity' | 'level' | 'power' | 'name'>('default');
+  const [sortBy, setSortBy] = useState<'default' | 'eternal_first' | 'rarity' | 'level' | 'power' | 'name'>('default');
   const [styleFilter, setStyleFilter] = useState<'all' | EquipmentTag>('all');
   const [query, setQuery] = useState('');
   const [showHowItWorks, setShowHowItWorks] = useState(false);
@@ -86,7 +86,19 @@ export const ForgeView: React.FC = () => {
       .sort((a, b) => {
         const ia = ITEMS[a];
         const ib = ITEMS[b];
-        if (sortBy === 'rarity') {
+        if (sortBy === 'eternal_first') {
+          const vRank = (it: typeof ia) => (it?.isPinnacle ? 3 : it?.isEternal ? 2 : it?.isShiny ? 1 : 0);
+          const vd = vRank(ib) - vRank(ia);
+          if (vd !== 0) return vd;
+          const unmaxA = (state.itemRefinement[a] ?? 0) < maxRef ? 1 : 0;
+          const unmaxB = (state.itemRefinement[b] ?? 0) < maxRef ? 1 : 0;
+          if (unmaxA !== unmaxB) return unmaxB - unmaxA;
+          const eqDiffE = Number(activeEquippedSet.has(b)) - Number(activeEquippedSet.has(a));
+          if (eqDiffE !== 0) return eqDiffE;
+          const lvDiff = (ib?.levelReq ?? 0) - (ia?.levelReq ?? 0);
+          if (lvDiff !== 0) return lvDiff;
+          return (state.itemRefinement[a] ?? 0) - (state.itemRefinement[b] ?? 0);
+        } else if (sortBy === 'rarity') {
           const rOrd: Record<string, number> = { mythic: 6, legendary: 5, epic: 4, rare: 3, uncommon: 2, common: 1 };
           const d = (rOrd[ib?.rarity ?? 'common'] ?? 0) - (rOrd[ia?.rarity ?? 'common'] ?? 0);
           if (d !== 0) return d;
@@ -387,6 +399,7 @@ export const ForgeView: React.FC = () => {
             aria-label="Sort gear in Forge"
           >
             <option value="default">Sort: Equipped / Refine</option>
+            <option value="eternal_first">Sort: ∞ Eternal / Pinnacle First</option>
             <option value="rarity">Sort: Rarity</option>
             <option value="level">Sort: Level Req</option>
             <option value="power">Sort: Power</option>
@@ -441,12 +454,14 @@ export const ForgeView: React.FC = () => {
                 style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <Tooltip
+                  <ItemTooltipAnchor
+                    iconCorner="top-right"
+                    wrapperStyle={{ width: 46, flexShrink: 0 }}
                     title={`${item.name}${ref > 0 ? ` +${ref}` : ''}`}
                     lines={buildItemTooltipLines(item, getOwnedQty(state, id), ref, state.equipmentSets[state.activeEquipmentSet])}
                   >
                     <Sprite spriteKey={item.spriteKey} filter={item.spriteFilter} size={46} />
-                  </Tooltip>
+                  </ItemTooltipAnchor>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
                       <span
@@ -471,6 +486,9 @@ export const ForgeView: React.FC = () => {
                       ) : isInAnySet ? (
                         <span className="badge badge-gold" style={{ fontSize: 11 }}>IN LOADOUT</span>
                       ) : null}
+                      {item.isEternal && !item.isPinnacle && (
+                        <span className="badge badge-eternal" style={{ fontSize: 10 }}>∞ ETERNAL</span>
+                      )}
                       {getItemTags(item)
                         .slice(0, 3)
                         .map((tag) => (

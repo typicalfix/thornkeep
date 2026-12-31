@@ -88,6 +88,11 @@ export function cloneTickState(s: GameState): GameState {
     activeTask: s.activeTask ? { ...s.activeTask } : null,
     activeCombat: s.activeCombat ? { ...s.activeCombat, recentLogs: [...s.activeCombat.recentLogs] } : null,
     slayerTask: s.slayerTask ? { ...s.slayerTask } : null,
+    slayerTasksByTier: s.slayerTasksByTier
+      ? Object.fromEntries(
+          Object.entries(s.slayerTasksByTier).map(([k, v]) => [k, v ? { ...v } : v]),
+        )
+      : undefined,
     monsterKills: { ...s.monsterKills },
     bossKills: { ...s.bossKills },
     bossFirstCleared: { ...s.bossFirstCleared },
@@ -98,6 +103,11 @@ export function cloneTickState(s: GameState): GameState {
     miningOreRespawnMs: { ...s.miningOreRespawnMs },
     cultivatingPlots: s.cultivatingPlots.map((p) => ({ ...p })),
     incubatorSlots: s.incubatorSlots ? s.incubatorSlots.map((sl) => ({ ...sl })) : undefined,
+    beastExpeditions: s.beastExpeditions ? s.beastExpeditions.map((sl) => ({ ...sl })) : undefined,
+    personalRecords: s.personalRecords
+      ? { ...s.personalRecords, fastestBossKillMs: { ...(s.personalRecords.fastestBossKillMs ?? {}) } }
+      : undefined,
+    skillActionCounts: s.skillActionCounts ? { ...s.skillActionCounts } : undefined,
     eggDupeStreak: s.eggDupeStreak ? { ...s.eggDupeStreak } : undefined,
     awakenedPets: s.awakenedPets ? [...s.awakenedPets] : undefined,
     unlockedStylePerks: s.unlockedStylePerks ? [...s.unlockedStylePerks] : undefined,
@@ -205,13 +215,13 @@ export function syncMusicMood(state: GameState): void {
 
   if (state.settings.musicPlayMode === 'auto_zone') {
     if (c?.mode === 'boss') soundEngine.setMusicTrack('throne');
-    else if (c?.zoneId === 'zone_woods') soundEngine.setMusicTrack('woods');
-    else if (c?.zoneId === 'zone_crypts') soundEngine.setMusicTrack('crypts');
-    else if (c?.zoneId === 'zone_citadel') soundEngine.setMusicTrack('forge');
-    else if (c?.zoneId === 'zone_drake_ridge') soundEngine.setMusicTrack('frostpeak');
-    else if (c?.zoneId === 'zone_void') soundEngine.setMusicTrack('void');
-    else if (c?.zoneId === 'zone_sanctum') soundEngine.setMusicTrack('astral');
-    else if (c?.zoneId === 'zone_throne') soundEngine.setMusicTrack('throne');
+    else if (c?.zoneId === 'zone_woods' || (c?.mode === 'dungeon' && c.dungeonId === 'dg_woods')) soundEngine.setMusicTrack('woods');
+    else if (c?.zoneId === 'zone_crypts' || (c?.mode === 'dungeon' && c.dungeonId === 'dg_echoes')) soundEngine.setMusicTrack('crypts');
+    else if (c?.zoneId === 'zone_citadel' || (c?.mode === 'dungeon' && c.dungeonId === 'dg_bastion')) soundEngine.setMusicTrack('forge');
+    else if (c?.zoneId === 'zone_drake_ridge' || (c?.mode === 'dungeon' && c.dungeonId === 'dg_drake_ridge')) soundEngine.setMusicTrack('frostpeak');
+    else if (c?.zoneId === 'zone_void' || (c?.mode === 'dungeon' && c.dungeonId === 'dg_abyss')) soundEngine.setMusicTrack('void');
+    else if (c?.zoneId === 'zone_sanctum' || (c?.mode === 'dungeon' && c.dungeonId === 'dg_sanctum')) soundEngine.setMusicTrack('astral');
+    else if (c?.zoneId === 'zone_sundered_throne' || c?.zoneId === 'zone_abyssal_crucible' || (c?.mode === 'dungeon' && (c.dungeonId === 'dg_sundered_throne' || c.dungeonId === 'dg_abyssal_crucible'))) soundEngine.setMusicTrack('throne');
     else if (state.activeTask?.skillId === 'fishing') soundEngine.setMusicTrack('harbor');
     else if (state.activeTask?.skillId === 'cooking') soundEngine.setMusicTrack('tavern');
     else if (state.activeTask?.skillId === 'thieving' || state.activeTask?.skillId === 'agility') {

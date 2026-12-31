@@ -51,7 +51,7 @@ import { getGearOutfitStyle, resolveGearArmorTints } from '../data/paintedHero';
 import { useComposedHero } from '../engine/heroCompositor';
 import { getMaterialChipMeta, ItemContextMenu, type ItemContextMenuState } from './ItemContextMenu';
 import { Sprite } from './Sprite';
-import { Tooltip } from './Tooltip';
+import { ItemTooltipAnchor, Tooltip } from './Tooltip';
 
 const EQUIP_SLOTS: Array<{ key: EquipmentSlot; label: string }> = [
   { key: 'weapon', label: 'Weapon' },
@@ -776,8 +776,10 @@ export const BankView: React.FC = () => {
               item && (item.isEternal || item.isPinnacle) && state.settings.protectEternalPinnacle !== false,
             );
             return (
-              <Tooltip
+              <ItemTooltipAnchor
                 key={key}
+                iconCorner="top-right"
+                showIcon={Boolean(item)}
                 title={item ? `${item.name}${ref > 0 ? ` +${ref}` : ''}` : `${label} (Empty)`}
                 lines={[
                   ...(item ? buildItemTooltipLines(item, 1, ref, loadout) : ['Click to browse available gear for this slot.']),
@@ -795,7 +797,7 @@ export const BankView: React.FC = () => {
                     display: 'flex',
                     alignItems: 'center',
                     gap: 8,
-                    padding: '8px 9px',
+                    padding: '8px 26px 8px 9px',
                     textAlign: 'left',
                     cursor: 'pointer',
                     width: '100%',
@@ -837,7 +839,7 @@ export const BankView: React.FC = () => {
                     </div>
                   </div>
                 </button>
-              </Tooltip>
+              </ItemTooltipAnchor>
             );
           })}
         </div>
@@ -869,8 +871,10 @@ export const BankView: React.FC = () => {
               const upgradeItem = upgradeId ? ITEMS[upgradeId] : null;
               const isSlotExcluded = (state.settings.autoEquipExcludedSlots ?? []).includes(key);
               return (
-                <Tooltip
+                <ItemTooltipAnchor
                   key={key}
+                  iconCorner="top-right"
+                  showIcon={Boolean(item)}
                   title={item ? `${item.name}${ref > 0 ? ` +${ref}` : ''}` : `${label} (Empty)`}
                   lines={[
                     ...(item ? buildItemTooltipLines(item, 1, ref, loadout) : [`Click to equip a ${label}.`]),
@@ -886,7 +890,7 @@ export const BankView: React.FC = () => {
                       display: 'flex',
                       alignItems: 'center',
                       gap: 7,
-                      padding: '6px 8px',
+                      padding: '6px 26px 6px 8px',
                       textAlign: 'left',
                       cursor: 'pointer',
                       width: '100%',
@@ -921,7 +925,7 @@ export const BankView: React.FC = () => {
                       </div>
                     </div>
                   </button>
-                </Tooltip>
+                </ItemTooltipAnchor>
               );
             })}
           </div>
@@ -1038,8 +1042,10 @@ export const BankView: React.FC = () => {
                     curEq && getBaseItemId(cid) === getBaseItemId(curEq.id) && getVariantRank(it) > getVariantRank(curEq),
                   );
                   return (
-                    <Tooltip
+                    <ItemTooltipAnchor
                       key={`pick-${cid}`}
+                      iconCorner="top-right"
+                      wrapperStyle={{ width: '100%' }}
                       title={`${it.isPinnacle ? '❖ ' : it.isEternal ? '∞ ' : it.isShiny ? '✨ ' : ''}${it.name}${ref > 0 ? ` +${ref}` : ''}`}
                       subtitle={`${it.rarity.toUpperCase()} · ×${qty}`}
                       accent={it.isEternal ? '#7cf6ff' : `var(--rarity-${it.rarity})`}
@@ -1051,7 +1057,7 @@ export const BankView: React.FC = () => {
                     >
                     <div
                       className={`slot-picker-item rarity-${it.rarity} ${tierKey ? `tier-${tierKey}` : ''} ${it.isEternal ? 'eternal-frame' : it.isShiny ? 'shiny-frame' : ''}`}
-                      style={{ width: '100%' }}
+                      style={{ width: '100%', paddingRight: 26 }}
                       onContextMenu={(e) => {
                         e.preventDefault();
                         setCtxMenu({
@@ -1121,7 +1127,7 @@ export const BankView: React.FC = () => {
                         Equip
                       </button>
                     </div>
-                    </Tooltip>
+                    </ItemTooltipAnchor>
                   );
                 })}
               </div>
@@ -1176,7 +1182,7 @@ export const BankView: React.FC = () => {
             <h3 style={{ margin: 0, color: 'var(--gold-bright)', fontSize: 18 }}>
               Bank ({totalItems}/{state.maxBankSlots})
             </h3>
-            <button type="button" className="btn btn-sm" onClick={() => setView('forge')} title="Open Forge to refine gear up to +20">
+            <button type="button" className="btn btn-sm" onClick={() => setView('forge')} title="Open Forge to refine gear up to +20 (+25 at R2, +30 at R10)">
               <Hammer size={12} /> Forge
             </button>
           </div>
@@ -1610,8 +1616,10 @@ export const BankView: React.FC = () => {
                   : []),
               ];
               return (
-                <Tooltip
+                <ItemTooltipAnchor
                   key={id}
+                  iconCorner="top-right"
+                  showIcon={!isPlaceholder}
                   title={`${item.name}${ref > 0 ? ` +${ref}` : ''}${isPlaceholder ? ' (Placeholder)' : ''}`}
                   subtitle={`${item.rarity.toUpperCase()}${primaryTag ? ` · ${ITEM_TAG_META[primaryTag].label.toUpperCase()}` : ''} · ×${formatNumber(qty)}`}
                   lines={tipLines}
@@ -1673,9 +1681,9 @@ export const BankView: React.FC = () => {
                       </span>
                     ) : null}
                     {((isLocked && !isPlaceholder) || cannotWear || item.isShiny || item.isEternal || item.isPinnacle) && (
-                      <span style={{ position: 'absolute', top: 3, right: 10, display: 'inline-flex', alignItems: 'center', gap: 2, pointerEvents: 'none' }}>
+                      <span style={{ position: 'absolute', top: 3, right: 22, display: 'inline-flex', alignItems: 'center', gap: 2, pointerEvents: 'none' }}>
                         {item.isPinnacle && <span style={{ fontSize: 12, fontWeight: 900, color: '#ff9de8', lineHeight: 1 }} title="Pinnacle Ultra-Unique (keeps across Rebirth)">❖</span>}
-                        {item.isEternal && !item.isPinnacle && <span style={{ fontSize: 13, fontWeight: 900, color: '#7cf6ff', lineHeight: 1 }} title="Eternal (+40% stats, keeps across Rebirth)">∞</span>}
+                        {item.isEternal && !item.isPinnacle && <span className="eternal-corner-badge" title="Eternal (+40% stats, keeps across Rebirth)">∞</span>}
                         {item.isShiny && !item.isEternal && !item.isPinnacle && <Sparkles size={10} color="#ffe57f" />}
                         {cannotWear && !isPlaceholder && <Lock size={10} color="#f27c8b" />}
                         {isLocked && !isPlaceholder && <Lock size={11} color="var(--gold-bright)" />}
@@ -1687,7 +1695,7 @@ export const BankView: React.FC = () => {
                       </span>
                     )}
                   </button>
-                </Tooltip>
+                </ItemTooltipAnchor>
               );
             })}
           </div>

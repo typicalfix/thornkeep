@@ -134,6 +134,7 @@ const SCENES = {
   citadel: { width: 1400, height: 900, save: { zoneId: 'zone_citadel', monsterId: 'obsidian_drake', enemyMaxHp: 1500 } },
   'wide-woods': { width: 2200, height: 900, save: { zoneId: 'zone_woods', monsterId: 'dire_wolf', enemyMaxHp: 600 } },
   'wide-citadel': { width: 2200, height: 900, save: { zoneId: 'zone_citadel', monsterId: 'obsidian_drake', enemyMaxHp: 1500 } },
+  crucible: { width: 1400, height: 900, save: { zoneId: 'zone_abyssal_crucible', monsterId: 'eternity_devourer', enemyMaxHp: 89700 } },
 };
 
 async function openCombat(win, saveJson) {
@@ -143,7 +144,7 @@ async function openCombat(win, saveJson) {
   await win.webContents.executeJavaScript(`
     (() => {
       const btns = Array.from(document.querySelectorAll('aside.sidebar button.nav-item'));
-      const b = btns.find((el) => el.textContent && el.textContent.trim().startsWith('Combat Zones'));
+      const b = btns.find((el) => el.textContent && el.textContent.trim().startsWith('Combat'));
       if (b) b.click();
     })();
   `);

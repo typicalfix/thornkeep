@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { Flame, HelpCircle, Sparkles } from 'lucide-react';
 import { BEASTCRAFT_SUPPORT_PET_LEVEL, PET_TREATS } from '../data/beastcraft';
 import {
@@ -14,6 +14,7 @@ import {
   formatCompanionSkillEffect,
   getCompanionSkillPower,
   getPetBondInfo,
+  PET_BOND_THRESHOLDS,
   type CompanionSkillKind,
 } from '../data/progressionSystems';
 import { PETS } from '../data/realmSystems';
@@ -59,7 +60,40 @@ export const PetsView: React.FC = () => {
   const secondSlotUnlocked = state.rebirthCount >= 3;
   const supportSlotUnlocked = (state.skills.beastcraft?.level ?? 1) >= BEASTCRAFT_SUPPORT_PET_LEVEL;
   const firstOwnedTreat = PET_TREATS.find((t) => getItemTotalOwned(state, t.id) > 0);
+  const firstOwnedTreatQty = firstOwnedTreat ? getItemTotalOwned(state, firstOwnedTreat.id) : 0;
+  const [sortBy, setSortBy] = useState<'default' | 'bond_desc' | 'bond_asc' | 'owned' | 'name'>('default');
+  const [filterBy, setFilterBy] = useState<'all' | 'owned' | 'unowned' | 'not_max_bond' | 'can_awaken'>('all');
   const petMods = getCachedUiModifiers(state);
+  const displayedPets = useMemo(() => {
+    const filtered = PETS.filter((pet) => {
+      const owned = state.ownedPets.includes(pet.id);
+      if (filterBy === 'owned') return owned;
+      if (filterBy === 'unowned') return !owned;
+      if (filterBy === 'not_max_bond') return owned && getPetBondInfo(state.petBondXp?.[pet.id] ?? 0).rank < 10;
+      if (filterBy === 'can_awaken') return owned && !state.awakenedPets?.includes(pet.id) && canAwakenPet(state, pet).ok;
+      return true;
+    });
+    if (sortBy === 'default') return filtered;
+    return [...filtered].sort((a, b) => {
+      const oa = state.ownedPets.includes(a.id) ? 1 : 0;
+      const ob = state.ownedPets.includes(b.id) ? 1 : 0;
+      if (sortBy === 'bond_desc' || sortBy === 'bond_asc') {
+        if (oa !== ob) return ob - oa;
+        const ba = state.petBondXp?.[a.id] ?? 0;
+        const bb = state.petBondXp?.[b.id] ?? 0;
+        if (ba !== bb) return sortBy === 'bond_desc' ? bb - ba : ba - bb;
+        return a.name.localeCompare(b.name);
+      }
+      if (sortBy === 'owned') {
+        if (oa !== ob) return ob - oa;
+        const actA = a.id === state.activePetId || a.id === state.secondaryPetId || a.id === state.supportPetId ? 1 : 0;
+        const actB = b.id === state.activePetId || b.id === state.secondaryPetId || b.id === state.supportPetId ? 1 : 0;
+        if (actA !== actB) return actB - actA;
+        return (state.petBondXp?.[b.id] ?? 0) - (state.petBondXp?.[a.id] ?? 0);
+      }
+      return a.name.localeCompare(b.name);
+    });
+  }, [filterBy, sortBy, state.ownedPets, state.petBondXp, state.awakenedPets, state.activePetId, state.secondaryPetId, state.supportPetId, state.gold, state.huntingTrophies, state.bank, state.inventory]);
   const incubatorSlots = Array.isArray(state.incubatorSlots) && state.incubatorSlots.length === 3
     ? state.incubatorSlots
     : createDefaultIncubatorSlots();
@@ -337,8 +371,50 @@ export const PetsView: React.FC = () => {
         </div>
       </div>
 
+      <div className="panel" style={{ marginBottom: 12, padding: '8px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          {([
+            ['all', 'All'],
+            ['owned', `Owned (${state.ownedPets.length})`],
+            ['unowned', `Unowned (${PETS.length - state.ownedPets.length})`],
+            ['not_max_bond', 'Needs Bond (<Lv 10)'],
+            ['can_awaken', 'Ready to Awaken'],
+          ] as const).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              className={`btn btn-sm ${filterBy === key ? 'btn-violet' : ''}`}
+              onClick={() => setFilterBy(key)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Sort:</span>
+          <select
+            className="sort-select"
+            style={{ width: 'auto', fontSize: 12, padding: '3px 8px' }}
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+            aria-label="Sort pets"
+          >
+            <option value="default">Default Order</option>
+            <option value="bond_desc">Bond Level (High → Low)</option>
+            <option value="bond_asc">Bond Level (Low → High)</option>
+            <option value="owned">Owned First</option>
+            <option value="name">Name (A–Z)</option>
+          </select>
+        </div>
+      </div>
+
       <div className="grid-actions">
-        {PETS.map((pet) => {
+        {displayedPets.length === 0 && (
+          <div className="card" style={{ gridColumn: '1 / -1', textAlign: 'center', color: 'var(--text-muted)', padding: 18 }}>
+            No companions match the current filter.
+          </div>
+        )}
+        {displayedPets.map((pet) => {
           const owned = state.ownedPets.includes(pet.id);
           const isAwakened = Boolean(state.awakenedPets?.includes(pet.id));
           const active = state.activePetId === pet.id;
@@ -487,16 +563,69 @@ export const PetsView: React.FC = () => {
                   </button>
                 )}
               </div>
-              {owned && firstOwnedTreat && (
-                <button
-                  type="button"
-                  className={`btn btn-sm`}
-                  style={{ width: '100%', marginTop: 6 }}
-                  onClick={() => feedPetTreat(pet.id, firstOwnedTreat.id, 1)}
-                >
-                  Feed {firstOwnedTreat.name} (+{firstOwnedTreat.bondXp} Bond)
-                </button>
-              )}
+              {owned && firstOwnedTreat && (() => {
+                if (bond.rank >= 10) {
+                  return (
+                    <div style={{ marginTop: 6, textAlign: 'center' }}>
+                      <span className="badge badge-gold" style={{ fontSize: 10.5 }}>Max Bond Lv 10 ✓</span>
+                    </div>
+                  );
+                }
+                const bondMult = petMods.petBondXpMult ?? 1;
+                const effXp = Math.max(1, Math.round(firstOwnedTreat.bondXp * bondMult));
+                const maxThreshold = PET_BOND_THRESHOLDS[PET_BOND_THRESHOLDS.length - 1];
+                let allCount = firstOwnedTreatQty;
+                for (let n = 1; n <= firstOwnedTreatQty; n++) {
+                  if (bond.xp + Math.round(firstOwnedTreat.bondXp * n * bondMult) >= maxThreshold) {
+                    allCount = n;
+                    break;
+                  }
+                }
+                const shortTreat = firstOwnedTreat.name.split(' ')[0];
+                return (
+                  <div style={{ display: 'flex', gap: 4, marginTop: 6, flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      style={{ flex: '1 1 auto', fontSize: 11, padding: '3px 6px' }}
+                      onClick={() => feedPetTreat(pet.id, firstOwnedTreat.id, 1)}
+                      title={`Feed 1× ${firstOwnedTreat.name} (+${effXp} Bond XP)`}
+                    >
+                      Feed {shortTreat} ×1 ({firstOwnedTreatQty})
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      style={{ fontSize: 11, padding: '3px 6px' }}
+                      disabled={firstOwnedTreatQty < 1}
+                      onClick={() => feedPetTreat(pet.id, firstOwnedTreat.id, 5)}
+                      title={`Feeds up to 5× ${firstOwnedTreat.name} (clamped at Bond Lv 10).`}
+                    >
+                      ×5
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      style={{ fontSize: 11, padding: '3px 6px' }}
+                      disabled={firstOwnedTreatQty < 1}
+                      onClick={() => feedPetTreat(pet.id, firstOwnedTreat.id, 10)}
+                      title={`Feeds up to 10× ${firstOwnedTreat.name} (clamped at Bond Lv 10).`}
+                    >
+                      ×10
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-emerald"
+                      style={{ fontSize: 11, padding: '3px 6px' }}
+                      disabled={firstOwnedTreatQty < 1}
+                      onClick={() => feedPetTreat(pet.id, firstOwnedTreat.id, allCount)}
+                      title={`Feeds exact count (${allCount}× ${firstOwnedTreat.name}) to reach Bond Lv 10.`}
+                    >
+                      All (×{allCount})
+                    </button>
+                  </div>
+                );
+              })()}
               {owned && !isAwakened && awkCheck && (
                 <div style={{ marginTop: 6 }}>
                   {bond.rank >= 10 ? (

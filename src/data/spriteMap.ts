@@ -39,6 +39,8 @@ export const SPRITE_PATHS: Record<string, string> = {
   zone_drake_ridge: './assets/sprites/backdrops/zone_drake_ridge.webp',
   zone_void: './assets/sprites/backdrops/zone_void.webp',
   zone_sanctum: './assets/sprites/backdrops/zone_sanctum.webp',
+  zone_sundered_throne: './assets/sprites/backdrops/zone_sundered_throne.webp',
+  zone_abyssal_crucible: './assets/sprites/backdrops/zone_abyssal_crucible.webp',
 
   // World Bosses (9 bespoke bosses)
   boss_kaelith: './assets/sprites/bosses/boss_kaelith.webp',
@@ -152,6 +154,14 @@ export const SPRITE_PATHS: Record<string, string> = {
   mon_cataclysm_juggernaut: './assets/sprites/monsters/mon_cataclysm_juggernaut.webp',
   mon_eclipse_inquisitor: './assets/sprites/monsters/mon_eclipse_inquisitor.webp',
   mon_throne_archon: './assets/sprites/monsters/mon_throne_archon.webp',
+  // Zone 8 (R3+): The Abyssal Crucible
+  mon_crucible_sentinel: './assets/sprites/monsters/mon_crucible_sentinel.webp',
+  mon_abyssal_arbalest: './assets/sprites/monsters/mon_abyssal_arbalest.webp',
+  mon_voidfire_archmage: './assets/sprites/monsters/mon_voidfire_archmage.webp',
+  mon_cinder_leviathan: './assets/sprites/monsters/mon_cinder_leviathan.webp',
+  mon_obsidian_colossus: './assets/sprites/monsters/mon_obsidian_colossus.webp',
+  mon_eclipse_seraph: './assets/sprites/monsters/mon_eclipse_seraph.webp',
+  mon_eternity_devourer: './assets/sprites/monsters/mon_eternity_devourer.webp',
 
   // Pets (16)
   pet_ember_fox: './assets/sprites/pets/pet_ember_fox.webp',
@@ -329,19 +339,13 @@ export const RIGHT_FACING_ENEMY_SPRITES: ReadonlySet<string> = new Set([
   'mon_crypt_wraith',
   'mon_shadow_assassin',
   'mon_cinder_hound',
-  'mon_starbound_sentinel',
+  'mon_bone_dragon',
+  'mon_cosmic_serpent',
   'mon_thorn_sprite',
   'mon_briar_boar',
-  'mon_bandit_cutthroat',
-  'mon_barrow_knight',
-  'mon_bone_archer',
-  'mon_mummy_priest',
   'mon_ash_imp',
-  'mon_obsidian_drake',
-  'mon_spire_harpy',
   'mon_wyrm_cultist',
   'mon_rift_horror',
-  'mon_dawn_valkyrie',
   'boss_serath',
   'boss_veyla',
 ]);

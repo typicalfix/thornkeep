@@ -339,7 +339,7 @@ export const TitleBar: React.FC = React.memo(() => {
           title="Collection Log (L)"
           subtitle="Items, Monsters, Bosses, Lucky Table & Skilling Sets"
           accent="#5ce09d"
-          lines={['Track discovered items, Bestiary kills, Lucky Drop Table odds, and 7 skilling outfits for 10 permanent milestone buffs.']}
+          lines={['Track discovered items, Bestiary kills, Lucky Drop Table odds, and 8 skilling outfits for 10 permanent milestone buffs.']}
         >
           <button
             type="button"
@@ -404,10 +404,10 @@ export const TitleBar: React.FC = React.memo(() => {
             },
             `✓ Gear: ∞ Eternal & ❖ Pinnacle Gear (+ Forge ranks · ${rebirthDetails.eternalsKept} owned) & Slot Empowering`,
             '✓ Companions & Titles: Pets, Bond, Incubator & Awakened Pets · Hero Titles & Records · Style Perks',
-            '✓ Stores & Currencies: Gold & Hunting Shop · Sovereign Seals & Vault · Artisan Threads · Talents & Shards',
+            '✓ Stores & Currencies: Gold QoL Shop · Sovereign Seals & Vault · Artisan Threads · Talents & Shards',
             '✓ World & Log: Factions & Rep · Bank Tabs · Achievements, Challenges & Collection Log · Checkpoints · Appearance',
             {
-              text: '↺ Resets: 22 skill levels (or R5+ headstart), regular Gold & non-Eternal items — restarts with Care Package.',
+              text: '↺ Resets: 23 skill levels (or R5+ headstart), regular Gold, Hunting Store & Trophies, and non-Eternal items — restarts with Care Package.',
               color: '#f28b97',
             },
           ]}

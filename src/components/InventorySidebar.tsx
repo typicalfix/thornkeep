@@ -29,7 +29,7 @@ import { formatSalvagePreviewLines, isSalvageableItem } from '../engine/salvageE
 import type { SortMode } from '../types/game';
 import { getMaterialChipMeta, ItemContextMenu, type ItemContextMenuState } from './ItemContextMenu';
 import { Sprite } from './Sprite';
-import { Tooltip } from './Tooltip';
+import { ItemTooltipAnchor, Tooltip } from './Tooltip';
 
 const SORT_LABELS = SORT_MODE_LABELS;
 
@@ -400,8 +400,9 @@ export const InventorySidebar: React.FC = React.memo(() => {
             ...(item.kind === 'chest' ? buildChestPreviewLines(id, state, mods) : []),
           ];
           return (
-            <Tooltip
+            <ItemTooltipAnchor
               key={id}
+              iconCorner="top-right"
               title={`${item.isPinnacle ? '❖ ' : item.isEternal ? '∞ ' : item.isShiny ? '✨ ' : item.uniqueDropFrom ? '★ ' : ''}${item.name} ×${formatNumber(qty)}`}
               subtitle={`${item.rarity.toUpperCase()}${primaryTag ? ` · ${ITEM_TAG_META[primaryTag].label.toUpperCase()}` : ''}`}
               accent={item.isPinnacle ? '#ff9de8' : item.isEternal ? '#7cf6ff' : `var(--rarity-${item.rarity})`}
@@ -439,7 +440,7 @@ export const InventorySidebar: React.FC = React.memo(() => {
                     {ITEM_TAG_META[primaryTag].short}
                   </span>
                 ) : null}
-                {item.isEternal && <span className="inv-shiny-dot" style={{ color: '#7cf6ff', fontWeight: 900 }} title="Eternal (+40% stats, keeps across Rebirth)">∞</span>}
+                {item.isEternal && <span className="inv-shiny-dot eternal-corner-badge" title="Eternal (+40% stats, keeps across Rebirth)">∞</span>}
                 {item.isShiny && !item.isEternal && <span className="inv-shiny-dot" title="Emberforged (+20% stats)">✨</span>}
                 {item.uniqueDropFrom && !item.isShiny && !item.isEternal && <span className="inv-uniq-dot" title="Unique Drop">★</span>}
                 {((item.slot && !canWear) || isProtected || isWorn) && (
@@ -450,7 +451,7 @@ export const InventorySidebar: React.FC = React.memo(() => {
                   </span>
                 )}
               </button>
-            </Tooltip>
+            </ItemTooltipAnchor>
           );
         })}
       </div>

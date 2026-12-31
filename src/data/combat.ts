@@ -83,6 +83,26 @@ export const COMBAT_ZONES: CombatZoneDef[] = [
       'throne_archon',
     ],
   },
+  {
+    id: 'zone_abyssal_crucible',
+    name: 'The Abyssal Crucible',
+    description: 'R3+ mythic volcanic-void chasm housing towering titans far beyond The Sundered Throne.',
+    backdrop: './assets/sprites/backdrops/zone_abyssal_crucible.webp',
+    recommendedLevel: 145,
+    slayerReq: 96,
+    rebirthReq: 3,
+    hazardType: 'void',
+    hazardLabel: 'Abyssal Crucible Heat (11% HP/hit unwarded)',
+    monsterIds: [
+      'crucible_sentinel',
+      'abyssal_arbalest',
+      'voidfire_archmage',
+      'cinder_leviathan',
+      'obsidian_colossus',
+      'eclipse_seraph',
+      'eternity_devourer',
+    ],
+  },
 ];
 
 const MONSTER_LIST: MonsterDef[] = [
@@ -460,6 +480,15 @@ const MONSTER_LIST: MonsterDef[] = [
   { id: 'cataclysm_juggernaut', name: 'Cataclysm Juggernaut', zoneId: 'zone_sundered_throne', style: 'melee', combatLevel: 134, maxHp: 17400, attack: 188, strength: 194, defence: 176, accuracy: 472, maxHit: 575, attackIntervalMs: 2450, damageReduction: 48, goldMin: 9100, goldMax: 16200, xpReward: 9800, slayerReq: 92, hazardType: 'void', hazardDamagePct: 10, spriteKey: 'mon_cataclysm_juggernaut', drops: [{ itemId: 'bar_celestial', min: 2, max: 4, chance: 0.38 }, { itemId: 'mat_astral_bones', min: 3, max: 5, chance: 0.8 }, { itemId: 'mat_void_crystal', min: 4, max: 7, chance: 0.5 }, { itemId: 'mat_refine_stone', min: 5, max: 10, chance: 0.46 }, { itemId: 'chest_void', min: 1, max: 1, chance: 0.12 }, { itemId: 'egg_astral', min: 1, max: 1, chance: 0.003 }, { itemId: 'uniq_cataclysm_plate', min: 1, max: 1, chance: 0.011 }] },
   { id: 'eclipse_inquisitor', name: 'Eclipse Inquisitor', zoneId: 'zone_sundered_throne', style: 'magic', combatLevel: 137, maxHp: 19200, attack: 196, strength: 202, defence: 182, accuracy: 492, maxHit: 605, attackIntervalMs: 2200, damageReduction: 48, goldMin: 10200, goldMax: 18000, xpReward: 10900, slayerReq: 92, hazardType: 'void', hazardDamagePct: 10, spriteKey: 'mon_eclipse_inquisitor', drops: [{ itemId: 'bar_celestial', min: 3, max: 4, chance: 0.4 }, { itemId: 'mat_void_crystal', min: 4, max: 8, chance: 0.52 }, { itemId: 'pot_void_1', min: 1, max: 2, chance: 0.18 }, { itemId: 'mat_refine_stone', min: 6, max: 11, chance: 0.48 }, { itemId: 'chest_void', min: 1, max: 1, chance: 0.12 }, { itemId: 'egg_astral', min: 1, max: 1, chance: 0.0032 }, { itemId: 'uniq_inquisitor_crown', min: 1, max: 1, chance: 0.01 }] },
   { id: 'throne_archon', name: 'Throne Archon', zoneId: 'zone_sundered_throne', style: 'melee', combatLevel: 140, maxHp: 22500, attack: 208, strength: 214, defence: 190, accuracy: 515, maxHit: 645, attackIntervalMs: 2300, damageReduction: 50, goldMin: 12000, goldMax: 21500, xpReward: 12500, slayerReq: 92, hazardType: 'void', hazardDamagePct: 10, spriteKey: 'mon_throne_archon', drops: [{ itemId: 'bar_celestial', min: 3, max: 5, chance: 0.45 }, { itemId: 'mat_astral_bones', min: 3, max: 6, chance: 0.85 }, { itemId: 'mat_void_crystal', min: 5, max: 8, chance: 0.56 }, { itemId: 'mat_refine_stone', min: 6, max: 12, chance: 0.5 }, { itemId: 'chest_void', min: 1, max: 1, chance: 0.12 }, { itemId: 'egg_astral', min: 1, max: 1, chance: 0.0035 }, { itemId: 'uniq_archon_signet', min: 1, max: 1, chance: 0.0095 }] },
+
+  // Zone 8 (R3+): The Abyssal Crucible (7 endgame molten-void titans)
+  { id: 'crucible_sentinel', name: 'Crucible Sentinel', zoneId: 'zone_abyssal_crucible', style: 'melee', combatLevel: 145, maxHp: 30000, attack: 222, strength: 230, defence: 205, accuracy: 555, maxHit: 695, attackIntervalMs: 2350, damageReduction: 50, goldMin: 15500, goldMax: 27500, xpReward: 16500, slayerReq: 96, hazardType: 'void', hazardDamagePct: 11, spriteKey: 'mon_crucible_sentinel', drops: [{ itemId: 'ore_celestial', min: 3, max: 6, chance: 0.52 }, { itemId: 'mat_astral_bones', min: 3, max: 6, chance: 0.82 }, { itemId: 'mat_void_crystal', min: 5, max: 9, chance: 0.56 }, { itemId: 'mat_refine_stone', min: 7, max: 13, chance: 0.52 }, { itemId: 'chest_void', min: 1, max: 1, chance: 0.13 }, { itemId: 'egg_astral', min: 1, max: 1, chance: 0.004 }, { itemId: 'uniq_crucible_greatsword', min: 1, max: 1, chance: 0.011 }] },
+  { id: 'abyssal_arbalest', name: 'Abyssal Arbalest', zoneId: 'zone_abyssal_crucible', style: 'ranged', combatLevel: 150, maxHp: 35500, attack: 234, strength: 240, defence: 212, accuracy: 585, maxHit: 740, attackIntervalMs: 2100, damageReduction: 50, goldMin: 18000, goldMax: 32000, xpReward: 19200, slayerReq: 96, hazardType: 'void', hazardDamagePct: 11, spriteKey: 'mon_abyssal_arbalest', drops: [{ itemId: 'mat_hide_dragon', min: 4, max: 7, chance: 0.5 }, { itemId: 'mat_void_crystal', min: 6, max: 10, chance: 0.58 }, { itemId: 'food_leviathan', min: 1, max: 2, chance: 0.11 }, { itemId: 'mat_refine_stone', min: 8, max: 14, chance: 0.54 }, { itemId: 'chest_void', min: 1, max: 1, chance: 0.13 }, { itemId: 'egg_astral', min: 1, max: 1, chance: 0.0042 }, { itemId: 'uniq_abyssal_arbalest', min: 1, max: 1, chance: 0.011 }] },
+  { id: 'voidfire_archmage', name: 'Voidfire Archmage', zoneId: 'zone_abyssal_crucible', style: 'magic', combatLevel: 155, maxHp: 42000, attack: 248, strength: 254, defence: 220, accuracy: 615, maxHit: 790, attackIntervalMs: 2180, damageReduction: 51, goldMin: 21000, goldMax: 37000, xpReward: 22500, slayerReq: 96, hazardType: 'void', hazardDamagePct: 11, spriteKey: 'mon_voidfire_archmage', drops: [{ itemId: 'herb_voidshade', min: 4, max: 8, chance: 0.48 }, { itemId: 'pot_void_1', min: 1, max: 2, chance: 0.2 }, { itemId: 'mat_void_crystal', min: 6, max: 11, chance: 0.6 }, { itemId: 'mat_refine_stone', min: 8, max: 15, chance: 0.55 }, { itemId: 'chest_void', min: 1, max: 1, chance: 0.14 }, { itemId: 'egg_astral', min: 1, max: 1, chance: 0.0045 }, { itemId: 'uniq_voidfire_staff', min: 1, max: 1, chance: 0.0105 }] },
+  { id: 'cinder_leviathan', name: 'Cinder Leviathan', zoneId: 'zone_abyssal_crucible', style: 'ranged', combatLevel: 160, maxHp: 49500, attack: 262, strength: 268, defence: 232, accuracy: 648, maxHit: 840, attackIntervalMs: 2150, damageReduction: 52, goldMin: 24500, goldMax: 43000, xpReward: 26400, slayerReq: 96, hazardType: 'void', hazardDamagePct: 11, spriteKey: 'mon_cinder_leviathan', drops: [{ itemId: 'bar_celestial', min: 3, max: 6, chance: 0.46 }, { itemId: 'mat_dragon_bones', min: 4, max: 8, chance: 0.8 }, { itemId: 'mat_void_crystal', min: 7, max: 12, chance: 0.62 }, { itemId: 'mat_refine_stone', min: 9, max: 16, chance: 0.56 }, { itemId: 'chest_void', min: 1, max: 1, chance: 0.14 }, { itemId: 'egg_astral', min: 1, max: 1, chance: 0.0048 }, { itemId: 'uniq_leviathan_mantle', min: 1, max: 1, chance: 0.0105 }] },
+  { id: 'obsidian_colossus', name: 'Obsidian Colossus', zoneId: 'zone_abyssal_crucible', style: 'melee', combatLevel: 165, maxHp: 58000, attack: 276, strength: 284, defence: 246, accuracy: 680, maxHit: 895, attackIntervalMs: 2420, damageReduction: 54, goldMin: 28500, goldMax: 50000, xpReward: 31000, slayerReq: 96, hazardType: 'void', hazardDamagePct: 11, spriteKey: 'mon_obsidian_colossus', drops: [{ itemId: 'bar_celestial', min: 4, max: 7, chance: 0.5 }, { itemId: 'mat_astral_bones', min: 4, max: 8, chance: 0.84 }, { itemId: 'mat_void_crystal', min: 8, max: 13, chance: 0.64 }, { itemId: 'mat_refine_stone', min: 10, max: 18, chance: 0.58 }, { itemId: 'chest_void', min: 1, max: 1, chance: 0.15 }, { itemId: 'egg_astral', min: 1, max: 1, chance: 0.0052 }, { itemId: 'uniq_crucible_cuirass', min: 1, max: 1, chance: 0.01 }] },
+  { id: 'eclipse_seraph', name: 'Eclipse Seraph', zoneId: 'zone_abyssal_crucible', style: 'magic', combatLevel: 170, maxHp: 66500, attack: 292, strength: 298, defence: 258, accuracy: 718, maxHit: 950, attackIntervalMs: 2150, damageReduction: 54, goldMin: 33500, goldMax: 58000, xpReward: 36500, slayerReq: 96, hazardType: 'void', hazardDamagePct: 11, spriteKey: 'mon_eclipse_seraph', drops: [{ itemId: 'bar_celestial', min: 4, max: 8, chance: 0.54 }, { itemId: 'pot_void_1', min: 1, max: 3, chance: 0.24 }, { itemId: 'mat_void_crystal', min: 9, max: 14, chance: 0.66 }, { itemId: 'mat_refine_stone', min: 11, max: 20, chance: 0.6 }, { itemId: 'chest_void', min: 1, max: 1, chance: 0.15 }, { itemId: 'egg_astral', min: 1, max: 1, chance: 0.0055 }, { itemId: 'uniq_seraph_aegis', min: 1, max: 1, chance: 0.01 }] },
+  { id: 'eternity_devourer', name: 'Eternity Devourer', zoneId: 'zone_abyssal_crucible', style: 'melee', combatLevel: 175, maxHp: 78000, attack: 310, strength: 318, defence: 274, accuracy: 755, maxHit: 1015, attackIntervalMs: 2250, damageReduction: 56, goldMin: 40000, goldMax: 70000, xpReward: 44000, slayerReq: 96, hazardType: 'void', hazardDamagePct: 11, spriteKey: 'mon_eternity_devourer', drops: [{ itemId: 'bar_celestial', min: 5, max: 9, chance: 0.58 }, { itemId: 'mat_astral_bones', min: 5, max: 9, chance: 0.88 }, { itemId: 'mat_void_crystal', min: 10, max: 16, chance: 0.7 }, { itemId: 'mat_refine_stone', min: 12, max: 22, chance: 0.62 }, { itemId: 'chest_void', min: 1, max: 1, chance: 0.16 }, { itemId: 'egg_astral', min: 1, max: 1, chance: 0.006 }, { itemId: 'uniq_devourer_amulet', min: 1, max: 1, chance: 0.0095 }] },
 
   // ============ MYTHIC WORLD BOSSES (2-Phase! 6 Total!) ============
   {
@@ -901,6 +930,32 @@ export const DUNGEONS: DungeonDef[] = [
       { floor: 20, gold: 145000, items: [{ itemId: 'chest_void', qty: 5 }, { itemId: 'egg_astral', qty: 1 }] },
       { floor: 30, gold: 280000, items: [{ itemId: 'chest_void', qty: 7 }, { itemId: 'mat_void_crystal', qty: 18 }] },
       { floor: 50, gold: 620000, items: [{ itemId: 'chest_void', qty: 10 }, { itemId: 'egg_astral', qty: 2 }] },
+    ],
+  },
+  {
+    id: 'dg_abyssal_crucible',
+    name: 'The Abyssal Crucible Depths',
+    description: 'R3+ mythic endless crucible cycling all 7 abyssal titans for Celestial Bars, Void Crystals & Astral Eggs.',
+    backdrop: './assets/sprites/backdrops/zone_abyssal_crucible.webp',
+    baseRecommendedLevel: 148,
+    rebirthReq: 3,
+    monsterPool: [
+      'crucible_sentinel',
+      'abyssal_arbalest',
+      'voidfire_archmage',
+      'cinder_leviathan',
+      'obsidian_colossus',
+      'eclipse_seraph',
+      'eternity_devourer',
+    ],
+    guardianId: 'eternity_devourer',
+    guardianName: 'Crucible Sovereign',
+    baseGoldPerFloor: 4200,
+    milestoneRewards: [
+      { floor: 10, gold: 110000, items: [{ itemId: 'chest_void', qty: 5 }, { itemId: 'bar_celestial', qty: 12 }] },
+      { floor: 20, gold: 240000, items: [{ itemId: 'chest_void', qty: 7 }, { itemId: 'egg_astral', qty: 2 }] },
+      { floor: 30, gold: 460000, items: [{ itemId: 'chest_void', qty: 10 }, { itemId: 'mat_void_crystal', qty: 28 }] },
+      { floor: 50, gold: 950000, items: [{ itemId: 'chest_void', qty: 14 }, { itemId: 'egg_astral', qty: 3 }, { itemId: 'mat_refine_stone', qty: 35 }] },
     ],
   },
 ];
