@@ -762,6 +762,7 @@ export function applyDynamicActionUnlocks(
     'thieving',
     'alchemy',
     'salvaging',
+    'beastcraft',
   ];
 
   const outputLevelMap = new Map<string, number>();

@@ -23,6 +23,7 @@ export const ALL_SKILL_IDS: SkillId[] = [
   'alchemy',
   'salvaging',
   'agility',
+  'beastcraft',
 ];
 
 export const NON_COMBAT_SKILL_IDS: NonCombatSkillId[] = [
@@ -40,6 +41,7 @@ export const NON_COMBAT_SKILL_IDS: NonCombatSkillId[] = [
   'alchemy',
   'salvaging',
   'agility',
+  'beastcraft',
 ];
 
 export const SKILLS: Record<SkillId, SkillDef> = {
@@ -238,7 +240,7 @@ export const SKILLS: Record<SkillId, SkillDef> = {
     skillcapeId: 'cape_salvaging',
   },
 
-  // SUPPORT (1)
+  // SUPPORT (2)
   agility: {
     id: 'agility',
     name: 'Acrobatics',
@@ -247,6 +249,15 @@ export const SKILLS: Record<SkillId, SkillDef> = {
     accentColor: '#58b4e6',
     masterPerk: '-5% Global Interval & +15% Gold.',
     skillcapeId: 'cape_agility',
+  },
+  beastcraft: {
+    id: 'beastcraft',
+    name: 'Beastcraft',
+    category: 'support',
+    description: 'Tame wild beasts, craft Pet Treats, assemble Mystery Egg Shards, and dispatch real-time Beast Expeditions to empower your Companions.',
+    accentColor: '#52c49b',
+    masterPerk: '+25% Active Pet Power, +15% Inactive Aura & Support Companion Slot (Lv 75).',
+    skillcapeId: 'cape_beastcraft',
   },
 };
 

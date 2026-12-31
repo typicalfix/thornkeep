@@ -164,6 +164,7 @@ export const Sidebar: React.FC = React.memo(() => {
   const filterLabel = (label: string) => !q || label.toLowerCase().includes(q);
 
   const renderSkillNav = (sid: SkillId) => {
+    if (sid === 'beastcraft' && !isFeatureUnlocked(state, sid)) return null;
     const def = SKILLS[sid];
     if (!filterLabel(def.name)) return null;
     const s = state.skills[sid];
@@ -174,6 +175,10 @@ export const Sidebar: React.FC = React.memo(() => {
     const craftUpgradeCount =
       CRAFT_GEAR_SKILLS.has(sid as 'smithing' | 'fletching' | 'crafting')
         ? getCraftableUpgradeSummary(state, sid as 'smithing' | 'fletching' | 'crafting').count
+        : 0;
+    const readyExpeditions =
+      sid === 'beastcraft' && Array.isArray(state.beastExpeditions)
+        ? state.beastExpeditions.filter((sl) => sl.missionId && sl.ready).length
         : 0;
     return (
       <div key={sid} className="nav-item-wrap">
@@ -189,6 +194,11 @@ export const Sidebar: React.FC = React.memo(() => {
         >
           <Sprite spriteKey={`skill_${sid}`} size={26} />
           <span className="nav-item-label">{def.name}</span>
+          {readyExpeditions > 0 && (
+            <span className="badge badge-safe" style={{ fontSize: 11, padding: '1px 5px' }}>
+              {readyExpeditions} READY
+            </span>
+          )}
           {sid === 'cultivating' && readyPlots > 0 && (
             <span className="badge badge-safe" style={{ fontSize: 11, padding: '1px 5px' }}>
               {readyPlots} READY
@@ -335,7 +345,7 @@ export const Sidebar: React.FC = React.memo(() => {
           onClick={() => setShowTitlesModal(true, 'badges')}
           title={
             milestoneSummary.allCompleted
-              ? 'All 22 skills reached Level 100! Click to view Skill Milestones & Badges.'
+              ? 'All 23 skills reached Level 100! Click to view Skill Milestones & Badges.'
               : `Next All-Skills Milestone: All Lv ${milestoneSummary.targetLevel} (${milestoneSummary.metCount}/${milestoneSummary.totalCount})${milestoneSummary.lowestSkills.length > 0 ? `\nLowest: ${milestoneSummary.lowestSkills.map((s) => `${s.name} ${s.level}`).join(', ')}` : ''}\nReward: ${milestoneSummary.badge.perkLabel ?? milestoneSummary.badge.label}`
           }
           style={{
@@ -397,7 +407,7 @@ export const Sidebar: React.FC = React.memo(() => {
 
       {supportSkills.length > 0 && (
         <>
-          {renderGroupHeader('support', `Support (${SKILLS_BY_CATEGORY.support.length})`)}
+          {renderGroupHeader('support', `Support (${supportSkills.length})`)}
           {isOpen('support') && supportSkills}
         </>
       )}

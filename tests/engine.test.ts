@@ -77,7 +77,7 @@ import {
   randomizePaintedHero,
   resolvePaintedHero,
 } from '../src/data/paintedHero';
-import { getChestLuckyTriggerChance, getMonsterLuckyTriggerChance, LUCKY_DROP_TABLE, LUCKY_RELIC_IDS, rollLuckyDropTable, SKILLING_PIECE_IDS } from '../src/data/luckyDropTable';
+import { getArtisanThreadCost, getChestLuckyTriggerChance, getMonsterLuckyTriggerChance, LUCKY_DROP_TABLE, LUCKY_RELIC_IDS, rollLuckyDropTable, SKILLING_PIECE_IDS, SOVEREIGN_SCEPTER_THREAD_COST } from '../src/data/luckyDropTable';
 import { APP_VERSION } from '../src/data/version';
 import { ALL_MONSTERS, buildScaledDungeonEnemy, COMBAT_ZONES, DUNGEONS, DUNGEONS_BY_ID, getWorldTierDef, MONSTERS, WORLD_BOSSES, WORLD_TIERS } from '../src/data/combat';
 import { COLLECTION_MILESTONES, getCollectionLogScore, getUnlockedCollectionMilestones } from '../src/data/collectionMilestones';
@@ -87,6 +87,7 @@ import { getBankTabIcon, getOrderedBankTabItemIds, itemMatchesBankRule, RECOMMEN
 import { sortRecordByMode } from '../src/data/itemSort';
 import { buildItemModifierBadges, buildItemStatBadges, buildItemTooltipLines } from '../src/data/itemTooltip';
 import { rollContract } from '../src/data/contracts';
+import { generateFactionOrder } from '../src/data/realmSystems';
 import { rollRandomEvent } from '../src/data/randomEvents';
 import * as creditsModule from '../src/data/credits';
 import { CREATOR_INFO, SPECIAL_THANKS, TECH_CREDITS } from '../src/data/credits';
@@ -97,6 +98,17 @@ import { THEMES } from '../src/data/themes';
 import { getActiveWorldEvent, WORLD_EVENTS } from '../src/data/realmSystems';
 import { getSkillPassiveSummary } from '../src/data/skillPassives';
 import { ALL_SKILL_IDS, SKILLS } from '../src/data/skills';
+import {
+  BEAST_BAIT_BY_ACTION,
+  BEAST_EXPEDITIONS,
+  BEASTCRAFT_SUPPORT_PET_LEVEL,
+  createDefaultBeastExpeditions,
+  EGG_SHARDS_PER_EGG,
+  getBeastcraftPassiveBonus,
+  getExpeditionDurationMs,
+  getUnlockedBeastExpeditionSlots,
+  PET_TREATS,
+} from '../src/data/beastcraft';
 import { levelForXp, MAX_SKILL_LEVEL, xpForLevel } from '../src/data/xp';
 import {
   activateCombatGuard,
@@ -137,8 +149,16 @@ import {
   getEffectiveChestDropChance,
   GLOBAL_XP_PACE,
   MASTERWORK_CAP,
+  BASE_OFFLINE_EFFICIENCY,
+  computeFrenzyChargeGain,
+  FRENZY_MASTERWORK_CHARGE_MULT,
+  FRENZY_MIN_RECHARGE_MULT,
+  getFrenzyTargetRechargeMs,
+  MAX_OFFLINE_EFFICIENCY,
   NON_BOSS_CHEST_CAP,
+  SKILLING_CHEST_CAP,
 } from '../src/engine/modifiers';
+import { resolveQuestDestination } from '../src/components/QuestsCodexView';
 import { simulateOfflineProgress } from '../src/engine/offlineEngine';
 import { soundEngine, MUSIC_TRACKS, NOTIFICATION_SOUND_PACKS } from '../src/engine/soundEngine';
 import { collectAllReadyInState } from '../src/engine/storeHelpers';
@@ -189,6 +209,9 @@ import {
   rollShinyItemId,
   salvageItemInState,
   tickCultivatingPlots,
+  claimBeastExpedition,
+  grantPetBondXp,
+  tickBeastExpeditions,
   tickSkillTask,
 } from '../src/engine/skillEngine';
 
@@ -196,7 +219,8 @@ const fixedRng = (val = 0.5) => () => val;
 
 describe('Skill Roster & XP Curve', () => {
   it('excludes Astrology and Summoning (22 skills total with Thieving and Salvaging)', () => {
-    expect(ALL_SKILL_IDS).toHaveLength(22);
+    expect(ALL_SKILL_IDS).toHaveLength(23);
+    expect(ALL_SKILL_IDS as string[]).toContain('beastcraft');
     expect(ALL_SKILL_IDS as string[]).toContain('thieving');
     expect(ALL_SKILL_IDS as string[]).toContain('salvaging');
     expect(ALL_SKILL_IDS as string[]).not.toContain('astrology');
@@ -509,7 +533,7 @@ describe('Combat Triangle, Safety Calculator, Bosses & Dungeons', () => {
   it('triggers Golden Frenzy Surge and boosts kill streak gold/drops', () => {
     const state = createInitialState(1);
     const baseMods = computeModifiers(state);
-    state.surgeCharge = 97;
+    state.surgeCharge = 98;
     state.activeTask = {
       skillId: 'woodcutting',
       actionId: 'wc_oak',
@@ -2432,9 +2456,9 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     expect(affix20!.name.length).toBeGreaterThan(0);
   });
 
-  it('keeps APP_VERSION in sync with package.json (2.10.1-beta)', () => {
+  it('keeps APP_VERSION in sync with package.json (2.11.0-beta)', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8')) as { version: string };
-    expect(APP_VERSION).toBe('2.10.1-beta');
+    expect(APP_VERSION).toBe('2.11.0-beta');
     expect(pkg.version).toBe(APP_VERSION);
   });
 
@@ -2542,18 +2566,22 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     for (const cid of ['chest_wood', 'chest_crypt', 'chest_ashen', 'chest_void']) {
       expect(getChestLuckyTriggerChance(cid)).toBeLessThanOrEqual(0.0145);
     }
-
-    // 3. All 28 skilling pieces are in Lucky Table & across the 4 chests
+    // 3. All 35 skilling pieces (28 outfit + 7 set weapons) are in Lucky Table; 28 outfit pieces are also in the 4 chests
     const tableIds = new Set(LUCKY_DROP_TABLE.map((e) => e.itemId).filter(Boolean));
     const chestIds = new Set<string>();
     for (const cid of ['chest_wood', 'chest_crypt', 'chest_ashen', 'chest_void']) {
       for (const e of ITEMS[cid].chestTable!) chestIds.add(e.itemId);
     }
-    expect(SKILLING_PIECE_IDS).toHaveLength(28);
+    expect(SKILLING_PIECE_IDS).toHaveLength(40);
     for (const skId of SKILLING_PIECE_IDS) {
       expect(tableIds.has(skId)).toBe(true);
-      expect(chestIds.has(skId)).toBe(true);
+      if (ITEMS[skId].slot !== 'weapon') {
+        expect(chestIds.has(skId)).toBe(true);
+      } else {
+        expect(chestIds.has(skId)).toBe(false);
+      }
     }
+    expect(tableIds.has('sk_sovereign_scepter')).toBe(true);
 
     // 4. All 4 Lucky Relics allowed in ALL 5 equipment sets
     for (const rid of LUCKY_RELIC_IDS) {
@@ -3735,7 +3763,7 @@ describe('Monster-Style Painted Hero System & Custom Upload', () => {
 
   it('supports 2/3/4-pc set bonuses across all 37 sets, color-coded tooltips, set-break warnings & duplicate ring dedupe', () => {
     const sets = Object.values(ARMOR_SETS);
-    expect(sets.length).toBe(37);
+    expect(sets.length).toBe(38);
     for (const def of sets) {
       expect(def.twoPieceLabel.length).toBeGreaterThan(0);
       expect(def.threePieceLabel.length).toBeGreaterThan(0);
@@ -3930,7 +3958,7 @@ describe('Monster-Style Painted Hero System & Custom Upload', () => {
     expect(getSkillPassiveSummary(fm, 'hitpoints').scalingNote).toContain('+8 Base Max HP');
     expect(SKILLS.hitpoints.description).toContain('+8 Max HP');
     expect(SKILLS.crafting.description.toLowerCase()).not.toContain('runes');
-    expect(ITEMS.cape_max.description).toContain('22 skills');
+    expect(ITEMS.cape_max.description).toContain('23 skills');
     expect(SHOP_UPGRADES_BY_ID.qol_shiny_lens.effectLabel).toContain('+0.4%');
     expect(EMBER_ECHOES_BY_ID.echo_chrono_surge.description).toContain('+12% ASPD');
   });
@@ -4086,7 +4114,7 @@ describe('Salvaging Skill #22, Anti-Exploit & 5 Save Slots', () => {
     const b64 = exportSaveString(legacyJson);
     const imported = importSaveString(b64, 1);
     expect(imported.skills.salvaging).toEqual({ xp: 0, level: 1 });
-    expect(imported.metaTotalLevel).toBe(22);
+    expect(imported.metaTotalLevel).toBe(23);
 
     // Save slot list + duplicate (using in-memory localStorage shim)
     const store = new Map<string, string>();
@@ -4727,8 +4755,8 @@ describe('Audit Wave 1-3 Regression Suite', () => {
     }
     simulateOfflineProgress(offSt, 3_600_000, 3_600_000);
     const ratio = offSt.skills.woodcutting.xp / Math.max(1, onSt.skills.woodcutting.xp);
-    expect(ratio).toBeGreaterThanOrEqual(0.75);
-    expect(ratio).toBeLessThanOrEqual(1.3);
+    expect(ratio).toBeGreaterThanOrEqual(0.48);
+    expect(ratio).toBeLessThanOrEqual(0.75);
 
     // 24h offline auto-farming completes >500 harvests
     const farmSt = createInitialState(1, 'OffFarm');
@@ -5121,7 +5149,7 @@ describe('Audit Wave 1-3 Regression Suite', () => {
       expect(fs.existsSync(abs)).toBe(true);
     }
 
-    expect(PETS).toHaveLength(49);
+    expect(PETS).toHaveLength(50);
     expect(PETS.filter((p) => p.sourceType === 'egg')).toHaveLength(18);
 
     const st = createInitialState(1, 'HatchHero', 'standard');
@@ -5944,7 +5972,7 @@ describe('Audit Wave 1-3 Regression Suite', () => {
       }
       const nextMs = getNextSkillMilestoneProgress(st);
       expect(nextMs.targetLevel).toBe(50);
-      expect(nextMs.metCount).toBe(21);
+      expect(nextMs.metCount).toBe(22);
       expect(nextMs.lowestSkills[0].skillId).toBe('cultivating');
       expect(nextMs.lowestSkills[0].level).toBe(42);
       expect(isPortraitFrameUnlocked(st, 'gilded')).toBe(false);
@@ -6501,5 +6529,491 @@ describe('Audit Wave 1-3 Regression Suite', () => {
     } finally {
       useGameStore.setState({ state: prevState });
     }
+  });
+
+  it('Batch 1: time-anchors Frenzy recharge, caps skilling chests at 3.5%, adds offline efficiency (60%->85%), fixes Quest Go To routing & cooked fish sprites', () => {
+    // 1. Time-anchored Frenzy recharge never drops below 1.3x duration & Masterwork uses 1.25x
+    const fr = createInitialState(1, 'FrenzyTest', 'standard');
+    const frBaseMods = computeModifiers(fr);
+    expect(getFrenzyTargetRechargeMs(fr, frBaseMods)).toBe(frBaseMods.frenzyDurationMs * 2);
+
+    fr.qolUpgrades.qol_frenzy_charge = 3; // +60%
+    fr.qolUpgrades.qol_frenzy_duration = 2;
+    fr.equippedEmberEchoes = ['echo_chrono_surge']; // * 1.35
+    const frMaxMods = computeModifiers(fr);
+    const minRecharge = Math.round(frMaxMods.frenzyDurationMs * FRENZY_MIN_RECHARGE_MULT);
+    expect(getFrenzyTargetRechargeMs(fr, frMaxMods)).toBeGreaterThanOrEqual(minRecharge);
+    const normGain = computeFrenzyChargeGain(1600, fr, frMaxMods, false);
+    const mwGain = computeFrenzyChargeGain(1600, fr, frMaxMods, true);
+    expect(FRENZY_MASTERWORK_CHARGE_MULT).toBe(1.25);
+    expect(mwGain).toBeGreaterThanOrEqual(normGain);
+
+    // 2. Skilling chest cap 3.5% vs Combat 16%, and trimmed base rates
+    expect(SKILLING_CHEST_CAP).toBe(0.035);
+    expect(NON_BOSS_CHEST_CAP).toBe(0.16);
+    expect(getEffectiveChestDropChance(0.05, 5.0, { isSkilling: true })).toBe(0.035);
+    expect(getEffectiveChestDropChance(0.05, 5.0, { isSkilling: false })).toBeLessThanOrEqual(0.16);
+    expect(ACTIONS_BY_ID.th_vault_crown.bonusOutputs?.[0].chance).toBeLessThanOrEqual(0.01);
+    expect(ACTIONS_BY_ID.th_merchant.bonusOutputs?.[0].chance).toBeLessThanOrEqual(0.008);
+    expect(ACTIONS_BY_ID.fish_salmon.bonusOutputs?.[0].chance).toBeLessThanOrEqual(0.004);
+    for (const tr of AGILITY_TRIALS) {
+      expect(tr.chestChance).toBeLessThanOrEqual(0.01);
+    }
+
+    // 3. Offline efficiency 60% base -> 85% max with Astral Hourglass; Farming & Eggs stay 100% real-time
+    expect(BASE_OFFLINE_EFFICIENCY).toBe(0.6);
+    expect(MAX_OFFLINE_EFFICIENCY).toBe(0.85);
+    const offBase = createInitialState(1, 'OffBase', 'standard');
+    expect(computeModifiers(offBase).offlineEfficiency).toBeCloseTo(0.6, 5);
+    offBase.qolUpgrades.qol_offline_eff = 5;
+    expect(computeModifiers(offBase).offlineEfficiency).toBeCloseTo(0.85, 5);
+
+    const farmReal = createInitialState(1, 'FarmReal', 'standard');
+    farmReal.incubatorSlots = [
+      { slotIndex: 0, eggId: 'egg_verdant', elapsedMs: 0, hatchTimeMs: 600_000, ready: false, warmed: false },
+      { slotIndex: 1, eggId: null, elapsedMs: 0, hatchTimeMs: 0, ready: false, warmed: false },
+      { slotIndex: 2, eggId: null, elapsedMs: 0, hatchTimeMs: 0, ready: false, warmed: false },
+    ];
+    farmReal.activeTask = { skillId: 'woodcutting', actionId: 'wc_oak', progressMs: 0, startedAt: 0, xpGainedSession: 0, itemsGainedSession: 0 };
+    const rep = simulateOfflineProgress(farmReal, 600_000, 1_000_000);
+    expect(rep?.offlineEfficiency).toBeCloseTo(0.6, 5);
+    expect(rep?.effectiveActionMs).toBe(360_000);
+    // Egg hatches at 100% real-time (600s elapsed even though skilling ran at 60% = 360s!)
+    expect(farmReal.incubatorSlots[0].ready).toBe(true);
+
+    // 4. Quest Go To routing never dumps skill quests into Shop
+    for (const q of QUESTS) {
+      const dest = resolveQuestDestination(q);
+      if (q.kind === 'skill_level' && q.skillId) {
+        expect(dest.view, `Quest ${q.id} should route to ${q.skillId}`).toBe(q.skillId);
+        expect(dest.view).not.toBe('shop');
+      }
+      expect(dest.label.length).toBeGreaterThan(5);
+    }
+
+    // 5. All 7 cooked fish items and Cooking recipes use bespoke painted item_food_* sprites (not meat or tinted raw fish)
+    const cookedFishMap: Array<[string, string, string]> = [
+      ['food_minnow', 'ck_minnow', 'item_food_minnow'],
+      ['food_trout', 'ck_trout', 'item_food_trout'],
+      ['food_salmon', 'ck_salmon', 'item_food_salmon'],
+      ['food_crab', 'ck_crab', 'item_food_crab'],
+      ['food_ironfin', 'ck_ironfin', 'item_food_ironfin'],
+      ['food_manta', 'ck_manta', 'item_food_manta'],
+      ['food_leviathan', 'ck_leviathan', 'item_food_leviathan'],
+    ];
+    for (const [fid, cid, key] of cookedFishMap) {
+      expect(ITEMS[fid].spriteKey, fid).toBe(key);
+      expect(ITEMS[fid].spriteFilter, fid).toBeUndefined();
+      expect(ACTIONS_BY_ID[cid].spriteKey, cid).toBe(key);
+      expect(ACTIONS_BY_ID[cid].spriteFilter, cid).toBeUndefined();
+    }
+    // New Cooking, Alchemy & Hunting categories populated
+    expect(ACTIONS_BY_ID.ck_minnow.category).toBe('River & Coast');
+    expect(ACTIONS_BY_ID.ck_leviathan.category).toBe('Deepsea Feasts');
+    expect(ACTIONS_BY_ID.al_xp.category).toBe('Skilling');
+    expect(ACTIONS_BY_ID.al_combat.category).toBe('Combat');
+    expect(ACTIONS_BY_ID.hunt_hare.category).toBe('Woodland Game');
+    expect(ACTIONS_BY_ID.hunt_wyvern.category).toBe('Apex Hunts');
+  });
+
+  it('Batch 2: supports 8 bespoke skilling weapons, 4-of-5 sets, Emberforged/Eternal nested scaling, Forge scaling, Set #5 auto-equip, Thread costs, tooltips & 15 WebP sprites', () => {
+    const skillingWeapons = [
+      'sk_thief_weapon',
+      'sk_cook_weapon',
+      'sk_farm_weapon',
+      'sk_mine_weapon',
+      'sk_wood_weapon',
+      'sk_alch_weapon',
+      'sk_hunt_weapon',
+      'sk_sovereign_scepter',
+    ];
+
+    // 1. All 8 skilling weapons are weapon-slot skilling gear, allowed in Set #5 & #4, blocked from Combat Sets #1-#3, protected from auto-salvage
+    for (const id of skillingWeapons) {
+      const it = ITEMS[id];
+      expect(it, id).toBeDefined();
+      expect(it.slot).toBe('weapon');
+      expect(it.isSkillingGear).toBe(true);
+      expect(isItemAllowedInSet(it, 4)).toBe(true);
+      expect(isItemAllowedInSet(it, 3)).toBe(true);
+      expect(isItemAllowedInSet(it, 0)).toBe(false);
+      expect(isItemAllowedInSet(it, 1)).toBe(false);
+      expect(isItemAllowedInSet(it, 2)).toBe(false);
+      const tip = buildItemTooltipLines(it).map((l) => (typeof l === 'string' ? l : l.text));
+      expect(tip.some((l) => l.includes('Skilling Weapon'))).toBe(true);
+    }
+
+    // 2. Auto-salvage protects skilling weapons (never treated as spare disassembly fodder)
+    const salvSt = createInitialState(1, 'SkSalv', 'standard');
+    salvSt.bank.sk_cook_weapon = 2;
+    salvSt.bank.sk_sovereign_scepter = 2;
+    expect(countSpareGearToDisassemble(salvSt)).toBe(0);
+    expect(findNextSpareGearToDisassemble(salvSt)).toBeNull();
+
+    // 3. 4-of-5 set bonus activates when replacing an armor/offhand piece with the set weapon
+    const setSt = createInitialState(1, 'SkSet4', 'standard');
+    setSt.skills.cooking.level = 50;
+    setSt.activeEquipmentSet = 4;
+    setSt.equipmentSets[4] = {
+      ...setSt.equipmentSets[4],
+      helm: 'sk_cook_helm',
+      body: 'sk_cook_body',
+      legs: 'sk_cook_legs',
+      weapon: 'sk_cook_weapon',
+    };
+    const setCounts = getEquippedSetCounts(setSt.equipmentSets[4]);
+    expect(setCounts.sk_hearthchef).toBe(4);
+    const setMods = computeModifiers(setSt);
+    expect(setMods.activeSetBonuses.some((b) => b.setId === 'sk_hearthchef' && b.label.startsWith('4-pc:'))).toBe(true);
+
+    // 4. Emberforged (+20%, min +1) & Eternal (+40%, min +2) properly clone and scale nested skill modifier maps
+    const baseCook = ITEMS.sk_cook_weapon;
+    const shinyCook = ITEMS[toShinyId('sk_cook_weapon')];
+    const eternalCook = ITEMS[toEternalId('sk_cook_weapon')];
+    expect(shinyCook.modifiers?.skillMasterworkPct?.cooking).toBe(Math.max(8 + 1, Math.round(8 * 1.2)));
+    expect(eternalCook.modifiers?.skillMasterworkPct?.cooking).toBe(Math.max(8 + 2, Math.round(8 * 1.4)));
+    expect(baseCook.modifiers?.skillMasterworkPct?.cooking).toBe(8);
+    expect(ITEMS[toShinyId('sk_thief_weapon')].modifiers?.skillIntervalReductionPct?.thieving).toBe(6);
+    expect(ITEMS[toEternalId('sk_thief_weapon')].modifiers?.skillIntervalReductionPct?.thieving).toBe(7);
+
+    // 5. Forge rank gives +2% relative modifier scaling to skilling gear
+    const baseRef = createInitialState(1, 'SkRef0', 'standard');
+    baseRef.activeEquipmentSet = 4;
+    baseRef.equipmentSets[4].weapon = 'sk_sovereign_scepter';
+    const ref0Mods = computeModifiers(baseRef);
+    baseRef.itemRefinement.sk_sovereign_scepter = 10; // +20% relative
+    const ref10Mods = computeModifiers(baseRef);
+    expect(ref10Mods.globalXpMult).toBeGreaterThan(ref0Mods.globalXpMult);
+    expect(ref10Mods.doublingChance('woodcutting')).toBeGreaterThan(ref0Mods.doublingChance('woodcutting'));
+    expect(ref10Mods.masterworkChance('smithing')).toBeGreaterThan(ref0Mods.masterworkChance('smithing'));
+    const refTip = buildItemTooltipLines(ITEMS.sk_sovereign_scepter, 1, 10).map((l) => (typeof l === 'string' ? l : l.text));
+    expect(refTip.some((l) => l.includes('Skilling Modifiers'))).toBe(true);
+
+    // 6. Nested modifier badges render cleanly in item tooltips
+    const thiefBadges = buildItemModifierBadges(ITEMS.sk_thief_weapon);
+    expect(thiefBadges.some((b) => b.includes('Heist Success'))).toBe(true);
+    expect(thiefBadges.some((b) => b.includes('Interval'))).toBe(true);
+    const huntBadges = buildItemModifierBadges(ITEMS.sk_hunt_weapon);
+    expect(huntBadges.some((b) => b.includes('Trap Dodge'))).toBe(true);
+    expect(huntBadges.some((b) => b.includes('Hunting Trophies'))).toBe(true);
+
+    // 7. autoEquipSkillingSetForSkill prioritizes completing the 4-pc bonus with a set weapon before equipping sovereign scepter
+    const ae = createInitialState(1, 'SkAutoWep', 'standard');
+    ae.skills.cooking.level = 50;
+    ae.activeEquipmentSet = 4;
+    ae.bank.sk_cook_helm = 1;
+    ae.bank.sk_cook_body = 1;
+    ae.bank.sk_cook_legs = 1;
+    ae.bank.sk_cook_weapon = 1;
+    ae.bank.sk_sovereign_scepter = 1;
+    autoEquipSkillingSetForSkill(ae, 'cooking');
+    expect(ae.equipmentSets[4].weapon).toBe('sk_cook_weapon');
+    // When 4 non-weapon pieces already complete the set, Sovereign Scepter wins the weapon slot!
+    ae.bank.sk_cook_offhand = 1;
+    ae.equipmentSets[4].weapon = null;
+    autoEquipSkillingSetForSkill(ae, 'cooking');
+    expect(ae.equipmentSets[4].weapon).toBe('sk_sovereign_scepter');
+
+    // 8. Artisan Thread Exchange charges 4 for set weapons and 12 for Sovereign Artisan's Scepter
+    expect(getArtisanThreadCost('sk_cook_weapon')).toBe(4);
+    expect(getArtisanThreadCost('sk_sovereign_scepter')).toBe(SOVEREIGN_SCEPTER_THREAD_COST);
+    expect(SOVEREIGN_SCEPTER_THREAD_COST).toBe(12);
+    const thSt = createInitialState(1, 'ThreadWep', 'standard');
+    thSt.artisanThreads = 16;
+    useGameStore.setState({ state: thSt });
+    useGameStore.getState().claimSkillingPieceWithThreads('sk_cook_weapon');
+    expect(useGameStore.getState().state.artisanThreads).toBe(12);
+    expect(useGameStore.getState().state.bank.sk_cook_weapon).toBe(1);
+    useGameStore.getState().claimSkillingPieceWithThreads('sk_sovereign_scepter');
+    expect(useGameStore.getState().state.artisanThreads).toBe(0);
+    expect(useGameStore.getState().state.bank.sk_sovereign_scepter).toBe(1);
+
+    // 9. All 15 new WebP sprite assets exist on disk and are registered in SPRITE_PATHS
+    const newKeys = [
+      'item_sk_dirk',
+      'item_sk_cleaver',
+      'item_sk_sickle',
+      'item_sk_hammer',
+      'item_sk_carveknife',
+      'item_sk_transmute_rod',
+      'item_sk_hunt_spear',
+      'item_sk_sovereign_scepter',
+      'item_food_minnow',
+      'item_food_trout',
+      'item_food_salmon',
+      'item_food_crab',
+      'item_food_ironfin',
+      'item_food_manta',
+      'item_food_leviathan',
+    ];
+    for (const k of newKeys) {
+      expect(SPRITE_PATHS[k], k).toBeDefined();
+      const abs = path.join(process.cwd(), 'public', SPRITE_PATHS[k].replace(/^\.\//, ''));
+      expect(fs.existsSync(abs), abs).toBe(true);
+    }
+  });
+
+  it('Skill #23 Beastcraft: unlock gate, 8-tier dynamic curve, optional bait, real-time expeditions, treats/egg shards, Support pet (Lv 75), Lv 100 master perk, migration, rebirth & 11 WebP sprites', () => {
+    // 1. Registered under support, dynamic progression curve assigns valid ascending unlock levels
+    expect(SKILLS.beastcraft.category).toBe('support');
+    const bcActions = getActionsForSkill('beastcraft');
+    expect(bcActions).toHaveLength(8);
+    expect(bcActions[0].levelReq).toBe(1);
+    for (let i = 1; i < bcActions.length; i++) {
+      expect(bcActions[i].levelReq).toBeGreaterThan(bcActions[i - 1].levelReq);
+    }
+
+    // 2. Mid-game unlock gate (Hunting Lv 20 or Total Lv 150)
+    const fresh = createInitialState(1, 'FreshBC', 'standard');
+    expect(isFeatureUnlocked(fresh, 'beastcraft')).toBe(false);
+    fresh.skills.hunting.level = 20;
+    expect(isFeatureUnlocked(fresh, 'beastcraft')).toBe(true);
+    const byTotal = createInitialState(1, 'TotalBC', 'standard');
+    byTotal.metaTotalLevel = 150;
+    expect(isFeatureUnlocked(byTotal, 'beastcraft')).toBe(true);
+
+    // 3. Zero passive drift on Lv 1 saves; full scaling at Lv 100
+    expect(getBeastcraftPassiveBonus(1).petChancePct).toBe(0);
+    expect(getBeastcraftPassiveBonus(1).eggHatchSpeedPct).toBe(0);
+    expect(getBeastcraftPassiveBonus(100).petChancePct).toBe(35);
+    expect(getBeastcraftPassiveBonus(100).eggHatchSpeedPct).toBe(40);
+    expect(getBeastcraftPassiveBonus(100).masterActiveMult).toBe(1.25);
+    const bcPwrPet = PETS.find((p) => p.id === 'pet_thorn_griffin')!;
+    const bc99St = createInitialState(1, 'Bc99', 'standard');
+    bc99St.skills.beastcraft.level = 99;
+    const bc100St = createInitialState(1, 'Bc100', 'standard');
+    bc100St.skills.beastcraft.level = 100;
+    expect(getCompanionSkillPower(bc100St, bcPwrPet)).toBeGreaterThan(getCompanionSkillPower(bc99St, bcPwrPet));
+    expect(getCompanionSkillPower(bc100St, bcPwrPet) / getCompanionSkillPower(bc99St, bcPwrPet)).toBeCloseTo(1.25, 1);
+
+    // 4. Support Companion slot (Lv 75) gives 70% (80% Awakened) passive power & enforces distinct pet guard
+    const sp = createInitialState(1, 'SupportBC', 'standard');
+    sp.ownedPets = ['pet_ember_fox', 'pet_frost_owl'];
+    sp.activePetId = 'pet_ember_fox';
+    sp.supportPetId = 'pet_frost_owl';
+    sp.skills.beastcraft.level = 74;
+    const m74 = computeModifiers(sp);
+    sp.skills.beastcraft.level = 75;
+    const m75 = computeModifiers(sp);
+    expect(m75.farmYieldMult).toBeGreaterThan(m74.farmYieldMult);
+    // Store rejects duplicate pet assignment between primary & support
+    useGameStore.setState({ state: sp });
+    useGameStore.getState().setSupportPet('pet_ember_fox');
+    expect(useGameStore.getState().state.activePetId).toBeNull();
+    expect(useGameStore.getState().state.supportPetId).toBe('pet_ember_fox');
+
+    // 5. Optional Bait consumes 1 bait for +50% XP & gracefully falls back when out of bait
+    const bt = createInitialState(1, 'BaitBC', 'standard');
+    bt.beastcraftUseBait = true;
+    const baitId = BEAST_BAIT_BY_ACTION.bc_hare.itemId;
+    bt.bank[baitId] = 1;
+    bt.activeTask = { skillId: 'beastcraft', actionId: 'bc_hare', progressMs: 10_000, startedAt: 0, xpGainedSession: 0, itemsGainedSession: 0 };
+    const evBait = createEmptyTickEvents();
+    tickSkillTask(bt, 1, computeModifiers(bt), evBait, () => 0.99);
+    expect(bt.bank[baitId] ?? 0).toBe(0);
+    expect(bt.skills.beastcraft.xp).toBeGreaterThan(bcActions[0].xp);
+
+    // 6. Real-time Beast Expeditions tick online AND 100% real-time offline, grant rewards & reset on Rebirth
+    const exSt = createInitialState(1, 'ExpBC', 'standard');
+    exSt.ownedPets = ['pet_ember_fox'];
+    exSt.beastExpeditions = createDefaultBeastExpeditions();
+    exSt.beastExpeditions[0] = { slotIndex: 0, missionId: 'exp_woods', petId: 'pet_ember_fox', elapsedMs: 0, durationMs: 900_000, ready: false };
+    expect(getUnlockedBeastExpeditionSlots(exSt)).toBe(1);
+    exSt.skills.beastcraft.level = 40;
+    expect(getUnlockedBeastExpeditionSlots(exSt)).toBe(2);
+    exSt.skills.beastcraft.level = 80;
+    expect(getUnlockedBeastExpeditionSlots(exSt)).toBe(3);
+
+    const exEv = createEmptyTickEvents();
+    tickBeastExpeditions(exSt, 900_000, computeModifiers(exSt), exEv, () => 0.5);
+    expect(exSt.beastExpeditions[0].ready).toBe(true);
+    expect(claimBeastExpedition(exSt, 0, computeModifiers(exSt), exEv, () => 0.5)).toBe(true);
+    expect(exSt.totalExpeditionsCompleted).toBe(1);
+    expect(exSt.petBondXp?.pet_ember_fox ?? 0).toBeGreaterThan(0);
+
+    // 7. Offline parity: expeditions tick at 100% real-time even while skilling runs at 60%
+    const offEx = createInitialState(1, 'OffExpBC', 'standard');
+    offEx.beastExpeditions = createDefaultBeastExpeditions();
+    offEx.beastExpeditions[0] = { slotIndex: 0, missionId: 'exp_woods', petId: null, elapsedMs: 0, durationMs: 600_000, ready: false };
+    offEx.activeTask = { skillId: 'woodcutting', actionId: 'wc_oak', progressMs: 0, startedAt: 0, xpGainedSession: 0, itemsGainedSession: 0 };
+    simulateOfflineProgress(offEx, 600_000, 1_000_000);
+    expect(offEx.beastExpeditions[0].ready).toBe(true);
+
+    // 8. Pet Treat crafting/feeding & Egg Shard assembly (10 -> 1 egg, works in Ironman)
+    const trSt = createInitialState(1, 'TreatBC', 'ironman');
+    trSt.ownedPets = ['pet_ember_fox'];
+    trSt.bank.fish_raw_shrimp = 4;
+    trSt.bank.herb_moonleaf = 2;
+    trSt.bank.shard_verdant = EGG_SHARDS_PER_EGG;
+    useGameStore.setState({ state: trSt });
+    useGameStore.getState().craftPetTreat('treat_herb', 2);
+    expect(useGameStore.getState().state.bank.treat_herb).toBe(2);
+    useGameStore.getState().feedPetTreat('pet_ember_fox', 'treat_herb', 1);
+    expect(useGameStore.getState().state.petBondXp?.pet_ember_fox ?? 0).toBeGreaterThanOrEqual(PET_TREATS[0].bondXp);
+    useGameStore.getState().assembleEggFromShards('shard_verdant');
+    expect(useGameStore.getState().state.bank.egg_verdant).toBe(1);
+    expect(useGameStore.getState().state.bank.shard_verdant ?? 0).toBe(0);
+
+    // 9. Save migration (old 22-skill save missing beastcraft & beastExpeditions) + Rebirth reset
+    const oldSave = JSON.parse(JSON.stringify(createInitialState(1, 'Legacy22', 'standard')));
+    delete oldSave.skills.beastcraft;
+    delete oldSave.beastExpeditions;
+    delete oldSave.supportPetId;
+    const migrated = importSaveString(exportSaveString(oldSave), 1);
+    expect(migrated.skills.beastcraft).toEqual({ xp: 0, level: 1 });
+    expect(migrated.beastExpeditions).toHaveLength(3);
+    expect(migrated.supportPetId).toBeNull();
+    expect(migrated.beastcraftUseBait).toBe(true);
+
+    // Rebirth resets in-flight expeditions cleanly
+    const rbSt = createInitialState(1, 'RebBC', 'standard');
+    rbSt.beastExpeditions = createDefaultBeastExpeditions();
+    rbSt.beastExpeditions[0] = { slotIndex: 0, missionId: 'exp_woods', petId: null, elapsedMs: 1000, durationMs: 900_000, ready: false };
+    executeRebirth(rbSt);
+    expect(rbSt.beastExpeditions![0].missionId).toBeNull();
+
+    // 10. All 11 new Beastcraft WebP sprite assets exist on disk & are registered
+    const bcSprites = [
+      'skill_beastcraft',
+      'pet_thorn_griffin',
+      'item_sk_beast_crook',
+      'item_beast_helm',
+      'item_beast_offhand',
+      'item_treat_herb',
+      'item_treat_feast',
+      'item_treat_astral',
+      'item_shard_verdant',
+      'item_shard_ember',
+      'item_shard_astral',
+    ];
+    for (const k of bcSprites) {
+      expect(SPRITE_PATHS[k], k).toBeDefined();
+      const abs = path.join(process.cwd(), 'public', SPRITE_PATHS[k].replace(/^\.\//, ''));
+      expect(fs.existsSync(abs), abs).toBe(true);
+    }
+    expect(BEASTCRAFT_SUPPORT_PET_LEVEL).toBe(75);
+    expect(BEAST_EXPEDITIONS).toHaveLength(4);
+  });
+
+  it('Beastcraft audit fixes: rarer shards/treats, 20-shard eggs, no instant craft XP, one pet per expedition, trophy trim, gear Bond XP, true +50% bait Bond, 50% support Bond, unlock gate, Turbo speed & tame contracts', () => {
+    // 1. Taming shard/treat/egg odds are ~10x rarer and eggs cost 20 shards
+    expect(EGG_SHARDS_PER_EGG).toBe(20);
+    for (const act of getActionsForSkill('beastcraft')) {
+      for (const bo of act.bonusOutputs ?? []) {
+        if (bo.itemId.startsWith('shard_')) expect(bo.chance, act.id).toBeLessThanOrEqual(0.012);
+        if (bo.itemId.startsWith('treat_')) expect(bo.chance, act.id).toBeLessThanOrEqual(0.05);
+        if (bo.itemId.startsWith('egg_')) expect(bo.chance, act.id).toBeLessThanOrEqual(0.0005);
+      }
+    }
+    expect(PET_TREATS.map((t) => t.bondXp)).toEqual([60, 220, 650]);
+
+    // 2. Crafting treats grants ZERO Beastcraft XP (no instant power-leveling from bank stockpiles)
+    const cr = createInitialState(1, 'CraftNoXp', 'standard');
+    cr.bank.fish_raw_shrimp = 20;
+    cr.bank.herb_moonleaf = 10;
+    useGameStore.setState({ state: cr });
+    useGameStore.getState().craftPetTreat('treat_herb', 10);
+    expect(useGameStore.getState().state.bank.treat_herb).toBe(10);
+    expect(useGameStore.getState().state.skills.beastcraft.xp).toBe(0);
+
+    // 3. One pet per expedition slot
+    const ex = createInitialState(1, 'OnePet', 'standard');
+    ex.ownedPets = ['pet_ember_fox'];
+    ex.skills.beastcraft.level = 80;
+    ex.beastExpeditions = createDefaultBeastExpeditions();
+    useGameStore.setState({ state: ex });
+    useGameStore.getState().startBeastExpedition(0, 'exp_woods', 'pet_ember_fox');
+    useGameStore.getState().startBeastExpedition(1, 'exp_woods', 'pet_ember_fox');
+    const exAfter = useGameStore.getState().state.beastExpeditions!;
+    expect(exAfter[0].petId).toBe('pet_ember_fox');
+    expect(exAfter[1].missionId).toBeNull();
+
+    // 4. Whispering Trail (15m) grants no Hunting Trophies; longer missions are trimmed
+    const tr = createInitialState(1, 'NoTroph', 'standard');
+    tr.beastExpeditions = createDefaultBeastExpeditions();
+    tr.beastExpeditions[0] = { slotIndex: 0, missionId: 'exp_woods', petId: null, elapsedMs: 900_000, durationMs: 900_000, ready: true };
+    const trophBefore = tr.huntingTrophies;
+    claimBeastExpedition(tr, 0, computeModifiers(tr), createEmptyTickEvents(), () => 0.99);
+    expect(tr.huntingTrophies).toBe(trophBefore);
+    expect(BEAST_EXPEDITIONS.find((m) => m.id === 'exp_astral')!.trophiesMax).toBeLessThanOrEqual(5);
+
+    // 5. Beastmaster gear '+% Pet Bond XP' now actually applies
+    const gb = createInitialState(1, 'GearBond', 'standard');
+    gb.ownedPets = ['pet_ember_fox'];
+    gb.activePetId = 'pet_ember_fox';
+    const baseMods = computeModifiers(gb);
+    grantPetBondXp(gb, 100, createEmptyTickEvents(), null, baseMods);
+    const plainBond = gb.petBondXp?.pet_ember_fox ?? 0;
+    const gb2 = createInitialState(1, 'GearBond2', 'standard');
+    gb2.ownedPets = ['pet_ember_fox'];
+    gb2.activePetId = 'pet_ember_fox';
+    gb2.skills.beastcraft.level = 35;
+    gb2.activeEquipmentSet = 4;
+    gb2.equipmentSets[4].weapon = 'sk_beast_weapon';
+    const gearMods = computeModifiers(gb2);
+    expect(gearMods.petBondXpMult).toBeGreaterThan(baseMods.petBondXpMult ?? 1);
+    grantPetBondXp(gb2, 100, createEmptyTickEvents(), null, gearMods);
+    expect(gb2.petBondXp?.pet_ember_fox ?? 0).toBeGreaterThan(plainBond);
+
+    // 6. Bait Bond bonus is a true +50% (2 base + 1 bait = 3 at Lv 1)
+    const bb = createInitialState(1, 'BaitBond', 'standard');
+    bb.ownedPets = ['pet_ember_fox'];
+    bb.activePetId = 'pet_ember_fox';
+    bb.beastcraftUseBait = true;
+    bb.bank[BEAST_BAIT_BY_ACTION.bc_hare.itemId] = 5;
+    bb.activeTask = { skillId: 'beastcraft', actionId: 'bc_hare', progressMs: 2_500, startedAt: 0, xpGainedSession: 0, itemsGainedSession: 0 };
+    tickSkillTask(bb, 1, computeModifiers(bb), createEmptyTickEvents(), () => 0.99);
+    expect(bb.petBondXp?.pet_ember_fox).toBe(3);
+
+    // 7. Support Companion receives 50% passive Bond XP
+    const sp = createInitialState(1, 'SupBond', 'standard');
+    sp.ownedPets = ['pet_ember_fox', 'pet_frost_owl'];
+    sp.activePetId = 'pet_ember_fox';
+    sp.supportPetId = 'pet_frost_owl';
+    sp.skills.beastcraft.level = 75;
+    grantPetBondXp(sp, 100, createEmptyTickEvents(), null, computeModifiers(sp));
+    const activeBond = sp.petBondXp?.pet_ember_fox ?? 0;
+    const supportBond = sp.petBondXp?.pet_frost_owl ?? 0;
+    expect(supportBond).toBe(Math.max(1, Math.round(activeBond * 0.5)));
+
+    // 8. Beastcraft view (incl. quest Go To) is gated until unlocked
+    const lockedSt = createInitialState(1, 'GateBC', 'standard');
+    useGameStore.setState({ state: lockedSt, view: 'home' });
+    useGameStore.getState().setView('beastcraft');
+    expect(useGameStore.getState().view).toBe('home');
+    lockedSt.skills.hunting.level = 20;
+    useGameStore.setState({ state: lockedSt });
+    useGameStore.getState().setView('beastcraft');
+    expect(useGameStore.getState().view).toBe('beastcraft');
+
+    // 9. Expeditions respect Turbo (1.5x) and Sanctuary speed once (no double-dipping)
+    const turbo = createInitialState(1, 'TurboBC', 'turbo');
+    expect(getExpeditionDurationMs(turbo, 900_000)).toBe(600_000);
+    const sanct = createInitialState(1, 'SanctBC', 'standard');
+    sanct.qolUpgrades.qol_beast_sanctuary = 1;
+    expect(getExpeditionDurationMs(sanct, 1_150_000)).toBe(1_000_000);
+    sanct.beastExpeditions = createDefaultBeastExpeditions();
+    sanct.beastExpeditions[0] = { slotIndex: 0, missionId: 'exp_woods', petId: null, elapsedMs: 0, durationMs: 1_000_000, ready: false };
+    tickBeastExpeditions(sanct, 500_000, computeModifiers(sanct), createEmptyTickEvents(), () => 0.5);
+    expect(sanct.beastExpeditions[0].elapsedMs).toBe(500_000);
+
+    // 10. 'Tame' contracts & Beast Census House Orders only appear once Beastcraft is unlocked
+    const lockC = createInitialState(1, 'LockContracts', 'standard');
+    for (let i = 0; i < 120; i++) expect(rollContract(lockC).kind).not.toBe('tame');
+    let lockedOrders = 0;
+    for (let i = 0; i < 120; i++) {
+      if (generateFactionOrder(lockC, 'thorne', [], Math.random).templateId === 'tho_act_beast') lockedOrders++;
+    }
+    expect(lockedOrders).toBe(0);
+    const unlockC = createInitialState(1, 'UnlockContracts', 'standard');
+    unlockC.skills.hunting.level = 20;
+    let sawTame = false;
+    for (let i = 0; i < 400 && !sawTame; i++) sawTame = rollContract(unlockC).kind === 'tame';
+    expect(sawTame).toBe(true);
+    // Taming actions advance 'tame' contracts
+    unlockC.contracts = [{ id: 'ct_t', kind: 'tame', title: 'Tame 5 Beasts', target: 5, rewardGold: 100, rewardItemQty: 1, rewardSurge: 25, progress: 0, claimed: false }];
+    unlockC.activeTask = { skillId: 'beastcraft', actionId: 'bc_hare', progressMs: 2_500, startedAt: 0, xpGainedSession: 0, itemsGainedSession: 0 };
+    tickSkillTask(unlockC, 1, computeModifiers(unlockC), createEmptyTickEvents(), () => 0.99);
+    expect(unlockC.contracts[0].progress).toBe(1);
   });
 });

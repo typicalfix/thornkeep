@@ -17,9 +17,13 @@ export const ARTISAN_DOUBLING_CAP = 0.45;     // 45% max doubling for non-gear A
 export const ACTION_MIN_INTERVAL_MS = 350;
 export const BONFIRE_MAX_DURATION_MS = 4 * 3600_000; // 4h max bonfire stack
 
-// Chest drop dampening: 35% of bonus Drop Rate scales chests, capped at 16% on non-boss monsters & skilling
+// Chest drop dampening: 35% of bonus Drop Rate scales chests, capped at 16% on non-boss monsters & 3.5% on skilling
 export const CHEST_DROP_RATE_DAMPENING = 0.35;
 export const NON_BOSS_CHEST_CAP = 0.16;
+export const SKILLING_CHEST_CAP = 0.035;
+
+export const BASE_OFFLINE_EFFICIENCY = 0.6;
+export const MAX_OFFLINE_EFFICIENCY = 0.85;
 
 export function getChestDropRateMult(dropRateMult: number): number {
   return 1 + Math.max(0, dropRateMult - 1) * CHEST_DROP_RATE_DAMPENING;
@@ -28,10 +32,40 @@ export function getChestDropRateMult(dropRateMult: number): number {
 export function getEffectiveChestDropChance(
   baseChance: number,
   dropRateMult: number,
-  opts?: { extraMult?: number; isBoss?: boolean },
+  opts?: { extraMult?: number; isBoss?: boolean; isSkilling?: boolean },
 ): number {
   const scaled = baseChance * getChestDropRateMult(dropRateMult) * (opts?.extraMult ?? 1);
-  return opts?.isBoss ? Math.min(1, scaled) : Math.min(NON_BOSS_CHEST_CAP, scaled);
+  if (opts?.isBoss) return Math.min(1, scaled);
+  return Math.min(opts?.isSkilling ? SKILLING_CHEST_CAP : NON_BOSS_CHEST_CAP, scaled);
+}
+
+// Golden Frenzy time-anchored recharge constants (single source of truth!)
+export const FRENZY_BASE_RECHARGE_MULT = 2.0;
+export const FRENZY_MIN_RECHARGE_MULT = 1.3;
+export const FRENZY_MASTERWORK_CHARGE_MULT = 1.25;
+
+export function getFrenzyTargetRechargeMs(
+  state: Pick<GameState, 'qolUpgrades'>,
+  mods: Pick<ComputedModifiers, 'frenzyDurationMs' | 'activeEchoes'>,
+): number {
+  const chargeMult =
+    (1 + (state.qolUpgrades?.qol_frenzy_charge ?? 0) * 0.2) *
+    (mods.activeEchoes?.has('echo_chrono_surge') ? 1.35 : 1);
+  return Math.max(
+    Math.round(mods.frenzyDurationMs * FRENZY_MIN_RECHARGE_MULT),
+    Math.round((mods.frenzyDurationMs * FRENZY_BASE_RECHARGE_MULT) / Math.max(0.5, chargeMult)),
+  );
+}
+
+export function computeFrenzyChargeGain(
+  effectiveIntervalMs: number,
+  state: Pick<GameState, 'qolUpgrades'>,
+  mods: Pick<ComputedModifiers, 'frenzyDurationMs' | 'activeEchoes'>,
+  isMasterwork = false,
+): number {
+  const targetMs = getFrenzyTargetRechargeMs(state, mods);
+  const baseGain = (Math.max(250, effectiveIntervalMs) / Math.max(1000, targetMs)) * 100;
+  return Math.max(0.2, Math.round(baseGain * (isMasterwork ? FRENZY_MASTERWORK_CHARGE_MULT : 1) * 10) / 10);
 }
 
 export function getUniqueDropCap(
@@ -135,6 +169,7 @@ interface Acc {
   huntingTrophyPct: number;
   agilityDodgePct: number;
   eggHatchSpeedPct: number;
+  petBondXpPct: number;
 }
 
 function emptyAcc(): Acc {
@@ -176,6 +211,7 @@ function emptyAcc(): Acc {
     huntingTrophyPct: 0,
     agilityDodgePct: 0,
     eggHatchSpeedPct: 0,
+    petBondXpPct: 0,
   };
 }
 
@@ -214,6 +250,7 @@ function merge(acc: Acc, mods?: ModifierBundle, mult = 1): void {
   if (mods.huntingTrophyPct) acc.huntingTrophyPct += mods.huntingTrophyPct * mult;
   if (mods.agilityDodgePct) acc.agilityDodgePct += mods.agilityDodgePct * mult;
   if (mods.eggHatchSpeedPct) acc.eggHatchSpeedPct += mods.eggHatchSpeedPct * mult;
+  if (mods.petBondXpPct) acc.petBondXpPct += mods.petBondXpPct * mult;
   if (mods.skillXpPct) {
     for (const [k, v] of Object.entries(mods.skillXpPct)) {
       if (v) acc.skillXpPct[k as SkillId] = (acc.skillXpPct[k as SkillId] ?? 0) + v * mult;
@@ -320,7 +357,8 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
       }
     }
 
-    merge(acc, item.modifiers, 1);
+    const skillingRefineMult = item.isSkillingGear && baseRefine > 0 ? 1 + baseRefine * 0.02 : 1;
+    merge(acc, item.modifiers, skillingRefineMult);
   }
 
   // 2. Armor Set Bonuses (2-pc / 3-pc / 4-pc — strictly from set pieces; Emberforged & Eternal share their set's setId!)
@@ -539,17 +577,38 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     }
   }
 
-  // 8. Owned Pets — Active Companion(s) grant 100%; inactive owned pets grant 30% (40% Awakened!) Collection Aura!
+  // Beastcraft Passive Bonuses (scales cleanly from Lv 1 -> 0 drift on un-started saves!)
+  const bcLv = Math.max(1, state.skills.beastcraft?.level ?? 1);
+  const bcScaled = bcLv >= 100 ? 100 : bcLv - 1;
+  if (bcScaled > 0) {
+    acc.petChancePct += bcScaled * 0.35;       // up to +35% Pet Find at Lv 100
+    acc.eggHatchSpeedPct += bcScaled * 0.4;    // up to +40% Egg Hatch Speed at Lv 100
+    acc.petBondXpPct += bcScaled * 0.3;        // up to +30% Pet Bond XP at Lv 100
+  }
+  const bcMasterActiveMult = bcLv >= 100 ? 1.25 : 1.0;
+  const bcMasterAuraBonus = bcLv >= 100 ? 0.15 : 0;
+
+  // 8. Owned Pets — Active Companion(s) grant 100%; Beastcraft Lv 75 Support grants 70% (80% Awakened); inactive grant 30% (40% Awakened) Collection Aura!
   const activePetSet = new Set<string>();
   if (state.activePetId) activePetSet.add(state.activePetId);
   if (state.rebirthCount >= 3 && state.secondaryPetId) activePetSet.add(state.secondaryPetId);
+  const supportPetActive =
+    bcLv >= 75 &&
+    state.supportPetId &&
+    !activePetSet.has(state.supportPetId)
+      ? state.supportPetId
+      : null;
   for (const petId of state.ownedPets) {
     const pet = PETS_BY_ID[petId];
     if (!pet) continue;
     const isAwakened = Boolean(state.awakenedPets?.includes(petId));
     const bondMult = getPetBondInfo(state.petBondXp?.[petId] ?? 0).bonusMult;
     const awakenedPassiveMult = isAwakened ? 1.25 : 1.0;
-    const petAuraMult = activePetSet.has(petId) ? 1.0 : (isAwakened ? 0.4 : 0.3);
+    const petAuraMult = activePetSet.has(petId)
+      ? 1.0 * bcMasterActiveMult
+      : petId === supportPetActive
+        ? (isAwakened ? 0.8 : 0.7) * bcMasterActiveMult
+        : (isAwakened ? 0.4 : 0.3) + bcMasterAuraBonus;
     merge(acc, pet.passiveModifiers, bondMult * awakenedPassiveMult * petAuraMult);
   }
 
@@ -734,6 +793,7 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
   const autoEatTier = state.qolUpgrades.qol_autoeat ?? 0;
   const autoEatThresholdPct = autoEatTier === 0 ? 0 : autoEatTier === 1 ? 0.25 : autoEatTier === 2 ? 0.35 : 0.45;
   const maxOfflineHours = 24 + (state.qolUpgrades.qol_offline_cap ?? 0) * 24;
+  const offlineEfficiency = Math.min(MAX_OFFLINE_EFFICIENCY, BASE_OFFLINE_EFFICIENCY + (state.qolUpgrades.qol_offline_eff ?? 0) * 0.05);
   const combatSurgeGainMult =
     (1 + (state.huntingUpgrades.hunt_overdrive ?? 0) * 0.12) *
     (1 + (state.slayerUpgrades.slayerSurgeCharge ?? 0) * 0.2) *
@@ -837,6 +897,8 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     huntingTrophyMult: Math.max(0.5, 1 + acc.huntingTrophyPct / 100),
     agilityDodgeBonus: acc.agilityDodgePct / 100,
     eggHatchSpeedMult: Math.max(0.5, 1 + acc.eggHatchSpeedPct / 100),
+    petBondXpMult: Math.max(0.5, 1 + acc.petBondXpPct / 100),
+    beastcraftPowerMult: bcMasterActiveMult,
     frenzyDurationMs: Math.min(
       60_000,
       25_000 +
@@ -869,6 +931,7 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     toolSpeedPct: (s) => toolSpeed[s] ?? 0,
     toolYieldPct: (s) => toolYield[s] ?? 0,
     maxOfflineHours,
+    offlineEfficiency,
     maxRefinementRank,
     bountyTaskDamagePct,
     bountyTaskAccuracyPct,

@@ -127,9 +127,18 @@ const OfflineReportDialog: React.FC = React.memo(() => {
               </h2>
               <button type="button" className="btn btn-sm" onClick={dismissOfflineReport}><X size={14} /></button>
             </div>
-            <p style={{ fontSize: 12.5, color: 'var(--text-dim)', margin: '6px 0 12px' }}>
+            <p style={{ fontSize: 12.5, color: 'var(--text-dim)', margin: '6px 0 8px' }}>
               Away for <strong>{formatDuration(offlineReport.elapsedMs)}</strong> (simulated {formatDuration(offlineReport.cappedMs)}) · {offlineReport.activityLabel}
             </p>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
+              <span className="badge badge-gold tabular" style={{ fontSize: 11.5 }}>
+                Offline Pace: {Math.round((offlineReport.offlineEfficiency ?? 0.6) * 100)}%
+                {(offlineReport.offlineEfficiency ?? 0.6) < 0.849 ? ' · Upgradeable to 85% in Shop' : ' (Max)'}
+              </span>
+              <span className="badge badge-safe" style={{ fontSize: 11.5 }}>
+                Farming &amp; Eggs: 100% real-time
+              </span>
+            </div>
             {offlineReport.died && (
               <div className="badge badge-lethal" style={{ marginBottom: 10 }}>You were knocked out while away &amp; retreated safely.</div>
             )}
@@ -1799,7 +1808,7 @@ const TitlesDialogContent: React.FC = () => {
                 <span>
                   {milestoneSummary.badge.icon}{' '}
                   {milestoneSummary.allCompleted
-                    ? 'All 22 Skills at Level 100 — Omniscient Sovereign!'
+                    ? 'All 23 Skills at Level 100 — Omniscient Sovereign!'
                     : `Next All-Skills Milestone: All Level ${milestoneSummary.targetLevel} (${milestoneSummary.badge.label})`}
                 </span>
                 <span className="tabular">{milestoneSummary.metCount}/{milestoneSummary.totalCount} skills</span>

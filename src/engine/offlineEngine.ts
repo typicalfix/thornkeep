@@ -5,9 +5,9 @@ import { ITEMS } from '../data/items';
 import { SKILLS } from '../data/skills';
 import type { GameState, OfflineReport } from '../types/game';
 import { tickCombat } from './combatEngine';
-import { computeModifiers } from './modifiers';
+import { BASE_OFFLINE_EFFICIENCY, computeModifiers } from './modifiers';
 import { AUTO_DISASSEMBLE_SPARE_ACTION_ID, parseDisassembleActionId } from './salvageEngine';
-import { createEmptyTickEvents, resolveAgilityTrialRun, tickCultivatingPlots, tickIncubatorSlots, tickSkillTask } from './skillEngine';
+import { createEmptyTickEvents, resolveAgilityTrialRun, tickBeastExpeditions, tickCultivatingPlots, tickIncubatorSlots, tickSkillTask } from './skillEngine';
 
 function createFastRng(seed: number): () => number {
   let s = seed >>> 0;
@@ -61,6 +61,8 @@ export function simulateOfflineProgress(
   const baseMods = computeModifiers(state, nowMs);
   const maxMs = baseMods.maxOfflineHours * 3600 * 1000;
   const cappedMs = Math.min(rawElapsedMs, maxMs);
+  const offlineEfficiency = baseMods.offlineEfficiency ?? BASE_OFFLINE_EFFICIENCY;
+  const effectiveActionMs = Math.round(cappedMs * offlineEfficiency);
   const ev = createEmptyTickEvents();
   const rng = createFastRng(Math.floor(nowMs) ^ state.totalActionsCompleted);
 
@@ -113,37 +115,43 @@ export function simulateOfflineProgress(
 
   for (let i = 0; i < chunkCount; i++) {
     const simNow = startTime + i * stepMs;
+    const actionStepMs = stepMs * offlineEfficiency;
 
     if (state.activeCombat) {
       const subSteps = Math.max(1, Math.min(44, Math.ceil(stepMs / 2500)));
-      const subDt = stepMs / subSteps;
+      const subActionDt = actionStepMs / subSteps;
+      const subRealDt = stepMs / subSteps;
       for (let j = 0; j < subSteps; j++) {
         if (!state.activeCombat) {
-          // Player died mid-chunk — continue decrementing shared timers & farming plots for remaining sub-time!
-          tickSharedOfflineTimers(state, subDt);
-          tickCultivatingPlots(state, subDt, getMods(simNow), ev, rng);
-          tickIncubatorSlots(state, subDt, ev, getMods(simNow).eggHatchSpeedMult ?? 1);
+          // Player died mid-chunk — continue decrementing shared real-time timers & farming/eggs!
+          tickSharedOfflineTimers(state, subRealDt);
+          tickCultivatingPlots(state, subRealDt, getMods(simNow), ev, rng);
+          tickIncubatorSlots(state, subRealDt, ev, getMods(simNow).eggHatchSpeedMult ?? 1);
+          tickBeastExpeditions(state, subRealDt, getMods(simNow), ev, rng);
           continue;
         }
-        tickSharedOfflineTimers(state, subDt);
+        tickSharedOfflineTimers(state, subRealDt);
         const mods = getMods(simNow);
-        const playerDied = tickCombat(state, subDt, mods, ev, rng);
+        const playerDied = tickCombat(state, subActionDt, mods, ev, rng);
         if (playerDied && !state.activeCombat) {
           died = true;
         }
-        tickCultivatingPlots(state, subDt, mods, ev, rng);
-        tickIncubatorSlots(state, subDt, ev, mods.eggHatchSpeedMult ?? 1);
+        tickCultivatingPlots(state, subRealDt, mods, ev, rng);
+        tickIncubatorSlots(state, subRealDt, ev, mods.eggHatchSpeedMult ?? 1);
+        tickBeastExpeditions(state, subRealDt, mods, ev, rng);
       }
     } else if (state.activeTask) {
-      // Sub-step skilling in <=15s slices (and split exactly at frenzy boundary) so Frenzy never loops 100% uptime!
-      let rem = stepMs;
+      // Sub-step skilling in <=15s slices at offlineEfficiency (split at frenzy boundary) so Frenzy never loops 100% uptime!
+      // Farming plots & Egg Incubators stay at 100% real-time: tickSkillTask ticks Farming by actionStepMs, so top up the remainder once per chunk.
+      let rem = actionStepMs;
+      let farmTickedMs = 0;
       let guard = 0;
       while (rem > 0 && guard < 40) {
         guard += 1;
         if (!state.activeTask) {
           tickSharedOfflineTimers(state, rem);
           tickCultivatingPlots(state, rem, getMods(simNow), ev, rng);
-          tickIncubatorSlots(state, rem, ev, getMods(simNow).eggHatchSpeedMult ?? 1);
+          farmTickedMs += rem;
           break;
         }
         let subDt = Math.min(rem, 15_000);
@@ -153,7 +161,7 @@ export function simulateOfflineProgress(
         const mods = getMods(simNow);
         const prevSoundsLen = ev.sounds.length;
         tickSkillTask(state, subDt, mods, ev, rng);
-        tickIncubatorSlots(state, subDt, ev, mods.eggHatchSpeedMult ?? 1);
+        farmTickedMs += subDt;
         // Firemaking/phoenixWard cooldown still tick outside tickSkillTask
         if ((state.phoenixWardCooldownMs ?? 0) > 0) {
           state.phoenixWardCooldownMs = Math.max(0, (state.phoenixWardCooldownMs ?? 0) - subDt);
@@ -177,10 +185,17 @@ export function simulateOfflineProgress(
         }
         rem -= subDt;
       }
+      const farmRemainderMs = Math.max(0, stepMs - farmTickedMs);
+      if (farmRemainderMs > 0) {
+        tickCultivatingPlots(state, farmRemainderMs, getMods(simNow), ev, rng);
+      }
+      tickIncubatorSlots(state, stepMs, ev, getMods(simNow).eggHatchSpeedMult ?? 1);
+      tickBeastExpeditions(state, stepMs, getMods(simNow), ev, rng);
     } else {
       tickSharedOfflineTimers(state, stepMs);
       tickCultivatingPlots(state, stepMs, getMods(simNow), ev, rng);
       tickIncubatorSlots(state, stepMs, ev, getMods(simNow).eggHatchSpeedMult ?? 1);
+      tickBeastExpeditions(state, stepMs, getMods(simNow), ev, rng);
     }
 
     state.totalPlaytimeMs += stepMs;
@@ -194,6 +209,8 @@ export function simulateOfflineProgress(
   return {
     elapsedMs: rawElapsedMs,
     cappedMs,
+    offlineEfficiency,
+    effectiveActionMs,
     activityLabel,
     xpBySkill: ev.xpGained,
     levelsGained: ev.levelsGained,

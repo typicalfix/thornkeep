@@ -70,11 +70,21 @@ import {
   rollEggHatch,
 } from '../data/petSystems';
 import { getUnlockedCollectionMilestones } from '../data/collectionMilestones';
+import {
+  BEAST_EXPEDITIONS_BY_ID,
+  BEASTCRAFT_SUPPORT_PET_LEVEL,
+  createDefaultBeastExpeditions,
+  EGG_SHARD_RECIPES,
+  getExpeditionDurationMs,
+  getUnlockedBeastExpeditionSlots,
+  PET_TREATS_BY_ID,
+} from '../data/beastcraft';
+import { getArtisanThreadCost } from '../data/luckyDropTable';
 import { ITEMS, MAX_INVENTORY_SLOTS, toShinyId } from '../data/items';
 import { matchExclusiveCode } from '../data/exclusiveCodes';
 import { detectNewBadgeUnlocks, HERO_BADGES_BY_ID, isBadgeUnlocked } from '../data/badges';
 import { detectNewTitleUnlocks, HERO_TITLES_BY_ID, isTitleUnlocked } from '../data/titles';
-import { detectNewProgressionUnlocks, getShopUpgradeUnlockInfo } from '../data/progressionUnlocks';
+import { detectNewProgressionUnlocks, getShopUpgradeUnlockInfo, isFeatureUnlocked } from '../data/progressionUnlocks';
 import { sortItemEntries, sortRecordByMode } from '../data/itemSort';
 import { SKILLS } from '../data/skills';
 import {
@@ -183,15 +193,18 @@ import {
   autoEquipBestTools,
   autoEquipMatchingPet,
   checkCollectionMilestoneUnlock,
+  claimBeastExpedition,
   consumeItemFromBank,
   consumeOwnedItem,
   createEmptyTickEvents,
   getOwnedQty,
+  grantPetBondXp,
   harvestPlotInternal,
   refreshMetaLevels,
   resolveAgilityTrialRun,
   rollChestLoot,
   salvageItemInState,
+  tickBeastExpeditions,
   tickIncubatorSlots,
   tickSkillTask,
   type TickEvents,
@@ -517,6 +530,15 @@ export interface GameStore {
   syncDailyFactionOrders: () => void;
   setActivePet: (petId: string | null) => void;
   setSecondaryPet: (petId: string | null) => void;
+  setSupportPet: (petId: string | null) => void;
+  toggleBeastcraftBait: () => void;
+  toggleBeastAutoDispatch: () => void;
+  startBeastExpedition: (slotIndex: number, missionId: import('../types/game').BeastExpeditionId, petId: string | null) => void;
+  claimBeastExpeditionSlot: (slotIndex: number) => void;
+  claimAllReadyExpeditions: () => void;
+  craftPetTreat: (treatId: string, qty?: number) => void;
+  feedPetTreat: (petId: string, treatId: string, qty?: number) => void;
+  assembleEggFromShards: (shardId: string) => void;
   placeEggInIncubator: (slotIndex: number, eggId: EggTierId) => void;
   warmIncubatorSlot: (slotIndex: number) => void;
   hatchIncubatorSlot: (slotIndex: number) => void;
@@ -566,7 +588,13 @@ export const useGameStore = create<GameStore>((set, get) => ({
   previousSaveSlot: null,
   showEmptySlotLanding: false,
 
-  setView: (view) => set({ view }),
+  setView: (view) => {
+    if (view === 'beastcraft' && !isFeatureUnlocked(get().state, 'beastcraft')) {
+      get().pushToast('Beastcraft Locked', 'Beastcraft unlocks at Hunting Lv 20 or Total Lv 150.', 'crimson', 'skill_beastcraft');
+      return;
+    }
+    set({ view });
+  },
   setShopTab: (shopTab) => set({ shopTab }),
   dismissEggHatchReveal: () => set({ eggHatchReveal: null }),
   dismissActivityStoppedAlert: () => set({ activityStoppedAlert: null }),
@@ -962,6 +990,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         for (let i = 0; i < steps; i++) {
           tickSkillTask(state, dtPerStep, mods, ev, Math.random);
           tickIncubatorSlots(state, dtPerStep, ev, mods.eggHatchSpeedMult ?? 1);
+          tickBeastExpeditions(state, dtPerStep, mods, ev, Math.random);
           if (state.activeCombat) {
             const styleBeforeTick = state.combatStyle;
             tickCombat(state, dtPerStep, mods, ev, Math.random);
@@ -4272,6 +4301,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (petId && !state.ownedPets.includes(petId)) return;
     state.activePetId = petId;
     if (petId && state.secondaryPetId === petId) state.secondaryPetId = null;
+    if (petId && state.supportPetId === petId) state.supportPetId = null;
     soundEngine.play('pet');
     set({ state });
   },
@@ -4284,9 +4314,176 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
     if (petId && !state.ownedPets.includes(petId)) return;
     if (petId && state.activePetId === petId) state.activePetId = null;
+    if (petId && state.supportPetId === petId) state.supportPetId = null;
     state.secondaryPetId = petId;
     soundEngine.play('pet');
     set({ state });
+  },
+
+  setSupportPet: (petId) => {
+    const state = structuredClone(get().state);
+    if ((state.skills.beastcraft?.level ?? 1) < BEASTCRAFT_SUPPORT_PET_LEVEL) {
+      get().pushToast('Requires Beastcraft Lv 75', 'Reach Beastcraft Lv 75 to unlock the Support Companion slot (70% passive power).', 'crimson');
+      return;
+    }
+    if (petId && !state.ownedPets.includes(petId)) return;
+    if (petId && state.activePetId === petId) state.activePetId = null;
+    if (petId && state.secondaryPetId === petId) state.secondaryPetId = null;
+    state.supportPetId = petId;
+    soundEngine.play('pet');
+    set({ state });
+  },
+
+  toggleBeastcraftBait: () => {
+    const state = structuredClone(get().state);
+    state.beastcraftUseBait = state.beastcraftUseBait === false;
+    set({ state });
+  },
+
+  toggleBeastAutoDispatch: () => {
+    const state = structuredClone(get().state);
+    if ((state.qolUpgrades.qol_beast_auto_dispatch ?? 0) < 1) {
+      get().pushToast('Requires Sanctuary Bell', 'Unlock Sanctuary Bell in the Shop (Beastcraft Lv 30).', 'crimson');
+      return;
+    }
+    state.beastAutoDispatch = !state.beastAutoDispatch;
+    set({ state });
+  },
+
+  startBeastExpedition: (slotIndex, missionId, petId) => {
+    const state = structuredClone(get().state);
+    const unlocked = getUnlockedBeastExpeditionSlots(state);
+    if (slotIndex < 0 || slotIndex >= unlocked) {
+      get().pushToast('Slot Locked', 'Unlock more Expedition slots via Beastcraft levels or Sanctuary Expansion.', 'crimson');
+      return;
+    }
+    const mission = BEAST_EXPEDITIONS_BY_ID[missionId];
+    if (!mission || (state.skills.beastcraft?.level ?? 1) < mission.levelReq) {
+      get().pushToast('Level Too Low', `Requires Beastcraft Lv ${mission?.levelReq ?? 1}.`, 'crimson');
+      return;
+    }
+    if (!Array.isArray(state.beastExpeditions) || state.beastExpeditions.length !== 3) {
+      state.beastExpeditions = createDefaultBeastExpeditions();
+    }
+    const slot = state.beastExpeditions[slotIndex];
+    if (!slot || slot.missionId) return;
+    const validPet = petId && state.ownedPets.includes(petId) ? petId : null;
+    if (
+      validPet &&
+      state.beastExpeditions.some((s, i) => i !== slotIndex && s.missionId && s.petId === validPet)
+    ) {
+      get().pushToast('Pet Already Exploring', 'That pet is already on another expedition. Each pet can only join one expedition at a time.', 'crimson');
+      return;
+    }
+    slot.missionId = missionId;
+    slot.petId = validPet;
+    slot.elapsedMs = 0;
+    slot.durationMs = getExpeditionDurationMs(state, mission.durationMs);
+    slot.ready = false;
+    soundEngine.play('loot');
+    get().pushToast('Expedition Dispatched!', `${mission.name}${validPet ? ' (+25% Pet bonus)' : ''}.`, 'emerald', 'skill_beastcraft');
+    set({ state });
+    void saveGameState(state);
+  },
+
+  claimBeastExpeditionSlot: (slotIndex) => {
+    const state = structuredClone(get().state);
+    const ev = createEmptyTickEvents();
+    const mods = computeModifiers(state);
+    if (!claimBeastExpedition(state, slotIndex, mods, ev, Math.random)) return;
+    for (const n of ev.notifications) get().pushToast(n.title, n.body, n.tone, n.spriteKey);
+    soundEngine.play('chest');
+    set({ state });
+    void saveGameState(state);
+  },
+
+  claimAllReadyExpeditions: () => {
+    const state = structuredClone(get().state);
+    if (!Array.isArray(state.beastExpeditions)) return;
+    const ev = createEmptyTickEvents();
+    const mods = computeModifiers(state);
+    let claimed = 0;
+    for (let i = 0; i < state.beastExpeditions.length; i++) {
+      if (state.beastExpeditions[i]?.ready) {
+        if (claimBeastExpedition(state, i, mods, ev, Math.random)) claimed += 1;
+      }
+    }
+    if (claimed > 0) {
+      soundEngine.play('chest');
+      get().pushToast('Expeditions Claimed!', `Collected rewards from ${claimed} completed expedition${claimed > 1 ? 's' : ''}.`, 'emerald', 'skill_beastcraft');
+      set({ state });
+      void saveGameState(state);
+    }
+  },
+
+  craftPetTreat: (treatId, qty = 1) => {
+    const state = structuredClone(get().state);
+    const def = PET_TREATS_BY_ID[treatId];
+    if (!def) return;
+    if ((state.skills.beastcraft?.level ?? 1) < def.levelReq) {
+      get().pushToast('Level Too Low', `Requires Beastcraft Lv ${def.levelReq}.`, 'crimson');
+      return;
+    }
+    const maxCraft = Math.min(
+      ...def.inputs.map((inp) => Math.floor(getOwnedQty(state, inp.itemId) / inp.qty)),
+    );
+    const count = Math.max(0, Math.min(qty, maxCraft));
+    if (count <= 0) {
+      get().pushToast('Missing Ingredients', `Gather more materials to craft ${def.name}.`, 'crimson');
+      return;
+    }
+    const ev = createEmptyTickEvents();
+    for (const inp of def.inputs) {
+      consumeOwnedItem(state, inp.itemId, inp.qty * count, ev);
+    }
+    addItemToBank(state, def.id, count, ev);
+    soundEngine.play('loot');
+    get().pushToast('Treats Crafted!', `Crafted ${count}× ${def.name}. Feed them to a pet for Bond XP!`, 'emerald', def.spriteKey);
+    set({ state });
+  },
+
+  feedPetTreat: (petId, treatId, qty = 1) => {
+    const state = structuredClone(get().state);
+    if (!state.ownedPets.includes(petId)) return;
+    const def = PET_TREATS_BY_ID[treatId];
+    if (!def) return;
+    const owned = getOwnedQty(state, treatId);
+    const count = Math.max(0, Math.min(qty, owned));
+    if (count <= 0) {
+      get().pushToast('No Treats Owned', `Craft or loot ${def.name} first.`, 'crimson');
+      return;
+    }
+    const ev = createEmptyTickEvents();
+    consumeOwnedItem(state, treatId, count, ev);
+    const mods = computeModifiers(state);
+    grantPetBondXp(state, def.bondXp * count, ev, petId, mods);
+    const xp = Math.max(1, Math.floor(def.beastcraftXp * count * mods.skillXpMult('beastcraft')));
+    addSkillXp(state, 'beastcraft', xp, ev);
+    const petName = PETS.find((p) => p.id === petId)?.name ?? 'Pet';
+    soundEngine.play('pet');
+    get().pushToast('Pet Bond Increased!', `Fed ${count}× ${def.name} to ${petName} (+${xp} BC XP).`, 'emerald', def.spriteKey);
+    set({ state });
+  },
+
+  assembleEggFromShards: (shardId) => {
+    const state = structuredClone(get().state);
+    const rec = EGG_SHARD_RECIPES.find((r) => r.shardId === shardId);
+    if (!rec) return;
+    const have = getOwnedQty(state, rec.shardId);
+    if (have < rec.cost) {
+      get().pushToast('Need More Shards', `Requires ${rec.cost} shards (you have ${have}).`, 'crimson');
+      return;
+    }
+    const ev = createEmptyTickEvents();
+    consumeOwnedItem(state, rec.shardId, rec.cost, ev);
+    addItemToBank(state, rec.eggId, 1, ev);
+    const mods = computeModifiers(state);
+    const xp = Math.max(1, Math.floor(250 * mods.skillXpMult('beastcraft')));
+    addSkillXp(state, 'beastcraft', xp, ev);
+    soundEngine.play('chest');
+    get().pushToast('Egg Assembled!', `Combined ${rec.cost} shards into 1× ${rec.label} (+${xp} BC XP)!`, 'gold', rec.eggSpriteKey);
+    set({ state });
+    void saveGameState(state);
   },
 
   placeEggInIncubator: (slotIndex, eggId) => {
@@ -4622,9 +4819,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
     const item = ITEMS[itemId];
     if (!item || !item.isSkillingGear || item.isShiny || item.isEternal || item.isPinnacle) return;
-    const cost = 4;
+    const cost = getArtisanThreadCost(itemId);
     if ((state.artisanThreads ?? 0) < cost) {
-      get().pushToast('Need 4 Artisan Threads', `Salvage duplicate skilling gear to earn Threads (you have ${state.artisanThreads ?? 0}).`, 'crimson');
+      get().pushToast(`Need ${cost} Artisan Threads`, `Salvage duplicate skilling gear to earn Threads (you have ${state.artisanThreads ?? 0}).`, 'crimson');
       return;
     }
     state.artisanThreads = (state.artisanThreads ?? 0) - cost;

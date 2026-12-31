@@ -257,7 +257,7 @@ export const GuideView: React.FC = () => {
               <li><strong>Collection Log Milestones:</strong> Discovering items, monsters, bosses, and pets unlocks <strong>10 permanent stacking buffs</strong> (XP, Gold, Drop Rate, Damage, Speed, Crit &amp; Double Loot).</li>
               <li><strong>Great Houses &amp; Pets:</strong> Swear an oath to a Great House for active buffs and earn permanent Rank passives. Pets grant passive bonuses just by owning them — and fight beside you!</li>
               <li><strong>Endless Dungeons &amp; World Bosses:</strong> Push repeatable zone gauntlets for milestones &amp; checkpoints, and defeat 2-phase World Bosses for mythic sets.</li>
-              <li><strong>Altar of Rebirth (Top Bar):</strong> Once all 22 skills hit Lv 100 and all quests are claimed, ascend for huge permanent multipliers, a 16-node Talent Tree — and keep your Pets, Houses, Achievements, QoL/Hunting upgrades, Bank Tabs, and <strong>∞ Eternal Gear!</strong></li>
+              <li><strong>Altar of Rebirth (Top Bar):</strong> Once all 23 skills hit Lv 100 and all quests are claimed, ascend for huge permanent multipliers, a 16-node Talent Tree — and keep your Pets, Houses, Achievements, QoL/Hunting upgrades, Bank Tabs, and <strong>∞ Eternal Gear!</strong></li>
             </ul>
           </div>
         </div>

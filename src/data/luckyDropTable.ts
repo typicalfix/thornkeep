@@ -15,6 +15,13 @@ export interface LuckyDropEntry {
 }
 
 export const ARTISAN_THREAD_EXCHANGE_COST = 4;
+export const SOVEREIGN_SCEPTER_THREAD_COST = 12;
+
+export function getArtisanThreadCost(itemId: string): number {
+  return itemId === 'sk_sovereign_scepter'
+    ? SOVEREIGN_SCEPTER_THREAD_COST
+    : ARTISAN_THREAD_EXCHANGE_COST;
+}
 
 export const SKILLING_SET_IDS = [
   'sk_cutpurse',
@@ -24,23 +31,26 @@ export const SKILLING_SET_IDS = [
   'sk_wildwood',
   'sk_artisan',
   'sk_strider',
+  'sk_beastmaster',
 ] as const;
 
 export const SKILLING_PIECE_IDS: string[] = [
   // Cutpurse (Heisting)
-  'sk_thief_helm', 'sk_thief_body', 'sk_thief_legs', 'sk_thief_offhand',
+  'sk_thief_helm', 'sk_thief_body', 'sk_thief_legs', 'sk_thief_offhand', 'sk_thief_weapon',
   // Hearthchef (Cooking)
-  'sk_cook_helm', 'sk_cook_body', 'sk_cook_legs', 'sk_cook_offhand',
+  'sk_cook_helm', 'sk_cook_body', 'sk_cook_legs', 'sk_cook_offhand', 'sk_cook_weapon',
   // Verdant (Farming)
-  'sk_farm_helm', 'sk_farm_body', 'sk_farm_legs', 'sk_farm_offhand',
+  'sk_farm_helm', 'sk_farm_body', 'sk_farm_legs', 'sk_farm_offhand', 'sk_farm_weapon',
   // Forgewarden (Mining/Smithing)
-  'sk_mine_helm', 'sk_mine_body', 'sk_mine_legs', 'sk_mine_offhand',
+  'sk_mine_helm', 'sk_mine_body', 'sk_mine_legs', 'sk_mine_offhand', 'sk_mine_weapon',
   // Wildwood (Logging/Fishing)
-  'sk_wood_helm', 'sk_wood_body', 'sk_wood_legs', 'sk_wood_offhand',
+  'sk_wood_helm', 'sk_wood_body', 'sk_wood_legs', 'sk_wood_offhand', 'sk_wood_weapon',
   // Arcane Artisan (Alchemy/Crafting/Bowcraft)
-  'sk_alch_helm', 'sk_alch_body', 'sk_alch_legs', 'sk_alch_offhand',
+  'sk_alch_helm', 'sk_alch_body', 'sk_alch_legs', 'sk_alch_offhand', 'sk_alch_weapon',
   // Trailstrider (Hunting/Acrobatics)
-  'sk_hunt_helm', 'sk_hunt_body', 'sk_hunt_legs', 'sk_hunt_offhand',
+  'sk_hunt_helm', 'sk_hunt_body', 'sk_hunt_legs', 'sk_hunt_offhand', 'sk_hunt_weapon',
+  // Beastmaster (Beastcraft)
+  'sk_beast_helm', 'sk_beast_body', 'sk_beast_legs', 'sk_beast_offhand', 'sk_beast_weapon',
 ];
 
 export const LUCKY_RELIC_IDS = [
@@ -60,7 +70,7 @@ export const LUCKY_RELIC_IDS = [
 export const LUCKY_DROP_TABLE: LuckyDropEntry[] = [
   ...SKILLING_PIECE_IDS.map((id) => {
     const slot = ITEMS[id]?.slot;
-    const weight = slot === 'offhand' ? 19 : slot === 'body' ? 20 : 22;
+    const weight = slot === 'weapon' ? 18 : slot === 'offhand' ? 19 : slot === 'body' ? 20 : 22;
     return {
       id: `lk_${id}`,
       itemId: id,
@@ -76,11 +86,12 @@ export const LUCKY_DROP_TABLE: LuckyDropEntry[] = [
   { id: 'lk_void_crystal', itemId: 'mat_void_crystal', label: 'Void Crystal Cache', category: 'cache', min: 1, max: 1, weight: 45 },
   { id: 'lk_chest_crypt', itemId: 'chest_crypt', label: 'Crypt Reliquary Cache', category: 'cache', min: 1, max: 1, weight: 65 },
   { id: 'lk_chest_ashen', itemId: 'chest_ashen', label: 'Ashen Warchest Cache', category: 'cache', min: 1, max: 1, weight: 54 },
-  // Lucky-Exclusive Relics (13.0%)
+  // Lucky-Exclusive Relics & Mythic Omni-Skilling Mainhand
   { id: 'lk_clover_charm', itemId: 'lucky_clover_charm', label: 'Clover Ember Charm', category: 'relic', min: 1, max: 1, weight: 30 },
   { id: 'lk_fortune_signet', itemId: 'lucky_fortune_signet', label: "Fortune's Signet", category: 'relic', min: 1, max: 1, weight: 36 },
   { id: 'lk_wayfarer_cloak', itemId: 'lucky_wayfarer_cloak', label: 'Cloak of Providence', category: 'relic', min: 1, max: 1, weight: 30 },
   { id: 'lk_prism_orb', itemId: 'lucky_prism_orb', label: 'Prism of Fortune', category: 'relic', min: 1, max: 1, weight: 34 },
+  { id: 'lk_sovereign_scepter', itemId: 'sk_sovereign_scepter', label: "Sovereign Artisan's Scepter", category: 'relic', min: 1, max: 1, weight: 20 },
   // Prismatic Jackpot
   {
     id: 'lk_jackpot_prismatic',

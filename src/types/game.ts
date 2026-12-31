@@ -25,8 +25,20 @@ export type SkillId =
   | 'crafting'
   | 'alchemy'
   | 'salvaging'
-  // Support (1)
-  | 'agility';
+  // Support (2)
+  | 'agility'
+  | 'beastcraft';
+
+export type BeastExpeditionId = 'exp_woods' | 'exp_crypts' | 'exp_citadel' | 'exp_astral';
+
+export interface BeastExpeditionSlot {
+  slotIndex: number;
+  missionId: BeastExpeditionId | null;
+  petId: string | null;
+  elapsedMs: number;
+  durationMs: number;
+  ready: boolean;
+}
 
 export type NonCombatSkillId = Exclude<
   SkillId,
@@ -287,7 +299,8 @@ export type ArmorSetId =
   | 'sk_forgewarden'
   | 'sk_wildwood'
   | 'sk_artisan'
-  | 'sk_strider';
+  | 'sk_strider'
+  | 'sk_beastmaster';
 
 export type AgilityStance = 'safe' | 'balanced' | 'reckless';
 export type LootRouteMode = 'loot_box' | 'inventory' | 'bank';
@@ -375,6 +388,7 @@ export interface ModifierBundle {
   thievingSuccessPct?: number;
   huntingTrophyPct?: number;
   eggHatchSpeedPct?: number;
+  petBondXpPct?: number;
   agilityDodgePct?: number;
 }
 
@@ -1086,6 +1100,8 @@ export interface SlayerTaskState {
 export interface OfflineReport {
   elapsedMs: number;
   cappedMs: number;
+  offlineEfficiency?: number;
+  effectiveActionMs?: number;
   activityLabel: string;
   xpBySkill: Partial<Record<SkillId, number>>;
   levelsGained: Array<{ skillId: SkillId; from: number; to: number }>;
@@ -1319,7 +1335,7 @@ export interface BankTab {
 
 export interface ContractDef {
   id: string;
-  kind: 'mine' | 'chop' | 'fish' | 'smelt' | 'craft' | 'kill' | 'cook' | 'harvest' | 'chest' | 'steal';
+  kind: 'mine' | 'chop' | 'fish' | 'smelt' | 'craft' | 'kill' | 'cook' | 'harvest' | 'chest' | 'steal' | 'tame';
   title: string;
   target: number;
   rewardGold: number;
@@ -1484,11 +1500,16 @@ export interface GameState {
   totalDungeonFloorsCleared?: number;
   ownedPets: string[];
   activePetId: string | null;
+  supportPetId?: string | null;
   petBondXp?: Record<string, number>;
   awakenedPets?: string[];
   incubatorSlots?: IncubatorSlotState[];
   totalEggsHatched?: number;
   eggDupeStreak?: Partial<Record<EggTierId, number>>;
+  beastcraftUseBait?: boolean;
+  beastExpeditions?: BeastExpeditionSlot[];
+  beastAutoDispatch?: boolean;
+  totalExpeditionsCompleted?: number;
   petTrinketId: string | null;
   qolUpgrades: Record<string, number>;
   huntingUpgrades: Record<string, number>;
@@ -1578,6 +1599,8 @@ export interface ComputedModifiers {
   thievingSuccessBonus: number;
   huntingTrophyMult: number;
   eggHatchSpeedMult?: number;
+  petBondXpMult?: number;
+  beastcraftPowerMult?: number;
   agilityDodgeBonus: number;
   frenzyDurationMs: number;
   combatSurgeGainMult: number;
@@ -1604,6 +1627,7 @@ export interface ComputedModifiers {
   toolSpeedPct: (skillId: SkillId) => number;
   toolYieldPct: (skillId: SkillId) => number;
   maxOfflineHours: number;
+  offlineEfficiency: number;
   maxRefinementRank: number;
   bountyTaskDamagePct: number;
   bountyTaskAccuracyPct: number;

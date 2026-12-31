@@ -4,6 +4,42 @@ All notable changes to **Thornkeep: Age of Embers** are documented here. Release
 
 ---
 
+## [2.11.0-beta] — 2026-12-31
+
+> **New Skill — Beastcraft, Skilling Weapons, Painted Seafood Art, Offline & Frenzy Pacing:** Adds the 23rd skill, *Beastcraft*, with taming, Pet Treats, Mystery Egg Shards, real-time Beast Expeditions and a Support Companion slot. Also adds 8 skilling weapons, new painted art, smarter skill menus, and tunes offline gains, Golden Frenzy and skilling chests.
+
+### Highlights
+- **New Skill — Beastcraft (Skill #23, Support):** Unlocks at **Hunting Lv 20** or **Total Lv 150**. Tame 8 tiers of wild beasts (no materials required), from Briar Hares to Astral Wyrms.
+- **Optional Bait:** Spend surplus Fish, Pelts, Bones or Crops while taming for **+50% Beastcraft XP**, **+50% Pet Bond XP** and doubled Shard & Treat odds. Runs normally when you're out of bait.
+- **Beast Expeditions:** Send up to **3 expeditions** (15 min – 2 h) that run in **real time, even offline**. Assign a pet for **+25% rewards** and bonus Bond XP. One pet per expedition.
+- **Pet Treats & Mystery Egg Shards:** Craft or loot Treats to raise Pet Bond, and combine **20 Egg Shards** into a guaranteed Verdant, Ember or Astral Mystery Egg (Ironman-friendly).
+- **Support Companion Slot (Beastcraft Lv 75):** A third companion slot giving **70% passive power** (80% if Awakened).
+- **Beastcraft Mastery (Lv 100):** **+25% Active Pet Power**, **+15% Collection Aura** on every inactive pet, and the *Beastcraft Mantle*.
+- **Beastcraft Extras:** A new *Briar Griffin* pet, a 5-piece *Beastmaster* skilling outfit, 2 new Shop upgrades (*Sanctuary Expansion* & *Sanctuary Bell* auto-dispatch), 4 quests, a full Skill Guide, a "Tame Beasts" contract and a House of Thorne order.
+- **8 New Skilling Weapons:** Each of the 7 skilling outfits now has a matching weapon that counts toward its set bonus (any 4 of 5 pieces). There's also a mythic omni-skilling **Sovereign Artisan's Scepter**. All come from Lucky Drops or the Artisan Thread Exchange (4 Threads, or 12 for the Scepter).
+- **New Painted Art:** Hand-painted icons for all 8 skilling weapons, all 7 cooked fish dishes and every Beastcraft item.
+- **Smarter Skill Menus:** New sort options and categories (Cooking, Alchemy, Hunting) plus a **⚡ Best XP/hr** badge on the fastest option.
+
+### Balance
+- **Rebirth Now Requires Beastcraft:** Rebirth now needs **all 23 skills at Lv 100**, including Beastcraft, plus its 4 new quests. If you were close to Rebirth, plan for one more skill. The *Ascended Paragon* title now needs **2,300 Total Level**.
+- **Offline Progress Efficiency:** Offline skilling and combat now run at **60% efficiency**, upgradable to **85%** with the *Astral Hourglass* Shop upgrade. Farming, Egg Incubators, Beast Expeditions and buff timers still run in **full real time**.
+- **Golden Frenzy Recharge:** Frenzy now takes longer to recharge than it lasts (about 2×, never below 1.3×), so it stays a burst instead of near-constant uptime.
+- **Skilling Chest Drops:** Trimmed chest drop rates from skilling and capped them at **3.5% per action**. Combat chests are unchanged.
+- **Forge Refining for Skilling Gear:** Each Forge rank on skilling gear now adds **+2%** to its skilling bonuses.
+
+### Fixes
+- **Emberforged & Eternal Skilling Gear:** Per-skill bonuses (XP, Double, Masterwork, Speed) now scale correctly on Emberforged (+20%) and Eternal (+40%) skilling gear.
+- **Skilling Auto-Equip:** Now completes your 4-piece outfit bonus before picking the strongest weapon, and no longer picks the wrong item when a slot starts empty.
+- **Quest "Go To":** Skill quests now take you to the right skill instead of the Shop.
+- **Cooked Fish Icons:** Cooked fish now look like fish dishes instead of meat.
+- **Clearer Tooltips:** Item tooltips now list every per-skill bonus and show which loadouts a skilling weapon can go in.
+- **Leaner Game Files:** Game data is now split into smaller pieces for a cleaner, warning-free build.
+
+### Verification
+- `145/145` unit & regression tests passing, `0` TypeScript errors, and clean Windows Portable `.exe` & Linux `x86_64 AppImage` builds.
+
+---
+
 ## [2.10.1-beta] — 2026-12-30
 
 > **Great Houses Revamp, Boss Contract Persistence & Scaled Seals, Progressive Skilling Ramp, Exclusive Mystery Eggs & Linux Hatch Fix:** Replaces repetitive faction turn-ins with rotating House Orders and passive Oath Reputation, closes the free Boss Contract reroll exploit with per-tier contract saving and boss-scaled Sovereign Seals, smooths early-game skilling unlocks into a progressive ramp, restricts Mystery Eggs strictly to egg-only hatchlings, and fixes the double hatching animation on Linux.

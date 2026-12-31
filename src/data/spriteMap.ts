@@ -184,6 +184,7 @@ export const SPRITE_PATHS: Record<string, string> = {
   pet_comet_wolfpup: './assets/sprites/pets/pet_comet_wolfpup.webp',
   pet_rift_nautilus: './assets/sprites/pets/pet_rift_nautilus.webp',
   pet_chrono_owlet: './assets/sprites/pets/pet_chrono_owlet.webp',
+  pet_thorn_griffin: './assets/sprites/pets/pet_thorn_griffin.webp',
 
   // Skills & System Emblems (23)
   skill_attack: './assets/sprites/skills/skill_attack.webp',
@@ -208,6 +209,7 @@ export const SPRITE_PATHS: Record<string, string> = {
   skill_alchemy: './assets/sprites/skills/skill_alchemy.webp',
   skill_salvaging: './assets/sprites/skills/skill_smithing.webp',
   skill_agility: './assets/sprites/skills/skill_agility.webp',
+  skill_beastcraft: './assets/sprites/skills/skill_beastcraft.webp',
   sys_factions: './assets/sprites/skills/sys_factions.webp',
   sys_rebirth: './assets/sprites/skills/sys_rebirth.webp',
   sys_chest: './assets/sprites/skills/sys_chest.webp',
@@ -255,6 +257,33 @@ export const SPRITE_PATHS: Record<string, string> = {
   item_egg_astral: './assets/sprites/items/item_egg_astral.webp',
   item_void_crystal: './assets/sprites/items/item_void_crystal.webp',
   item_gold: './assets/sprites/items/item_gold.webp',
+  // Skilling Weapons (7 outfit mainhands + mythic Sovereign Artisan's Scepter)
+  item_sk_dirk: './assets/sprites/items/item_sk_dirk.webp',
+  item_sk_cleaver: './assets/sprites/items/item_sk_cleaver.webp',
+  item_sk_sickle: './assets/sprites/items/item_sk_sickle.webp',
+  item_sk_hammer: './assets/sprites/items/item_sk_hammer.webp',
+  item_sk_carveknife: './assets/sprites/items/item_sk_carveknife.webp',
+  item_sk_transmute_rod: './assets/sprites/items/item_sk_transmute_rod.webp',
+  item_sk_hunt_spear: './assets/sprites/items/item_sk_hunt_spear.webp',
+  item_sk_sovereign_scepter: './assets/sprites/items/item_sk_sovereign_scepter.webp',
+  // Cooked Fish Dishes (7 bespoke seafood plates)
+  item_food_minnow: './assets/sprites/items/item_food_minnow.webp',
+  item_food_trout: './assets/sprites/items/item_food_trout.webp',
+  item_food_salmon: './assets/sprites/items/item_food_salmon.webp',
+  item_food_crab: './assets/sprites/items/item_food_crab.webp',
+  item_food_ironfin: './assets/sprites/items/item_food_ironfin.webp',
+  item_food_manta: './assets/sprites/items/item_food_manta.webp',
+  item_food_leviathan: './assets/sprites/items/item_food_leviathan.webp',
+  // Beastcraft Skill Items (outfit, weapon, treats, egg shards)
+  item_sk_beast_crook: './assets/sprites/items/item_sk_beast_crook.webp',
+  item_beast_helm: './assets/sprites/items/item_beast_helm.webp',
+  item_beast_offhand: './assets/sprites/items/item_beast_offhand.webp',
+  item_treat_herb: './assets/sprites/items/item_treat_herb.webp',
+  item_treat_feast: './assets/sprites/items/item_treat_feast.webp',
+  item_treat_astral: './assets/sprites/items/item_treat_astral.webp',
+  item_shard_verdant: './assets/sprites/items/item_shard_verdant.webp',
+  item_shard_ember: './assets/sprites/items/item_shard_ember.webp',
+  item_shard_astral: './assets/sprites/items/item_shard_astral.webp',
 };
 
 export function spriteUrl(key: string): string {

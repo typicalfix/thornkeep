@@ -60,15 +60,34 @@ export function buildItemModifierBadges(item: ItemDef): string[] {
   if (m.foodHealingPct) badges.push(`+${m.foodHealingPct}% Food Heal`);
   if (m.prayerCostReductionPct) badges.push(`-${m.prayerCostReductionPct}% Blessing Drain`);
   if (m.masterworkPct) badges.push(`+${m.masterworkPct}% Masterwork`);
+  const skillLabel = (sk: string) => (SKILLS[sk as keyof typeof SKILLS]?.name ?? (sk[0].toUpperCase() + sk.slice(1)));
+  if (m.skillXpPct) {
+    for (const [sk, pct] of Object.entries(m.skillXpPct)) {
+      if (pct) badges.push(`+${pct}% ${skillLabel(sk)} XP`);
+    }
+  }
+  if (m.skillDoublingPct) {
+    for (const [sk, pct] of Object.entries(m.skillDoublingPct)) {
+      if (pct) badges.push(`+${pct}% ${skillLabel(sk)} Double`);
+    }
+  }
   if (m.skillMasterworkPct) {
     for (const [sk, pct] of Object.entries(m.skillMasterworkPct)) {
-      if (pct) badges.push(`+${pct}% ${sk[0].toUpperCase() + sk.slice(1)} Masterwork`);
+      if (pct) badges.push(`+${pct}% ${skillLabel(sk)} Masterwork`);
+    }
+  }
+  if (m.skillIntervalReductionPct) {
+    for (const [sk, pct] of Object.entries(m.skillIntervalReductionPct)) {
+      if (pct) badges.push(`-${pct}% ${skillLabel(sk)} Interval`);
     }
   }
   if (m.doublingPct) badges.push(`+${m.doublingPct}% Double Loot`);
   if (m.intervalReductionPct) badges.push(`-${m.intervalReductionPct}% Interval`);
   if (m.farmYieldPct) badges.push(`+${m.farmYieldPct}% Farm Yield`);
   if (m.farmSpeedPct) badges.push(`+${m.farmSpeedPct}% Growth Speed`);
+  if (m.thievingSuccessPct) badges.push(`+${m.thievingSuccessPct}% Heist Success`);
+  if (m.agilityDodgePct) badges.push(`+${m.agilityDodgePct}% Trap Dodge`);
+  if (m.huntingTrophyPct) badges.push(`+${m.huntingTrophyPct}% Hunting Trophies`);
   return badges;
 }
 
@@ -89,6 +108,9 @@ export function buildItemTooltipLines(
     }
   } else if (allTags.length > 0) {
     lines.push(`Tags: ${allTags.map((t) => ITEM_TAG_META[t].label).join(' · ')}`);
+  }
+  if (item.isSkillingGear && item.slot === 'weapon') {
+    lines.push({ text: '⚒ Skilling Weapon · Equips in Loadout #5 (Skilling) or #4 (Flex)', color: '#6ee7b7' });
   }
   if (item.description) lines.push(item.description);
 
@@ -132,7 +154,11 @@ export function buildItemTooltipLines(
     lines.push(`Requires: ${sk} Lv ${item.levelReq}`);
   }
   if (refineLevel > 0) {
-    lines.push(`Refined: +${refineLevel} (+${(refineLevel * 2.5).toFixed(1)}% Off · +${refineLevel * 4}% Def/HP · +${(refineLevel * 0.12).toFixed(2)}% DR)`);
+    lines.push(
+      item.isSkillingGear
+        ? `Refined: +${refineLevel} (+${refineLevel * 2}% Skilling Modifiers)`
+        : `Refined: +${refineLevel} (+${(refineLevel * 2.5).toFixed(1)}% Off · +${refineLevel * 4}% Def/HP · +${(refineLevel * 0.12).toFixed(2)}% DR)`,
+    );
   }
   lines.push(
     `Value: ${formatNumber(item.value)}g each${qty && qty > 1 ? ` (${formatNumber(item.value * qty)}g stack)` : ''}`,

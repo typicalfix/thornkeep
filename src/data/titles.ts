@@ -163,10 +163,10 @@ export const HERO_TITLES: HeroTitleDef[] = [
     label: 'Ascended Paragon',
     category: 'skilling',
     color: '#b695ff',
-    requirement: 'Reach 2,200 Total Level',
+    requirement: 'Reach 2,300 Total Level',
     perkLabel: '+5% Global XP & +4% All Action Speed',
     modifiers: { globalXpPct: 5, intervalReductionPct: 4 },
-    check: (s) => totalLevelOf(s) >= 2200,
+    check: (s) => totalLevelOf(s) >= 2300,
   },
 
   // Rebirth & Dungeons (4)

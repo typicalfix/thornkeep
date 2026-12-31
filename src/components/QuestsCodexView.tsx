@@ -4,13 +4,61 @@ import { ALL_MONSTERS, WORLD_BOSSES } from '../data/combat';
 import { ALL_ITEMS, ITEMS, UNIQUE_DROP_ITEMS } from '../data/items';
 import { CHALLENGES, getChallengeProgress } from '../data/rebirthMechanics';
 import { ACHIEVEMENTS, getQuestProgress, isQuestAvailableForRebirth, QUESTS } from '../data/realmSystems';
+import { SKILLS } from '../data/skills';
 import { formatNumber } from '../data/xp';
 import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../engine/gameStore';
-import type { ItemDef } from '../types/game';
+import type { ItemDef, QuestDef, ViewId } from '../types/game';
 import { findEnemyDropSources, formatEnemyDropSourceLines } from '../engine/itemHelpers';
 import { Sprite } from './Sprite';
 import { Tooltip } from './Tooltip';
+
+export function resolveQuestDestination(q: QuestDef): { view: ViewId; label: string } {
+  if (q.kind === 'skill_level' && q.skillId) {
+    const skName = SKILLS[q.skillId]?.name ?? q.skillId;
+    return { view: q.skillId, label: `Go to ${skName}` };
+  }
+  switch (q.kind) {
+    case 'boss_kill':
+    case 'pinnacle_boss_kills':
+      return { view: 'bosses', label: 'Go to World Bosses' };
+    case 'dungeon_floor':
+      return { view: 'dungeons', label: 'Go to Dungeons' };
+    case 'kills':
+    case 'goblin_kills':
+      return { view: 'combat', label: 'Go to Combat' };
+    case 'pet_count':
+      return { view: 'pets', label: 'Go to Pets' };
+    case 'faction_rank':
+      return { view: 'factions', label: 'Go to Great Houses' };
+    case 'salvage_count':
+      return { view: 'salvaging', label: 'Go to Salvaging' };
+    case 'craft_count':
+      return { view: 'smithing', label: 'Go to Smithing' };
+    case 'unique_count':
+    case 'shiny_count':
+      return { view: 'collection', label: 'Go to Collection' };
+    case 'chest_count':
+      return { view: 'bank', label: 'Go to Bank' };
+    case 'farm_harvests':
+      return { view: 'cultivating', label: 'Go to Farming' };
+    case 'agility_trials':
+      return { view: 'agility', label: 'Go to Acrobatics' };
+    case 'bone_offerings':
+      return { view: 'prayer', label: 'Go to Blessings' };
+    case 'slot_empower_total':
+      return { view: 'forge', label: 'Go to Forge' };
+    case 'skilling_pieces_count':
+      return { view: 'shop', label: 'Go to Shop' };
+    case 'rebirth_count':
+      return { view: 'rebirth', label: 'Go to Rebirth' };
+    case 'gold_earned':
+      return { view: 'thieving', label: 'Go to Heisting' };
+    case 'total_level':
+    default:
+      return { view: 'home', label: 'Go to Overview' };
+  }
+}
 
 function uniqueStatsPreview(item: ItemDef): string {
   const parts: string[] = [];
@@ -214,30 +262,18 @@ export const QuestsCodexView: React.FC = () => {
                       </div>
                     </div>
                     <div style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
-                      {!claimed && unlocked && !ready && (
-                        <button
-                          type="button"
-                          className="btn btn-sm"
-                          onClick={() => {
-                            const txt = `${q.title} ${q.description}`.toLowerCase();
-                            if (txt.includes('boss')) setView('bosses');
-                            else if (txt.includes('dungeon') || txt.includes('floor')) setView('dungeons');
-                            else if (txt.includes('bounty') || txt.includes('kill') || txt.includes('combat')) setView('combat');
-                            else if (txt.includes('farm') || txt.includes('crop') || txt.includes('plant')) setView('cultivating');
-                            else if (txt.includes('mine') || txt.includes('ore')) setView('mining');
-                            else if (txt.includes('smelt') || txt.includes('smith') || txt.includes('bar')) setView('smithing');
-                            else if (txt.includes('fish')) setView('fishing');
-                            else if (txt.includes('cook')) setView('cooking');
-                            else if (txt.includes('log') || txt.includes('tree')) setView('woodcutting');
-                            else if (txt.includes('bank') || txt.includes('equip') || txt.includes('chest')) setView('bank');
-                            else if (txt.includes('forge') || txt.includes('refine')) setView('forge');
-                            else if (txt.includes('rebirth')) setView('rebirth');
-                            else setView('shop');
-                          }}
-                        >
-                          Go To →
-                        </button>
-                      )}
+                      {!claimed && unlocked && !ready && (() => {
+                        const dest = resolveQuestDestination(q);
+                        return (
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            onClick={() => setView(dest.view)}
+                          >
+                            {dest.label} →
+                          </button>
+                        );
+                      })()}
                       <button type="button" className={`btn btn-sm ${ready ? 'btn-emerald' : ''}`} disabled={!ready} onClick={() => claimQuest(q.id)}>
                         {claimed ? 'Claimed' : !unlocked ? `R${q.rebirthReq}+` : ready ? 'Claim!' : `${Math.round(Math.min(100, (prog / Math.max(1, q.target)) * 100))}%`}
                       </button>

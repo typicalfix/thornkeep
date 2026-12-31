@@ -8,6 +8,9 @@ export default defineConfig({
     outDir: 'dist',
     emptyOutDir: true,
     target: 'es2022',
+    // three.js (~550 kB) is a single third-party engine that cannot be split further and only loads
+    // with the lazy 3D arena; every first-party chunk stays under 500 kB.
+    chunkSizeWarningLimit: 600,
     rollupOptions: {
       output: {
         manualChunks(id) {
@@ -17,7 +20,23 @@ export default defineConfig({
             if (id.includes('react') || id.includes('zustand')) return 'react-vendor';
             return undefined;
           }
-          if (id.includes('/src/data/') || id.includes('\\src\\data\\')) {
+          const norm = id.split('\\').join('/');
+          // Split game data along its one-way (acyclic) import graph so no chunk exceeds 500 kB
+          // and chunks never import each other in a loop:
+          //   game-data -> game-data-combat -> game-data-items   (game-data-hero is standalone)
+          if (
+            /\/src\/data\/(items|luckyDropTable|itemSort|bankTabRules|xp)\.ts$/.test(norm) ||
+            norm.endsWith('/src/engine/progressionCurve.ts')
+          ) {
+            return 'game-data-items';
+          }
+          if (/\/src\/data\/(combat|supportSystems|collectionMilestones)\.ts$/.test(norm)) {
+            return 'game-data-combat';
+          }
+          if (/\/src\/data\/(modularPortrait|paintedHero)\.ts$/.test(norm)) {
+            return 'game-data-hero';
+          }
+          if (norm.includes('/src/data/')) {
             return 'game-data';
           }
           return undefined;

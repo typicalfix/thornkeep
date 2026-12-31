@@ -1,6 +1,6 @@
 # Thornkeep: Age of Embers
 
-> **Beta Status (`v2.10.1-beta`):** *Thornkeep: Age of Embers* is currently in active **Beta**. Gameplay systems, tier balance, and drop rates are actively being tuned based on feedback, and existing saves remain compatible across updates.
+> **Beta Status (`v2.11.0-beta`):** *Thornkeep: Age of Embers* is currently in active **Beta**. Gameplay systems, tier balance, and drop rates are actively being tuned based on feedback, and existing saves remain compatible across updates.
 
 **Thornkeep: Age of Embers** is a **100% offline** dark-fantasy native Windows & Linux desktop idle RPG **inspired by RuneScape**, built with **Electron 35**, **Three.js (WebGL2)**, **React 18**, **Vite 6**, **Zustand 5**, and **TypeScript**.
 
@@ -44,17 +44,17 @@ When you download and run **`Thornkeep-Age-of-Embers-Portable.exe`**, Windows De
 ### Why this download is safe
 - **100% open source:** Every single line of game code, Electron shell logic, and packaging configuration is publicly auditable right here in this repository.
 - **Fully offline:** The game has **zero telemetry, zero ads, zero analytics, and zero external network requests**. All save data stays locally on your machine in `%APPDATA%\thornkeep-age-of-embers\saves\`.
-- **Verify the file hash (v2.10.1-beta):** Run this in PowerShell to confirm your download matches the official release asset:
+- **Verify the file hash (v2.11.0-beta):** Run this in PowerShell to confirm your download matches the official release asset:
   ```powershell
   Get-FileHash .\Thornkeep-Age-of-Embers-Portable.exe -Algorithm SHA256
   ```
   Expected SHA-256 (Windows `.exe`):
   ```text
-  fb57ea4d025f8175d12e0b7b8f217e85e27660030c456d337c5f3d6fc1ba762d
+  6d51bb68c6fda97c2e8a9c9604a5d5d83772df93cdcb0e70dfb13d1b960c2dfa
   ```
   Expected SHA-256 (Linux `.AppImage`):
   ```text
-  9a6a0bdcd1267b02b6e7f192a903e135b3c0c5fa7b46c5ed58b5b73035d83e06
+  (updated automatically once the Linux build finishes)
   ```
 - **Or build it yourself:** You can inspect the code and run directly from source using `npm install && npm start`, or build your own executable with `npm run package:portable`.
 - **Patch Notes:** See [CHANGELOG.md](CHANGELOG.md) or browse every version on the [GitHub Releases](https://github.com/typicalfix/thornkeep/releases) page.
@@ -113,14 +113,14 @@ When you download and run **`Thornkeep-Age-of-Embers-Portable.exe`**, Windows De
 
 ## Detailed Game Overview
 
-### 22 Interlocking Skills
+### 23 Interlocking Skills
 
-Every skill shows its **live scaling passives** at the top of its screen, culminates in a **Lv 100 Master Perk**, and awards a matching **Master Mantle** cape (plus the **Thornkeep Sovereign Mantle** once all 22 skills reach Lv 100).
+Every skill shows its **live scaling passives** at the top of its screen, culminates in a **Lv 100 Master Perk**, and awards a matching **Master Mantle** cape (plus the **Thornkeep Sovereign Mantle** once all 23 skills reach Lv 100).
 
 - **Combat (8):** *Attack*, *Strength*, *Defense*, *Ranged*, *Magic* (streamlined spellcasting with crafted & boss-drop staves), *Health*, *Blessings* (combat vows fueled by bones & active use), and *Bounties* (monster contracts, Bounty Marks, and the Bounty Shop).
 - **Gathering (6):** *Logging*, *Mining*, *Fishing*, *Hunting* (with Hunting Trophies store), *Farming* (parallel background crops that grow during any other activity or offline, with 1-click *Plant All Empty*), and *Heisting* (pickpockets, market stalls, and vaults with stealth scaling from Acrobatics).
 - **Artisan (7):** *Bonfires* (Global XP Bonfires), *Smithing* (1-ore → 1-bar smelting across 11 single-ore metals: Copper, Iron, Silverite, Cobalt, Malachite, Emerald, Aetherite, Crimsonite, Obsidian, Voidstone, and Celestial), *Cooking*, *Bowcraft*, *Crafting* (Ranged armor, Magic robes, staves, and tiered jewelry), *Alchemy* (charged combat & skilling draughts), and *Salvaging* (Disassembly Queue, Auto-Disassemble Spare Gear, and Ember Workbench).
-- **Support (1):** *Acrobatics* (Shadow Trials parkour with `Safe` / `Balanced` / `Reckless` stances, Quick Dash, combo streaks, and 5 permanent realm-wide passive bonuses per level).
+- **Support (2):** *Acrobatics* (Shadow Trials parkour with `Safe` / `Balanced` / `Reckless` stances, Quick Dash, combo streaks, and 5 permanent realm-wide passive bonuses per level) and *Beastcraft* (tame wild beasts, craft Pet Treats, assemble Mystery Eggs from shards, run real-time Beast Expeditions, and unlock a Support Companion slot at Lv 75).
 
 ### Tactical Combat & Unified Auto-Heal
 
@@ -143,7 +143,7 @@ Every skill shows its **live scaling passives** at the top of its screen, culmin
 - **✦ Emberborn Monsters:** Rare glowing variants with higher HP/damage that drop `3×` Gold, `2.25×` XP, `2.5×` Drop Rate, `3×` Emberforged/Eternal gear odds, and `+2` bonus loot rolls.
 - **7 Zone-Cycling Endless Dungeons (F20+ Spire Affixes & Sovereign Seals):** Climb infinite scaled floors cycling **all monsters in each zone** (including R1+ *The Sundered Spire*), with floor-10 guardians, checkpoints, **Auto-Retry on KO**, **F20+ rotating Spire Affixes**, and bonus **👑 Sovereign Seals** on F30 / F50 / F100+ milestones.
 - **12 Two-Phase World Bosses, Boss Rush Gauntlet & 49 Pets (18 Egg-Exclusive with Egg Pity · Active 100% / Collection 30% Aura, 40% when Awakened):** Including 3 apex set bosses (*Kaelor*, *Veyla*, *Thalor*) and 3 **❖ Pinnacle** bosses (*Malakor* R2+, *Nyxara* R3+, *Aurelion* R4+) — tackle **Standard Rush (1–6)** or **Full Apex Rush (1–12)** back-to-back on a single food run for up to **58 Sovereign Seals**, PB timers & Wave 3/6/9/12 milestones! Every World Boss drops a dedicated companion pet, plus **Mystery Pet Eggs (3-Slot Incubator, 18 bespoke egg pets & Egg Pity)**, Zone 7's **Obsidian Crownling**, **Pet Awakening (Bond Lv 5+)**, **Tavern & Caravan Hub** (Daily/Weekly Bounties + Traveling Merchant), and **32 Hero Titles with Active Perks & Milestones (5 / 12 / 20 / 28)**!
-- **Altar of Rebirth (R1–R20 Ascension Ladder), Ember Echoes & Ascended Trials:** Ascend once all 22 skills hit Lv 100 and eligible quests are claimed. Unlock **20 named Rebirth milestones** with tiered mechanics: **R1** *Ember Herald's Seal* (auto-claim Random Events) & *Artisan's Toolbelt Sigil* (Auto-Equip Best Tool), **R2** Overforge `+25`, **R3** **Dual Active Companion Pets**, **R4** **World Event Attunement (`+25%`)**, **R5** *Emberforged Infusion* & Rebirth Headstart (`Lv 10 → 30`), **R10** Overforge `+30`, **R12** `4.5%` Eternal cap, **R15** 5th Echo Slot, and **R20** `2×` Shards — alongside **4 stackable Ascended Trials**, **80 Quests**, **32 permanent Challenges**, a **16-node Talent Tree**, Pets (**Bond Ranks Lv 1–10**), Factions (up to Rank 20), and permanent **∞ Eternal Gear** carry-over.
+- **Altar of Rebirth (R1–R20 Ascension Ladder), Ember Echoes & Ascended Trials:** Ascend once all 23 skills hit Lv 100 and eligible quests are claimed. Unlock **20 named Rebirth milestones** with tiered mechanics: **R1** *Ember Herald's Seal* (auto-claim Random Events) & *Artisan's Toolbelt Sigil* (Auto-Equip Best Tool), **R2** Overforge `+25`, **R3** **Dual Active Companion Pets**, **R4** **World Event Attunement (`+25%`)**, **R5** *Emberforged Infusion* & Rebirth Headstart (`Lv 10 → 30`), **R10** Overforge `+30`, **R12** `4.5%` Eternal cap, **R15** 5th Echo Slot, and **R20** `2×` Shards — alongside **4 stackable Ascended Trials**, **80 Quests**, **32 permanent Challenges**, a **16-node Talent Tree**, Pets (**Bond Ranks Lv 1–10**), Factions (up to Rank 20), and permanent **∞ Eternal Gear** carry-over.
 
 ### Inventory, Bank, Gear Salvaging, Upgrade Forge & Rare Gear Chase
 

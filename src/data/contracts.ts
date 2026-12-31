@@ -1,4 +1,5 @@
 import type { ContractDef, ContractState, GameState } from '../types/game';
+import { isBeastcraftUnlocked } from './beastcraft';
 
 const CONTRACT_TEMPLATES: Array<{
   kind: ContractDef['kind'];
@@ -17,12 +18,14 @@ const CONTRACT_TEMPLATES: Array<{
   { kind: 'harvest', title: (t) => `Harvest ${t} Plots`, baseTarget: 2, baseGold: 350 },
   { kind: 'chest', title: (t) => `Open ${t} Chest${t > 1 ? 's' : ''}`, baseTarget: 2, baseGold: 380 },
   { kind: 'steal', title: (t) => `Pull Off ${t} Heists`, baseTarget: 12, baseGold: 340, chest: true },
+  { kind: 'tame', title: (t) => `Tame ${t} Beasts`, baseTarget: 12, baseGold: 320 },
 ];
 
 let contractSeq = 1;
 
 export function rollContract(state: GameState, excludeKinds: ContractDef['kind'][] = []): ContractState {
-  const pool = CONTRACT_TEMPLATES.filter((t) => !excludeKinds.includes(t.kind));
+  const beastOk = isBeastcraftUnlocked(state);
+  const pool = CONTRACT_TEMPLATES.filter((t) => !excludeKinds.includes(t.kind) && (t.kind !== 'tame' || beastOk));
   const tpl = pool[Math.floor(Math.random() * pool.length)] ?? CONTRACT_TEMPLATES[0];
 
   const lvlScale = 1 + Math.max(0, state.metaTotalLevel - 20) / 140;

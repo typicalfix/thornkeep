@@ -25,12 +25,20 @@ import {
   ARTISAN_DOUBLING_CAP,
   ARTISAN_SKILL_IDS,
   BONFIRE_MAX_DURATION_MS,
+  computeFrenzyChargeGain,
   formatFrenzySummary,
   getDoublingCapForSkill,
   getEffectiveChestDropChance,
   GLOBAL_XP_PACE,
 } from './modifiers';
 import { canWearItem, scoreItemPower } from './itemHelpers';
+import {
+  BEAST_BAIT_BY_ACTION,
+  BEAST_EXPEDITIONS_BY_ID,
+  BEASTCRAFT_SUPPORT_PET_LEVEL,
+  createDefaultBeastExpeditions,
+  getExpeditionDurationMs,
+} from '../data/beastcraft';
 import { createDefaultIncubatorSlots, MYSTERY_EGGS_BY_ID } from '../data/petSystems';
 import type {
   ActionDef,
@@ -658,17 +666,41 @@ export function maybeRollShrineBlessing(
   });
 }
 
-export function grantPetBondXp(state: GameState, amount: number, ev?: TickEvents): void {
-  const targets = [state.activePetId];
-  if (state.rebirthCount >= 3 && state.secondaryPetId && state.secondaryPetId !== state.activePetId) {
-    targets.push(state.secondaryPetId);
+export function grantPetBondXp(
+  state: GameState,
+  amount: number,
+  ev?: TickEvents,
+  specificPetId?: string | null,
+  mods?: ComputedModifiers,
+): void {
+  const bcLv = state.skills.beastcraft?.level ?? 1;
+  // Prefer computed modifiers (Beastcraft level passive + Beastmaster gear/set Pet Bond XP); fall back to level-only scaling.
+  const bondMult = mods?.petBondXpMult ?? 1 + (bcLv >= 100 ? 100 : Math.max(0, bcLv - 1)) * 0.003;
+  const scaledAmt = Math.max(1, Math.round(amount * bondMult));
+  const supportAmt = Math.max(1, Math.round(scaledAmt * 0.5));
+  const targets = specificPetId
+    ? [specificPetId]
+    : [state.activePetId];
+  let supportTarget: string | null = null;
+  if (!specificPetId) {
+    if (state.rebirthCount >= 3 && state.secondaryPetId && state.secondaryPetId !== state.activePetId) {
+      targets.push(state.secondaryPetId);
+    }
+    if (
+      bcLv >= BEASTCRAFT_SUPPORT_PET_LEVEL &&
+      state.supportPetId &&
+      !targets.includes(state.supportPetId)
+    ) {
+      targets.push(state.supportPetId);
+      supportTarget = state.supportPetId;
+    }
   }
   if (amount <= 0) return;
   if (!state.petBondXp) state.petBondXp = {};
   for (const petId of targets) {
     if (!petId || !state.ownedPets.includes(petId)) continue;
     const prevRank = getPetBondInfo(state.petBondXp[petId] ?? 0).rank;
-    state.petBondXp[petId] = (state.petBondXp[petId] ?? 0) + Math.floor(amount);
+    state.petBondXp[petId] = (state.petBondXp[petId] ?? 0) + (petId === supportTarget ? supportAmt : scaledAmt);
     const nextInfo = getPetBondInfo(state.petBondXp[petId]);
     if (nextInfo.rank > prevRank && ev) {
       const petName = PETS.find((p) => p.id === petId)?.name ?? 'Companion';
@@ -1155,6 +1187,107 @@ export function rollMysteryEggDrop(
     return true;
   }
   return false;
+}
+
+export function claimBeastExpedition(
+  state: GameState,
+  slotIndex: number,
+  mods: ComputedModifiers,
+  ev: TickEvents,
+  rng: () => number,
+): boolean {
+  if (!Array.isArray(state.beastExpeditions) || state.beastExpeditions.length !== 3) {
+    state.beastExpeditions = createDefaultBeastExpeditions();
+  }
+  const slot = state.beastExpeditions[slotIndex];
+  if (!slot || !slot.missionId || !slot.ready) return false;
+  const mission = BEAST_EXPEDITIONS_BY_ID[slot.missionId];
+  if (!mission) return false;
+  const petMult = slot.petId && state.ownedPets.includes(slot.petId) ? 1.25 : 1.0;
+
+  const xp = Math.max(1, Math.floor(mission.beastcraftXp * mods.skillXpMult('beastcraft') * petMult));
+  addSkillXp(state, 'beastcraft', xp, ev);
+  const rawGold = mission.goldMin + rng() * (mission.goldMax - mission.goldMin);
+  const goldGain = Math.max(1, Math.floor(rawGold * mods.goldMult * petMult));
+  state.gold += goldGain;
+  state.totalGoldEarned += goldGain;
+  ev.goldGained += goldGain;
+
+  const trophGain = mission.trophiesMax > 0
+    ? Math.max(
+        0,
+        Math.floor((mission.trophiesMin + rng() * (mission.trophiesMax - mission.trophiesMin + 1)) * (mods.huntingTrophyMult ?? 1) * petMult),
+      )
+    : 0;
+  state.huntingTrophies += trophGain;
+
+  for (const r of mission.guaranteedRewards) {
+    const qty = Math.max(1, Math.round((r.min + rng() * (r.max - r.min)) * petMult));
+    addItemToBank(state, r.itemId, qty, ev);
+  }
+  for (const b of mission.bonusRewards) {
+    if (rng() < Math.min(0.95, b.chance * petMult)) {
+      const qty = Math.max(1, Math.round(b.min + rng() * (b.max - b.min)));
+      addItemToBank(state, b.itemId, qty, ev);
+    }
+  }
+  if (slot.petId && state.ownedPets.includes(slot.petId)) {
+    grantPetBondXp(state, mission.bondXpForPet, ev, slot.petId, mods);
+  }
+  state.totalExpeditionsCompleted = (state.totalExpeditionsCompleted ?? 0) + 1;
+  ev.notifications.push({
+    title: 'Expedition Returned!',
+    body: `${mission.name}: +${xp.toLocaleString()} BC XP, +${goldGain.toLocaleString()}g${trophGain > 0 ? ` & +${trophGain} Trophies` : ''}`,
+    tone: 'emerald',
+    spriteKey: 'skill_beastcraft',
+  });
+  ev.sounds.push('chest');
+
+  if (state.beastAutoDispatch && (state.qolUpgrades.qol_beast_auto_dispatch ?? 0) >= 1) {
+    slot.elapsedMs = 0;
+    slot.durationMs = getExpeditionDurationMs(state, mission.durationMs);
+    slot.ready = false;
+  } else {
+    slot.missionId = null;
+    slot.petId = null;
+    slot.elapsedMs = 0;
+    slot.durationMs = 0;
+    slot.ready = false;
+  }
+  return true;
+}
+
+export function tickBeastExpeditions(
+  state: GameState,
+  dtMs: number,
+  mods: ComputedModifiers,
+  ev: TickEvents,
+  rng: () => number,
+): void {
+  if (!Array.isArray(state.beastExpeditions) || state.beastExpeditions.length !== 3) return;
+  // Speed (Sanctuary + Turbo) is baked into durationMs at dispatch, so expeditions tick at exactly 100% real-time here.
+  for (let i = 0; i < state.beastExpeditions.length; i++) {
+    const slot = state.beastExpeditions[i];
+    if (!slot || !slot.missionId) continue;
+    if (!slot.ready) {
+      slot.elapsedMs = Math.min(slot.durationMs, slot.elapsedMs + dtMs);
+      if (slot.elapsedMs >= slot.durationMs) {
+        slot.ready = true;
+        if (state.beastAutoDispatch && (state.qolUpgrades.qol_beast_auto_dispatch ?? 0) >= 1) {
+          claimBeastExpedition(state, i, mods, ev, rng);
+        } else {
+          ev.notifications.push({
+            title: 'Expedition Ready!',
+            body: `${BEAST_EXPEDITIONS_BY_ID[slot.missionId]?.name ?? 'Beast Expedition'} has returned to Beastcraft.`,
+            tone: 'gold',
+            spriteKey: 'skill_beastcraft',
+          });
+        }
+      }
+    } else if (state.beastAutoDispatch && (state.qolUpgrades.qol_beast_auto_dispatch ?? 0) >= 1) {
+      claimBeastExpedition(state, i, mods, ev, rng);
+    }
+  }
 }
 
 export function tickIncubatorSlots(
@@ -1667,24 +1800,37 @@ function runSingleStandardAction(
   }
 
   if (action.bonusOutputs) {
+    const baitDef = skillId === 'beastcraft' && state.beastcraftUseBait ? BEAST_BAIT_BY_ACTION[actionId] : undefined;
+    const hasBait = Boolean(baitDef && getOwnedQty(state, baitDef.itemId) >= 1);
+    const baitConsumed = hasBait && baitDef ? consumeOwnedItem(state, baitDef.itemId, 1, ev) : false;
+    const baitBonusMult = baitConsumed ? 2.0 : 1.0;
+
     for (const bonus of action.bonusOutputs) {
       const bItem = ITEMS[bonus.itemId];
       const effChance = bItem?.kind === 'chest'
-        ? getEffectiveChestDropChance(bonus.chance, mods.dropRateMult)
-        : Math.min(0.95, bonus.chance * mods.dropRateMult);
+        ? getEffectiveChestDropChance(bonus.chance, mods.dropRateMult, { isSkilling: true })
+        : Math.min(0.95, bonus.chance * mods.dropRateMult * baitBonusMult);
       if (rng() < effChance) {
         addItemOrAutoOpenChest(state, bonus.itemId, bonus.qty, mods, rng, ev, skillDest);
         if (bItem) {
           ev.logEntries.push({
             category: 'drop',
             title: `Bonus Drop: ${bonus.qty}× ${bItem.name}`,
-            body: `From ${action.name}`,
+            body: `From ${action.name}${baitConsumed ? ' (Baited)' : ''}`,
             tone: bItem.kind === 'chest' ? 'violet' : 'emerald',
             spriteKey: bItem.spriteKey,
           });
         }
         if (state.activeTask) state.activeTask.itemsGainedSession += bonus.qty;
       }
+    }
+    if (skillId === 'beastcraft' && baitConsumed) {
+      // Flag bait boost on action completion via extra XP & Bond below
+      const extraXp = Math.floor(action.xp * 0.5 * mods.skillXpMult('beastcraft'));
+      addSkillXp(state, 'beastcraft', extraXp, ev);
+      if (state.activeTask) state.activeTask.xpGainedSession += extraXp;
+      // Base taming grants 2 Bond XP per action; bait adds a true +50% (+1)
+      grantPetBondXp(state, 1, ev, null, mods);
     }
   }
 
@@ -1742,7 +1888,7 @@ function runSingleStandardAction(
   if (isMasterwork) recordTavernProgress(state, 'masterwork', 1);
   addSkillXp(state, skillId, xpGain, ev);
   if (state.activeTask) state.activeTask.xpGainedSession += xpGain;
-  grantPetBondXp(state, 2, ev);
+  grantPetBondXp(state, 2, ev, null, mods);
 
   // Drain active Skilling Blessings & grant Blessings XP!
   if (state.prayerPoints > 0 && state.activePrayers.length > 0) {
@@ -1784,6 +1930,7 @@ function runSingleStandardAction(
   else if (skillId === 'woodcutting') { advanceContracts(state, 'chop', 1); recordTavernProgress(state, 'gather', 1); }
   else if (skillId === 'fishing') { advanceContracts(state, 'fish', 1); recordTavernProgress(state, 'gather', 1); }
   else if (skillId === 'cooking') advanceContracts(state, 'cook', 1);
+  else if (skillId === 'beastcraft') { advanceContracts(state, 'tame', 1); recordTavernProgress(state, 'gather', 1); }
   else if (skillId === 'smithing') {
     advanceContracts(state, action.category === 'Smelting' ? 'smelt' : 'craft', 1);
   } else if (skillId === 'thieving') {
@@ -1792,10 +1939,10 @@ function runSingleStandardAction(
     advanceContracts(state, 'craft', 1);
   }
 
-  // Golden Frenzy Surge Meter (accelerated by Kinetic Catalyst & Chrono Surge Echo; disabled in Ascetic Rush!)
+  // Golden Frenzy Surge Meter (time-anchored recharge >= 1.3× Frenzy duration; disabled in Ascetic Rush!)
   if (!mods.disableFrenzy && state.frenzyRemainingMs <= 0) {
-    const echoMult = mods.activeEchoes?.has('echo_chrono_surge') ? 1.35 : 1;
-    const chargeGain = Math.round(3.5 * (isMasterwork ? 2.5 : 1) * (1 + (state.qolUpgrades.qol_frenzy_charge ?? 0) * 0.2) * echoMult * 10) / 10;
+    const effFrenzyIntMs = Math.max(ACTION_MIN_INTERVAL_MS, Math.floor(action.baseIntervalMs * mods.intervalMult(skillId)));
+    const chargeGain = computeFrenzyChargeGain(effFrenzyIntMs, state, mods, isMasterwork);
     state.surgeCharge = Math.min(100, Math.round(((state.surgeCharge ?? 0) + chargeGain) * 10) / 10);
     if (state.surgeCharge >= 100) {
       state.surgeCharge = 0;
@@ -2038,7 +2185,7 @@ function tickSkillTaskBody(
       state.skillActionCounts.salvaging = (state.skillActionCounts.salvaging ?? 0) + 1;
       grantSwornFactionRep(state, 2);
       advanceContracts(state, 'craft', 1);
-      grantPetBondXp(state, 2, ev);
+      grantPetBondXp(state, 2, ev, null, mods);
       // Drain active Skilling Blessings & grant Blessings XP!
       if (state.prayerPoints > 0 && state.activePrayers.length > 0) {
         let skDrain = 0;
@@ -2052,10 +2199,9 @@ function tickSkillTaskBody(
           addSkillXp(state, 'prayer', Math.max(1, Math.floor(actual * 4.5 * mods.skillXpMult('prayer'))), ev);
         }
       }
-      // Golden Frenzy charge
+      // Golden Frenzy charge (time-anchored)
       if (!mods.disableFrenzy && state.frenzyRemainingMs <= 0) {
-        const echoMult = mods.activeEchoes?.has('echo_chrono_surge') ? 1.35 : 1;
-        const chargeGain = Math.round(3.5 * (1 + (state.qolUpgrades.qol_frenzy_charge ?? 0) * 0.2) * echoMult * 10) / 10;
+        const chargeGain = computeFrenzyChargeGain(interval, state, mods, false);
         state.surgeCharge = Math.min(100, Math.round(((state.surgeCharge ?? 0) + chargeGain) * 10) / 10);
         if (state.surgeCharge >= 100) {
           state.surgeCharge = 0;
@@ -2230,7 +2376,7 @@ export function resolveAgilityTrialRun(
       state.autoBankSkillingEnabled && (state.qolUpgrades.qol_auto_bank_skill ?? 0) >= 1
         ? 'bank'
         : 'inventory';
-    if (rng() < getEffectiveChestDropChance(trial.chestChance, mods.dropRateMult, { extraMult: stCfg.lootMult })) {
+    if (rng() < getEffectiveChestDropChance(trial.chestChance, mods.dropRateMult, { extraMult: stCfg.lootMult, isSkilling: true })) {
       addItemOrAutoOpenChest(state, trial.chestId, 1, mods, rng, ev, agilDest);
     }
     if (state.agilityStance === 'reckless' && rng() < 0.05) {
@@ -2239,8 +2385,8 @@ export function resolveAgilityTrialRun(
     }
     maybeRollShrineBlessing(state, state.agilityStance === 'reckless' ? 0.014 : 0.006, rng, ev);
     if (!mods.disableFrenzy && state.frenzyRemainingMs <= 0) {
-      const echoMult = mods.activeEchoes?.has('echo_chrono_surge') ? 1.35 : 1;
-      const chargeGain = Math.round(2.8 * (1 + (state.qolUpgrades.qol_frenzy_charge ?? 0) * 0.2) * echoMult * 10) / 10;
+      const trialIntervalMs = Math.max(ACTION_MIN_INTERVAL_MS, Math.floor(trial.baseIntervalMs * mods.intervalMult('agility')));
+      const chargeGain = computeFrenzyChargeGain(trialIntervalMs, state, mods, false);
       state.surgeCharge = Math.min(100, Math.round(((state.surgeCharge ?? 0) + chargeGain) * 10) / 10);
       if (state.surgeCharge >= 100) {
         state.surgeCharge = 0;
@@ -2254,7 +2400,7 @@ export function resolveAgilityTrialRun(
         });
       }
     }
-    grantPetBondXp(state, 2, ev);
+    grantPetBondXp(state, 2, ev, null, mods);
     if (state.prayerPoints > 0 && state.activePrayers.length > 0) {
       let skDrain = 0;
       for (const pid of state.activePrayers.slice(0, getMaxActivePrayers(state))) {

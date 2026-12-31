@@ -340,4 +340,19 @@ export const SKILL_WIKI_GUIDES: Record<SkillId, SkillWikiGuide> = {
     recommendedHouseId: 'nyx',
     recommendedPotionIds: ['pot_swift_1', 'pot_xp_1'],
   },
+  beastcraft: {
+    howToTrain: [
+      'Unlocks at Hunting Lv 20 or Total Lv 150. Tame wild creatures in the Taming Grounds (zero mandatory inputs!).',
+      'Toggle Optional Bait to spend surplus Fish, Pelts, Bones, or Crops for +50% Beastcraft XP, +50% Pet Bond XP, and 2× Egg Shard & Treat drop rates.',
+      'Send up to 3 real-time Beast Expeditions (100% real-time online & offline) for Egg Shards, Pet Treats, Refine Stones, and Bond XP.',
+    ],
+    synergies: 'Unlocks the Support Companion slot at Lv 75 (70% passive power, 80% Awakened — distinct from Primary & R3 Secondary pets) and feeds every Mystery Egg loop via 10-shard egg assembly.',
+    tips: [
+      'Craft & feed Pet Treats in Treats & Egg Shards (or right on a pet card in Pets) to accelerate Pet Bond ranks.',
+      'Lv 100 grants +25% Active Pet Power, +15% Collection Aura across all inactive pets, and the Beastcraft Mantle.',
+    ],
+    recommendedShopIds: ['qol_beast_sanctuary', 'qol_beast_auto_dispatch', 'qol_incubator_slot'],
+    recommendedHouseId: 'thorne',
+    recommendedPotionIds: ['pot_xp_1', 'pot_gather_1'],
+  },
 };

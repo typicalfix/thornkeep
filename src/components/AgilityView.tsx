@@ -363,7 +363,7 @@ export const AgilityView: React.FC = () => {
                     {Math.round(trBreakdown.final * 100)}% Success
                   </span>
                 </Tooltip>
-                <span>{(getEffectiveChestDropChance(tr.chestChance, mods.dropRateMult, { extraMult: stCfg.lootMult }) * 100).toFixed(1)}% chest</span>
+                <span>{(getEffectiveChestDropChance(tr.chestChance, mods.dropRateMult, { extraMult: stCfg.lootMult, isSkilling: true }) * 100).toFixed(1)}% chest</span>
               </div>
               <button
                 type="button"

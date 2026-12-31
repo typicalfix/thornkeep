@@ -1,5 +1,6 @@
 import { ITEMS } from '../data/items';
 import { createInitialContracts } from '../data/contracts';
+import { createDefaultBeastExpeditions } from '../data/beastcraft';
 import { createDefaultIncubatorSlots } from '../data/petSystems';
 import { getUnlockedBadges, HERO_BADGES_BY_ID } from '../data/badges';
 import { sanitizeExclusiveIds } from '../data/exclusiveCodes';
@@ -299,11 +300,16 @@ export function createInitialState(slot = 1, characterName = 'Wanderer', gameMod
     totalDungeonFloorsCleared: 0,
     ownedPets: [],
     activePetId: null,
+    supportPetId: null,
     petBondXp: {},
     awakenedPets: [],
     incubatorSlots: createDefaultIncubatorSlots(),
     eggDupeStreak: {},
     totalEggsHatched: 0,
+    beastcraftUseBait: true,
+    beastExpeditions: createDefaultBeastExpeditions(),
+    beastAutoDispatch: false,
+    totalExpeditionsCompleted: 0,
     petTrinketId: null,
     qolUpgrades: {},
     huntingUpgrades: {},
@@ -482,6 +488,35 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
     autoEquipBestToolUnlocked: parsed.autoEquipBestToolUnlocked ?? false,
     autoEquipBestToolEnabled: parsed.autoEquipBestToolEnabled ?? true,
     secondaryPetId: parsed.secondaryPetId ?? null,
+    supportPetId:
+      typeof parsed.supportPetId === 'string' &&
+      Array.isArray(parsed.ownedPets) &&
+      parsed.ownedPets.includes(parsed.supportPetId) &&
+      parsed.supportPetId !== parsed.activePetId &&
+      parsed.supportPetId !== parsed.secondaryPetId
+        ? parsed.supportPetId
+        : null,
+    beastcraftUseBait: parsed.beastcraftUseBait !== false,
+    beastAutoDispatch: Boolean(parsed.beastAutoDispatch),
+    totalExpeditionsCompleted: Math.max(0, Number(parsed.totalExpeditionsCompleted) || 0),
+    beastExpeditions: (() => {
+      const def = createDefaultBeastExpeditions();
+      if (!Array.isArray(parsed.beastExpeditions)) return def;
+      return def.map((d, idx) => {
+        const raw = parsed.beastExpeditions?.[idx];
+        if (!raw || !raw.missionId) return d;
+        const dur = Math.max(60_000, Number(raw.durationMs) || 900_000);
+        const el = Math.max(0, Math.min(dur, Number(raw.elapsedMs) || 0));
+        return {
+          slotIndex: idx,
+          missionId: raw.missionId,
+          petId: typeof raw.petId === 'string' && Array.isArray(parsed.ownedPets) && parsed.ownedPets.includes(raw.petId) ? raw.petId : null,
+          elapsedMs: el,
+          durationMs: dur,
+          ready: Boolean(raw.ready) || el >= dur,
+        };
+      });
+    })(),
     attunedWorldEventId: parsed.attunedWorldEventId ?? null,
     petBondXp: { ...(parsed.petBondXp ?? {}) },
     adventureLog: Array.isArray(parsed.adventureLog) ? parsed.adventureLog.slice(-400) : [],

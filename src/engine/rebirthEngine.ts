@@ -1,4 +1,5 @@
 import { isRebirthKeptItemId, ITEMS } from '../data/items';
+import { createDefaultBeastExpeditions } from '../data/beastcraft';
 import { getRebirthHeadstartLevel, REBIRTH_TRIALS_BY_ID } from '../data/rebirthMechanics';
 import { isQuestAvailableForRebirth, QUESTS } from '../data/realmSystems';
 import { ALL_SKILL_IDS } from '../data/skills';
@@ -168,6 +169,7 @@ export function executeRebirth(state: GameState): {
   state.agilityCourse = [null, null, null, null, null, null];
   state.agilityCombo = 0;
   state.agilityDashCooldownMs = 0;
+  state.beastExpeditions = createDefaultBeastExpeditions();
   state.miningOreHp = {};
   state.miningOreRespawnMs = {};
   state.cultivatingPlots = state.cultivatingPlots.map((p) => ({

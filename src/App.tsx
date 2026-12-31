@@ -21,6 +21,7 @@ const SkillView = lazy(() => import('./components/SkillView').then((m) => ({ def
 // Lazy-load heavy views so initial launch mounts fast and main chunk stays lean
 const AdventureLogView = lazy(() => import('./components/AdventureLogView').then((m) => ({ default: m.AdventureLogView })));
 const AgilityView = lazy(() => import('./components/AgilityView').then((m) => ({ default: m.AgilityView })));
+const BeastcraftView = lazy(() => import('./components/BeastcraftView').then((m) => ({ default: m.BeastcraftView })));
 const BankView = lazy(() => import('./components/BankView').then((m) => ({ default: m.BankView })));
 const BlessingsView = lazy(() => import('./components/BlessingsView').then((m) => ({ default: m.BlessingsView })));
 const CollectionLogView = lazy(() => import('./components/CollectionLogView').then((m) => ({ default: m.CollectionLogView })));
@@ -319,6 +320,7 @@ export const App: React.FC = () => {
       case 'rebirth': return <RebirthView />;
       case 'cultivating': return <CultivatingView />;
       case 'agility': return <AgilityView />;
+      case 'beastcraft': return <BeastcraftView />;
       case 'prayer': return <BlessingsView />;
       case 'salvaging': return <SalvagingView />;
       case 'attack':

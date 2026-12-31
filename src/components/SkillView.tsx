@@ -22,8 +22,9 @@ import {
   getCachedUiModifiers,
   getDoublingCapForSkill,
   getEffectiveChestDropChance,
+  getFrenzyTargetRechargeMs,
   MASTERWORK_CAP,
-  NON_BOSS_CHEST_CAP,
+  SKILLING_CHEST_CAP,
 } from '../engine/modifiers';
 import {
   calculateSkillingSafety,
@@ -75,6 +76,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
     })),
   );
   const [category, setCategory] = useState<string>('All');
+  const [sortMode, setSortMode] = useState<'level' | 'xp_hr' | 'xp_action' | 'fastest'>('level');
   const [craftableOnly, setCraftableOnly] = useState(false);
   const [upgradesOnly, setUpgradesOnly] = useState(false);
   const [hideLocked, setHideLocked] = useState(false);
@@ -126,8 +128,35 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
     [state, skillId],
   );
 
+  const statsByActionId = useMemo(() => {
+    const map: Record<string, ReturnType<typeof getEffectiveActionStats>> = {};
+    for (const act of actions) {
+      map[act.id] = getEffectiveActionStats(state, act, mods);
+    }
+    return map;
+  }, [actions, state, mods]);
+
+  const bestXpHrActionId = useMemo(() => {
+    const unlockedActs = actions.filter((a) => s.level >= a.levelReq);
+    if (unlockedActs.length === 0) return null;
+    const craftableUnlocked = hasInputs
+      ? unlockedActs.filter((a) => !a.inputs?.length || a.inputs.every((inp) => getOwnedQty(state, inp.itemId) >= inp.qty))
+      : unlockedActs;
+    const pool = craftableUnlocked.length > 0 ? craftableUnlocked : unlockedActs;
+    let bestId = pool[0].id;
+    let bestRate = statsByActionId[bestId]?.xpPerHour ?? 0;
+    for (let i = 1; i < pool.length; i++) {
+      const r = statsByActionId[pool[i].id]?.xpPerHour ?? 0;
+      if (r > bestRate) {
+        bestRate = r;
+        bestId = pool[i].id;
+      }
+    }
+    return bestRate > 0 ? bestId : null;
+  }, [actions, s.level, hasInputs, state.bank, state.inventory, statsByActionId]);
+
   const visibleActions = useMemo(() => {
-    return actions.filter((act) => {
+    const filtered = actions.filter((act) => {
       if (activeCat !== 'All' && act.category !== activeCat) return false;
       if (hideLocked && s.level < act.levelReq) return false;
       if (upgradesOnly && isCraftGearSkill && !craftUpgradeSummary.evalByActionId[act.id]?.isUpgrade) {
@@ -139,7 +168,18 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
       }
       return true;
     });
-  }, [actions, activeCat, hideLocked, craftableOnly, upgradesOnly, isCraftGearSkill, craftUpgradeSummary, s.level, state.bank, state.inventory]);
+    if (sortMode === 'level') return filtered;
+    return [...filtered].sort((a, b) => {
+      const sa = statsByActionId[a.id];
+      const sb = statsByActionId[b.id];
+      if (sortMode === 'xp_hr') return (sb?.xpPerHour ?? 0) - (sa?.xpPerHour ?? 0);
+      if (sortMode === 'xp_action') return (sb?.xpPerAction ?? 0) - (sa?.xpPerAction ?? 0);
+      return (sa?.intervalMs ?? 999999) - (sb?.intervalMs ?? 999999);
+    });
+  }, [actions, activeCat, hideLocked, craftableOnly, upgradesOnly, isCraftGearSkill, craftUpgradeSummary, s.level, state.bank, state.inventory, sortMode, statsByActionId]);
+
+  const frenzyTargetRechargeMs = getFrenzyTargetRechargeMs(state, mods);
+  const frenzyEtaSec = Math.max(1, Math.ceil(((100 - (state.surgeCharge ?? 0)) / 100) * (frenzyTargetRechargeMs / 1000)));
 
   return (
     <div>
@@ -211,7 +251,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
                   lines={[
                     `${mwPct}% chance on each Artisan action (cap ${mwCapPct}%).`,
                     'Gear crafts: pre-refined +1–+3 Forge rank & boosted Emberforged odds.',
-                    'All crafts: +50% XP, 2.5× Golden Frenzy charge, & +1 bonus Alchemy bottle.',
+                    'All crafts: +50% XP, 1.25× Golden Frenzy charge, & +1 bonus Alchemy bottle.',
                     'Every craft strictly consumes 100% of its ingredients.',
                   ]}
                   accent="#c4a4fa"
@@ -483,12 +523,17 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
       {/* Golden Frenzy Surge Bar */}
       <Tooltip
         title="⚡ Golden Frenzy"
-        subtitle={state.frenzyRemainingMs > 0 ? `Active — ${formatDuration(state.frenzyRemainingMs)} left` : `Charges from skilling & combat (${Math.round(mods.frenzyDurationMs / 1000)}s duration)`}
+        subtitle={
+          state.frenzyRemainingMs > 0
+            ? `Active — ${formatDuration(state.frenzyRemainingMs)} left`
+            : `~${frenzyEtaSec}s to full Frenzy (full charge ~${Math.round(frenzyTargetRechargeMs / 1000)}s vs ${Math.round(mods.frenzyDurationMs / 1000)}s burst)`
+        }
         accent="#f6d37f"
         lines={[
           formatFrenzySummary(),
           'Double Yield: chance to gain 2× skilling outputs.',
           'Above 100% Double Yield rolls Triple Loot (3× output)!',
+          'Recharge is time-anchored to stay longer than Frenzy duration (floor 1.3×).',
         ]}
       >
       <div
@@ -560,7 +605,33 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
           })}
         </div>
 
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+          <button
+            type="button"
+            className={`btn btn-sm ${sortMode === 'xp_hr' ? 'btn-gold' : ''}`}
+            onClick={() => setSortMode((m) => (m === 'xp_hr' ? 'level' : 'xp_hr'))}
+            title="Sort actions by highest XP per hour"
+          >
+            ⚡ Best XP/hr {sortMode === 'xp_hr' ? '✓' : ''}
+          </button>
+          <select
+            aria-label="Sort actions"
+            value={sortMode}
+            onChange={(e) => setSortMode(e.target.value as 'level' | 'xp_hr' | 'xp_action' | 'fastest')}
+            style={{
+              background: 'var(--bg-card)',
+              color: 'var(--text-main)',
+              border: '1px solid var(--border-subtle)',
+              borderRadius: 6,
+              padding: '4px 8px',
+              fontSize: 12.5,
+            }}
+          >
+            <option value="level">Sort: Level</option>
+            <option value="xp_hr">Sort: Highest XP/hr</option>
+            <option value="xp_action">Sort: Highest XP / Action</option>
+            <option value="fastest">Sort: Fastest Action</option>
+          </select>
           {isCraftGearSkill && (
             <button
               type="button"
@@ -698,7 +769,8 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
             const unlocked = s.level >= act.levelReq;
             const isActive = state.activeTask?.skillId === skillId && state.activeTask.actionId === act.id;
             const isSecondary = state.activeTask?.skillId === 'woodcutting' && state.activeTask.secondaryActionId === act.id;
-            const eff = getEffectiveActionStats(state, act, mods);
+            const eff = statsByActionId[act.id] ?? getEffectiveActionStats(state, act, mods);
+            const isBestXpHr = act.id === bestXpHrActionId;
             const intervalMs = eff.intervalMs;
             const xpPerAction = eff.xpPerAction;
             const xpPerHour = eff.xpPerHour;
@@ -741,8 +813,15 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
                       <span style={{ fontWeight: 700, fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {act.name}
                       </span>
-                      <span className="tabular" style={{ fontSize: 13, color: unlocked ? 'var(--gold)' : 'var(--crimson)', flexShrink: 0 }}>
-                        Lv {act.levelReq}
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
+                        {isBestXpHr && (
+                          <span className="badge badge-gold" style={{ fontSize: 10, padding: '1px 5px', fontWeight: 800 }}>
+                            ⚡ BEST XP/HR
+                          </span>
+                        )}
+                        <span className="tabular" style={{ fontSize: 13, color: unlocked ? 'var(--gold)' : 'var(--crimson)' }}>
+                          Lv {act.levelReq}
+                        </span>
                       </span>
                     </div>
                     <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>{displayDescription}</div>
@@ -854,7 +933,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
                   <Tooltip
                     title={eff.isGearCraft ? 'Masterwork Gear Craft' : 'Artisan Craftsmanship'}
                     lines={[
-                      `Masterwork: ${mwPct}% (cap ${mwCapPct}%) → +50% XP, 2.5× Frenzy charge${eff.isGearCraft ? ', +1–+3 Forge rank & boosted Emberforged odds' : ', +1 bonus bottle / +35% Bonfire time'}.`,
+                      `Masterwork: ${mwPct}% (cap ${mwCapPct}%) → +50% XP, 1.25× Frenzy charge${eff.isGearCraft ? ', +1–+3 Forge rank & boosted Emberforged odds' : ', +1 bonus bottle / +35% Bonfire time'}.`,
                       eff.isGearCraft
                         ? 'Consumes 100% of ingredients · Gear crafts never double.'
                         : act.outputs.length > 0
@@ -879,14 +958,14 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
                 {/* Live Damped Chest Drop Rate Badge (Fishing / Heisting) */}
                 {act.bonusOutputs?.filter((b) => ITEMS[b.itemId]?.kind === 'chest').map((b) => {
                   const chestItem = ITEMS[b.itemId];
-                  const effPct = getEffectiveChestDropChance(b.chance, mods.dropRateMult) * 100;
+                  const effPct = getEffectiveChestDropChance(b.chance, mods.dropRateMult, { isSkilling: true }) * 100;
                   return (
                     <Tooltip
                       key={b.itemId}
                       title={`Chest Drop: ${chestItem?.name ?? b.itemId}`}
                       lines={[
                         `Base chance: ${(b.chance * 100).toFixed(2)}%`,
-                        `Live damped chance: ${effPct.toFixed(2)}% (${Math.round(CHEST_DROP_RATE_DAMPENING * 100)}% Drop Rate scaling · ${Math.round(NON_BOSS_CHEST_CAP * 100)}% cap)`,
+                        `Live damped chance: ${effPct.toFixed(2)}% (${Math.round(CHEST_DROP_RATE_DAMPENING * 100)}% Drop Rate scaling · ${Math.round(SKILLING_CHEST_CAP * 100)}% skilling cap)`,
                       ]}
                       accent="#c4a4fa"
                     >

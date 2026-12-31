@@ -551,6 +551,18 @@ export const ARMOR_SETS: Record<ArmorSetId, ArmorSetDef> = {
     fourPieceLabel: '+10% Trap Dodge, +13% Trophies & -6% Interval',
     fourPieceMods: { agilityDodgePct: 10, huntingTrophyPct: 13, skillIntervalReductionPct: { hunting: 6, agility: 6 } },
   },
+  sk_beastmaster: {
+    id: 'sk_beastmaster',
+    name: 'Beastmaster',
+    description: 'Wildwood pelt-and-brass regalia attuned to companions and mystery eggs.',
+    pieces: ['sk_beast_helm', 'sk_beast_body', 'sk_beast_legs', 'sk_beast_offhand', 'sk_beast_weapon'],
+    twoPieceLabel: '+8% Pet Chance & +10% Egg Hatch Speed',
+    twoPieceMods: { petChancePct: 8, eggHatchSpeedPct: 10 },
+    threePieceLabel: '+10% Beastcraft XP & +10% Pet Bond XP',
+    threePieceMods: { skillXpPct: { beastcraft: 10 }, petBondXpPct: 10 },
+    fourPieceLabel: '-10% Beastcraft Interval, +12% Pet Chance & +15% Egg Hatch Speed',
+    fourPieceMods: { skillIntervalReductionPct: { beastcraft: 10 }, petChancePct: 12, eggHatchSpeedPct: 15 },
+  },
 };
 
 export const SKILLING_SET_BY_SKILL: Partial<Record<NonCombatSkillId, ArmorSetId>> = {
@@ -567,6 +579,7 @@ export const SKILLING_SET_BY_SKILL: Partial<Record<NonCombatSkillId, ArmorSetId>
   fletching: 'sk_artisan',
   hunting: 'sk_strider',
   agility: 'sk_strider',
+  beastcraft: 'sk_beastmaster',
 };
 
 const T_FILTERS = {
@@ -657,13 +670,13 @@ const ITEM_LIST: ItemDef[] = [
   { id: 'fish_raw_manta', name: 'Raw Starlight Manta', kind: 'resource', rarity: 'epic', value: 165, description: 'Glows faintly with lunar luminescence.', spriteKey: 'item_raw_fish', spriteFilter: T_FILTERS.void },
   { id: 'fish_raw_leviathan', name: 'Raw Void Leviathan', kind: 'resource', rarity: 'legendary', value: 310, description: 'Mythic beast dragged from sunken rifts.', spriteKey: 'item_raw_fish', spriteFilter: 'hue-rotate(250deg) saturate(1.8) brightness(1.15)' },
 
-  { id: 'food_minnow', name: 'Seared Minnow', kind: 'food', rarity: 'common', value: 12, healAmount: 35, description: 'Restores 35 HP.', spriteKey: 'item_cooked_food' },
-  { id: 'food_trout', name: 'Herb-Crusted Trout', kind: 'food', rarity: 'common', value: 26, healAmount: 75, description: 'Restores 75 HP.', spriteKey: 'item_cooked_food', spriteFilter: 'hue-rotate(25deg)' },
-  { id: 'food_salmon', name: 'Spiced Salmon', kind: 'food', rarity: 'uncommon', value: 52, healAmount: 130, description: 'Restores 130 HP.', spriteKey: 'item_cooked_food', spriteFilter: 'hue-rotate(-15deg) saturate(1.2)' },
-  { id: 'food_crab', name: 'Gilded Crab Feast', kind: 'food', rarity: 'uncommon', value: 105, healAmount: 210, description: 'Restores 210 HP.', spriteKey: 'item_cooked_food', spriteFilter: T_FILTERS.gold },
-  { id: 'food_ironfin', name: 'Ironfin Roast', kind: 'food', rarity: 'rare', value: 190, healAmount: 320, description: 'Restores 320 HP.', spriteKey: 'item_cooked_food', spriteFilter: T_FILTERS.mithril },
-  { id: 'food_manta', name: 'Starlight Banquet', kind: 'food', rarity: 'epic', value: 340, healAmount: 480, description: 'Restores 480 HP.', spriteKey: 'item_cooked_food', spriteFilter: T_FILTERS.emerald },
-  { id: 'food_leviathan', name: 'Leviathan Ambrosia', kind: 'food', rarity: 'legendary', value: 650, healAmount: 720, description: 'Restores 720 HP.', spriteKey: 'item_cooked_food', spriteFilter: T_FILTERS.void },
+  { id: 'food_minnow', name: 'Seared Minnow', kind: 'food', rarity: 'common', value: 12, healAmount: 35, description: 'Restores 35 HP.', spriteKey: 'item_food_minnow' },
+  { id: 'food_trout', name: 'Herb-Crusted Trout', kind: 'food', rarity: 'common', value: 26, healAmount: 75, description: 'Restores 75 HP.', spriteKey: 'item_food_trout' },
+  { id: 'food_salmon', name: 'Spiced Salmon', kind: 'food', rarity: 'uncommon', value: 52, healAmount: 130, description: 'Restores 130 HP.', spriteKey: 'item_food_salmon' },
+  { id: 'food_crab', name: 'Gilded Crab Feast', kind: 'food', rarity: 'uncommon', value: 105, healAmount: 210, description: 'Restores 210 HP.', spriteKey: 'item_food_crab' },
+  { id: 'food_ironfin', name: 'Ironfin Roast', kind: 'food', rarity: 'rare', value: 190, healAmount: 320, description: 'Restores 320 HP.', spriteKey: 'item_food_ironfin' },
+  { id: 'food_manta', name: 'Starlight Banquet', kind: 'food', rarity: 'epic', value: 340, healAmount: 480, description: 'Restores 480 HP.', spriteKey: 'item_food_manta' },
+  { id: 'food_leviathan', name: 'Leviathan Ambrosia', kind: 'food', rarity: 'legendary', value: 650, healAmount: 720, description: 'Restores 720 HP.', spriteKey: 'item_food_leviathan' },
 
   // ============ HERBS, CROPS & SEEDS ============
   { id: 'herb_moonleaf', name: 'Moonleaf', kind: 'resource', rarity: 'common', value: 14, description: 'Silver-edged alchemy herb.', spriteKey: 'item_herb' },
@@ -745,6 +758,7 @@ const ITEM_LIST: ItemDef[] = [
       { itemId: 'sk_cook_body', min: 1, max: 1, weight: 1.5 },
       { itemId: 'sk_cook_legs', min: 1, max: 1, weight: 1.8 },
       { itemId: 'sk_cook_offhand', min: 1, max: 1, weight: 1.2 },
+      { itemId: 'sk_beast_helm', min: 1, max: 1, weight: 1.8 },
       { itemId: 'steel_helm', min: 1, max: 1, weight: 4 },
       { itemId: 'tool_pick_iron', min: 1, max: 1, weight: 4 },
       { itemId: 'tool_axe_iron', min: 1, max: 1, weight: 4 },
@@ -793,6 +807,8 @@ const ITEM_LIST: ItemDef[] = [
       { itemId: 'sk_wood_body', min: 1, max: 1, weight: 1.5 },
       { itemId: 'sk_wood_legs', min: 1, max: 1, weight: 1.8 },
       { itemId: 'sk_wood_offhand', min: 1, max: 1, weight: 1.2 },
+      { itemId: 'sk_beast_body', min: 1, max: 1, weight: 1.5 },
+      { itemId: 'sk_beast_legs', min: 1, max: 1, weight: 1.6 },
       { itemId: 'emerald_helm', min: 1, max: 1, weight: 4 },
       { itemId: 'emerald_ring', min: 1, max: 1, weight: 4 },
       { itemId: 'tool_pick_steel', min: 1, max: 1, weight: 3 },
@@ -842,6 +858,7 @@ const ITEM_LIST: ItemDef[] = [
       { itemId: 'sk_hunt_body', min: 1, max: 1, weight: 1.5 },
       { itemId: 'sk_hunt_legs', min: 1, max: 1, weight: 1.8 },
       { itemId: 'sk_hunt_offhand', min: 1, max: 1, weight: 1.2 },
+      { itemId: 'sk_beast_offhand', min: 1, max: 1, weight: 1.2 },
       { itemId: 'tool_pick_runite', min: 1, max: 1, weight: 3 },
       { itemId: 'tool_axe_runite', min: 1, max: 1, weight: 3 },
       { itemId: 'tool_rod_runite', min: 1, max: 1, weight: 3 },
@@ -1289,6 +1306,31 @@ const ITEM_LIST: ItemDef[] = [
   { id: 'sk_hunt_legs', name: 'Trailstrider Striders', kind: 'armor', rarity: 'uncommon', value: 580, slot: 'legs', setId: 'sk_strider', isSkillingGear: true, levelReq: 22, skillReq: 'agility', description: 'Skilling gear: +6% Trap Dodge, +8% Trophies & -5% Interval.', spriteKey: 'item_legs', spriteFilter: T_FILTERS.emerald, modifiers: { agilityDodgePct: 6, huntingTrophyPct: 8, skillIntervalReductionPct: { hunting: 5, agility: 5 } } },
   { id: 'sk_hunt_offhand', name: "Tracker's Lantern", kind: 'armor', rarity: 'rare', value: 840, slot: 'offhand', setId: 'sk_strider', isSkillingGear: true, levelReq: 30, skillReq: 'hunting', description: 'Skilling offhand: +12% Hunting Trophies & +6% Pet Chance.', spriteKey: 'item_gem', spriteFilter: T_FILTERS.emerald, modifiers: { huntingTrophyPct: 12, petChancePct: 6 } },
 
+  // ============ 7 SKILLING SET WEAPONS + 1 MYTHIC OMNI-SKILLING MAINHAND ============
+  { id: 'sk_thief_weapon', name: 'Shadowblade Dirk', kind: 'weapon', rarity: 'rare', value: 950, slot: 'weapon', setId: 'sk_cutpurse', isSkillingGear: true, levelReq: 30, skillReq: 'thieving', description: 'Skilling weapon: +6% Heist Success, +14% Gold & -5% Heisting Interval. Counts toward any 4-of-5 Cutpurse bonus.', spriteKey: 'item_sk_dirk', modifiers: { thievingSuccessPct: 6, goldPct: 14, skillIntervalReductionPct: { thieving: 5 } } },
+  { id: 'sk_cook_weapon', name: 'Hearthfire Cleaver', kind: 'weapon', rarity: 'rare', value: 900, slot: 'weapon', setId: 'sk_hearthchef', isSkillingGear: true, levelReq: 30, skillReq: 'cooking', description: 'Skilling weapon: +8% Cooking Masterwork, +8% Double Cook & +8% Cooking XP. Counts toward any 4-of-5 Hearthchef bonus.', spriteKey: 'item_sk_cleaver', modifiers: { skillMasterworkPct: { cooking: 8 }, skillDoublingPct: { cooking: 8 }, skillXpPct: { cooking: 8 } } },
+  { id: 'sk_farm_weapon', name: 'Verdant Pruning Sickle', kind: 'weapon', rarity: 'rare', value: 950, slot: 'weapon', setId: 'sk_verdant', isSkillingGear: true, levelReq: 30, skillReq: 'cultivating', description: 'Skilling weapon: +12% Harvest Yield, +12% Growth Speed & +8% Farming XP. Counts toward any 4-of-5 Verdant bonus.', spriteKey: 'item_sk_sickle', modifiers: { farmYieldPct: 12, farmSpeedPct: 12, skillXpPct: { cultivating: 8 } } },
+  { id: 'sk_mine_weapon', name: 'Runeforge Blacksmith Hammer', kind: 'weapon', rarity: 'rare', value: 1050, slot: 'weapon', setId: 'sk_forgewarden', isSkillingGear: true, levelReq: 35, skillReq: 'smithing', description: 'Skilling weapon: +6% Double Ore, +8% Smith/Salvage Masterwork & -5% Interval. Counts toward any 4-of-5 Forgewarden bonus.', spriteKey: 'item_sk_hammer', modifiers: { skillDoublingPct: { mining: 6 }, skillMasterworkPct: { smithing: 8, salvaging: 8 }, skillIntervalReductionPct: { mining: 5, smithing: 5, salvaging: 5 } } },
+  { id: 'sk_wood_weapon', name: 'Wildwood Carve-Knife', kind: 'weapon', rarity: 'rare', value: 950, slot: 'weapon', setId: 'sk_wildwood', isSkillingGear: true, levelReq: 30, skillReq: 'woodcutting', description: 'Skilling weapon: +8% Double Logs/Fish, -5% Logging/Fishing/Bonfires Interval & +6% Pet Chance. Counts toward any 4-of-5 Wildwood bonus.', spriteKey: 'item_sk_carveknife', modifiers: { skillDoublingPct: { woodcutting: 8, fishing: 8 }, skillIntervalReductionPct: { woodcutting: 5, fishing: 5, firemaking: 5 }, petChancePct: 6 } },
+  { id: 'sk_alch_weapon', name: "Alchemist's Transmutation Rod", kind: 'weapon', rarity: 'epic', value: 1350, slot: 'weapon', setId: 'sk_artisan', isSkillingGear: true, levelReq: 35, skillReq: 'alchemy', description: 'Skilling weapon: +8% Artisan Masterwork, +6% Double Brew/Craft & +6% Artisan XP. Counts toward any 4-of-5 Artisan bonus.', spriteKey: 'item_sk_transmute_rod', modifiers: { skillMasterworkPct: { alchemy: 8, crafting: 8, fletching: 8 }, skillDoublingPct: { alchemy: 6, crafting: 6 }, skillXpPct: { alchemy: 6, crafting: 6, fletching: 6 } } },
+  { id: 'sk_hunt_weapon', name: 'Trailstrider Hunting Spear', kind: 'weapon', rarity: 'rare', value: 1050, slot: 'weapon', setId: 'sk_strider', isSkillingGear: true, levelReq: 35, skillReq: 'hunting', description: 'Skilling weapon: +8% Trap Dodge, +15% Hunting Trophies & -5% Hunting/Acrobatics Interval. Counts toward any 4-of-5 Trailstrider bonus.', spriteKey: 'item_sk_hunt_spear', modifiers: { agilityDodgePct: 8, huntingTrophyPct: 15, skillIntervalReductionPct: { hunting: 5, agility: 5 } } },
+
+  // 8. Beastmaster (Beastcraft)
+  { id: 'sk_beast_helm', name: "Beastmaster's Hood", kind: 'armor', rarity: 'uncommon', value: 520, slot: 'helm', setId: 'sk_beastmaster', isSkillingGear: true, levelReq: 20, skillReq: 'beastcraft', description: 'Skilling gear: +5% Pet Chance, +6% Egg Hatch Speed & +5% Beastcraft XP.', spriteKey: 'item_beast_helm', modifiers: { petChancePct: 5, eggHatchSpeedPct: 6, skillXpPct: { beastcraft: 5 } } },
+  { id: 'sk_beast_body', name: "Beastmaster's Vest", kind: 'armor', rarity: 'uncommon', value: 780, slot: 'body', setId: 'sk_beastmaster', isSkillingGear: true, levelReq: 25, skillReq: 'beastcraft', description: 'Skilling gear: +6% Pet Chance, +8% Pet Bond XP & +5% Beastcraft XP.', spriteKey: 'item_tunic', spriteFilter: T_FILTERS.emerald, modifiers: { petChancePct: 6, petBondXpPct: 8, skillXpPct: { beastcraft: 5 } } },
+  { id: 'sk_beast_legs', name: "Beastmaster's Leggings", kind: 'armor', rarity: 'uncommon', value: 640, slot: 'legs', setId: 'sk_beastmaster', isSkillingGear: true, levelReq: 22, skillReq: 'beastcraft', description: 'Skilling gear: +5% Pet Chance, +6% Egg Hatch Speed & -4% Beastcraft Interval.', spriteKey: 'item_legs', spriteFilter: T_FILTERS.emerald, modifiers: { petChancePct: 5, eggHatchSpeedPct: 6, skillIntervalReductionPct: { beastcraft: 4 } } },
+  { id: 'sk_beast_offhand', name: "Tamer's Calling Horn", kind: 'armor', rarity: 'rare', value: 920, slot: 'offhand', setId: 'sk_beastmaster', isSkillingGear: true, levelReq: 30, skillReq: 'beastcraft', description: 'Skilling offhand: +8% Egg Hatch Speed, +10% Pet Bond XP & +8% Double Taming.', spriteKey: 'item_beast_offhand', modifiers: { eggHatchSpeedPct: 8, petBondXpPct: 10, skillDoublingPct: { beastcraft: 8 } } },
+  { id: 'sk_beast_weapon', name: "Beastmaster's Crook", kind: 'weapon', rarity: 'rare', value: 1120, slot: 'weapon', setId: 'sk_beastmaster', isSkillingGear: true, levelReq: 35, skillReq: 'beastcraft', description: 'Skilling weapon: +8% Pet Chance, +12% Egg Hatch Speed, +12% Pet Bond XP & -6% Beastcraft Interval. Counts toward any 4-of-5 Beastmaster bonus.', spriteKey: 'item_sk_beast_crook', modifiers: { petChancePct: 8, eggHatchSpeedPct: 12, petBondXpPct: 12, skillIntervalReductionPct: { beastcraft: 6 } } },
+
+  // ============ BEASTCRAFT TREATS & MYSTERY EGG SHARDS ============
+  { id: 'treat_herb', name: 'Herb-Baked Biscuit', kind: 'material', rarity: 'common', value: 35, description: 'A savory pet treat. Feed to any owned pet in Beastcraft or Pets for +60 Bond XP (+10 Beastcraft XP).', spriteKey: 'item_treat_herb' },
+  { id: 'treat_feast', name: "Hunter's Feast Treat", kind: 'material', rarity: 'rare', value: 180, description: 'A rich jerky bundle. Feed to any owned pet for +220 Bond XP (+30 Beastcraft XP).', spriteKey: 'item_treat_feast' },
+  { id: 'treat_astral', name: 'Astral Starlight Treat', kind: 'material', rarity: 'epic', value: 650, description: 'A radiant starlight biscuit. Feed to any owned pet for +650 Bond XP (+80 Beastcraft XP).', spriteKey: 'item_treat_astral' },
+  { id: 'shard_verdant', name: 'Verdant Egg Shard', kind: 'material', rarity: 'rare', value: 160, description: 'Combine 20 shards in Beastcraft to assemble 1 Verdant Mystery Egg.', spriteKey: 'item_shard_verdant' },
+  { id: 'shard_ember', name: 'Ember Egg Shard', kind: 'material', rarity: 'epic', value: 480, description: 'Combine 20 shards in Beastcraft to assemble 1 Ember Mystery Egg.', spriteKey: 'item_shard_ember' },
+  { id: 'shard_astral', name: 'Astral Egg Shard', kind: 'material', rarity: 'mythic', value: 1500, description: 'Combine 20 shards in Beastcraft to assemble 1 Astral Mystery Egg.', spriteKey: 'item_shard_astral' },
+  { id: 'sk_sovereign_scepter', name: "Sovereign Artisan's Scepter", kind: 'weapon', rarity: 'mythic', value: 28000, slot: 'weapon', isSkillingGear: true, description: 'Mythic omni-skilling mainhand: +8% Global XP, +8% Double Loot, +8% Masterwork & -5% Action Interval across every skill.', spriteKey: 'item_sk_sovereign_scepter', modifiers: { globalXpPct: 8, doublingPct: 8, masterworkPct: 8, intervalReductionPct: 5 } },
+
   // ============ MYSTERY PET EGGS (Hatchable in Pets → Incubator) ============
   { id: 'egg_verdant', name: 'Verdant Mystery Egg', kind: 'material', rarity: 'rare', value: 1500, description: 'A moss-bound egg humming with forest vitality. Hatch in Pets (15m) exclusively for a Verdant egg-only hatchling.', spriteKey: 'item_egg_verdant' },
   { id: 'egg_ember', name: 'Ember Mystery Egg', kind: 'material', rarity: 'epic', value: 4500, description: 'A cracked obsidian egg radiating furnace heat. Hatch in Pets (45m) exclusively for an Ember egg-only hatchling.', spriteKey: 'item_egg_ember' },
@@ -1308,7 +1350,7 @@ const ITEM_LIST: ItemDef[] = [
   { id: 'cape_smithing', name: 'Smithing Mantle', kind: 'cape', rarity: 'legendary', value: 25000, slot: 'cape', description: 'Lv 100 Smithing. +15% Masterwork.', spriteKey: 'item_cape', spriteFilter: T_FILTERS.iron, stats: { isSkillcape: true, damageReduction: 3 }, modifiers: { skillMasterworkPct: { smithing: 15 } } },
   { id: 'cape_salvaging', name: 'Salvaging Mantle', kind: 'cape', rarity: 'legendary', value: 25000, slot: 'cape', description: 'Lv 100 Salvaging. +15% Salvaging XP & -10% Disassembly/Workbench Interval.', spriteKey: 'item_cape', spriteFilter: T_FILTERS.copper, stats: { isSkillcape: true, damageReduction: 3 }, modifiers: { skillXpPct: { salvaging: 15 }, skillIntervalReductionPct: { salvaging: 10 } } },
   { id: 'cape_combat', name: "Warlord's Mantle", kind: 'cape', rarity: 'legendary', value: 25000, slot: 'cape', description: 'Combat mastery cape. +8% All Damage & +5% DR.', spriteKey: 'item_cape', spriteFilter: T_FILTERS.dragon, stats: { isSkillcape: true, damageReduction: 5 }, modifiers: { damagePct: 8 } },
-  { id: 'cape_max', name: 'Thornkeep Sovereign Mantle', kind: 'cape', rarity: 'mythic', value: 250000, slot: 'cape', description: 'Forged by achieving Lv 100 in all 22 skills. Radiates supreme mastery.', spriteKey: 'item_cape', spriteFilter: T_FILTERS.void, stats: { isMaxCape: true, damageReduction: 10, maxHpBonus: 200 }, modifiers: { globalXpPct: 15, damagePct: 15, masterworkPct: 10, doublingPct: 10, goldPct: 20 } },
+  { id: 'cape_max', name: 'Thornkeep Sovereign Mantle', kind: 'cape', rarity: 'mythic', value: 250000, slot: 'cape', description: 'Forged by achieving Lv 100 in all 23 skills. Radiates supreme mastery.', spriteKey: 'item_cape', spriteFilter: T_FILTERS.void, stats: { isMaxCape: true, damageReduction: 10, maxHpBonus: 200 }, modifiers: { globalXpPct: 15, damagePct: 15, masterworkPct: 10, doublingPct: 10, goldPct: 20 } },
 ];
 
 // Add Master Mantles for any remaining skill referenced by SKILLS
@@ -1328,6 +1370,7 @@ const EXTRA_CAPE_SKILLS: Array<{ id: string; name: string; filter: string; mods:
   { id: 'crafting', name: 'Crafting Mantle', filter: T_FILTERS.void, mods: { skillMasterworkPct: { crafting: 15 }, doublingPct: 6 } },
   { id: 'alchemy', name: 'Alchemy Mantle', filter: 'hue-rotate(140deg) saturate(1.4)', mods: { skillMasterworkPct: { alchemy: 18 }, doublingPct: 8 } },
   { id: 'agility', name: 'Acrobatics Mantle', filter: T_FILTERS.runite, mods: { intervalReductionPct: 6, goldPct: 15 } },
+  { id: 'beastcraft', name: 'Beastcraft Mantle', filter: T_FILTERS.emerald, mods: { petChancePct: 15, eggHatchSpeedPct: 20, skillXpPct: { beastcraft: 10 } } },
 ];
 
 for (const c of EXTRA_CAPE_SKILLS) {
@@ -1490,6 +1533,21 @@ function makeShinyVariant(base: ItemDef): ItemDef {
       }
     : undefined;
 
+  const scaleModMap = (
+    map: Partial<Record<string, number>> | undefined,
+    mult: number,
+    minAdd: number,
+  ): Partial<Record<string, number>> | undefined => {
+    if (!map) return undefined;
+    const out: Partial<Record<string, number>> = {};
+    for (const [sk, val] of Object.entries(map)) {
+      if (typeof val === 'number' && val !== 0) {
+        out[sk] = Math.max(val + minAdd, Math.round(val * mult));
+      }
+    }
+    return out;
+  };
+
   const shinyMods = base.modifiers ? { ...base.modifiers } : undefined;
   if (shinyMods) {
     for (const k of Object.keys(shinyMods) as Array<keyof typeof shinyMods>) {
@@ -1498,6 +1556,10 @@ function makeShinyVariant(base: ItemDef): ItemDef {
         (shinyMods as Record<string, number>)[k] = Math.max(v + 1, Math.round(v * 1.2));
       }
     }
+    if (base.modifiers?.skillXpPct) shinyMods.skillXpPct = scaleModMap(base.modifiers.skillXpPct, 1.2, 1);
+    if (base.modifiers?.skillDoublingPct) shinyMods.skillDoublingPct = scaleModMap(base.modifiers.skillDoublingPct, 1.2, 1);
+    if (base.modifiers?.skillMasterworkPct) shinyMods.skillMasterworkPct = scaleModMap(base.modifiers.skillMasterworkPct, 1.2, 1);
+    if (base.modifiers?.skillIntervalReductionPct) shinyMods.skillIntervalReductionPct = scaleModMap(base.modifiers.skillIntervalReductionPct, 1.2, 1);
   }
 
   return {
@@ -1537,6 +1599,21 @@ function makeEternalVariant(base: ItemDef): ItemDef {
       }
     : undefined;
 
+  const scaleModMap = (
+    map: Partial<Record<string, number>> | undefined,
+    mult: number,
+    minAdd: number,
+  ): Partial<Record<string, number>> | undefined => {
+    if (!map) return undefined;
+    const out: Partial<Record<string, number>> = {};
+    for (const [sk, val] of Object.entries(map)) {
+      if (typeof val === 'number' && val !== 0) {
+        out[sk] = Math.max(val + minAdd, Math.round(val * mult));
+      }
+    }
+    return out;
+  };
+
   const eternalMods = base.modifiers ? { ...base.modifiers } : undefined;
   if (eternalMods) {
     for (const k of Object.keys(eternalMods) as Array<keyof typeof eternalMods>) {
@@ -1545,6 +1622,10 @@ function makeEternalVariant(base: ItemDef): ItemDef {
         (eternalMods as Record<string, number>)[k] = Math.max(v + 2, Math.round(v * 1.4));
       }
     }
+    if (base.modifiers?.skillXpPct) eternalMods.skillXpPct = scaleModMap(base.modifiers.skillXpPct, 1.4, 2);
+    if (base.modifiers?.skillDoublingPct) eternalMods.skillDoublingPct = scaleModMap(base.modifiers.skillDoublingPct, 1.4, 2);
+    if (base.modifiers?.skillMasterworkPct) eternalMods.skillMasterworkPct = scaleModMap(base.modifiers.skillMasterworkPct, 1.4, 2);
+    if (base.modifiers?.skillIntervalReductionPct) eternalMods.skillIntervalReductionPct = scaleModMap(base.modifiers.skillIntervalReductionPct, 1.4, 2);
   }
 
   return {

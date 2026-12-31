@@ -179,7 +179,8 @@ export function autoSwitchMatchingFaction(
       opts.skillId === 'woodcutting' ||
       opts.skillId === 'fishing' ||
       opts.skillId === 'hunting' ||
-      opts.skillId === 'cultivating'
+      opts.skillId === 'cultivating' ||
+      opts.skillId === 'beastcraft'
     ) {
       target = 'thorne';
     } else if (opts.skillId === 'firemaking' || opts.skillId === 'alchemy' || opts.skillId === 'agility') {
@@ -225,7 +226,8 @@ export function syncMusicMood(state: GameState): void {
     } else if (
       state.activeTask?.skillId === 'woodcutting' ||
       state.activeTask?.skillId === 'hunting' ||
-      state.activeTask?.skillId === 'cultivating'
+      state.activeTask?.skillId === 'cultivating' ||
+      state.activeTask?.skillId === 'beastcraft'
     ) {
       soundEngine.setMusicTrack('woods');
     } else if (state.activeTask?.skillId === 'alchemy' || state.activePrayers.length > 0) {

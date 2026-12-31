@@ -1,3 +1,4 @@
+import { isBeastcraftUnlocked } from './beastcraft';
 import { ITEMS } from './items';
 import { countClaimableTavernBounties } from './tavernSystems';
 import { SHOP_UPGRADES_BY_ID } from './realmSystems';
@@ -115,6 +116,13 @@ export const FEATURE_UNLOCK_RULES: FeatureUnlockRule[] = [
       Object.values(s.bossKills ?? {}).some((k) => (k ?? 0) > 0),
   },
   {
+    viewId: 'beastcraft',
+    label: 'Beastcraft',
+    requirementLabel: 'Hunting Lv 20 or Total Lv 150',
+    spriteKey: 'skill_beastcraft',
+    check: (s) => isBeastcraftUnlocked(s),
+  },
+  {
     viewId: 'rebirth',
     label: 'Altar of Rebirth',
     requirementLabel: 'Total Lv 150',
@@ -139,6 +147,8 @@ export const SHOP_UNLOCK_RULES: ShopUnlockRule[] = [
   { upgradeId: 'qol_shadowstep_gloves', requirementLabel: 'Heisting Lv 20', check: (s) => (s.skills.thieving?.level ?? 1) >= 20 },
   { upgradeId: 'qol_auto_salvage', requirementLabel: 'Salvaging Lv 5', check: (s) => (s.skills.salvaging?.level ?? 1) >= 5 },
   { upgradeId: 'qol_salvage_mastery', requirementLabel: 'Salvaging Lv 20', check: (s) => (s.skills.salvaging?.level ?? 1) >= 20 },
+  { upgradeId: 'qol_beast_sanctuary', requirementLabel: 'Beastcraft Lv 15', check: (s) => (s.skills.beastcraft?.level ?? 1) >= 15 },
+  { upgradeId: 'qol_beast_auto_dispatch', requirementLabel: 'Beastcraft Lv 30', check: (s) => (s.skills.beastcraft?.level ?? 1) >= 30 },
   { upgradeId: 'qol_auto_potion', requirementLabel: 'Alchemy Lv 10', check: (s) => (s.skills.alchemy?.level ?? 1) >= 10 },
   { upgradeId: 'qol_auto_pet', requirementLabel: 'Total Lv 40 or 1+ Pet', check: (s) => totalLevelOf(s) >= 40 || s.ownedPets.length > 0 },
   { upgradeId: 'qol_incubator_slot', requirementLabel: 'Total Lv 40 or 1+ Pet/Egg', check: (s) => totalLevelOf(s) >= 40 || s.ownedPets.length > 0 || ownsAnyEgg(s) },

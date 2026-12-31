@@ -836,7 +836,7 @@ function handleEnemyDefeat(
   }
 
   // Pet Bond XP for active companion
-  grantPetBondXp(state, c.mode === 'boss' ? 15 : 4, ev);
+  grantPetBondXp(state, c.mode === 'boss' ? 15 : 4, ev, null, mods);
 
   // Safety sweep: ensure auto-bury catches any bone stacks sitting in lootBox/inventory right in combat
   if (state.autoBuryBonesEnabled && (state.qolUpgrades.qol_auto_bury ?? 0) >= 1) {

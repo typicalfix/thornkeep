@@ -1,5 +1,6 @@
 import React from 'react';
 import { Flame, HelpCircle, Sparkles } from 'lucide-react';
+import { BEASTCRAFT_SUPPORT_PET_LEVEL, PET_TREATS } from '../data/beastcraft';
 import {
   canAwakenPet,
   createDefaultIncubatorSlots,
@@ -30,6 +31,8 @@ export const PetsView: React.FC = () => {
     state,
     setActivePet,
     setSecondaryPet,
+    setSupportPet,
+    feedPetTreat,
     toggleAutoEquipPet,
     placeEggInIncubator,
     warmIncubatorSlot,
@@ -42,6 +45,8 @@ export const PetsView: React.FC = () => {
       state: s.state,
       setActivePet: s.setActivePet,
       setSecondaryPet: s.setSecondaryPet,
+      setSupportPet: s.setSupportPet,
+      feedPetTreat: s.feedPetTreat,
       toggleAutoEquipPet: s.toggleAutoEquipPet,
       placeEggInIncubator: s.placeEggInIncubator,
       warmIncubatorSlot: s.warmIncubatorSlot,
@@ -53,6 +58,8 @@ export const PetsView: React.FC = () => {
   );
   const autoUnlocked = (state.qolUpgrades.qol_auto_pet ?? 0) >= 1;
   const secondSlotUnlocked = state.rebirthCount >= 3;
+  const supportSlotUnlocked = (state.skills.beastcraft?.level ?? 1) >= BEASTCRAFT_SUPPORT_PET_LEVEL;
+  const firstOwnedTreat = PET_TREATS.find((t) => getItemTotalOwned(state, t.id) > 0);
   const petMods = getCachedUiModifiers(state);
   const incubatorSlots = Array.isArray(state.incubatorSlots) && state.incubatorSlots.length === 3
     ? state.incubatorSlots
@@ -91,6 +98,13 @@ export const PetsView: React.FC = () => {
                 </span>
               ) : (
                 <span className="badge" style={{ opacity: 0.72 }}>2nd Companion unlocks at R3</span>
+              )}
+              {supportSlotUnlocked ? (
+                <span className="badge badge-gold">
+                  Support (BC Lv 75): {state.supportPetId ? PETS.find((p) => p.id === state.supportPetId)?.name : 'Empty'}
+                </span>
+              ) : (
+                <span className="badge" style={{ opacity: 0.72 }}>Support Companion unlocks at Beastcraft Lv 75</span>
               )}
               {autoUnlocked && (
                 <button
@@ -333,12 +347,13 @@ export const PetsView: React.FC = () => {
           const active = state.activePetId === pet.id;
           const isSecond = secondSlotUnlocked && state.secondaryPetId === pet.id;
           const isFullActive = active || isSecond;
+          const isSupport = supportSlotUnlocked && state.supportPetId === pet.id && !isFullActive;
           const bond = getPetBondInfo(state.petBondXp?.[pet.id] ?? 0);
           const awkCheck = owned ? canAwakenPet(state, pet) : null;
           return (
             <div
               key={pet.id}
-              className={`card ${isFullActive ? 'active-card' : ''} ${owned ? 'rarity-epic' : ''}`}
+              className={`card ${isFullActive || isSupport ? 'active-card' : ''} ${owned ? 'rarity-epic' : ''}`}
               style={{
                 opacity: owned ? 1 : 0.72,
                 borderColor: isAwakened ? '#ffd670' : undefined,
@@ -365,8 +380,8 @@ export const PetsView: React.FC = () => {
                             ✦ Awakened
                           </span>
                         )}
-                        <span className={`badge ${isFullActive ? 'badge-safe' : 'badge-violet'}`} style={{ fontSize: 10.5 }}>
-                          {isFullActive ? '100% Active' : `${isAwakened ? '40%' : '30%'} Aura`}
+                        <span className={`badge ${isFullActive ? 'badge-safe' : isSupport ? 'badge-gold' : 'badge-violet'}`} style={{ fontSize: 10.5 }}>
+                          {isFullActive ? '100% Active' : isSupport ? `${isAwakened ? '80%' : '70%'} Support` : `${isAwakened ? '40%' : '30%'} Aura`}
                         </span>
                       </div>
                     )}
@@ -468,7 +483,28 @@ export const PetsView: React.FC = () => {
                     {state.secondaryPetId === pet.id ? '2nd ✓' : 'Set 2nd'}
                   </button>
                 )}
+                {owned && supportSlotUnlocked && (
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${state.supportPetId === pet.id ? 'btn-gold' : ''}`}
+                    style={{ flex: 1 }}
+                    onClick={() => setSupportPet(state.supportPetId === pet.id ? null : pet.id)}
+                    title="Beastcraft Lv 75 Support Companion (70% passive power, 80% Awakened)"
+                  >
+                    {state.supportPetId === pet.id ? 'Support ✓' : 'Support'}
+                  </button>
+                )}
               </div>
+              {owned && firstOwnedTreat && (
+                <button
+                  type="button"
+                  className={`btn btn-sm`}
+                  style={{ width: '100%', marginTop: 6 }}
+                  onClick={() => feedPetTreat(pet.id, firstOwnedTreat.id, 1)}
+                >
+                  Feed {firstOwnedTreat.name} (+{firstOwnedTreat.bondXp} Bond)
+                </button>
+              )}
               {owned && !isAwakened && awkCheck && (
                 <div style={{ marginTop: 6 }}>
                   {bond.rank >= 10 ? (

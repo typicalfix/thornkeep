@@ -85,10 +85,14 @@ export function scoreItemPower(
     }
     const skillMatchXp = activeSkillId ? (m.skillXpPct?.[activeSkillId] ?? 0) : 0;
     const skillMatchDbl = activeSkillId ? (m.skillDoublingPct?.[activeSkillId] ?? 0) : 0;
+    const skillMatchMw = activeSkillId ? (m.skillMasterworkPct?.[activeSkillId] ?? 0) : 0;
     const skillMatchSpd = activeSkillId ? (m.skillIntervalReductionPct?.[activeSkillId] ?? 0) : 0;
     const activeBonus =
       priority === 'active_skill' && activeSkillId
-        ? skillMatchXp * 45 + skillMatchDbl * 48 + skillMatchSpd * 52
+        ? (skillMatchXp + (m.globalXpPct ?? 0)) * 45 +
+          (skillMatchDbl + (m.doublingPct ?? 0)) * 48 +
+          (skillMatchMw + (m.masterworkPct ?? 0)) * 44 +
+          (skillMatchSpd + (m.intervalReductionPct ?? 0)) * 52
         : 0;
     const targetSkillingSet = activeSkillId ? SKILLING_SET_BY_SKILL[activeSkillId as NonCombatSkillId] : undefined;
     const matchingSetBonus =
@@ -837,18 +841,37 @@ export function autoEquipSkillingSetForSkill(
   }
 
   // Step B: Cape, Amulet, Rings, Weapon pick best active-skill utility gear allowed in Set #5
+  // (For Weapon, if the target skilling set is under 4 pieces, prioritize completing the 4-pc bonus first!)
   const utilitySlots: EquipmentSlot[] = ['cape', 'amulet', 'ring', 'ring2', 'weapon'];
   for (const slot of utilitySlots) {
     if (excluded.has(slot)) continue;
     const curId = eq[slot];
     const curItem = curId ? ITEMS[curId] : null;
-    const curScore = scoreItemPower(
-      curId,
-      'skilling',
-      curId ? state.itemRefinement[curId] ?? 0 : 0,
-      'active_skill',
-      skillId,
-    );
+    const curSetCount = targetSetId ? (getEquippedSetCounts(eq)[targetSetId] ?? 0) : 0;
+    const curMatchesSetWithoutSelf =
+      targetSetId && curItem?.setId === targetSetId ? Math.max(0, curSetCount - 1) : curSetCount;
+    const weaponNeedsSetCompletion = slot === 'weapon' && Boolean(targetSetId) && curMatchesSetWithoutSelf < 4;
+
+    const scoreCandidate = (id: string | null | undefined): number => {
+      if (!id) return 0;
+      const it = ITEMS[id];
+      const base = scoreItemPower(
+        id,
+        'skilling',
+        state.itemRefinement[id] ?? 0,
+        'active_skill',
+        skillId,
+      );
+      if (weaponNeedsSetCompletion && it?.setId === targetSetId) {
+        return base + 50_000;
+      }
+      if (slot === 'weapon' && !weaponNeedsSetCompletion && targetSetId && it?.setId === targetSetId) {
+        return Math.max(0, base - 5000);
+      }
+      return base;
+    };
+
+    const curScore = scoreCandidate(curId);
     let bestId: string | null = null;
     let bestScore = curScore;
     for (const id of pool) {
@@ -861,9 +884,9 @@ export function autoEquipSkillingSetForSkill(
       if (slot === 'ring' && id === eq.ring2 && getTotalCopies(id) < 2) continue;
       if (!canWearItem(state, it) || !isItemAllowedInSet(it, 4)) continue;
       if (protectEternalPinnacle && (curItem?.isEternal || curItem?.isPinnacle) && !it.isEternal && !it.isPinnacle) continue;
-      const sc = scoreItemPower(id, 'skilling', state.itemRefinement[id] ?? 0, 'active_skill', skillId);
+      const sc = scoreCandidate(id);
       if (sc <= 0) continue;
-      if (!curId || sc > bestScore + 0.5) {
+      if ((!curId && !bestId) || sc > bestScore + 0.5) {
         bestScore = sc;
         bestId = id;
       }

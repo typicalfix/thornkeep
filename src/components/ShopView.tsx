@@ -1,6 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { Clock, ShoppingBag, SlidersHorizontal, Star } from 'lucide-react';
-import { ARTISAN_THREAD_EXCHANGE_COST, SKILLING_PIECE_IDS } from '../data/luckyDropTable';
+import {
+  ARTISAN_THREAD_EXCHANGE_COST,
+  getArtisanThreadCost,
+  SKILLING_PIECE_IDS,
+  SOVEREIGN_SCEPTER_THREAD_COST,
+} from '../data/luckyDropTable';
 import { ITEMS } from '../data/items';
 import { getMaxHuntingUpgradeRank, getTreasuryOfferCost, ROYAL_TREASURY_OFFERS, SHOP_UPGRADES, upgradeCost } from '../data/realmSystems';
 import { getShopUpgradeUnlockInfo } from '../data/progressionUnlocks';
@@ -136,7 +141,7 @@ export const ShopView: React.FC = () => {
 
   const threads = state.artisanThreads ?? 0;
   const isIronman = state.gameMode === 'ironman';
-  const skillingSorted = [...SKILLING_PIECE_IDS].sort((a, b) => {
+  const skillingSorted = [...SKILLING_PIECE_IDS, 'sk_sovereign_scepter'].sort((a, b) => {
     const aFound = state.discoveredItems.includes(a) ? 1 : 0;
     const bFound = state.discoveredItems.includes(b) ? 1 : 0;
     return aFound - bFound;
@@ -686,7 +691,7 @@ export const ShopView: React.FC = () => {
                 <p style={{ fontSize: 13, color: 'var(--text-dim)', margin: '2px 0 0' }}>
                   {isIronman
                     ? '🛡️ Locked in Ironman Mode — loot skilling outfit pieces directly from chests & Lucky Drops.'
-                    : <>Salvaging any duplicate skilling outfit piece yields <strong>+1 Artisan Thread</strong>. Spend <strong>{ARTISAN_THREAD_EXCHANGE_COST} Threads</strong> to claim any missing piece directly (Rebirth-safe).</>}
+                    : <>Salvaging any duplicate skilling gear yields <strong>+1 Artisan Thread</strong>. Spend <strong>{ARTISAN_THREAD_EXCHANGE_COST} Threads</strong> for any set piece or <strong>{SOVEREIGN_SCEPTER_THREAD_COST} Threads</strong> for the mythic Sovereign Artisan&apos;s Scepter (Rebirth-safe).</>}
                 </p>
               </div>
               <span className="badge badge-safe tabular" style={{ fontSize: 13 }}>
@@ -698,6 +703,8 @@ export const ShopView: React.FC = () => {
                 const it = ITEMS[id];
                 if (!it) return null;
                 const found = state.discoveredItems.includes(id);
+                const cost = getArtisanThreadCost(id);
+                const isSkillingWeapon = it.isSkillingGear && it.slot === 'weapon';
                 return (
                   <div
                     key={id}
@@ -717,19 +724,22 @@ export const ShopView: React.FC = () => {
                         <div style={{ fontWeight: 700, fontSize: 12.5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                           {found ? '✓ ' : ''}{it.name}
                         </div>
-                        <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-                          {found ? 'Discovered' : 'Missing · 2× Lucky Bias'}
+                        <div style={{ fontSize: 11.5, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+                          {isSkillingWeapon && (
+                            <span style={{ color: '#6ee7b7', fontWeight: 700 }}>⚒ Skilling Weapon</span>
+                          )}
+                          <span>{found ? 'Discovered' : id === 'sk_sovereign_scepter' ? 'Missing · Mythic Lucky' : 'Missing · 2× Lucky Bias'}</span>
                         </div>
                       </div>
                     </div>
                     <button
                       type="button"
                       className="btn btn-sm btn-emerald"
-                      disabled={isIronman || threads < ARTISAN_THREAD_EXCHANGE_COST}
+                      disabled={isIronman || threads < cost}
                       onClick={() => claimSkillingPieceWithThreads(id)}
                       style={{ flexShrink: 0 }}
                     >
-                      {isIronman ? 'Locked' : `${ARTISAN_THREAD_EXCHANGE_COST} 🧵`}
+                      {isIronman ? 'Locked' : `${cost} 🧵`}
                     </button>
                   </div>
                 );
