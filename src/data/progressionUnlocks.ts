@@ -31,7 +31,6 @@ function combatLevelOf(state: GameState): number {
   const sk = state.skills;
   return state.metaCombatLevel || computeCombatLevel({
     attack: sk.attack?.level ?? 1,
-    strength: sk.strength?.level ?? 1,
     defence: sk.defence?.level ?? 1,
     ranged: sk.ranged?.level ?? 1,
     magic: sk.magic?.level ?? 1,
@@ -142,7 +141,6 @@ export const SHOP_UNLOCK_RULES: ShopUnlockRule[] = [
   { upgradeId: 'qol_auto_bury', requirementLabel: 'Blessings Lv 5', check: (s) => (s.skills.prayer?.level ?? 1) >= 5 },
   { upgradeId: 'qol_blessing_eff', requirementLabel: 'Blessings Lv 15', check: (s) => (s.skills.prayer?.level ?? 1) >= 15 },
   { upgradeId: 'qol_blessing_slot', requirementLabel: 'Blessings Lv 25', check: (s) => (s.skills.prayer?.level ?? 1) >= 25 },
-  { upgradeId: 'qol_auto_quick_dash', requirementLabel: 'Acrobatics Lv 10', check: (s) => (s.skills.agility?.level ?? 1) >= 10 },
   { upgradeId: 'qol_windrunner_boots', requirementLabel: 'Acrobatics Lv 25', check: (s) => (s.skills.agility?.level ?? 1) >= 25 },
   { upgradeId: 'qol_shadowstep_gloves', requirementLabel: 'Heisting Lv 20', check: (s) => (s.skills.thieving?.level ?? 1) >= 20 },
   { upgradeId: 'qol_auto_salvage', requirementLabel: 'Salvaging Lv 5', check: (s) => (s.skills.salvaging?.level ?? 1) >= 5 },

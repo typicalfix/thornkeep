@@ -74,12 +74,12 @@ export const CultivatingView: React.FC = () => {
           </div>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          {1 + (state.qolUpgrades.qol_equip_sets ?? 0) >= 5 && (
+          {1 + (state.qolUpgrades.qol_equip_sets ?? 0) >= 4 && (
             <button
               type="button"
               className="btn btn-violet"
               onClick={() => equipSkillingSetForSkill('cultivating')}
-              title="Equips your best owned Verdant Keeper pieces & skilling accessories into Loadout #5 and activates Set #5"
+              title="Equips your best owned Verdant Keeper pieces & skilling accessories into Loadout #4 and activates Set #4"
             >
               Equip Farming Set
             </button>

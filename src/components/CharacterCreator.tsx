@@ -2,6 +2,12 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Dices, Image as ImageIcon, Layers, Lock, Shuffle, Trash2, Upload, X } from 'lucide-react';
 import { getVisiblePortraitFrames, isPortraitFrameUnlocked } from '../data/badges';
 import {
+  getBossBackdropUnlockHint,
+  getBossTintUnlockHint,
+  isBossBackdropUnlocked,
+  isBossTintUnlocked,
+} from '../data/bossCosmetics';
+import {
   applyPaintedPreset,
   ARMOR_TINTS,
   DEFAULT_PAINTED_HERO_CONFIG,
@@ -837,16 +843,21 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
                   </div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
                     {ARMOR_TINTS.map((t) => {
+                      const unlocked = isBossTintUnlocked(frameUnlockSource, t.id);
+                      const hint = getBossTintUnlockHint(t.id);
                       const active = cfg.armorTint === t.id;
                       return (
                         <button
                           key={t.id}
                           type="button"
+                          disabled={!unlocked}
+                          title={unlocked ? t.label : `Locked — ${hint ?? 'Defeat World Boss to unlock'}`}
                           className={`btn btn-sm ${active ? 'btn-gold' : ''}`}
-                          style={{ display: 'flex', alignItems: 'center', gap: 7 }}
+                          style={{ display: 'flex', alignItems: 'center', gap: 7, opacity: unlocked ? 1 : 0.55 }}
                           onClick={() => patchCfg({ armorTint: t.id as ArmorTintId })}
                         >
                           <span style={{ width: 14, height: 14, borderRadius: 4, background: t.swatch, border: '1px solid rgba(255,255,255,0.28)' }} />
+                          {!unlocked && <Lock size={11} />}
                           {t.label}
                         </button>
                       );
@@ -861,16 +872,21 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
                     </div>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
                       {ARMOR_TINTS.map((t) => {
+                        const unlocked = isBossTintUnlocked(frameUnlockSource, t.id);
+                        const hint = getBossTintUnlockHint(t.id);
                         const active = (cfg.helmTint ?? cfg.armorTint) === t.id;
                         return (
                           <button
                             key={t.id}
                             type="button"
+                            disabled={!unlocked}
+                            title={unlocked ? t.label : `Locked — ${hint ?? 'Defeat World Boss to unlock'}`}
                             className={`btn btn-sm ${active ? 'btn-gold' : ''}`}
-                            style={{ display: 'flex', alignItems: 'center', gap: 7 }}
+                            style={{ display: 'flex', alignItems: 'center', gap: 7, opacity: unlocked ? 1 : 0.55 }}
                             onClick={() => patchCfg({ helmTint: t.id as ArmorTintId })}
                           >
                             <span style={{ width: 14, height: 14, borderRadius: 4, background: t.swatch, border: '1px solid rgba(255,255,255,0.28)' }} />
+                            {!unlocked && <Lock size={11} />}
                             {t.label}
                           </button>
                         );
@@ -907,16 +923,24 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
                     Portrait Backdrop Motif
                   </div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                    {PORTRAIT_BACKDROPS.styles.map((s) => (
-                      <button
-                        key={s.id}
-                        type="button"
-                        className={`btn btn-sm ${cfg.bgStyle === s.id ? 'btn-gold' : ''}`}
-                        onClick={() => patchCfg({ bgStyle: s.id })}
-                      >
-                        {s.label}
-                      </button>
-                    ))}
+                    {PORTRAIT_BACKDROPS.styles.map((s) => {
+                      const unlocked = isBossBackdropUnlocked(frameUnlockSource, s.id);
+                      const hint = getBossBackdropUnlockHint(s.id);
+                      return (
+                        <button
+                          key={s.id}
+                          type="button"
+                          disabled={!unlocked}
+                          title={unlocked ? s.label : `Locked — ${hint ?? 'Defeat World Boss to unlock'}`}
+                          className={`btn btn-sm ${cfg.bgStyle === s.id ? 'btn-gold' : ''}`}
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: 5, opacity: unlocked ? 1 : 0.55 }}
+                          onClick={() => patchCfg({ bgStyle: s.id })}
+                        >
+                          {!unlocked && <Lock size={11} />}
+                          {s.label}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 

@@ -30,6 +30,7 @@ import { getAvailableBankMap, getAvailableInventoryMap, getStorageBreakdown } fr
 import type { Rarity } from '../types/game';
 const SkillWikiModal = lazy(() => import('./SkillWikiModal').then((m) => ({ default: m.SkillWikiModal })));
 import { Sprite } from './Sprite';
+import { SkillPopOverlay } from './SkillPopOverlay';
 import { Tooltip } from './Tooltip';
 
 const RARITY_COLOR: Record<Rarity, string> = {
@@ -160,7 +161,8 @@ export const SalvagingView: React.FC = () => {
   return (
     <div>
       {/* Header Banner */}
-      <div className="page-header" style={{ padding: '12px 16px', marginBottom: 14 }}>
+      <div className="page-header" style={{ position: 'relative', padding: '12px 16px', marginBottom: 14 }}>
+        <SkillPopOverlay skillId="salvaging" />
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <Sprite spriteKey="skill_salvaging" size={50} />
           <div>
@@ -206,12 +208,12 @@ export const SalvagingView: React.FC = () => {
         </div>
       </div>
 
-      {/* Golden Frenzy Bar */}
+      {/* Ember Surge Bar */}
       <div className="panel" style={{ padding: '10px 14px', marginBottom: 12, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
         <Tooltip
-          title={state.frenzyRemainingMs > 0 ? 'Golden Frenzy Active!' : 'Golden Frenzy Surge'}
+          title={state.frenzyRemainingMs > 0 ? 'Ember Surge Active!' : 'Ember Surge'}
           accent="#f2b84b"
-          lines={[formatFrenzySummary(), 'Disassembly Queue & Ember Workbench both charge Golden Frenzy!']}
+          lines={[formatFrenzySummary(), 'Disassembly Queue & Ember Workbench both charge Ember Surge!']}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: '1 1 260px', minWidth: 0 }}>
             <Zap size={16} color={state.frenzyRemainingMs > 0 ? '#f2cc76' : '#e68a4c'} />
@@ -219,8 +221,8 @@ export const SalvagingView: React.FC = () => {
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginBottom: 3 }}>
                 <strong style={{ color: state.frenzyRemainingMs > 0 ? 'var(--gold-bright)' : 'var(--text-main)' }}>
                   {state.frenzyRemainingMs > 0
-                    ? `GOLDEN FRENZY — ${formatDuration(state.frenzyRemainingMs)}`
-                    : `Frenzy Surge: ${(state.surgeCharge ?? 0).toFixed(0)}%`}
+                    ? `EMBER SURGE — ${formatDuration(state.frenzyRemainingMs)}`
+                    : `Ember Surge: ${(state.surgeCharge ?? 0).toFixed(0)}%`}
                 </strong>
                 <span className="tabular" style={{ color: 'var(--text-muted)', fontSize: 12 }}>
                   Workbench: {mwPct}%/{Math.round(MASTERWORK_CAP * 100)}% Masterwork · {dblPct}%/{Math.round(ARTISAN_DOUBLING_CAP * 100)}% Double

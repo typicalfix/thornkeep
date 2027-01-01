@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { ACTIONS_BY_ID } from '../data/actions';
 import { AGILITY_TRIALS_BY_ID } from '../data/agilityTrials';
 import { buildScaledDungeonEnemy, COMBAT_ZONES, DUNGEONS_BY_ID, getWorldTierDef, MONSTERS, WORLD_BOSSES_BY_ID } from '../data/combat';
+import { applyDungeonBoonSelection } from '../data/dungeonBoons';
 import {
   BOSS_RUSH_TIERS,
   canUnlockStylePerk,
@@ -36,6 +37,7 @@ import {
   getQuestProgress,
   getTreasuryOfferCost,
   PETS,
+  PETS_BY_ID,
   QUESTS,
   REBIRTH_TALENTS,
   rebirthTalentCost,
@@ -89,7 +91,8 @@ import { detectNewBadgeUnlocks, HERO_BADGES_BY_ID, isBadgeUnlocked } from '../da
 import { detectNewTitleUnlocks, HERO_TITLES_BY_ID, isTitleUnlocked } from '../data/titles';
 import { detectNewProgressionUnlocks, getShopUpgradeUnlockInfo, isFeatureUnlocked } from '../data/progressionUnlocks';
 import { sortItemEntries, sortRecordByMode } from '../data/itemSort';
-import { SKILLS } from '../data/skills';
+import { ALL_SKILL_IDS, SKILLS } from '../data/skills';
+import { formatNumber } from '../data/xp';
 import {
   applyBlessingPresetToState,
   BLESSING_PRESET_META,
@@ -159,6 +162,7 @@ import { computeModifiers, formatFrenzySummary } from './modifiers';
 import {
   applyBestGearToLoadout,
   autoEquipSkillingSetForSkill,
+  getLoadoutUpgrades,
   getMaxSlotEmpowerRank,
   getSlotEmpowerCost,
   inferSkillingSetSkill,
@@ -238,6 +242,228 @@ export { autoSwitchMatchingFaction } from './storeHelpers';
 let toastSeq = 1;
 const toastTimers = new Map<number, ReturnType<typeof setTimeout>>();
 let logSeq = 1;
+let rareBannerSeq = 1;
+let skillPopSeq = 1;
+
+export interface SkillPopItem {
+  id: number;
+  skillId: SkillId;
+  label: string;
+  sublabel?: string;
+  spriteKey?: string;
+  spriteFilter?: string;
+  tone: 'emerald' | 'gold' | 'violet' | 'cyan';
+  sparkle?: boolean;
+  lane: number;
+  createdAt: number;
+}
+
+export function collectSkillPopsFromTick(
+  state: GameState,
+  ev: Pick<TickEvents, 'xpGained' | 'itemsGained' | 'goldGained' | 'masterworkProcs' | 'shadowstepTriggered'>,
+  nowMs: number,
+  nextId: () => number,
+): SkillPopItem[] {
+  if (state.settings.calmVisuals || !state.activeTask) return [];
+  const sid = state.activeTask.skillId;
+  const xp = Math.floor(ev.xpGained[sid] ?? 0);
+  const mw = ev.masterworkProcs?.[sid] ?? 0;
+  const gold = Math.floor(ev.goldGained ?? 0);
+  const gained = Object.entries(ev.itemsGained).filter(([, q]) => q > 0);
+  if (xp <= 0 && mw <= 0 && gold <= 0 && gained.length === 0 && !ev.shadowstepTriggered) {
+    return [];
+  }
+
+  const pops: SkillPopItem[] = [];
+  if (mw > 0) {
+    const id = nextId();
+    pops.push({
+      id,
+      skillId: sid,
+      label: mw > 1 ? `★ MASTERWORK ×${mw}!` : '★ MASTERWORK!',
+      sublabel: xp > 0 ? `+${formatNumber(xp)} XP` : undefined,
+      tone: 'gold',
+      sparkle: true,
+      lane: id % 4,
+      createdAt: nowMs,
+    });
+  } else if (ev.shadowstepTriggered) {
+    const id = nextId();
+    pops.push({
+      id,
+      skillId: sid,
+      label: '⚡ SHADOWSTEP!',
+      sublabel: 'Free bonus lap!',
+      tone: 'violet',
+      sparkle: true,
+      lane: id % 4,
+      createdAt: nowMs,
+    });
+  }
+
+  if (gained.length > 0) {
+    const sorted = gained.sort((a, b) => (ITEMS[b[0]]?.value ?? 0) - (ITEMS[a[0]]?.value ?? 0));
+    const [topId, topQty] = sorted[0];
+    const it = ITEMS[topId];
+    const id = nextId();
+    const isFrenzy = state.frenzyRemainingMs > 0;
+    pops.push({
+      id,
+      skillId: sid,
+      label: `+${formatNumber(topQty)} ${it?.name ?? topId}`,
+      sublabel:
+        mw === 0 && xp > 0
+          ? `+${formatNumber(xp)} XP`
+          : gained.length > 1
+            ? `+${gained.length - 1} more`
+            : undefined,
+      spriteKey: it?.spriteKey,
+      spriteFilter: it?.spriteFilter,
+      tone: isFrenzy ? 'gold' : 'emerald',
+      sparkle: isFrenzy,
+      lane: id % 4,
+      createdAt: nowMs,
+    });
+  } else if (gold > 0) {
+    const id = nextId();
+    const isFrenzy = state.frenzyRemainingMs > 0;
+    pops.push({
+      id,
+      skillId: sid,
+      label: `+${formatNumber(gold)} Gold`,
+      sublabel: mw === 0 && xp > 0 ? `+${formatNumber(xp)} XP` : undefined,
+      spriteKey: 'item_gold',
+      tone: 'gold',
+      sparkle: isFrenzy,
+      lane: id % 4,
+      createdAt: nowMs,
+    });
+  } else if (xp > 0 && mw === 0) {
+    const id = nextId();
+    pops.push({
+      id,
+      skillId: sid,
+      label: `+${formatNumber(xp)} XP`,
+      spriteKey: `skill_${sid}`,
+      tone: 'emerald',
+      lane: id % 4,
+      createdAt: nowMs,
+    });
+  }
+
+  return pops.slice(0, 2);
+}
+
+export interface RareDropBannerItem {
+  id: number;
+  kind: 'pinnacle' | 'eternal' | 'pet';
+  name: string;
+  badgeLabel: string;
+  subtitle: string;
+  spriteKey: string;
+  spriteFilter?: string;
+  tone: 'violet' | 'emerald' | 'cyan';
+  targetView: ViewId;
+  createdAt: number;
+}
+
+const VALID_VIEWS = new Set<string>([
+  'home',
+  'guide',
+  'combat',
+  'dungeons',
+  'bosses',
+  'bank',
+  'forge',
+  'collection',
+  'log',
+  'shop',
+  'factions',
+  'pets',
+  'quests',
+  'tavern',
+  'stats',
+  'rebirth',
+  ...ALL_SKILL_IDS,
+]);
+
+export function resolveRestoredView(state: GameState): ViewId {
+  const saved = state.settings.lastView;
+  if (saved && VALID_VIEWS.has(saved) && isFeatureUnlocked(state, saved)) {
+    return saved;
+  }
+  return 'home';
+}
+
+export function collectRareDropBannersFromTick(
+  state: GameState,
+  ev: Pick<TickEvents, 'rareHighlights' | 'petsFound'>,
+  nowMs: number,
+  nextId: () => number,
+): RareDropBannerItem[] {
+  if (state.settings.rareDropBanners === false) return [];
+  const items: RareDropBannerItem[] = [];
+  const seen = new Set<string>();
+
+  for (const petId of ev.petsFound) {
+    const pet = PETS_BY_ID[petId];
+    if (!pet) continue;
+    const key = `pet:${pet.name}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    items.push({
+      id: nextId(),
+      kind: 'pet',
+      name: pet.name,
+      badgeLabel: 'NEW COMPANION PET',
+      subtitle: pet.passiveLabel,
+      spriteKey: pet.spriteKey,
+      tone: 'emerald',
+      targetView: 'pets',
+      createdAt: nowMs,
+    });
+  }
+
+  for (const itemId of ev.rareHighlights) {
+    const it = ITEMS[itemId];
+    if (!it) continue;
+    if (it.isPinnacle) {
+      const key = `pinnacle:${it.name}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      items.push({
+        id: nextId(),
+        kind: 'pinnacle',
+        name: it.name,
+        badgeLabel: '❖ PINNACLE ULTRA-UNIQUE',
+        subtitle: 'Locked & Rebirth-Safe relic',
+        spriteKey: it.spriteKey,
+        spriteFilter: it.spriteFilter,
+        tone: 'violet',
+        targetView: 'bank',
+        createdAt: nowMs,
+      });
+    } else if (it.isEternal) {
+      const key = `eternal:${it.name}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      items.push({
+        id: nextId(),
+        kind: 'eternal',
+        name: it.name,
+        badgeLabel: '∞ ETERNAL RELIC',
+        subtitle: 'Rebirth-Safe forged gear',
+        spriteKey: it.spriteKey,
+        spriteFilter: it.spriteFilter,
+        tone: 'cyan',
+        targetView: 'bank',
+        createdAt: nowMs,
+      });
+    }
+  }
+
+  return items;
+}
 
 function hatchOneSlotInState(
   state: GameState,
@@ -320,7 +546,7 @@ function runAllAutoEquips(state: GameState): string[] {
   const hasWardrobe =
     (state.qolUpgrades.qol_auto_skilling_gear ?? 0) >= 1 &&
     state.autoEquipSkillingGearEnabled !== false &&
-    unlockedSets >= 5;
+    unlockedSets >= 4;
   if (hasWardrobe && state.activeTask) {
     const res = autoEquipSkillingSetForSkill(state, state.activeTask.skillId);
     if (res.swappedSlots.length > 0) {
@@ -359,6 +585,8 @@ export interface GameStore {
   eggHatchReveal: EggHatchRevealItem[] | null;
   eggHatchRevealSeq: number;
   activityStoppedAlert: ActivityStoppedAlert | null;
+  rareDropBannerQueue: RareDropBannerItem[];
+  skillPopFeed: SkillPopItem[];
   focusedCombatTarget: CombatFocusTarget | null;
   shopTab: 'upgrades' | 'caravan' | 'treasury';
   toasts: ToastItem[];
@@ -394,6 +622,7 @@ export interface GameStore {
   dismissChestResult: () => void;
   dismissEggHatchReveal: () => void;
   dismissActivityStoppedAlert: () => void;
+  dismissRareDropBanner: (id?: number) => void;
   focusCombatEnemy: (opts: { zoneId?: string; monsterId?: string; bossId?: string }) => void;
   clearFocusedCombatTarget: () => void;
   setShopTab: (tab: 'upgrades' | 'caravan' | 'treasury') => void;
@@ -438,6 +667,7 @@ export interface GameStore {
   // Combat
   startZoneCombat: (zoneId: string, monsterId: string) => void;
   startDungeon: (dungeonId: string, startFloor?: number) => void;
+  chooseDungeonBoon: (boonId: string) => void;
   startWorldBoss: (bossId: string) => void;
   startBossRush: (tier: BossRushTier) => void;
   unlockStylePerk: (perkId: string) => void;
@@ -494,7 +724,6 @@ export interface GameStore {
   toggleAutoEquipBestGear: () => void;
   toggleAutoEquipSkillingGear: () => void;
   equipSkillingSetForSkill: (skillId: NonCombatSkillId) => void;
-  toggleAutoQuickDash: () => void;
   toggleAutoRestockPotion: () => void;
   undoLastSale: () => void;
   toggleAutoBuryBones: () => void;
@@ -533,7 +762,6 @@ export interface GameStore {
   // Support (Shadow Trials Agility rework)
   setAgilityTrial: (trialId: string) => void;
   setAgilityStance: (stance: AgilityStance) => void;
-  agilityQuickDash: () => void;
 
   // Realm Systems
   buyShopUpgrade: (upgradeId: string) => void;
@@ -596,7 +824,7 @@ export function isRoutineToastNotification(n: { title: string; body?: string; to
     return Number.isFinite(lv) && lv % 5 !== 0;
   }
   if (/lucky find/i.test(title)) return true;
-  if (/golden frenzy/i.test(title)) return true;
+  if (/golden frenzy|ember surge|bloodlust/i.test(title)) return true;
   if (title.startsWith('🔮')) return true;
   return false;
 }
@@ -609,7 +837,7 @@ export function filterTickSounds(
   const hasMilestoneLv = ev.levelsGained.some((l) => l.to % 5 === 0 || l.to >= 100);
   const hasImportantNotif = ev.notifications.some((n) => !isRoutineToastNotification(n));
   const hasImportantNonLevelNotif = ev.notifications.some(
-    (n) => !isRoutineToastNotification(n) && !/\bLevel \d+!/i.test(n.title ?? '') && !/golden frenzy/i.test(n.title ?? ''),
+    (n) => !isRoutineToastNotification(n) && !/\bLevel \d+!/i.test(n.title ?? '') && !/golden frenzy|ember surge|bloodlust/i.test(n.title ?? ''),
   );
   const hasRare = ev.rareHighlights.length > 0 || ev.petsFound.length > 0 || ev.eggsReady > 0;
   const hasLuckyFindNotif = ev.notifications.some((n) => /lucky find/i.test(n.title ?? ''));
@@ -617,6 +845,7 @@ export function filterTickSounds(
     if (sfx === 'levelup') return hasMilestoneLv || hasImportantNonLevelNotif;
     if (sfx === 'loot') return hasImportantNotif || hasRare;
     if (sfx === 'chest') return !(hasLuckyFindNotif && !hasImportantNotif && !hasRare);
+    if (sfx === 'bloodlust_roar') return false;
     return true;
   });
 }
@@ -631,6 +860,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
   eggHatchReveal: null,
   eggHatchRevealSeq: 0,
   activityStoppedAlert: null,
+  rareDropBannerQueue: [],
+  skillPopFeed: [],
   focusedCombatTarget: null,
   shopTab: 'upgrades',
   toasts: [],
@@ -653,11 +884,24 @@ export const useGameStore = create<GameStore>((set, get) => ({
       get().pushToast('Beastcraft Locked', 'Beastcraft unlocks at Hunting Lv 20 or Total Lv 150.', 'crimson', 'skill_beastcraft');
       return;
     }
-    set({ view });
+    set((s) => ({
+      view,
+      state:
+        s.state.settings.lastView === view
+          ? s.state
+          : { ...s.state, settings: { ...s.state.settings, lastView: view } },
+    }));
   },
   setShopTab: (shopTab) => set({ shopTab }),
   dismissEggHatchReveal: () => set({ eggHatchReveal: null }),
   dismissActivityStoppedAlert: () => set({ activityStoppedAlert: null }),
+  dismissRareDropBanner: (id) =>
+    set((s) => ({
+      rareDropBannerQueue:
+        id === undefined
+          ? s.rareDropBannerQueue.slice(1)
+          : s.rareDropBannerQueue.filter((item) => item.id !== id),
+    })),
   focusCombatEnemy: (opts) => {
     const isBoss = Boolean(opts.bossId);
     const cur = get().state;
@@ -911,11 +1155,13 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
 
     refreshMetaLevels(state);
+    state.settings.lastView = 'home';
     soundEngine.unlockAudio();
     soundEngine.play('levelup');
     setLastActiveSaveSlot(state.saveSlot);
     set({
       state,
+      view: 'home',
       showCharacterEditor: false,
       previousSaveSlot: null,
       showEmptySlotLanding: false,
@@ -1008,7 +1254,16 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
 
     const shouldOpenChangelog = Boolean(loaded && loaded.characterCreated && !offlineReport && hasUnseenChangelog(state, APP_VERSION));
-    set({ state, hydrated: true, offlineReport, showChangelogModal: shouldOpenChangelog, saveSlots: slots, lastSavedAtUi: Date.now(), showEmptySlotLanding: false });
+    set({
+      state,
+      view: state.characterCreated ? resolveRestoredView(state) : 'home',
+      hydrated: true,
+      offlineReport,
+      showChangelogModal: shouldOpenChangelog,
+      saveSlots: slots,
+      lastSavedAtUi: Date.now(),
+      showEmptySlotLanding: false,
+    });
     get().startLoop();
 
     if (window.thornkeepNative) {
@@ -1120,21 +1375,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
           state.lastSaleUndo = null;
         }
 
-        // Auto Quick Dash when training Acrobatics / Agility
-        const autoDashRank = state.qolUpgrades.qol_auto_quick_dash ?? 0;
-        if (
-          state.activeTask?.skillId === 'agility' &&
-          autoDashRank >= 1 &&
-          state.autoQuickDashEnabled !== false &&
-          (state.agilityDashCooldownMs ?? 0) <= 0
-        ) {
-          const dashTrial = AGILITY_TRIALS_BY_ID[state.agilityTrialId];
-          if (dashTrial && state.skills.agility.level >= dashTrial.levelReq) {
-            resolveAgilityTrialRun(state, dashTrial.id, mods, ev, Math.random);
-            state.agilityDashCooldownMs = autoDashRank >= 3 ? 4000 : autoDashRank === 2 ? 6000 : 8000;
-          }
-        }
-
         checkAchievements(state, ev);
         const newTitles = detectNewTitleUnlocks(state);
         for (const t of newTitles) {
@@ -1223,7 +1463,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
                   state.surgeCharge = 0;
                   state.frenzyRemainingMs = mods.frenzyDurationMs;
                   ev.notifications.push({
-                    title: '⚡ GOLDEN FRENZY!',
+                    title: '⚡ EMBER SURGE!',
                     body: `${Math.round(mods.frenzyDurationMs / 1000)}s: ${formatFrenzySummary()}`,
                     tone: 'gold',
                     spriteKey: 'skill_firemaking',
@@ -1271,6 +1511,15 @@ export const useGameStore = create<GameStore>((set, get) => ({
           if (state.settings.eventChimeEnabled !== false) ev.sounds.push('pet');
         }
 
+        const newRareBanners = collectRareDropBannersFromTick(state, ev, now, () => rareBannerSeq++);
+        const newSkillPops = collectSkillPopsFromTick(state, ev, now, () => skillPopSeq++);
+        const curSkillPops = get().skillPopFeed;
+        const shouldUpdateSkillPops =
+          newSkillPops.length > 0 || curSkillPops.some((p) => now - p.createdAt >= 1650);
+        if (newRareBanners.length > 0 && !ev.sounds.includes('pinnacle')) {
+          ev.sounds.push('rare_drop');
+        }
+
         for (const sfx of filterTickSounds(ev, state.settings.calmNotifications !== false).slice(0, 2)) {
           soundEngine.play(sfx);
         }
@@ -1293,12 +1542,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
           }
         }
 
-        // Auto-equip matching skilling outfit in Set #5 when Artisan's Wardrobe is active
+        // Auto-equip matching skilling outfit in Set #4 when Artisan's Wardrobe is active
         const unlockedSetsForSkill = 1 + (state.qolUpgrades.qol_equip_sets ?? 0);
         const hasWardrobe =
           (state.qolUpgrades.qol_auto_skilling_gear ?? 0) >= 1 &&
           state.autoEquipSkillingGearEnabled !== false &&
-          unlockedSetsForSkill >= 5;
+          unlockedSetsForSkill >= 4;
         if (
           hasWardrobe &&
           state.activeTask &&
@@ -1321,7 +1570,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
           }
         }
 
-        // Auto-equip best style-matched gear into Sets #1–#3 (never downgrading Eternal/Pinnacle or touching Flex/Skilling when Wardrobe is active)
+        // Auto-equip best style-matched gear into Sets #1–#3 (never downgrading Eternal/Pinnacle or touching Set #4 Skilling when Wardrobe is active)
         if (
           (state.qolUpgrades.qol_auto_equip_best ?? 0) >= 1 &&
           state.autoEquipBestGearEnabled !== false &&
@@ -1413,16 +1662,30 @@ export const useGameStore = create<GameStore>((set, get) => ({
           set((s) => ({
             state,
             ...(nextStoppedAlert ? { activityStoppedAlert: nextStoppedAlert } : {}),
+            ...(newRareBanners.length > 0
+              ? { rareDropBannerQueue: [...s.rareDropBannerQueue, ...newRareBanners].slice(-5) }
+              : {}),
+            ...(shouldUpdateSkillPops
+              ? { skillPopFeed: [...s.skillPopFeed.filter((p) => now - p.createdAt < 1650), ...newSkillPops].slice(-8) }
+              : {}),
             toasts: [...newToasts.slice().reverse(), ...s.toasts].slice(0, 5),
           }));
           setTimeout(() => {
             set((s) => ({ toasts: s.toasts.filter((t) => !toastIds.has(t.id)) }));
           }, 4500);
-        } else {
-          set({
+        } else if (newRareBanners.length > 0 || nextStoppedAlert || shouldUpdateSkillPops) {
+          set((s) => ({
             state,
             ...(nextStoppedAlert ? { activityStoppedAlert: nextStoppedAlert } : {}),
-          });
+            ...(newRareBanners.length > 0
+              ? { rareDropBannerQueue: [...s.rareDropBannerQueue, ...newRareBanners].slice(-5) }
+              : {}),
+            ...(shouldUpdateSkillPops
+              ? { skillPopFeed: [...s.skillPopFeed.filter((p) => now - p.createdAt < 1650), ...newSkillPops].slice(-8) }
+              : {}),
+          }));
+        } else {
+          set({ state });
         }
 
         if (window.thornkeepNative && now - lastTrayUpdateMs > 3000) {
@@ -1515,6 +1778,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const shouldOpenChangelog = Boolean(loaded && loaded.characterCreated && !offlineReport && hasUnseenChangelog(state, APP_VERSION));
     set({
       state,
+      view: state.characterCreated ? resolveRestoredView(state) : 'home',
+      rareDropBannerQueue: [],
+      skillPopFeed: [],
       offlineReport,
       showChangelogModal: shouldOpenChangelog,
       saveSlots: slots,
@@ -1666,7 +1932,15 @@ export const useGameStore = create<GameStore>((set, get) => ({
       syncMusicMood(imported);
       imported.settings.musicTrackId = soundEngine.getTrackId();
       window.thornkeepNative?.setMinimizeToTray(imported.settings.minimizeToTray);
-      set({ state: imported, showSaveModal: false, showEmptySlotLanding: false, previousSaveSlot: null });
+      set({
+        state: imported,
+        view: imported.characterCreated ? resolveRestoredView(imported) : 'home',
+        rareDropBannerQueue: [],
+        skillPopFeed: [],
+        showSaveModal: false,
+        showEmptySlotLanding: false,
+        previousSaveSlot: null,
+      });
       get().pushToast('Save Imported', imported.characterName, 'emerald');
       return true;
     } catch {
@@ -1685,7 +1959,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
       partial.autoEquipExcludedSlots !== undefined
         ? Array.from(prevExcluded).filter((s) => !partial.autoEquipExcludedSlots!.includes(s))
         : [];
+    const prevTheme = state.settings.theme;
     state.settings = { ...state.settings, ...partial };
+    if (partial.theme === 'winterkeep' && prevTheme !== 'winterkeep' && partial.musicTrackId === undefined) {
+      state.settings.musicTrackId = 'frostpeak';
+    }
     if (priorityChanged || protectionRelaxed || unlockedSlots.some((s) => !s.startsWith('tool'))) {
       runAutoEquipBestSweep(state);
     }
@@ -1724,7 +2002,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   // ============ SKILLING ============
   startSkillAction: (skillId, actionId) => {
-    set({ activityStoppedAlert: null });
+    set({ activityStoppedAlert: null, skillPopFeed: [] });
     const state = structuredClone(get().state);
     if (skillId === 'woodcutting' && state.activeTask?.skillId === 'woodcutting' && state.activeTask.actionId === actionId) {
       state.activeTask = null;
@@ -1747,30 +2025,30 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const autoSkillGearActive =
       (state.qolUpgrades.qol_auto_skilling_gear ?? 0) >= 1 &&
       state.autoEquipSkillingGearEnabled !== false;
-    if (autoSkillGearActive && unlockedSets >= 5) {
+    if (autoSkillGearActive && unlockedSets >= 4) {
       const res = autoEquipSkillingSetForSkill(state, skillId);
-      const switched = state.activeEquipmentSet !== 4;
-      state.activeEquipmentSet = 4;
+      const switched = state.activeEquipmentSet !== 3;
+      state.activeEquipmentSet = 3;
       if (switched || res.swappedSlots.length > 0) {
         wardrobeToast = {
           title:
             res.setName && res.setPiecesEquipped > 0
               ? `Artisan's Wardrobe: ${res.setName}`
-              : 'Switched to Set #5 (Skilling)',
+              : 'Switched to Set #4 (Skilling)',
           body:
             res.setName && res.setPiecesEquipped > 0
-              ? `Equipped ${res.setPiecesEquipped}/4 pieces for ${SKILLS[skillId].name} (Set #5 active).`
+              ? `Equipped ${res.setPiecesEquipped}/4 pieces for ${SKILLS[skillId].name} (Set #4 active).`
               : `Ready for ${SKILLS[skillId].name}.`,
         };
       }
     } else if (
       hasAutoSwitchLoadout(state) &&
       state.autoSwitchLoadoutEnabled !== false &&
-      unlockedSets >= 5 &&
-      state.activeEquipmentSet !== 4 &&
-      Object.values(state.equipmentSets[4]).some(Boolean)
+      unlockedSets >= 4 &&
+      state.activeEquipmentSet !== 3 &&
+      Object.values(state.equipmentSets[3]).some(Boolean)
     ) {
-      state.activeEquipmentSet = 4;
+      state.activeEquipmentSet = 3;
       switchedToSkilling = true;
     }
     const petName = autoEquipMatchingPet(state, { skillId });
@@ -1781,7 +2059,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     syncMusicMood(state);
     set({ state });
     if (wardrobeToast) get().pushToast(wardrobeToast.title, wardrobeToast.body, 'emerald');
-    else if (switchedToSkilling) get().pushToast('Switched to Set #5 (Skilling)', `Ready for ${SKILLS[skillId].name}.`, 'emerald');
+    else if (switchedToSkilling) get().pushToast('Switched to Set #4 (Skilling)', `Ready for ${SKILLS[skillId].name}.`, 'emerald');
     if (petName) get().pushToast(`Auto-Equipped: ${petName}`, `Matched ${SKILLS[skillId].name}.`, 'violet');
     if (switchedFaction) get().pushToast(`Oath Switched: ${FACTIONS[switchedFaction].name}`, `Matched ${SKILLS[skillId].name}.`, 'gold', 'sys_factions');
   },
@@ -1847,7 +2125,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     state.activeCombat = null;
     syncBountyHelmForCombat(state, null);
     syncMusicMood(state);
-    set({ state });
+    set({ state, skillPopFeed: [] });
   },
 
   // ============ CULTIVATING ============
@@ -2090,6 +2368,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
       lastHealAmount: 0,
       lastPetEvent: null,
       lastPetEventSeq: 0,
+      dungeonRunBoons: {},
+      pendingDungeonBoonOffer: null,
+      pendingDungeonBoonTimerMs: 0,
       recentLogs: [`Entered ${dg.name} at Floor ${floor}.`],
     };
     const petName = autoEquipMatchingPet(state, { combatStyle: state.combatStyle });
@@ -2098,6 +2379,19 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set({ state, view: 'combat' });
     if (petName) get().pushToast(`Auto-Equipped: ${petName}`, `Matched ${state.combatStyle.toUpperCase()} style.`, 'violet');
     if (switchedFaction) get().pushToast(`Oath Switched: ${FACTIONS[switchedFaction].name}`, `Matched combat style.`, 'gold', 'sys_factions');
+  },
+
+  chooseDungeonBoon: (boonId) => {
+    const cur = get().state.activeCombat;
+    if (!cur || cur.mode !== 'dungeon' || !cur.pendingDungeonBoonOffer?.includes(boonId)) return;
+    const state = structuredClone(get().state);
+    const c = state.activeCombat;
+    if (!c || c.mode !== 'dungeon' || !c.pendingDungeonBoonOffer?.includes(boonId)) return;
+    const picked = applyDungeonBoonSelection(c, boonId);
+    if (!picked) return;
+    c.recentLogs = [...c.recentLogs, `✦ Selected Boon: ${picked.name} (${picked.effectLabel})`].slice(-25);
+    soundEngine.play('loot', { force: true });
+    set({ state });
   },
 
   startWorldBoss: (bossId) => {
@@ -2390,13 +2684,34 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (!allowed.includes(skillId)) return;
     const targets = sanitizeCombatXpTargets(state.combatXpTargets, state.meleeStance);
     const current = targets[style] as CombatXpSkill[];
+    const splitMap = { ...(state.combatDefenceSplitByStyle ?? {}) };
     let next: CombatXpSkill[];
-    if (current.includes(skillId)) {
+    if (skillId === 'defence') {
+      if (!current.includes('defence')) {
+        // Off -> 25% (balanced 75/25)
+        next = allowed.filter((s) => current.includes(s) || s === 'defence');
+        splitMap[style] = 25;
+      } else if (current.length > 1) {
+        if ((splitMap[style] ?? 25) === 25) {
+          // 25% -> 50% (even 50/50)
+          next = current;
+          splitMap[style] = 50;
+        } else {
+          // 50% -> Off (100% offense)
+          next = current.filter((s) => s !== 'defence');
+          splitMap[style] = 25;
+        }
+      } else {
+        // Cannot disable last active skill (Defense solo stays 100%)
+        return;
+      }
+    } else if (current.includes(skillId)) {
       if (current.length <= 1) return;
       next = current.filter((s) => s !== skillId);
     } else {
       next = allowed.filter((s) => current.includes(s) || s === skillId);
     }
+    state.combatDefenceSplitByStyle = splitMap;
     if (style === 'melee') {
       targets.melee = next as MeleeStance[];
       state.meleeStance = targets.melee[0];
@@ -2435,7 +2750,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   triggerCombatGuard: () => {
     const state = structuredClone(get().state);
     if (activateCombatGuard(state)) {
-      soundEngine.play('tick');
+      soundEngine.play('guard_clang');
       set({ state });
     }
   },
@@ -2809,9 +3124,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
       const meta = EQUIPMENT_SET_META[targetSetIdx];
       get().pushToast(
         `Set #${targetSetIdx + 1} is ${meta.label} Only`,
-        targetSetIdx === 4
-          ? `${item.name} is combat gear. Set #5 (Skilling) holds skilling outfits, tools, potions, capes, and utility accessories!`
-          : `${item.name} doesn't match ${meta.label} or Hybrid gear. Use Set #4 (Flex) for mixed styles!`,
+        targetSetIdx === 3
+          ? `${item.name} is combat gear. Set #4 (Skilling) holds skilling outfits, tools, potions, capes, and utility accessories!`
+          : item.isSkillingGear
+            ? `${item.name} is skilling gear. Equip it in Set #4 (Skilling)!`
+            : `${item.name} doesn't match ${meta.label} or Hybrid gear. Equip it in its matching style loadout!`,
         'crimson',
       );
       return;
@@ -3420,17 +3737,43 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const idx = setIdx ?? state.activeEquipmentSet;
     const unlocked = 1 + (state.qolUpgrades.qol_equip_sets ?? 0);
     if (idx >= unlocked) return;
+    const activeSkillId =
+      idx === 3 ? (state.activeTask?.skillId ?? inferSkillingSetSkill(state.equipmentSets[3])) : undefined;
+    const preview = getLoadoutUpgrades(state, idx, {
+      includeTools: true,
+      respectExcludedSlots: false,
+      forAutoEquip: false,
+      activeSkillId,
+    });
     const applied = applyBestGearToLoadout(state, idx, {
       includeTools: true,
-      activeSkillId: idx === 4 ? (state.activeTask?.skillId ?? inferSkillingSetSkill(state.equipmentSets[4])) : undefined,
+      respectExcludedSlots: false,
+      forAutoEquip: false,
+      activeSkillId,
     });
     if (applied.length === 0) {
-      get().pushToast('Loadout Already Optimal', `Set #${idx + 1} has no stronger wearable upgrades owned.`, 'info');
+      if (preview.skippedProtectedSlots.length > 0) {
+        get().pushToast(
+          'Loadout Protected',
+          `Set #${idx + 1}: ${preview.skippedProtectedSlots.length} slot${preview.skippedProtectedSlots.length === 1 ? '' : 's'} skipped by ∞ Eternal/Pinnacle Protection (${preview.skippedProtectedSlots.join(', ')}).`,
+          'info',
+        );
+      } else {
+        get().pushToast('Loadout Already Optimal', `Set #${idx + 1} has no stronger wearable upgrades owned.`, 'info');
+      }
       return;
     }
     relocateWornCopiesFromInventoryToBank(state);
     soundEngine.play('chest');
-    get().pushToast(`Equipped ${applied.length} Upgrade${applied.length === 1 ? '' : 's'}!`, `Updated Set #${idx + 1}.`, 'emerald');
+    const protNote =
+      preview.skippedProtectedSlots.length > 0
+        ? ` · ${preview.skippedProtectedSlots.length} protected slot${preview.skippedProtectedSlots.length === 1 ? '' : 's'} kept`
+        : '';
+    get().pushToast(
+      `Equipped ${applied.length} Upgrade${applied.length === 1 ? '' : 's'}!`,
+      `Updated Set #${idx + 1}${protNote}.`,
+      'emerald',
+    );
     set({ state });
   },
 
@@ -3467,37 +3810,27 @@ export const useGameStore = create<GameStore>((set, get) => ({
   equipSkillingSetForSkill: (skillId) => {
     const state = structuredClone(get().state);
     const unlockedSets = 1 + (state.qolUpgrades.qol_equip_sets ?? 0);
-    if (unlockedSets < 5) {
+    if (unlockedSets < 4) {
       get().pushToast(
-        'Loadout #5 Required',
-        'Unlock all 4 ranks of Armory Loadouts in the Shop to use Set #5 (Skilling).',
+        'Loadout #4 Required',
+        'Unlock all 3 ranks of Armory Loadouts in the Shop to use Set #4 (Skilling).',
         'gold',
       );
       return;
     }
     const res = autoEquipSkillingSetForSkill(state, skillId);
-    state.activeEquipmentSet = 4;
+    state.activeEquipmentSet = 3;
     set({ state });
     void saveGameState(state);
     get().pushToast(
       res.setName && res.setPiecesEquipped > 0
         ? `Equipped ${res.setName} (${res.setPiecesEquipped}/4)`
-        : `Set #5 Ready for ${SKILLS[skillId].name}`,
+        : `Set #4 Ready for ${SKILLS[skillId].name}`,
       res.swappedSlots.length > 0
-        ? `Updated ${res.swappedSlots.length} slot${res.swappedSlots.length === 1 ? '' : 's'} in Loadout #5.`
-        : `Loadout #5 already optimal for ${SKILLS[skillId].name}.`,
+        ? `Updated ${res.swappedSlots.length} slot${res.swappedSlots.length === 1 ? '' : 's'} in Loadout #4.`
+        : `Loadout #4 already optimal for ${SKILLS[skillId].name}.`,
       'emerald',
     );
-  },
-
-  toggleAutoQuickDash: () => {
-    const state = structuredClone(get().state);
-    if ((state.qolUpgrades.qol_auto_quick_dash ?? 0) < 1) {
-      get().pushToast('Auto-Dash Reflex Required', 'Unlock Auto-Dash Reflex in the Shop first.', 'gold');
-      return;
-    }
-    state.autoQuickDashEnabled = !(state.autoQuickDashEnabled !== false);
-    set({ state });
   },
 
   toggleAutoRestockPotion: () => {
@@ -3607,7 +3940,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       if (state.surgeCharge >= 100) {
         state.surgeCharge = 0;
         state.frenzyRemainingMs = mods.frenzyDurationMs;
-        get().pushToast('⚡ GOLDEN FRENZY!', `${Math.round(mods.frenzyDurationMs / 1000)}s: ${formatFrenzySummary()}`, 'gold', 'skill_firemaking');
+        get().pushToast('⚡ EMBER SURGE!', `${Math.round(mods.frenzyDurationMs / 1000)}s: ${formatFrenzySummary()}`, 'gold', 'skill_firemaking');
       }
     }
     soundEngine.play('chest');
@@ -4113,21 +4446,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set({ state });
   },
 
-  agilityQuickDash: () => {
-    const state = structuredClone(get().state);
-    if ((state.agilityDashCooldownMs ?? 0) > 0) return;
-    const trial = AGILITY_TRIALS_BY_ID[state.agilityTrialId];
-    if (!trial || state.skills.agility.level < trial.levelReq) return;
-    const mods = computeModifiers(state);
-    const ev = createEmptyTickEvents();
-    const ok = resolveAgilityTrialRun(state, trial.id, mods, ev, Math.random);
-    state.agilityDashCooldownMs = 4000;
-    refreshMetaLevels(state);
-    soundEngine.play(ok ? 'crit' : 'hit', { force: true });
-    for (const n of ev.notifications) get().pushToast(n.title, n.body, n.tone, n.spriteKey);
-    set({ state });
-  },
-
   // ============ REALM SYSTEMS ============
   buyShopUpgrade: (upgradeId) => {
     const state = structuredClone(get().state);
@@ -4203,18 +4521,15 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (upgradeId === 'qol_auto_skilling_gear') {
       state.autoEquipSkillingGearEnabled = true;
       const unlockedSets = 1 + (state.qolUpgrades.qol_equip_sets ?? 0);
-      if (unlockedSets >= 5 && state.activeTask) {
+      if (unlockedSets >= 4 && state.activeTask) {
         autoEquipSkillingSetForSkill(state, state.activeTask.skillId);
-        state.activeEquipmentSet = 4;
+        state.activeEquipmentSet = 3;
         get().pushToast("Artisan's Wardrobe Active", `Equipped matching skilling set for ${SKILLS[state.activeTask.skillId].name}.`, 'emerald');
-      } else if (unlockedSets < 5) {
-        get().pushToast("Artisan's Wardrobe Unlocked", 'Unlock Loadout #5 (Skilling) via Armory Loadouts to enable automatic outfit swapping.', 'gold');
+      } else if (unlockedSets < 4) {
+        get().pushToast("Artisan's Wardrobe Unlocked", 'Unlock Loadout #4 (Skilling) via Armory Loadouts to enable automatic outfit swapping.', 'gold');
       } else {
-        get().pushToast("Artisan's Wardrobe Active", 'Auto-equips matching Skilling Sets into Loadout #5 whenever you train a skill.', 'emerald');
+        get().pushToast("Artisan's Wardrobe Active", 'Auto-equips matching Skilling Sets into Loadout #4 whenever you train a skill.', 'emerald');
       }
-    }
-    if (upgradeId === 'qol_auto_quick_dash') {
-      state.autoQuickDashEnabled = true;
     }
     if (upgradeId === 'qol_auto_potion') {
       state.autoRestockPotionEnabled = true;
@@ -4273,11 +4588,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (offer.kind === 'frenzy') {
       const mods = computeModifiers(state);
       if (mods.disableFrenzy) {
-        get().pushToast('Golden Frenzy Disabled', 'Disable the Ascetic Rush trial to ignite Golden Frenzy.', 'crimson');
+        get().pushToast('Ember Surge Disabled', 'Disable the Ascetic Rush trial to ignite Ember Surge.', 'crimson');
         return;
       }
       if (state.frenzyRemainingMs > 0) {
-        get().pushToast('Golden Frenzy Already Active', 'Wait for the current surge to end first.', 'gold');
+        get().pushToast('Ember Surge Already Active', 'Wait for the current surge to end first.', 'gold');
         return;
       }
       state.gold -= totalCost;
@@ -4285,7 +4600,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       state.surgeCharge = 0;
       state.frenzyRemainingMs = mods.frenzyDurationMs;
       soundEngine.play('levelup');
-      get().pushToast('⚡ Gilded Frenzy Spark!', `${Math.round(mods.frenzyDurationMs / 1000)}s: ${formatFrenzySummary()}`, 'gold', 'skill_firemaking');
+      get().pushToast('⚡ Ember Surge Spark!', `${Math.round(mods.frenzyDurationMs / 1000)}s: ${formatFrenzySummary()}`, 'gold', 'skill_firemaking');
     } else if (offer.kind === 'shard_tithe') {
       state.gold -= totalCost;
       state.treasuryTithesThisRebirth = (state.treasuryTithesThisRebirth ?? 0) + 1;
@@ -4859,7 +5174,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
     const ev = createEmptyTickEvents();
     state.gold -= check.cost.gold;
-    state.huntingTrophies -= check.cost.trophies;
+    if (check.cost.trophies > 0) state.huntingTrophies = Math.max(0, state.huntingTrophies - check.cost.trophies);
     consumeOwnedItem(state, 'ess_ember_dust', check.cost.dust, ev);
     if (check.cost.crystals > 0) consumeOwnedItem(state, 'mat_void_crystal', check.cost.crystals, ev);
     if (!Array.isArray(state.awakenedPets)) state.awakenedPets = [];
@@ -5015,7 +5330,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     soundEngine.play('levelup');
     get().pushToast(
       `Quest Complete: ${q.title}`,
-      `+${q.rewardGold.toLocaleString()} Gold${q.rewardFrenzySec ? ` & +${q.rewardFrenzySec}s Frenzy Duration!` : ''}`,
+      `+${q.rewardGold.toLocaleString()} Gold${q.rewardFrenzySec ? ` & +${q.rewardFrenzySec}s Ember Surge Duration!` : ''}`,
       'gold',
     );
     set({ state });
@@ -5039,7 +5354,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     soundEngine.play('rebirth');
     get().pushToast(
       "Ember Herald's Seal Unlocked!",
-      'Random Events now auto-claim immediately with +15% bonus Gold & Frenzy charge!',
+      'Random Events now auto-claim immediately with +15% bonus Gold & Ember Surge charge!',
       'gold',
       'sys_rebirth',
     );
@@ -5118,6 +5433,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       return;
     }
     const { shardsEarned, newRebirthCount, eternalsKept } = executeRebirth(state);
+    state.settings.lastView = 'rebirth';
     soundEngine.play('rebirth');
     get().pushToast(
       `Rebirth #${newRebirthCount} Complete!`,

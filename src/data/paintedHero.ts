@@ -48,6 +48,7 @@ export interface ArmorTintDef {
   swatch: string;
   tintHex: string;
   opacity: number;
+  bossUnlockId?: string;
 }
 
 export const PAINTED_HEADS: PaintedHeadDef[] = [
@@ -127,6 +128,11 @@ export const ARMOR_TINTS: ArmorTintDef[] = [
   { id: 'moss', label: 'Moss', swatch: '#536b3e', tintHex: '#6a8a49', opacity: 0.46 },
   { id: 'ivory', label: 'Ivory', swatch: '#c9c2b2', tintHex: '#e6dfd0', opacity: 0.56 },
   { id: 'rose_gold', label: 'Rose Gold', swatch: '#b87b75', tintHex: '#d98f86', opacity: 0.48 },
+  // Boss Trophy Tints (unlocked permanently on 1st World Boss kill)
+  { id: 'doomforged', label: 'Doomforged', swatch: '#991b2b', tintHex: '#d9384a', opacity: 0.62, bossUnlockId: 'wb_kaelor' },
+  { id: 'worldeater_magma', label: 'Worldeater Magma', swatch: '#c2410c', tintHex: '#ff5a26', opacity: 0.58, bossUnlockId: 'wb_malakor' },
+  { id: 'veil_eclipse', label: 'Veil Eclipse', swatch: '#581c87', tintHex: '#a855f7', opacity: 0.6, bossUnlockId: 'wb_nyxara' },
+  { id: 'chrono_gold', label: 'Chrono Gold', swatch: '#b4831a', tintHex: '#ffd766', opacity: 0.56, bossUnlockId: 'wb_aurelion' },
 ];
 
 export const PORTRAIT_AURAS: Array<{ id: PortraitAuraId; label: string; color: string }> = [
@@ -150,7 +156,12 @@ export const PORTRAIT_BACKDROPS = {
     { id: 'frostpeak' as PortraitBackdropStyle, label: 'Frost Peak' },
     { id: 'throne' as PortraitBackdropStyle, label: 'Sundered Throne' },
     { id: 'eclipse' as PortraitBackdropStyle, label: 'Crimson Eclipse' },
-  ],
+    // Boss Trophy Backdrops (unlocked permanently on 1st World Boss kill)
+    { id: 'ashen_throne' as PortraitBackdropStyle, label: 'Ashen Citadel', bossUnlockId: 'wb_morvane' },
+    { id: 'void_rift' as PortraitBackdropStyle, label: 'Void Singularity', bossUnlockId: 'wb_azhurak' },
+    { id: 'tempest_spire' as PortraitBackdropStyle, label: 'Tempest Eye', bossUnlockId: 'wb_veyla' },
+    { id: 'star_forge' as PortraitBackdropStyle, label: 'Starlight Orrery', bossUnlockId: 'wb_thalor' },
+  ] as Array<{ id: PortraitBackdropStyle; label: string; bossUnlockId?: string }>,
   colors: [
     { label: 'Dungeon Slate', value: '#22242c' },
     { label: 'Torch Umber', value: '#33231a' },
@@ -423,8 +434,8 @@ export function randomizePaintedHero(current: CharacterAppearance): CharacterApp
   const headPool = PAINTED_HEADS.filter((h) => h.category === 'helms' || h.recommendedBuild === bodyType);
   const head = pick(headPool);
   const outfit = pick(PAINTED_OUTFITS);
-  const tint = pick(ARMOR_TINTS);
-  const bgStyle = pick(PORTRAIT_BACKDROPS.styles).id;
+  const tint = pick(ARMOR_TINTS.filter((t) => !t.bossUnlockId));
+  const bgStyle = pick(PORTRAIT_BACKDROPS.styles.filter((s) => !s.bossUnlockId)).id;
   const bgColor = pick(PORTRAIT_BACKDROPS.colors).value;
   const starterFrames: PortraitFrameId[] = ['none', 'iron', 'ember', 'frost', 'void'];
   const portraitFrame = pick(starterFrames);

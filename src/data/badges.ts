@@ -1,3 +1,4 @@
+import { hasBossBeenDefeated } from './bossCosmetics';
 import { ALL_SKILL_IDS, SKILLS, SKILLS_BY_CATEGORY } from './skills';
 import type { GameState, ModifierBundle, PortraitFrameId, SkillId } from '../types/game';
 
@@ -28,6 +29,7 @@ export interface PortraitFrameDef {
   accent: string;
   unlockHint?: string;
   badgeId?: string;
+  bossId?: string;
   exclusive?: boolean;
 }
 
@@ -64,6 +66,35 @@ export const PORTRAIT_FRAMES: PortraitFrameDef[] = [
     accent: '#ff6e7c',
     unlockHint: 'Defeat any Pinnacle Sovereign',
     badgeId: 'badge_pinnacle_crown',
+  },
+  // World Boss Trophy Frames (unlocked permanently on 1st kill)
+  {
+    id: 'plague_bough',
+    label: 'Plague Bough',
+    accent: '#52e088',
+    unlockHint: 'Defeat Kaelith, Plague Sovereign',
+    bossId: 'wb_kaelith',
+  },
+  {
+    id: 'magma_core',
+    label: 'Caldera Forge',
+    accent: '#ff783c',
+    unlockHint: 'Defeat Vorgath, Magma Colossus',
+    bossId: 'wb_vorgath',
+  },
+  {
+    id: 'abyssal_tide',
+    label: 'Abyssal Crest',
+    accent: '#5cd4ff',
+    unlockHint: 'Defeat Serath, Abyssal Queen',
+    bossId: 'wb_serath',
+  },
+  {
+    id: 'solar_seraph',
+    label: 'Seraphic Halo',
+    accent: '#ffe07d',
+    unlockHint: 'Defeat Solarys, Crowned Seraph',
+    bossId: 'wb_solarys',
   },
   // Exclusive Secret-Code Prestige Portrait Frames (hidden until unlocked)
   {
@@ -663,7 +694,9 @@ export function detectNewBadgeUnlocks(state: GameState): HeroBadgeDef[] {
 
 export function isPortraitFrameUnlocked(state: GameState | null | undefined, frameId: PortraitFrameId): boolean {
   const def = PORTRAIT_FRAMES_BY_ID[frameId];
-  if (!def || !def.badgeId) return true;
+  if (!def) return true;
+  if (def.bossId) return hasBossBeenDefeated(state, def.bossId);
+  if (!def.badgeId) return true;
   if (!state) return false;
   const badge = HERO_BADGES_BY_ID[def.badgeId];
   return badge ? isBadgeUnlocked(state, badge) : false;

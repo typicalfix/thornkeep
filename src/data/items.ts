@@ -53,7 +53,6 @@ export function getEquipmentStyleTag(item: ItemDef | null | undefined): Equipmen
   const m = item.modifiers;
   const hasMelee =
     item.skillReq === 'attack' ||
-    item.skillReq === 'strength' ||
     Boolean(s?.attackBonus || s?.strengthBonus || m?.meleeDamagePct);
   const hasRanged =
     item.skillReq === 'ranged' ||
@@ -231,8 +230,10 @@ export const ARMOR_SETS: Record<ArmorSetId, ArmorSetDef> = {
     twoPieceMods: { damageReductionPct: 4, maxHpFlat: 70 },
     threePieceLabel: '+6% Melee Damage, +3% Damage Reduction & +130 Max HP',
     threePieceMods: { meleeDamagePct: 6, damageReductionPct: 3, maxHpFlat: 130 },
-    fourPieceLabel: '+12% Melee Damage, +3% DR, +10% Lifesteal & +25% Hazard Resist',
+    fourPieceLabel: '+12% Melee Damage, +3% DR, +10% Lifesteal & +25% Hazard Resist · Proc: Magma Retaliation',
     fourPieceMods: { meleeDamagePct: 12, damageReductionPct: 3, lifestealPct: 10, hazardResistPct: 25 },
+    fourPieceProcId: 'obsidian_bastion',
+    fourPieceProcLabel: 'Magma Retaliation: 22% on hit for +35% shockwave DMG & +3% Max HP heal',
   },
   voidforged_sovereign: {
     id: 'voidforged_sovereign',
@@ -243,8 +244,10 @@ export const ARMOR_SETS: Record<ArmorSetId, ArmorSetDef> = {
     twoPieceMods: { damagePct: 7, damageReductionPct: 4 },
     threePieceLabel: '+11% All Damage, +4% Damage Reduction & +150 Max HP',
     threePieceMods: { damagePct: 11, damageReductionPct: 4, maxHpFlat: 150 },
-    fourPieceLabel: '+19% All Damage, +4% DR, +15% Attack Speed, +15% Drop Rate & +200 Max HP',
+    fourPieceLabel: '+19% All Damage, +4% DR, +15% Attack Speed, +15% Drop Rate & +200 Max HP · Proc: Void Rift Ward',
     fourPieceMods: { damagePct: 19, damageReductionPct: 4, attackSpeedPct: 15, dropRatePct: 15, maxHpFlat: 200 },
+    fourPieceProcId: 'void_kill_ward',
+    fourPieceProcLabel: 'Void Rift Ward: 20% on hit for +40% armor-piercing cleave; kills grant Void Ward (-25% next hit)',
   },
   celestial_paragon: {
     id: 'celestial_paragon',
@@ -255,8 +258,10 @@ export const ARMOR_SETS: Record<ArmorSetId, ArmorSetDef> = {
     twoPieceMods: { damagePct: 9, damageReductionPct: 5 },
     threePieceLabel: '+13% All Damage, +5% Damage Reduction & +180 Max HP',
     threePieceMods: { damagePct: 13, damageReductionPct: 5, maxHpFlat: 180 },
-    fourPieceLabel: '+23% All Damage, +4% DR, +18% Attack Speed, +20% Drop Rate & +270 Max HP',
+    fourPieceLabel: '+23% All Damage, +4% DR, +18% Attack Speed, +20% Drop Rate & +270 Max HP · Proc: Starlight Radiance',
     fourPieceMods: { damagePct: 23, damageReductionPct: 4, attackSpeedPct: 18, dropRatePct: 20, maxHpFlat: 270 },
+    fourPieceProcId: 'celestial_radiance',
+    fourPieceProcLabel: 'Starlight Radiance: Every 4th attack deals +55% solar DMG & heals +4% Max HP',
   },
   // Ranged Armor Sets
   briar_leather: {
@@ -316,8 +321,10 @@ export const ARMOR_SETS: Record<ArmorSetId, ArmorSetDef> = {
     twoPieceMods: { rangedDamagePct: 8, damageReductionPct: 4 },
     threePieceLabel: '+12% Ranged Damage, +3% Damage Reduction, +4% Crit Chance & +120 Max HP',
     threePieceMods: { rangedDamagePct: 12, damageReductionPct: 3, critChancePct: 4, maxHpFlat: 120 },
-    fourPieceLabel: '+20% Ranged Damage, +3% DR, +16% Attack Speed, +8% Crit Chance & +160 Max HP',
+    fourPieceLabel: '+20% Ranged Damage, +3% DR, +16% Attack Speed, +8% Crit Chance & +160 Max HP · Proc: Phase Barrage',
     fourPieceMods: { rangedDamagePct: 20, damageReductionPct: 3, attackSpeedPct: 16, critChancePct: 8, maxHpFlat: 160 },
+    fourPieceProcId: 'void_barrage',
+    fourPieceProcLabel: 'Phase Barrage: 22% on hit for +45% shadow bolt DMG & +15 Bloodlust Charge',
   },
   // Magic Armor Sets
   apprentice_weave: {
@@ -377,8 +384,10 @@ export const ARMOR_SETS: Record<ArmorSetId, ArmorSetDef> = {
     twoPieceMods: { magicDamagePct: 9, damageReductionPct: 4 },
     threePieceLabel: '+13% Magic Damage, +4% Damage Reduction, +4% Crit Chance & +120 Max HP',
     threePieceMods: { magicDamagePct: 13, damageReductionPct: 4, critChancePct: 4, maxHpFlat: 120 },
-    fourPieceLabel: '+22% Magic Damage, +3% DR, +12% Lifesteal, +8% Crit Chance & +180 Max HP',
+    fourPieceLabel: '+22% Magic Damage, +3% DR, +12% Lifesteal, +8% Crit Chance & +180 Max HP · Proc: Cosmic Echo',
     fourPieceMods: { magicDamagePct: 22, damageReductionPct: 3, lifestealPct: 12, critChancePct: 8, maxHpFlat: 180 },
+    fourPieceProcId: 'arcane_echo',
+    fourPieceProcLabel: 'Cosmic Echo: 22% on cast for +45% starlight echo DMG & +6% Blessing Points',
   },
   // Ultra-Rare Boss / Void Cache Sets (5-Piece with Weapon!)
   doomblade_sovereign: {
@@ -390,8 +399,10 @@ export const ARMOR_SETS: Record<ArmorSetId, ArmorSetDef> = {
     twoPieceMods: { meleeDamagePct: 12, damageReductionPct: 4 },
     threePieceLabel: '+18% Melee Damage, +4% Damage Reduction, +4% Lifesteal & +240 Max HP',
     threePieceMods: { meleeDamagePct: 18, damageReductionPct: 4, lifestealPct: 4, maxHpFlat: 240 },
-    fourPieceLabel: '+34% Melee Damage, +4% DR, +10% Lifesteal, +16% Attack Speed & +360 Max HP',
+    fourPieceLabel: '+34% Melee Damage, +4% DR, +10% Lifesteal, +16% Attack Speed & +360 Max HP · Proc: Bloodforged Reap',
     fourPieceMods: { meleeDamagePct: 34, damageReductionPct: 4, lifestealPct: 10, attackSpeedPct: 16, maxHpFlat: 360 },
+    fourPieceProcId: 'doomblade_reap',
+    fourPieceProcLabel: 'Bloodforged Reap: 25% on hit for +50% armor-piercing cleave & +4% Max HP siphon',
   },
   stormrend_phantom: {
     id: 'stormrend_phantom',
@@ -402,8 +413,10 @@ export const ARMOR_SETS: Record<ArmorSetId, ArmorSetDef> = {
     twoPieceMods: { rangedDamagePct: 12, critChancePct: 4 },
     threePieceLabel: '+18% Ranged Damage, +4% Crit Chance, +8% Attack Speed & +180 Max HP',
     threePieceMods: { rangedDamagePct: 18, critChancePct: 4, attackSpeedPct: 8, maxHpFlat: 180 },
-    fourPieceLabel: '+34% Ranged Damage, +4% Crit Chance, +14% Attack Speed, +22% Crit Damage & +300 Max HP',
+    fourPieceLabel: '+34% Ranged Damage, +4% Crit Chance, +14% Attack Speed, +22% Crit Damage & +300 Max HP · Proc: Tempest Salvo',
     fourPieceMods: { rangedDamagePct: 34, critChancePct: 4, attackSpeedPct: 14, critDamagePct: 22, maxHpFlat: 300 },
+    fourPieceProcId: 'stormrend_tempest',
+    fourPieceProcLabel: 'Tempest Salvo: 25% on hit for +50% lightning DMG & chills enemy next attack',
   },
   astral_eternity: {
     id: 'astral_eternity',
@@ -414,8 +427,10 @@ export const ARMOR_SETS: Record<ArmorSetId, ArmorSetDef> = {
     twoPieceMods: { magicDamagePct: 14, prayerCostReductionPct: 8 },
     threePieceLabel: '+20% Magic Damage, -12% Blessing Drain, +5% Lifesteal & +200 Max HP',
     threePieceMods: { magicDamagePct: 20, prayerCostReductionPct: 12, lifestealPct: 5, maxHpFlat: 200 },
-    fourPieceLabel: '+34% Magic Damage, +11% Lifesteal, +10% Crit Chance, +10% Attack Speed, +14% Crit DMG & +300 Max HP',
+    fourPieceLabel: '+34% Magic Damage, +11% Lifesteal, +10% Crit Chance, +10% Attack Speed, +14% Crit DMG & +300 Max HP · Proc: Eternal Supernova',
     fourPieceMods: { magicDamagePct: 34, lifestealPct: 11, critChancePct: 10, attackSpeedPct: 10, critDamagePct: 14, maxHpFlat: 300 },
+    fourPieceProcId: 'astral_supernova',
+    fourPieceProcLabel: 'Eternal Supernova: Every 3rd cast detonates for +65% armor-piercing DMG & +5% Max HP heal',
   },
   // Early/Mid Ranged & Magic Sets
   ironhide_scout: {
@@ -543,13 +558,13 @@ export const ARMOR_SETS: Record<ArmorSetId, ArmorSetDef> = {
     id: 'sk_strider',
     name: 'Trailstrider',
     description: 'Featherweight cloak-harness built for hunters and acrobats.',
-    pieces: ['sk_hunt_helm', 'sk_hunt_body', 'sk_hunt_legs', 'sk_hunt_offhand'],
-    twoPieceLabel: '+5% Trap Dodge & +6% Hunting Trophies',
-    twoPieceMods: { agilityDodgePct: 5, huntingTrophyPct: 6 },
-    threePieceLabel: '+7% Trap Dodge & +8% Hunting Trophies',
-    threePieceMods: { agilityDodgePct: 7, huntingTrophyPct: 8 },
-    fourPieceLabel: '+10% Trap Dodge, +13% Trophies & -6% Interval',
-    fourPieceMods: { agilityDodgePct: 10, huntingTrophyPct: 13, skillIntervalReductionPct: { hunting: 6, agility: 6 } },
+    pieces: ['sk_hunt_helm', 'sk_hunt_body', 'sk_hunt_legs', 'sk_hunt_offhand', 'sk_hunt_weapon'],
+    twoPieceLabel: '+5% Trap Dodge & +6% Double Hunting Loot',
+    twoPieceMods: { agilityDodgePct: 5, skillDoublingPct: { hunting: 6 } },
+    threePieceLabel: '+7% Trap Dodge, +8% Double Hunting & +8% Gold',
+    threePieceMods: { agilityDodgePct: 7, skillDoublingPct: { hunting: 8 }, goldPct: 8 },
+    fourPieceLabel: '+10% Trap Dodge, +12% Double Hunting, +12% Gold & -6% Interval',
+    fourPieceMods: { agilityDodgePct: 10, skillDoublingPct: { hunting: 12 }, goldPct: 12, skillIntervalReductionPct: { hunting: 6, agility: 6 } },
   },
   sk_beastmaster: {
     id: 'sk_beastmaster',
@@ -1310,10 +1325,10 @@ const ITEM_LIST: ItemDef[] = [
   { id: 'sk_alch_offhand', name: 'Alembic Flask', kind: 'armor', rarity: 'epic', value: 1100, slot: 'offhand', setId: 'sk_artisan', isSkillingGear: true, levelReq: 35, skillReq: 'alchemy', description: 'Skilling offhand: +8% Masterwork & -6% Artisan Interval.', spriteKey: 'item_potion', spriteFilter: T_FILTERS.mithril, modifiers: { skillMasterworkPct: { alchemy: 8, crafting: 8, fletching: 8 }, skillIntervalReductionPct: { alchemy: 6, crafting: 6, fletching: 6 } } },
 
   // 7. Trailstrider (Hunting & Acrobatics)
-  { id: 'sk_hunt_helm', name: 'Trailstrider Bandana', kind: 'armor', rarity: 'uncommon', value: 480, slot: 'helm', setId: 'sk_strider', isSkillingGear: true, levelReq: 20, skillReq: 'hunting', description: 'Skilling gear: +8% Trap Dodge, +8% Trophies & -5% Interval.', spriteKey: 'item_ranger_hood', spriteFilter: T_FILTERS.emerald, modifiers: { agilityDodgePct: 8, huntingTrophyPct: 8, skillIntervalReductionPct: { hunting: 5, agility: 5 } } },
-  { id: 'sk_hunt_body', name: 'Trailstrider Harness', kind: 'armor', rarity: 'uncommon', value: 720, slot: 'body', setId: 'sk_strider', isSkillingGear: true, levelReq: 25, skillReq: 'agility', description: 'Skilling gear: +8% Trap Dodge, +10% Trophies & +5% XP.', spriteKey: 'item_sk_hunt_body', modifiers: { agilityDodgePct: 8, huntingTrophyPct: 10, skillXpPct: { hunting: 5, agility: 5 } } },
-  { id: 'sk_hunt_legs', name: 'Trailstrider Striders', kind: 'armor', rarity: 'uncommon', value: 580, slot: 'legs', setId: 'sk_strider', isSkillingGear: true, levelReq: 22, skillReq: 'agility', description: 'Skilling gear: +6% Trap Dodge, +8% Trophies & -5% Interval.', spriteKey: 'item_legs', spriteFilter: T_FILTERS.emerald, modifiers: { agilityDodgePct: 6, huntingTrophyPct: 8, skillIntervalReductionPct: { hunting: 5, agility: 5 } } },
-  { id: 'sk_hunt_offhand', name: "Tracker's Lantern", kind: 'armor', rarity: 'rare', value: 840, slot: 'offhand', setId: 'sk_strider', isSkillingGear: true, levelReq: 30, skillReq: 'hunting', description: 'Skilling offhand: +12% Hunting Trophies & +4% Pet Chance.', spriteKey: 'item_gem', spriteFilter: T_FILTERS.emerald, modifiers: { huntingTrophyPct: 12, petChancePct: 4 } },
+  { id: 'sk_hunt_helm', name: 'Trailstrider Bandana', kind: 'armor', rarity: 'uncommon', value: 480, slot: 'helm', setId: 'sk_strider', isSkillingGear: true, levelReq: 20, skillReq: 'hunting', description: 'Skilling gear: +8% Trap Dodge, +6% Double Hunting, +6% Gold & -5% Interval.', spriteKey: 'item_ranger_hood', spriteFilter: T_FILTERS.emerald, modifiers: { agilityDodgePct: 8, skillDoublingPct: { hunting: 6 }, goldPct: 6, skillIntervalReductionPct: { hunting: 5, agility: 5 } } },
+  { id: 'sk_hunt_body', name: 'Trailstrider Harness', kind: 'armor', rarity: 'uncommon', value: 720, slot: 'body', setId: 'sk_strider', isSkillingGear: true, levelReq: 25, skillReq: 'agility', description: 'Skilling gear: +8% Trap Dodge, +8% Double Hunting, +8% Gold & +5% XP.', spriteKey: 'item_sk_hunt_body', modifiers: { agilityDodgePct: 8, skillDoublingPct: { hunting: 8 }, goldPct: 8, skillXpPct: { hunting: 5, agility: 5 } } },
+  { id: 'sk_hunt_legs', name: 'Trailstrider Striders', kind: 'armor', rarity: 'uncommon', value: 580, slot: 'legs', setId: 'sk_strider', isSkillingGear: true, levelReq: 22, skillReq: 'agility', description: 'Skilling gear: +6% Trap Dodge, +6% Double Hunting, +6% Gold & -5% Interval.', spriteKey: 'item_legs', spriteFilter: T_FILTERS.emerald, modifiers: { agilityDodgePct: 6, skillDoublingPct: { hunting: 6 }, goldPct: 6, skillIntervalReductionPct: { hunting: 5, agility: 5 } } },
+  { id: 'sk_hunt_offhand', name: "Tracker's Lantern", kind: 'armor', rarity: 'rare', value: 840, slot: 'offhand', setId: 'sk_strider', isSkillingGear: true, levelReq: 30, skillReq: 'hunting', description: 'Skilling offhand: +10% Double Hunting, +10% Gold & +4% Pet Chance.', spriteKey: 'item_gem', spriteFilter: T_FILTERS.emerald, modifiers: { skillDoublingPct: { hunting: 10 }, goldPct: 10, petChancePct: 4 } },
 
   // ============ 7 SKILLING SET WEAPONS + 1 MYTHIC OMNI-SKILLING MAINHAND ============
   { id: 'sk_thief_weapon', name: 'Shadowblade Dirk', kind: 'weapon', rarity: 'rare', value: 950, slot: 'weapon', setId: 'sk_cutpurse', isSkillingGear: true, levelReq: 30, skillReq: 'thieving', description: 'Skilling weapon: +6% Heist Success, +14% Gold & -5% Heisting Interval. Counts toward any 4-of-5 Cutpurse bonus.', spriteKey: 'item_sk_dirk', modifiers: { thievingSuccessPct: 6, goldPct: 14, skillIntervalReductionPct: { thieving: 5 } } },
@@ -1322,7 +1337,7 @@ const ITEM_LIST: ItemDef[] = [
   { id: 'sk_mine_weapon', name: 'Runeforge Blacksmith Hammer', kind: 'weapon', rarity: 'rare', value: 1050, slot: 'weapon', setId: 'sk_forgewarden', isSkillingGear: true, levelReq: 35, skillReq: 'smithing', description: 'Skilling weapon: +6% Double Ore, +8% Smith/Salvage Masterwork & -5% Interval. Counts toward any 4-of-5 Forgewarden bonus.', spriteKey: 'item_sk_hammer', modifiers: { skillDoublingPct: { mining: 6 }, skillMasterworkPct: { smithing: 8, salvaging: 8 }, skillIntervalReductionPct: { mining: 5, smithing: 5, salvaging: 5 } } },
   { id: 'sk_wood_weapon', name: 'Wildwood Carve-Knife', kind: 'weapon', rarity: 'rare', value: 950, slot: 'weapon', setId: 'sk_wildwood', isSkillingGear: true, levelReq: 30, skillReq: 'woodcutting', description: 'Skilling weapon: +8% Double Logs/Fish, -5% Logging/Fishing/Bonfires Interval & +4% Pet Chance. Counts toward any 4-of-5 Wildwood bonus.', spriteKey: 'item_sk_carveknife', modifiers: { skillDoublingPct: { woodcutting: 8, fishing: 8 }, skillIntervalReductionPct: { woodcutting: 5, fishing: 5, firemaking: 5 }, petChancePct: 4 } },
   { id: 'sk_alch_weapon', name: "Alchemist's Transmutation Rod", kind: 'weapon', rarity: 'epic', value: 1350, slot: 'weapon', setId: 'sk_artisan', isSkillingGear: true, levelReq: 35, skillReq: 'alchemy', description: 'Skilling weapon: +8% Artisan Masterwork, +6% Double Brew/Craft & +6% Artisan XP. Counts toward any 4-of-5 Artisan bonus.', spriteKey: 'item_sk_transmute_rod', modifiers: { skillMasterworkPct: { alchemy: 8, crafting: 8, fletching: 8 }, skillDoublingPct: { alchemy: 6, crafting: 6 }, skillXpPct: { alchemy: 6, crafting: 6, fletching: 6 } } },
-  { id: 'sk_hunt_weapon', name: 'Trailstrider Hunting Spear', kind: 'weapon', rarity: 'rare', value: 1050, slot: 'weapon', setId: 'sk_strider', isSkillingGear: true, levelReq: 35, skillReq: 'hunting', description: 'Skilling weapon: +8% Trap Dodge, +15% Hunting Trophies & -5% Hunting/Acrobatics Interval. Counts toward any 4-of-5 Trailstrider bonus.', spriteKey: 'item_sk_hunt_spear', modifiers: { agilityDodgePct: 8, huntingTrophyPct: 15, skillIntervalReductionPct: { hunting: 5, agility: 5 } } },
+  { id: 'sk_hunt_weapon', name: 'Trailstrider Hunting Spear', kind: 'weapon', rarity: 'rare', value: 1050, slot: 'weapon', setId: 'sk_strider', isSkillingGear: true, levelReq: 35, skillReq: 'hunting', description: 'Skilling weapon: +8% Trap Dodge, +12% Double Hunting, +12% Gold & -5% Hunting/Acrobatics Interval. Counts toward any 4-of-5 Trailstrider bonus.', spriteKey: 'item_sk_hunt_spear', modifiers: { agilityDodgePct: 8, skillDoublingPct: { hunting: 12 }, goldPct: 12, skillIntervalReductionPct: { hunting: 5, agility: 5 } } },
 
   // 8. Beastmaster (Beastcraft)
   { id: 'sk_beast_helm', name: "Beastmaster's Hood", kind: 'armor', rarity: 'uncommon', value: 520, slot: 'helm', setId: 'sk_beastmaster', isSkillingGear: true, levelReq: 20, skillReq: 'beastcraft', description: 'Skilling gear: +3% Pet Chance, +6% Egg Hatch Speed & +5% Beastcraft XP.', spriteKey: 'item_beast_helm', modifiers: { petChancePct: 3, eggHatchSpeedPct: 6, skillXpPct: { beastcraft: 5 } } },
@@ -1359,13 +1374,12 @@ const ITEM_LIST: ItemDef[] = [
   { id: 'cape_smithing', name: 'Smithing Mantle', kind: 'cape', rarity: 'legendary', value: 25000, slot: 'cape', description: 'Lv 100 Smithing. +15% Masterwork.', spriteKey: 'item_cape', spriteFilter: T_FILTERS.iron, stats: { isSkillcape: true, damageReduction: 3 }, modifiers: { skillMasterworkPct: { smithing: 15 } } },
   { id: 'cape_salvaging', name: 'Salvaging Mantle', kind: 'cape', rarity: 'legendary', value: 25000, slot: 'cape', description: 'Lv 100 Salvaging. +15% Salvaging XP & -10% Disassembly/Workbench Interval.', spriteKey: 'item_cape', spriteFilter: T_FILTERS.copper, stats: { isSkillcape: true, damageReduction: 3 }, modifiers: { skillXpPct: { salvaging: 15 }, skillIntervalReductionPct: { salvaging: 10 } } },
   { id: 'cape_combat', name: "Warlord's Mantle", kind: 'cape', rarity: 'legendary', value: 25000, slot: 'cape', description: 'Combat mastery cape. +8% All Damage & +5% DR.', spriteKey: 'item_cape', spriteFilter: T_FILTERS.dragon, stats: { isSkillcape: true, damageReduction: 5 }, modifiers: { damagePct: 8 } },
-  { id: 'cape_max', name: 'Thornkeep Sovereign Mantle', kind: 'cape', rarity: 'mythic', value: 250000, slot: 'cape', description: 'Forged by achieving Lv 100 in all 23 skills. Radiates supreme mastery.', spriteKey: 'item_cape', spriteFilter: T_FILTERS.void, stats: { isMaxCape: true, damageReduction: 10, maxHpBonus: 200 }, modifiers: { globalXpPct: 15, damagePct: 15, masterworkPct: 10, doublingPct: 10, goldPct: 20 } },
+  { id: 'cape_max', name: 'Thornkeep Sovereign Mantle', kind: 'cape', rarity: 'mythic', value: 250000, slot: 'cape', description: 'Forged by achieving Lv 100 in all 22 skills. Radiates supreme mastery.', spriteKey: 'item_cape', spriteFilter: T_FILTERS.void, stats: { isMaxCape: true, damageReduction: 10, maxHpBonus: 200 }, modifiers: { globalXpPct: 15, damagePct: 15, masterworkPct: 10, doublingPct: 10, goldPct: 20 } },
 ];
 
 // Add Master Mantles for any remaining skill referenced by SKILLS
 const EXTRA_CAPE_SKILLS: Array<{ id: string; name: string; filter: string; mods: ItemDef['modifiers'] }> = [
-  { id: 'attack', name: 'Attack Mantle', filter: T_FILTERS.dragon, mods: { meleeDamagePct: 10, accuracyPct: 10 } },
-  { id: 'strength', name: 'Strength Mantle', filter: 'hue-rotate(-30deg) saturate(1.4)', mods: { meleeDamagePct: 12, critDamagePct: 12 } },
+  { id: 'attack', name: 'Attack Mantle', filter: T_FILTERS.dragon, mods: { meleeDamagePct: 12, accuracyPct: 10, critDamagePct: 10 } },
   { id: 'defence', name: 'Defense Mantle', filter: T_FILTERS.mithril, mods: { damageReductionPct: 7, evasionPct: 12 } },
   { id: 'ranged', name: 'Ranged Mantle', filter: T_FILTERS.emerald, mods: { rangedDamagePct: 12, attackSpeedPct: 6 } },
   { id: 'magic', name: 'Magic Mantle', filter: T_FILTERS.void, mods: { magicDamagePct: 14, critChancePct: 6 } },

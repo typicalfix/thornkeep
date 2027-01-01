@@ -6,6 +6,7 @@ import { canBeShiny, ITEMS, MAX_INVENTORY_SLOTS, MAX_LOOT_BOX_SLOTS, toEternalId
 import { getMaxActivePrayers, PRAYERS_BY_ID } from '../data/supportSystems';
 import { getChestLuckyTriggerChance, rollLuckyDropTable } from '../data/luckyDropTable';
 import { getPetBondInfo } from '../data/progressionSystems';
+import type { SfxKind } from './soundEngine';
 import { grantSwornFactionRep, PETS } from '../data/realmSystems';
 import { SKILLS } from '../data/skills';
 import { computeCombatLevel, levelForXp, MAX_SKILL_LEVEL } from '../data/xp';
@@ -71,13 +72,15 @@ export interface TickEvents {
   autoSalvagedCount: number;
   rareHighlights: string[];
   petsFound: string[];
+  masterworkProcs?: Partial<Record<SkillId, number>>;
+  shadowstepTriggered?: boolean;
   farmHarvests: number;
   eggsReady: number;
   combatClearedCleanly?: boolean;
   stoppedActivity?: ActivityStoppedAlert;
   notifications: Array<{ title: string; body?: string; tone: 'gold' | 'emerald' | 'violet' | 'crimson' | 'info'; spriteKey?: string }>;
   logEntries: Array<{ category: AdventureLogEntry['category']; title: string; body?: string; tone: AdventureLogEntry['tone']; spriteKey?: string }>;
-  sounds: Array<'tick' | 'levelup' | 'loot' | 'pet' | 'hit' | 'crit' | 'death' | 'heal' | 'chest' | 'rebirth' | 'pinnacle' | 'boss_phase2'>;
+  sounds: SfxKind[];
 }
 
 export function createEmptyTickEvents(): TickEvents {
@@ -702,7 +705,7 @@ export function autoEquipBestTools(state: GameState): string[] {
   const protectEternalPinnacle = state.settings.protectEternalPinnacle !== false;
   const activeSetIdx = state.activeEquipmentSet;
   const priority =
-    state.settings.loadoutPriorities?.[activeSetIdx] ?? (activeSetIdx === 4 ? 'active_skill' : 'balanced');
+    state.settings.loadoutPriorities?.[activeSetIdx] ?? (activeSetIdx === 3 ? 'active_skill' : 'balanced');
   const slots: Array<{ slot: 'toolPickaxe' | 'toolHatchet' | 'toolRod'; skill: SkillId }> = [
     { slot: 'toolPickaxe', skill: 'mining' },
     { slot: 'toolHatchet', skill: 'woodcutting' },
@@ -993,7 +996,7 @@ export function addSkillXp(state: GameState, skillId: SkillId, rawXp: number, ev
         addItemToBank(state, 'cape_max', 1, ev);
         ev?.notifications.push({
           title: 'Thornkeep Sovereign Mantle Awarded!',
-          body: 'You have mastered all 23 skills to Level 100!',
+          body: 'You have mastered all 22 skills to Level 100!',
           tone: 'gold',
           spriteKey: 'item_cape',
         });
@@ -1007,7 +1010,6 @@ export function refreshMetaLevels(state: GameState): void {
   state.metaTotalLevel = Object.values(state.skills).reduce((sum, s) => sum + s.level, 0);
   state.metaCombatLevel = computeCombatLevel({
     attack: state.skills.attack.level,
-    strength: state.skills.strength.level,
     defence: state.skills.defence.level,
     ranged: state.skills.ranged.level,
     magic: state.skills.magic.level,
@@ -1254,13 +1256,18 @@ export function claimBeastExpedition(
   state.totalGoldEarned += goldGain;
   ev.goldGained += goldGain;
 
-  const trophGain = mission.trophiesMax > 0
+  const legacyTrophBonus = mission.trophiesMax > 0
     ? Math.max(
         0,
         Math.floor((mission.trophiesMin + rng() * (mission.trophiesMax - mission.trophiesMin + 1)) * (mods.huntingTrophyMult ?? 1) * petMult),
       )
     : 0;
-  state.huntingTrophies += trophGain;
+  const expBonusGold = legacyTrophBonus * 120;
+  if (expBonusGold > 0) {
+    state.gold += expBonusGold;
+    state.totalGoldEarned += expBonusGold;
+    ev.goldGained += expBonusGold;
+  }
 
   for (const r of mission.guaranteedRewards) {
     const qty = Math.max(1, Math.round((r.min + rng() * (r.max - r.min)) * petMult));
@@ -1284,7 +1291,7 @@ export function claimBeastExpedition(
   });
   ev.notifications.push({
     title: 'Expedition Returned!',
-    body: `${mission.name}: +${xp.toLocaleString()} BC XP, +${goldGain.toLocaleString()}g${trophGain > 0 ? ` & +${trophGain} Trophies` : ''}`,
+    body: `${mission.name}: +${xp.toLocaleString()} BC XP, +${(goldGain + expBonusGold).toLocaleString()}g`,
     tone: 'emerald',
     spriteKey: 'skill_beastcraft',
   });
@@ -1858,7 +1865,7 @@ function runSingleStandardAction(
           ev.logEntries.push({
             category: 'skilling',
             title: `✨ Masterwork: ${ITEMS[finalId]?.name ?? finalId} (+${cappedRank})`,
-            body: `Pre-refined Forge rank +50% XP & 2.5× Frenzy charge`,
+            body: `Pre-refined Forge rank +50% XP & 2.5× Ember Surge charge`,
             tone: 'gold',
             spriteKey: ITEMS[finalId]?.spriteKey ?? action.spriteKey,
           });
@@ -1876,7 +1883,7 @@ function runSingleStandardAction(
         ev.logEntries.push({
           category: 'skilling',
           title: `✨ Masterwork Brew: ${outItem.name}`,
-          body: `+1 bonus bottle, +50% XP & 2.5× Frenzy charge`,
+          body: `+1 bonus bottle, +50% XP & 2.5× Ember Surge charge`,
           tone: 'emerald',
           spriteKey: outItem.spriteKey,
         });
@@ -1943,15 +1950,20 @@ function runSingleStandardAction(
   }
 
   if (skillId === 'hunting') {
-    const trophyChance = Math.min(0.45, (0.16 + action.levelReq * 0.0025) * mods.dropRateMult);
-    if (rng() < trophyChance) {
-      const baseTrophies = 1;
-      const tQty =
-        baseTrophies *
-        (state.skills.hunting.level >= 100 ? 1.15 : 1) *
-        (mods.huntingTrophyMult ?? 1) *
-        (rawDouble >= 1 ? (rng() < rawDouble - 1 ? 3 : 2) : rng() < rawDouble ? 2 : 1);
-      state.huntingTrophies += Math.max(1, Math.floor(tQty));
+    const bonusChance = Math.min(0.45, (0.16 + action.levelReq * 0.0025) * mods.dropRateMult);
+    if (rng() < bonusChance) {
+      const huntGold = Math.max(
+        12,
+        Math.floor(
+          (14 + action.levelReq * 4.5) *
+          (state.skills.hunting.level >= 100 ? 1.15 : 1) *
+          mods.goldMult *
+          (rawDouble >= 1 ? (rng() < rawDouble - 1 ? 3 : 2) : rng() < rawDouble ? 2 : 1),
+        ),
+      );
+      state.gold += huntGold;
+      state.totalGoldEarned += huntGold;
+      ev.goldGained += huntGold;
     }
   }
 
@@ -1984,7 +1996,11 @@ function runSingleStandardAction(
   }
 
   const xpGain = Math.floor(action.xp * mods.skillXpMult(skillId) * (isMasterwork ? 1.5 : 1));
-  if (isMasterwork) recordTavernProgress(state, 'masterwork', 1);
+  if (isMasterwork) {
+    recordTavernProgress(state, 'masterwork', 1);
+    if (!ev.masterworkProcs) ev.masterworkProcs = {};
+    ev.masterworkProcs[skillId] = (ev.masterworkProcs[skillId] ?? 0) + 1;
+  }
   addSkillXp(state, skillId, xpGain, ev);
   if (state.activeTask) state.activeTask.xpGainedSession += xpGain;
   grantPetBondXp(state, 2, ev, null, mods);
@@ -2039,7 +2055,7 @@ function runSingleStandardAction(
       state.frenzyRemainingMs = mods.frenzyDurationMs;
       ev.sounds.push('levelup');
       ev.notifications.push({
-        title: '⚡ GOLDEN FRENZY!',
+        title: '⚡ EMBER SURGE!',
         body: `${Math.round(mods.frenzyDurationMs / 1000)}s: ${formatFrenzySummary()}`,
         tone: 'gold',
         spriteKey: 'skill_firemaking',
@@ -2293,7 +2309,7 @@ function tickSkillTaskBody(
           state.frenzyRemainingMs = mods.frenzyDurationMs;
           ev.sounds.push('levelup');
           ev.notifications.push({
-            title: '⚡ GOLDEN FRENZY!',
+            title: '⚡ EMBER SURGE!',
             body: `${Math.round(mods.frenzyDurationMs / 1000)}s: ${formatFrenzySummary()}`,
             tone: 'gold',
             spriteKey: 'skill_firemaking',
@@ -2418,31 +2434,38 @@ export function resolveAgilityTrialRun(
   mods: ComputedModifiers,
   ev: TickEvents,
   rng: () => number,
+  isBonusLap = false,
 ): boolean {
   const trial = AGILITY_TRIALS_BY_ID[trialId];
   if (!trial) return false;
   const stCfg = STANCE_CONFIG[state.agilityStance ?? 'balanced'];
-  const success =
-    rng() <
-    getAgilitySuccessChance(
-      state,
-      trial.levelReq,
-      state.agilityStance ?? 'balanced',
-      mods.agilityDodgeBonus ?? 0,
-    );
+  const prevCombo = state.agilityCombo ?? 0;
+  const success = isBonusLap
+    ? true
+    : rng() <
+      getAgilitySuccessChance(
+        state,
+        trial.levelReq,
+        state.agilityStance ?? 'balanced',
+        mods.agilityDodgeBonus ?? 0,
+      );
 
-  state.totalActionsCompleted += 1;
-  if (mods.activeTrials?.has('trial_ascetic_rush')) {
-    if (!state.challengeStats) state.challengeStats = {};
-    state.challengeStats.asceticActions = (state.challengeStats.asceticActions ?? 0) + 1;
+  if (!isBonusLap) {
+    state.totalActionsCompleted += 1;
+    if (mods.activeTrials?.has('trial_ascetic_rush')) {
+      if (!state.challengeStats) state.challengeStats = {};
+      state.challengeStats.asceticActions = (state.challengeStats.asceticActions ?? 0) + 1;
+    }
   }
   if (success) {
-    state.agilityCombo = Math.min(10, (state.agilityCombo ?? 0) + 1);
-    if (state.agilityCombo > (state.agilityBestCombo ?? 0)) state.agilityBestCombo = state.agilityCombo;
-    state.agilityTrialsCompleted = (state.agilityTrialsCompleted ?? 0) + 1;
-    if (!state.skillActionCounts) state.skillActionCounts = {};
-    state.skillActionCounts.agility = (state.skillActionCounts.agility ?? 0) + 1;
-    grantSwornFactionRep(state, Math.max(1, Math.min(4, Math.round((trial.baseIntervalMs / 1000) * 0.55))));
+    if (!isBonusLap) {
+      state.agilityCombo = Math.min(10, prevCombo + 1);
+      if (state.agilityCombo > (state.agilityBestCombo ?? 0)) state.agilityBestCombo = state.agilityCombo;
+      state.agilityTrialsCompleted = (state.agilityTrialsCompleted ?? 0) + 1;
+      if (!state.skillActionCounts) state.skillActionCounts = {};
+      state.skillActionCounts.agility = (state.skillActionCounts.agility ?? 0) + 1;
+      grantSwornFactionRep(state, Math.max(1, Math.min(4, Math.round((trial.baseIntervalMs / 1000) * 0.55))));
+    }
 
     const comboMult = 1 + state.agilityCombo * 0.05;
     const xp = Math.floor(trial.xpReward * stCfg.rewardMult * comboMult * mods.skillXpMult('agility'));
@@ -2477,7 +2500,7 @@ export function resolveAgilityTrialRun(
         state.frenzyRemainingMs = mods.frenzyDurationMs;
         ev.sounds.push('levelup');
         ev.notifications.push({
-          title: '⚡ GOLDEN FRENZY!',
+          title: '⚡ EMBER SURGE!',
           body: `${Math.round(mods.frenzyDurationMs / 1000)}s: ${formatFrenzySummary()}`,
           tone: 'gold',
           spriteKey: 'skill_firemaking',
@@ -2500,6 +2523,24 @@ export function resolveAgilityTrialRun(
     consumeEquippedPotionCharge(state, ev);
     rollPetDrop(state, 'skill', mods, ev, rng, { skillId: 'agility' });
     rollMysteryEggDrop(state, 'egg_verdant', 0.0006, mods, ev, rng);
+    if (!isBonusLap) {
+      const curCombo = state.agilityCombo ?? 0;
+      const hitMilestone =
+        (prevCombo < 5 && curCombo === 5) ||
+        (prevCombo < 10 && curCombo === 10) ||
+        (curCombo === 10 && (state.agilityTrialsCompleted ?? 0) % 5 === 0);
+      if (hitMilestone) {
+        ev.shadowstepTriggered = true;
+        resolveAgilityTrialRun(state, trialId, mods, ev, rng, true);
+        ev.logEntries.push({
+          category: 'skilling',
+          title: 'Shadowstep Bonus Lap!',
+          body: `Combo ${curCombo}/10 triggered a free trap-safe lap on ${trial.name}.`,
+          tone: 'violet',
+          spriteKey: 'skill_agility',
+        });
+      }
+    }
     return true;
   }
 

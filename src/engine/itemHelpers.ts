@@ -52,7 +52,7 @@ export function getSlotEmpowerCost(currentRank: number): { gold: number; stones:
 
 export function scoreItemPower(
   itemId: string | null | undefined,
-  preferredStyle: CombatStyle | 'skilling' | 'flex',
+  preferredStyle: CombatStyle | 'skilling',
   refinement = 0,
   priority: LoadoutStatPriority = 'balanced',
   activeSkillId?: SkillId,
@@ -124,8 +124,7 @@ export function scoreItemPower(
   const defense =
     (s.defenceBonus ?? 0) * 0.45 +
     (s.damageReduction ?? 0) * 9 +
-    (s.maxHpBonus ?? 0) * 0.25 +
-    (s.hazardResist ?? 0) * 0.4;
+    (s.maxHpBonus ?? 0) * 0.25;
   const speedBonus = s.attackIntervalMs ? Math.max(0, (2600 - s.attackIntervalMs) * 0.14) : 0;
   const offMods =
     (m.damagePct ?? 0) * 5.5 +
@@ -136,33 +135,24 @@ export function scoreItemPower(
   const defMods =
     (m.lifestealPct ?? 0) * 5 +
     (m.damageReductionPct ?? 0) * 8 +
-    (m.maxHpPct ?? 0) * 2.5;
+    (m.maxHpPct ?? 0) * 2.5 +
+    (m.evasionPct ?? 0) * 2.5 +
+    (m.foodHealingPct ?? 0) * 2;
   const lootMods =
     (m.dropRatePct ?? 0) * 14 +
     (m.goldPct ?? 0) * 10 +
-    (m.globalXpPct ?? 0) * 10 +
-    (m.doublingPct ?? 0) * 10;
-  const utilityMods =
-    lootMods * 0.45 +
-    (m.slayerCoinsPct ?? 0) * 4 +
-    (m.prayerCostReductionPct ?? 0) * 2.5 +
-    (m.masterworkPct ?? 0) * 4 +
-    (m.intervalReductionPct ?? 0) * 5 +
-    (m.petChancePct ?? 0) * 3 +
-    (m.evasionPct ?? 0) * 2.5 +
-    (m.foodHealingPct ?? 0) * 2 +
-    (s.prayerBonus ?? 0) * 0.6;
+    (m.slayerCoinsPct ?? 0) * 4;
   const effectBonus = it.uniqueEffect ? 24 : 0;
 
-  let weighted = offense + defense + speedBonus + offMods + defMods + utilityMods + effectBonus;
+  let weighted = offense + defense + speedBonus + offMods + defMods + effectBonus;
   if (priority === 'dps') {
-    weighted = (offense + speedBonus + offMods) * 1.85 + (defense + defMods) * 0.25 + utilityMods * 0.15 + effectBonus * 0.5;
+    weighted = (offense + speedBonus + offMods) * 1.85 + (defense + defMods) * 0.25 + effectBonus * 0.5;
   } else if (priority === 'tank') {
-    weighted = (defense + defMods) * 2.4 + (offense + speedBonus + offMods) * 0.35 + utilityMods * 0.15 + effectBonus * 0.5;
+    weighted = (defense + defMods) * 2.4 + (offense + speedBonus + offMods) * 0.35 + effectBonus * 0.5;
   } else if (priority === 'loot') {
     weighted = lootMods * 2.2 + (offense + defense + offMods + defMods) * 0.45 + effectBonus * 0.5;
   } else if (priority === 'xp') {
-    weighted = (m.globalXpPct ?? 0) * 28 + (offense + defense + offMods + defMods) * 0.55 + utilityMods * 0.2 + effectBonus * 0.5;
+    weighted = (m.globalXpPct ?? 0) * 28 + (offense + defense + offMods + defMods) * 0.55 + effectBonus * 0.5;
   }
 
   const rarityBonus = it.isPinnacle ? 120 : it.isEternal ? 80 : it.isShiny ? 25 : it.uniqueDropFrom ? 18 : 0;
@@ -278,12 +268,16 @@ export function evaluateCraftUpgrade(state: GameState, itemId: string): CraftUpg
   const isTool = item.slot === 'toolPickaxe' || item.slot === 'toolHatchet' || item.slot === 'toolRod';
   const unlockedSets = 1 + (state.qolUpgrades.qol_equip_sets ?? 0);
   let targetSetIdx: EquipmentSetIndex = fallbackIdx;
-  let scoreStyle: CombatStyle | 'skilling' | 'flex' =
-    EQUIPMENT_SET_META[fallbackIdx].fixedStyle ?? state.combatStyle;
+  let scoreStyle: CombatStyle | 'skilling' =
+    EQUIPMENT_SET_META[fallbackIdx].fixedStyle ?? 'skilling';
   let targetSetLabel = isTool ? 'Tool Slot' : EQUIPMENT_SET_META[fallbackIdx].label;
 
   if (isTool) {
     scoreStyle = 'skilling';
+  } else if (item.isSkillingGear && unlockedSets >= 4) {
+    targetSetIdx = 3;
+    scoreStyle = 'skilling';
+    targetSetLabel = EQUIPMENT_SET_META[3].label;
   } else {
     const tag = getEquipmentStyleTag(item);
     if (tag === 'melee' && unlockedSets > 0) {
@@ -302,7 +296,7 @@ export function evaluateCraftUpgrade(state: GameState, itemId: string): CraftUpg
   }
 
   const priority: LoadoutStatPriority =
-    state.settings.loadoutPriorities?.[targetSetIdx] ?? (targetSetIdx === 4 ? 'active_skill' : 'balanced');
+    state.settings.loadoutPriorities?.[targetSetIdx] ?? (targetSetIdx === 3 ? 'active_skill' : 'balanced');
   const protectEternalPinnacle = state.settings.protectEternalPinnacle !== false;
 
   const eq = state.equipmentSets[targetSetIdx];
@@ -462,14 +456,15 @@ export function inferSkillingSetSkill(eq: EquipmentLoadout): SkillId | undefined
 
 function scoreModifierBundleForLoadout(
   m: ItemDef['modifiers'] | undefined,
-  style: CombatStyle | 'skilling' | 'flex',
+  style: CombatStyle | 'skilling',
   priority: LoadoutStatPriority,
 ): number {
   if (!m) return 0;
   const dmgW = priority === 'dps' ? 5.5 : priority === 'tank' ? 1.5 : priority === 'loot' ? 1.5 : 3.2;
   const drW = priority === 'tank' ? 9 : priority === 'dps' ? 1.8 : 4.5;
   const hpW = priority === 'tank' ? 0.45 : priority === 'dps' ? 0.08 : 0.2;
-  const lootW = priority === 'loot' ? 6 : 1.4;
+  const lootW = priority === 'loot' ? 6 : 0;
+  const xpW = priority === 'xp' ? 6 : 0;
   const styleDmg =
     style === 'melee'
       ? (m.meleeDamagePct ?? 0)
@@ -491,8 +486,7 @@ function scoreModifierBundleForLoadout(
     (m.maxHpFlat ?? 0) * hpW +
     (m.dropRatePct ?? 0) * lootW +
     (m.goldPct ?? 0) * lootW * 0.65 +
-    (m.globalXpPct ?? 0) * lootW * 0.7 +
-    (m.doublingPct ?? 0) * lootW * 0.8 +
+    (m.globalXpPct ?? 0) * xpW +
     (m.slayerCoinsPct ?? 0) * lootW * 0.45
   );
 }
@@ -503,7 +497,7 @@ function isSkillingArmorSetId(sid: ArmorSetId): boolean {
 
 function scoreArmorSetBonuses(
   counts: Partial<Record<ArmorSetId, number>>,
-  style: CombatStyle | 'skilling' | 'flex',
+  style: CombatStyle | 'skilling',
   priority: LoadoutStatPriority,
 ): number {
   if (style === 'skilling') return 0;
@@ -513,7 +507,10 @@ function scoreArmorSetBonuses(
     if (!def || isSkillingArmorSetId(sid)) continue;
     if (count >= 2) total += scoreModifierBundleForLoadout(def.twoPieceMods, style, priority);
     if (count >= 3) total += scoreModifierBundleForLoadout(def.threePieceMods, style, priority);
-    if (count >= 4) total += scoreModifierBundleForLoadout(def.fourPieceMods, style, priority);
+    if (count >= 4) {
+      total += scoreModifierBundleForLoadout(def.fourPieceMods, style, priority);
+      if (def.fourPieceProcId) total += 85;
+    }
   }
   return total;
 }
@@ -521,7 +518,7 @@ function scoreArmorSetBonuses(
 function scoreTotalCombatLoadout(
   state: GameState,
   eq: EquipmentLoadout,
-  style: CombatStyle | 'skilling' | 'flex',
+  style: CombatStyle | 'skilling',
   priority: LoadoutStatPriority,
   activeSkillId?: SkillId,
 ): number {
@@ -564,6 +561,97 @@ function inferBestOwnedSkillingSkill(
   return bestSkill;
 }
 
+function getTrueOwnedQty(state: GameState, eq: EquipmentLoadout, id: string): number {
+  const stored = (state.bank[id] ?? 0) + (state.inventory?.[id] ?? 0);
+  const wornInThisSet = (eq.ring === id ? 1 : 0) + (eq.ring2 === id ? 1 : 0);
+  return Math.max(stored, wornInThisSet);
+}
+
+export interface SlotPickerCandidateEval {
+  itemPower: number;
+  candidatePower: number;
+  currentPower: number;
+  powerDelta: number;
+  pctGain: number | null;
+  isUpgrade: boolean;
+  isProtectedBlocked: boolean;
+}
+
+export function evaluateSlotPickerCandidate(
+  state: GameState,
+  setIdx: EquipmentSetIndex,
+  slot: EquipmentSlot,
+  itemId: string,
+): SlotPickerCandidateEval {
+  const it = ITEMS[itemId];
+  const eq = state.equipmentSets[setIdx];
+  const meta = EQUIPMENT_SET_META[setIdx];
+  const style: CombatStyle | 'skilling' =
+    slot.startsWith('tool') ? 'skilling' : meta.fixedStyle ?? 'skilling';
+  const priority: LoadoutStatPriority =
+    state.settings.loadoutPriorities?.[setIdx] ?? (setIdx === 3 ? 'active_skill' : 'balanced');
+  const activeSkillId =
+    state.activeTask?.skillId ?? (setIdx === 3 ? inferSkillingSetSkill(eq) : undefined);
+
+  const curId = eq[slot];
+  const curItem = curId ? ITEMS[curId] : null;
+  const itemPower = scoreItemPower(
+    itemId,
+    style,
+    state.itemRefinement[itemId] ?? 0,
+    priority,
+    activeSkillId,
+  );
+  const isDuplicateRing = Boolean(
+    (slot === 'ring2' && itemId === eq.ring && getTrueOwnedQty(state, eq, itemId) < 2) ||
+      (slot === 'ring' && itemId === eq.ring2 && getTrueOwnedQty(state, eq, itemId) < 2),
+  );
+  const isProtectedBlocked = Boolean(
+    state.settings.protectEternalPinnacle !== false &&
+      (curItem?.isEternal || curItem?.isPinnacle) &&
+      it &&
+      !it.isEternal &&
+      !it.isPinnacle,
+  );
+
+  let currentPower = 0;
+  let candidatePower = 0;
+  if (style === 'skilling' || !COMBAT_EQUIP_SLOTS.includes(slot)) {
+    currentPower = scoreItemPower(
+      curId,
+      style,
+      curId ? state.itemRefinement[curId] ?? 0 : 0,
+      priority,
+      activeSkillId,
+    );
+    candidatePower = itemPower;
+  } else {
+    currentPower = scoreTotalCombatLoadout(state, eq, style, priority, activeSkillId);
+    candidatePower = scoreTotalCombatLoadout(state, { ...eq, [slot]: itemId }, style, priority, activeSkillId);
+  }
+
+  const powerDelta = candidatePower - currentPower;
+  const pctGain = currentPower > 0 ? Math.round((powerDelta / currentPower) * 100) : null;
+  const isUpgrade = Boolean(
+    it &&
+      canWearItem(state, it) &&
+      isItemAllowedInSet(it, setIdx) &&
+      !isDuplicateRing &&
+      itemId !== curId &&
+      powerDelta > 0.01,
+  );
+
+  return {
+    itemPower,
+    candidatePower,
+    currentPower,
+    powerDelta,
+    pctGain,
+    isUpgrade,
+    isProtectedBlocked,
+  };
+}
+
 export function getLoadoutUpgrades(
   state: GameState,
   setIdx: EquipmentSetIndex,
@@ -574,40 +662,48 @@ export function getLoadoutUpgrades(
     respectExcludedSlots?: boolean;
     protectEternalPinnacle?: boolean;
   },
-): { count: number; bySlot: Partial<Record<EquipmentSlot, string>> } {
+): {
+  count: number;
+  bySlot: Partial<Record<EquipmentSlot, string>>;
+  skippedLockedSlots: EquipmentSlot[];
+  skippedProtectedSlots: EquipmentSlot[];
+} {
   const eq = state.equipmentSets[setIdx];
   const meta = EQUIPMENT_SET_META[setIdx];
-  const style: CombatStyle | 'skilling' | 'flex' =
-    meta.fixedStyle ?? (setIdx === 4 ? 'skilling' : 'flex');
+  const style: CombatStyle | 'skilling' =
+    meta.fixedStyle ?? 'skilling';
   const priority: LoadoutStatPriority =
-    state.settings.loadoutPriorities?.[setIdx] ?? (setIdx === 4 ? 'active_skill' : 'balanced');
+    state.settings.loadoutPriorities?.[setIdx] ?? (setIdx === 3 ? 'active_skill' : 'balanced');
+  const isAuto = Boolean(options?.forAutoEquip);
   const pool = Array.from(getTotalOwnedPool(state));
   const activeSkillId =
     options?.activeSkillId ??
     state.activeTask?.skillId ??
-    (setIdx === 4 ? (inferSkillingSetSkill(eq) ?? inferBestOwnedSkillingSkill(state, pool, setIdx, priority)) : undefined);
+    (setIdx === 3 ? (inferSkillingSetSkill(eq) ?? inferBestOwnedSkillingSkill(state, pool, setIdx, priority)) : undefined);
   const respectExcluded = options?.respectExcludedSlots !== false;
   const includeTools = options?.includeTools !== false;
   const protectEternalPinnacle =
     options?.protectEternalPinnacle ?? (state.settings.protectEternalPinnacle !== false);
   const excluded = new Set(respectExcluded ? (state.settings.autoEquipExcludedSlots ?? []) : []);
   const bySlot: Partial<Record<EquipmentSlot, string>> = {};
-  const ownedQty = (id: string) =>
-    (state.bank[id] ?? 0) +
-    (state.inventory?.[id] ?? 0) +
-    state.equipmentSets.reduce((n, s) => n + Object.values(s).filter((x) => x === id).length, 0);
+  const skippedLockedSlots: EquipmentSlot[] = [];
+  const skippedProtectedSlots: EquipmentSlot[] = [];
+  const ownedQtyFor = (baseEq: EquipmentLoadout, id: string) => getTrueOwnedQty(state, baseEq, id);
 
   const pickBestForSlot = (
     slot: EquipmentSlot,
     baseEq: EquipmentLoadout,
-    slotStyle: CombatStyle | 'skilling' | 'flex',
+    slotStyle: CombatStyle | 'skilling',
     forcedSetId?: ArmorSetId,
     skipSetWeaponBonus = false,
+    ignoreProtection = false,
   ): string | null => {
     const curId = baseEq[slot];
     const curItem = curId ? ITEMS[curId] : null;
     const curIsProtected =
-      protectEternalPinnacle && Boolean(curItem?.isEternal || curItem?.isPinnacle);
+      !ignoreProtection &&
+      protectEternalPinnacle &&
+      Boolean(curItem?.isEternal || curItem?.isPinnacle);
     const curScore = scoreItemPower(
       curId,
       slotStyle,
@@ -627,8 +723,8 @@ export function getLoadoutUpgrades(
       if (forcedSetId && it.setId !== forcedSetId) continue;
       if (curIsProtected && !it.isEternal && !it.isPinnacle) continue;
       if (!forcedSetId && id === curId) continue;
-      if (slot === 'ring2' && id === baseEq.ring && ownedQty(id) < 2) continue;
-      if (slot === 'ring' && id === baseEq.ring2 && ownedQty(id) < 2) continue;
+      if (slot === 'ring2' && id === baseEq.ring && ownedQtyFor(baseEq, id) < 2) continue;
+      if (slot === 'ring' && id === baseEq.ring2 && ownedQtyFor(baseEq, id) < 2) continue;
       if (!canWearItem(state, it)) continue;
       if (!isItemAllowedInSet(it, setIdx)) continue;
       let sc = scoreItemPower(id, slotStyle, state.itemRefinement[id] ?? 0, priority, activeSkillId);
@@ -653,8 +749,8 @@ export function getLoadoutUpgrades(
         continue;
       }
       const isJewelrySlot = slot === 'ring' || slot === 'ring2' || slot === 'amulet';
-      let requiredMinFromCur = curScore + Math.max(1.5, curScore * 0.03);
-      if (isJewelrySlot && priority === 'balanced' && curItem) {
+      let requiredMinFromCur = curScore + (isAuto ? Math.max(0.5, curScore * 0.01) : 0.01);
+      if (isAuto && isJewelrySlot && priority === 'balanced' && curItem) {
         const curRole = getJewelryRole(curItem);
         const candRole = getJewelryRole(it);
         const curAxes = getJewelryAxes(curItem);
@@ -662,7 +758,7 @@ export function getLoadoutUpgrades(
         const domAxis = curRole === 'dps' ? 'dps' : curRole === 'tank' ? 'tank' : curRole === 'loot' ? 'loot' : null;
         const preservesDom = !domAxis || candAxes[domAxis] >= curAxes[domAxis] * 0.9;
         if (curRole !== candRole && !preservesDom) {
-          requiredMinFromCur = Math.max(requiredMinFromCur, curScore * 1.25);
+          requiredMinFromCur = Math.max(requiredMinFromCur, curScore * 1.1);
         }
       }
       if (sc > requiredMinFromCur && sc > bestScore) {
@@ -672,6 +768,27 @@ export function getLoadoutUpgrades(
     }
     return bestId;
   };
+
+  // Track slots skipped by lock or ∞ Eternal/Pinnacle protection so UI/toasts can explain clearly
+  const diagnosticSlots: EquipmentSlot[] = includeTools
+    ? [...COMBAT_EQUIP_SLOTS, 'toolPickaxe', 'toolHatchet', 'toolRod']
+    : [...COMBAT_EQUIP_SLOTS];
+  for (const slot of diagnosticSlots) {
+    const slotStyle: CombatStyle | 'skilling' = slot.startsWith('tool') ? 'skilling' : style;
+    const curId = eq[slot];
+    const curItem = curId ? ITEMS[curId] : null;
+    if (excluded.has(slot)) {
+      if (pickBestForSlot(slot, eq, slotStyle, undefined, false, false)) {
+        skippedLockedSlots.push(slot);
+      }
+      continue;
+    }
+    if (protectEternalPinnacle && (curItem?.isEternal || curItem?.isPinnacle)) {
+      if (pickBestForSlot(slot, eq, slotStyle, undefined, false, true)) {
+        skippedProtectedSlots.push(slot);
+      }
+    }
+  }
 
   if (style === 'skilling') {
     const working: EquipmentLoadout = { ...eq };
@@ -699,7 +816,7 @@ export function getLoadoutUpgrades(
       }
     }
   } else {
-    // Combat / Flex holistic evaluation: compares current eq, best raw items, and every owned 2+/3+/4+ combat armor set!
+    // Combat holistic evaluation: compares raw best, owned 2+/3+/4+ sets, keep-current-set + upgrades, and greedy ascent!
     const baseTotal = scoreTotalCombatLoadout(state, eq, style, priority, activeSkillId);
     const rawCand: EquipmentLoadout = { ...eq };
     for (const slot of COMBAT_EQUIP_SLOTS) {
@@ -709,6 +826,30 @@ export function getLoadoutUpgrades(
     }
 
     const candidates: EquipmentLoadout[] = [rawCand];
+
+    // Preserve any currently worn 2+/3+/4+ combat set while freely upgrading non-set slots (weapon, cape, rings, amulet)
+    const curSetCounts = getEquippedSetCounts(eq);
+    for (const [curSid, curCnt] of Object.entries(curSetCounts) as Array<[ArmorSetId, number]>) {
+      if (curCnt < 2 || !ARMOR_SETS[curSid] || isSkillingArmorSetId(curSid)) continue;
+      const keepEq: EquipmentLoadout = { ...eq };
+      for (const slot of COMBAT_EQUIP_SLOTS) {
+        if (excluded.has(slot)) continue;
+        const curId = keepEq[slot];
+        const curItem = curId ? ITEMS[curId] : null;
+        if (protectEternalPinnacle && (curItem?.isEternal || curItem?.isPinnacle)) continue;
+        if (curItem?.setId === curSid) {
+          const betterSame = pickBestForSlot(slot, keepEq, style, curSid);
+          if (betterSame) keepEq[slot] = betterSame;
+        } else {
+          const better = pickBestForSlot(slot, keepEq, style);
+          if (better) keepEq[slot] = better;
+        }
+      }
+      if (keepEq.ring && keepEq.ring === keepEq.ring2 && ownedQtyFor(eq, keepEq.ring) < 2) {
+        keepEq.ring2 = eq.ring2 !== keepEq.ring ? eq.ring2 : null;
+      }
+      candidates.push(keepEq);
+    }
 
     // Collect owned combat sets with >= 2 wearable slots in pool
     const setSlotsOwned = new Map<ArmorSetId, Set<EquipmentSlot>>();
@@ -732,7 +873,7 @@ export function getLoadoutUpgrades(
         if (bestSetPiece) setEq[slot] = bestSetPiece;
       }
       // Re-check jewelry/weapon ring duplicate safety
-      if (setEq.ring && setEq.ring === setEq.ring2 && ownedQty(setEq.ring) < 2) {
+      if (setEq.ring && setEq.ring === setEq.ring2 && ownedQtyFor(eq, setEq.ring) < 2) {
         setEq.ring2 = eq.ring2 !== setEq.ring ? eq.ring2 : null;
       }
       candidates.push(setEq);
@@ -746,8 +887,7 @@ export function getLoadoutUpgrades(
       const curId = greedy[slot];
       const curItem = curId ? ITEMS[curId] : null;
       if (protectEternalPinnacle && (curItem?.isEternal || curItem?.isPinnacle)) continue;
-      const curSlotScore = scoreItemPower(curId, style, curId ? state.itemRefinement[curId] ?? 0 : 0, priority, activeSkillId);
-      const minDelta = curId ? Math.max(1.5, curSlotScore * 0.03) : 0.01;
+      const minDelta = isAuto ? Math.max(0.5, greedyTotal * 0.005) : 0.01;
       let bestItem: string | null = null;
       let bestTotal = greedyTotal;
       for (const id of pool) {
@@ -755,8 +895,8 @@ export function getLoadoutUpgrades(
         if (!it || !it.slot) continue;
         const slotMatch = it.slot === slot || (slot === 'ring2' && it.slot === 'ring');
         if (!slotMatch || it.kind === 'potion' || id === curId) continue;
-        if (slot === 'ring2' && id === greedy.ring && ownedQty(id) < 2) continue;
-        if (slot === 'ring' && id === greedy.ring2 && ownedQty(id) < 2) continue;
+        if (slot === 'ring2' && id === greedy.ring && ownedQtyFor(greedy, id) < 2) continue;
+        if (slot === 'ring' && id === greedy.ring2 && ownedQtyFor(greedy, id) < 2) continue;
         if (!canWearItem(state, it) || !isItemAllowedInSet(it, setIdx)) continue;
         const nextTotal = scoreTotalCombatLoadout(state, { ...greedy, [slot]: id }, style, priority, activeSkillId);
         if (nextTotal > bestTotal + minDelta && nextTotal > bestTotal) {
@@ -779,15 +919,7 @@ export function getLoadoutUpgrades(
       const candTotal = scoreTotalCombatLoadout(state, cand, style, priority, activeSkillId);
       const filledChanged = changedSlots.filter((s) => Boolean(eq[s]));
       const requiredMargin =
-        filledChanged.length === 0
-          ? 0.01
-          : Math.max(
-              1.5,
-              filledChanged.reduce(
-                (acc, s) => acc + scoreItemPower(eq[s], style, state.itemRefinement[eq[s]!] ?? 0, priority, activeSkillId),
-                0,
-              ) * 0.03,
-            );
+        !isAuto || filledChanged.length === 0 ? 0.01 : Math.max(0.5, baseTotal * 0.005);
       if (candTotal > baseTotal + requiredMargin && candTotal > bestTotal) {
         bestTotal = candTotal;
         winner = cand;
@@ -809,13 +941,18 @@ export function getLoadoutUpgrades(
     }
   }
 
-  return { count: Object.keys(bySlot).length, bySlot };
+  return { count: Object.keys(bySlot).length, bySlot, skippedLockedSlots, skippedProtectedSlots };
 }
 
 export function applyBestGearToLoadout(
   state: GameState,
   setIdx: EquipmentSetIndex,
-  options?: { activeSkillId?: SkillId; includeTools?: boolean },
+  options?: {
+    activeSkillId?: SkillId;
+    includeTools?: boolean;
+    respectExcludedSlots?: boolean;
+    forAutoEquip?: boolean;
+  },
 ): Array<{ slot: EquipmentSlot; itemId: string; itemName: string }> {
   const unlockedSets = 1 + (state.qolUpgrades.qol_equip_sets ?? 0);
   if (setIdx >= unlockedSets) return [];
@@ -823,6 +960,8 @@ export function applyBestGearToLoadout(
   const { bySlot } = getLoadoutUpgrades(state, setIdx, {
     activeSkillId: options?.activeSkillId,
     includeTools,
+    respectExcludedSlots: options?.respectExcludedSlots,
+    forAutoEquip: options?.forAutoEquip,
   });
   const eq = state.equipmentSets[setIdx];
   const orderedSlots: EquipmentSlot[] = includeTools
@@ -836,10 +975,10 @@ export function applyBestGearToLoadout(
     const nextItem = ITEMS[bestId];
     if (!nextItem) continue;
     if (eq[slot] === bestId) continue;
-    if (slot === 'ring2' && eq.ring === bestId && (state.bank[bestId] ?? 0) + (state.inventory?.[bestId] ?? 0) < 2) {
+    if (slot === 'ring2' && eq.ring === bestId && getTrueOwnedQty(state, eq, bestId) < 2) {
       continue;
     }
-    if (slot === 'ring' && eq.ring2 === bestId && (state.bank[bestId] ?? 0) + (state.inventory?.[bestId] ?? 0) < 2) {
+    if (slot === 'ring' && eq.ring2 === bestId && getTrueOwnedQty(state, eq, bestId) < 2) {
       continue;
     }
     eq[slot] = bestId;
@@ -862,16 +1001,18 @@ export function runAutoEquipBestSweep(state: GameState): string[] {
   const hasWardrobe =
     (state.qolUpgrades.qol_auto_skilling_gear ?? 0) >= 1 &&
     state.autoEquipSkillingGearEnabled !== false &&
-    unlockedSets >= 5;
+    unlockedSets >= 4;
   const candidateSets: EquipmentSetIndex[] =
-    state.activeTask && unlockedSets >= 5 && !hasWardrobe ? [0, 1, 2, 4] : [0, 1, 2];
+    state.activeTask && unlockedSets >= 4 && !hasWardrobe ? [0, 1, 2, 3] : [0, 1, 2];
   const upgradesApplied: string[] = [];
 
   for (const sIdx of candidateSets) {
     if (sIdx >= unlockedSets) continue;
     const applied = applyBestGearToLoadout(state, sIdx, {
       includeTools: false,
-      activeSkillId: sIdx === 4 ? state.activeTask?.skillId : undefined,
+      respectExcludedSlots: true,
+      forAutoEquip: true,
+      activeSkillId: sIdx === 3 ? state.activeTask?.skillId : undefined,
     });
     for (const entry of applied) {
       upgradesApplied.push(`Set #${sIdx + 1} ${entry.slot}: ${entry.itemName}`);
@@ -1024,7 +1165,7 @@ export function autoEquipSkillingSetForSkill(
   setName: string | null;
   setPiecesEquipped: number;
 } {
-  const eq = state.equipmentSets[4];
+  const eq = state.equipmentSets[3];
   const pool = getTotalOwnedPool(state);
   for (const wornId of Object.values(eq)) {
     if (wornId && ITEMS[wornId]) pool.add(wornId);
@@ -1053,7 +1194,7 @@ export function autoEquipSkillingSetForSkill(
       for (const id of pool) {
         const it = ITEMS[id];
         if (!it || it.slot !== slot || it.setId !== targetSetId) continue;
-        if (!canWearItem(state, it) || !isItemAllowedInSet(it, 4)) continue;
+        if (!canWearItem(state, it) || !isItemAllowedInSet(it, 3)) continue;
         setMatches.push(id);
       }
       if (setMatches.length > 0) {
@@ -1076,7 +1217,7 @@ export function autoEquipSkillingSetForSkill(
       for (const id of pool) {
         const it = ITEMS[id];
         if (!it || it.slot !== slot || it.kind === 'potion') continue;
-        if (!canWearItem(state, it) || !isItemAllowedInSet(it, 4)) continue;
+        if (!canWearItem(state, it) || !isItemAllowedInSet(it, 3)) continue;
         if (curIsProtected && !it.isEternal && !it.isPinnacle) continue;
         const sc = scoreItemPower(id, 'skilling', state.itemRefinement[id] ?? 0, 'active_skill', skillId);
         if (sc > bestScore + 0.5) {
@@ -1091,7 +1232,7 @@ export function autoEquipSkillingSetForSkill(
     }
   }
 
-  // Step B: Cape, Amulet, Rings, Weapon pick best active-skill utility gear allowed in Set #5
+  // Step B: Cape, Amulet, Rings, Weapon pick best active-skill utility gear allowed in Set #4
   // (For Weapon, if the target skilling set is under 4 pieces, prioritize completing the 4-pc bonus first!)
   const utilitySlots: EquipmentSlot[] = ['cape', 'amulet', 'ring', 'ring2', 'weapon'];
   for (const slot of utilitySlots) {
@@ -1133,7 +1274,7 @@ export function autoEquipSkillingSetForSkill(
       if (!slotMatch) continue;
       if (slot === 'ring2' && id === eq.ring && getTotalCopies(id) < 2) continue;
       if (slot === 'ring' && id === eq.ring2 && getTotalCopies(id) < 2) continue;
-      if (!canWearItem(state, it) || !isItemAllowedInSet(it, 4)) continue;
+      if (!canWearItem(state, it) || !isItemAllowedInSet(it, 3)) continue;
       if (protectEternalPinnacle && (curItem?.isEternal || curItem?.isPinnacle) && !it.isEternal && !it.isPinnacle) continue;
       const sc = scoreCandidate(id);
       if (sc <= 0) continue;

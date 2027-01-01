@@ -62,7 +62,7 @@ import {
   recordTavernProgress,
 } from '../src/data/tavernSystems';
 import { EARLY_GAME_STEPS, isGuideStepDone } from '../src/data/guideSteps';
-import { canAwakenPet, MYSTERY_EGGS, rollEggHatch } from '../src/data/petSystems';
+import { canAwakenPet, getPetAwakeningCost, MYSTERY_EGGS, rollEggHatch } from '../src/data/petSystems';
 import { GAME_MODES, getGameModeBadge } from '../src/data/gameModes';
 import { detectNewTitleUnlocks, getEquippedTitle, getUnlockedTitleMilestones, getUnlockedTitles, getVisibleHeroTitles, HERO_TITLES, PUBLIC_HERO_TITLES, TITLE_COLLECTION_MILESTONES } from '../src/data/titles';
 import { autoEquipBestTools, FARMING_PET_MAX_BASE_CHANCE, FARMING_PET_MIN_BASE_CHANCE, getEffectivePetChance, getExpeditionPetBaseChance, getFarmingPetBaseChance, harvestPlotInternal, MAX_EFFECTIVE_PET_CHANCE, rollPetDrop, tickIncubatorSlots } from '../src/engine/skillEngine';
@@ -97,7 +97,9 @@ import { CREATOR_INFO, SPECIAL_THANKS, TECH_CREDITS } from '../src/data/credits'
 import { SKILL_WIKI_GUIDES } from '../src/data/skillWikiData';
 import { ensureFactionOrders, FACTION_MILESTONES, FACTION_SHUFFLE_GOLD_COST, factionRankFromRep, getFactionCounterValue, getMaxHuntingUpgradeRank, getQuestProgress, getTreasuryOfferCost, grantSwornFactionRep, isQuestAvailableForRebirth, isShopUpgradeRebirthSafe, MAX_FACTION_RANK, PETS, QUESTS, REBIRTH_MILESTONES, REBIRTH_SAFE_QOL_UPGRADE_IDS, REBIRTH_TALENTS, rebirthTalentCost, ROYAL_TREASURY_OFFERS, SHOP_UPGRADES, SHOP_UPGRADES_BY_ID, upgradeCost } from '../src/data/realmSystems';
 import { getMaxActivePrayers, PRAYERS, SLAYER_SHOP, SLAYER_TIERS, SOVEREIGN_SHOP } from '../src/data/supportSystems';
-import { THEMES } from '../src/data/themes';
+import { shouldRenderSnowfall, THEMES, THEMES_BY_ID } from '../src/data/themes';
+import { computeRollingGoldPerHour } from '../src/components/HeaderStatusBar';
+import { computeInventoryGridLayout } from '../src/components/InventorySidebar';
 import { getActiveWorldEvent, WORLD_EVENTS } from '../src/data/realmSystems';
 import { getSkillPassiveSummary } from '../src/data/skillPassives';
 import { ALL_SKILL_IDS, SKILLS } from '../src/data/skills';
@@ -115,14 +117,16 @@ import {
   pickLowestBondAvailablePet,
   sortPetsByLowestBond,
 } from '../src/data/beastcraft';
-import { levelForXp, MAX_SKILL_LEVEL, xpForLevel } from '../src/data/xp';
+import { computeCombatLevel, levelForXp, MAX_SKILL_LEVEL, xpForLevel } from '../src/data/xp';
 import {
   activateCombatGuard,
   assignSlayerTask,
   autoSwitchEquipmentSetForEnemy,
   calculateCombatSafety,
+  getEffectiveUniqueDropChance,
   calculateHitChance,
   classifyLootCategory,
+  COMBAT_XP_OPTIONS_BY_STYLE,
   computePlayerAccuracy,
   computePlayerMaxHit,
   eatFood,
@@ -130,6 +134,8 @@ import {
   findBestOwnedBountyHelm,
   gainCombatSurge,
   getCombatTriangle,
+  getCombatXpSharePct,
+  getDefenceXpSplitPct,
   getLoadoutCombatStyle,
   getMonsterVariantStats,
   grantCombatStyleXp,
@@ -141,7 +147,23 @@ import {
   triggerCombatSpecial,
 } from '../src/engine/combatEngine';
 import { CHALLENGES, EMBER_ECHOES, EMBER_ECHOES_BY_ID, getChallengeProgress, getMaxRefinementForRebirth, getRebirthHeadstartLevel, getRefinementCost, getUnlockedEchoSlots, REBIRTH_TRIALS } from '../src/data/rebirthMechanics';
-import { autoEquipMatchingPet, autoSwitchMatchingFaction, filterTickSounds, isRoutineToastNotification, useGameStore } from '../src/engine/gameStore';
+import { autoEquipMatchingPet, autoSwitchMatchingFaction, collectRareDropBannersFromTick, collectSkillPopsFromTick, filterTickSounds, isRoutineToastNotification, resolveRestoredView, useGameStore } from '../src/engine/gameStore';
+import { getRoadmapProgress, ROADMAP_MILESTONES } from '../src/data/roadmapMilestones';
+import {
+  BOSS_TROPHY_BY_BOSS_ID,
+  BOSS_TROPHY_COSMETICS,
+  isBossBackdropUnlocked,
+  isBossCosmeticUnlocked,
+  isBossTintUnlocked,
+} from '../src/data/bossCosmetics';
+import { ARMOR_TINTS, PORTRAIT_BACKDROPS } from '../src/data/paintedHero';
+import {
+  applyDungeonBoonSelection,
+  DUNGEON_BOON_COUNTDOWN_MS,
+  DUNGEON_BOONS_BY_ID,
+  pickPreferredBoonFromOffer,
+  rollDungeonBoonOffer,
+} from '../src/data/dungeonBoons';
 import {
   ACTION_MIN_INTERVAL_MS,
   ARTISAN_DOUBLING_CAP,
@@ -197,7 +219,7 @@ import {
   rollSalvageResult,
   SALVAGE_ESSENCE_IDS,
 } from '../src/engine/salvageEngine';
-import { autoEquipSkillingSetForSkill, buildItemComparisonLines, estimateCombatSuccess, findSeedSources, getLoadoutUpgrades, getRareVariantOdds, getSlotEmpowerCost, scoreItemPower } from '../src/engine/itemHelpers';
+import { autoEquipSkillingSetForSkill, buildItemComparisonLines, estimateCombatSuccess, evaluateSlotPickerCandidate, findSeedSources, getLoadoutUpgrades, getRareVariantOdds, getSlotEmpowerCost, scoreItemPower } from '../src/engine/itemHelpers';
 import {
   addItemOrAutoOpenChest,
   addItemToBank,
@@ -220,6 +242,7 @@ import {
   tickCultivatingPlots,
   claimBeastExpedition,
   grantPetBondXp,
+  refreshMetaLevels,
   tickBeastExpeditions,
   tickSkillTask,
 } from '../src/engine/skillEngine';
@@ -227,11 +250,12 @@ import {
 const fixedRng = (val = 0.5) => () => val;
 
 describe('Skill Roster & XP Curve', () => {
-  it('excludes Astrology and Summoning (22 skills total with Thieving and Salvaging)', () => {
-    expect(ALL_SKILL_IDS).toHaveLength(23);
+  it('excludes Astrology, Summoning, and merged Strength (22 skills total)', () => {
+    expect(ALL_SKILL_IDS).toHaveLength(22);
     expect(ALL_SKILL_IDS as string[]).toContain('beastcraft');
     expect(ALL_SKILL_IDS as string[]).toContain('thieving');
     expect(ALL_SKILL_IDS as string[]).toContain('salvaging');
+    expect(ALL_SKILL_IDS as string[]).not.toContain('strength');
     expect(ALL_SKILL_IDS as string[]).not.toContain('astrology');
     expect(ALL_SKILL_IDS as string[]).not.toContain('summoning');
   });
@@ -459,7 +483,6 @@ describe('Combat Triangle, Safety Calculator, Bosses & Dungeons', () => {
 
     const state = createInitialState(1);
     state.skills.attack.level = 95;
-    state.skills.strength.level = 95;
     state.skills.hitpoints.level = 95;
     state.bank.obsidian_sword = 1;
     state.equipmentSets[0].weapon = 'obsidian_sword';
@@ -996,7 +1019,6 @@ describe('Rebirth Retention, Offline Simulation & Save Serialization', () => {
     // Auto-Slayer jumps activeCombat directly to the next task target
     const state = createInitialState(1, 'SlayerTest');
     state.skills.attack.level = 99;
-    state.skills.strength.level = 99;
     state.skills.defence.level = 99;
     state.skills.hitpoints.level = 99;
     state.slayerUpgrades.autoSlayer = 1;
@@ -1068,8 +1090,12 @@ describe('Rebirth Retention, Offline Simulation & Save Serialization', () => {
       expect(hasSkillBonus).toBe(true);
     }
 
-    // Expanded Hunting Trophy Store (12 permanent relics)
-    expect(SHOP_UPGRADES.filter((u) => u.store === 'hunting').length).toBeGreaterThanOrEqual(12);
+    // Retired Hunting Store folded 4 iconic relics into Gold Shop (reset on Rebirth)
+    expect(SHOP_UPGRADES.filter((u) => u.store === 'hunting').length).toBe(0);
+    for (const id of ['hunt_whistle', 'hunt_charm', 'hunt_snare', 'hunt_trophy']) {
+      expect(SHOP_UPGRADES_BY_ID[id]?.store).toBe('qol');
+      expect(SHOP_UPGRADES_BY_ID[id]?.currency).toBe('gold');
+    }
 
     // Fun accessories wire modifiers cleanly
     state.equipmentSets[0].ring = 'ring_artisan_loop';
@@ -1172,7 +1198,6 @@ describe('Rebirth Retention, Offline Simulation & Save Serialization', () => {
     state.prayerPoints = 0;
     state.lootBox = { mat_bones: 2 };
     state.skills.attack.level = 99;
-    state.skills.strength.level = 99;
     state.skills.hitpoints.level = 99;
     const mon = ALL_MONSTERS.find((m) => m.zoneId === 'zone_woods')!;
     state.activeCombat = {
@@ -1254,7 +1279,6 @@ describe('Rebirth Retention, Offline Simulation & Save Serialization', () => {
     // 5. Offline combat over 2 hours delivers realistic kills (bounded while loop)
     const offState = createInitialState(1, 'OffCombat');
     offState.skills.attack.level = 50;
-    offState.skills.strength.level = 50;
     offState.skills.defence.level = 50;
     offState.skills.hitpoints.level = 50;
     offState.currentHp = 500;
@@ -1648,7 +1672,6 @@ describe('Rebirth Retention, Offline Simulation & Save Serialization', () => {
     dev.activePrayers = ['pr_precision'];
     dev.prayerPoints = 100;
     dev.skills.attack.level = 50;
-    dev.skills.strength.level = 50;
     dev.currentHp = 100;
     dev.activeCombat = {
       mode: 'zone',
@@ -1906,22 +1929,25 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     expect(computeModifiers(st).toolSpeedPct('mining')).toBe(48);
   });
 
-  it('locks Sets #1–#3 to Melee/Ranged/Magic, unlocks #4 Flex and #5 Skilling, and keeps Auto-Switch off Flex', () => {
-    expect(EQUIPMENT_SET_META).toHaveLength(5);
+  it('locks Sets #1–#3 to Melee/Ranged/Magic and Set #4 to Skilling (no Flex loadout)', () => {
+    expect(EQUIPMENT_SET_META).toHaveLength(4);
+    expect(EQUIPMENT_SET_META[3].isSkillingSet).toBe(true);
     expect(isItemAllowedInSet(ITEMS.iron_sword, 0)).toBe(true);
     expect(isItemAllowedInSet(ITEMS.oak_bow, 0)).toBe(false);
     expect(isItemAllowedInSet(ITEMS.oak_bow, 1)).toBe(true);
     expect(isItemAllowedInSet(ITEMS.apprentice_staff, 2)).toBe(true);
     expect(isItemAllowedInSet(ITEMS.iron_sword, 2)).toBe(false);
-    // Set #4 Flex allows any style
-    expect(isItemAllowedInSet(ITEMS.iron_sword, 3)).toBe(true);
-    expect(isItemAllowedInSet(ITEMS.oak_bow, 3)).toBe(true);
-    expect(isItemAllowedInSet(ITEMS.apprentice_staff, 3)).toBe(true);
+    // Set #4 Skilling rejects combat weapons and allows skilling gear only in #4
+    expect(isItemAllowedInSet(ITEMS.iron_sword, 3)).toBe(false);
+    expect(isItemAllowedInSet(ITEMS.oak_bow, 3)).toBe(false);
+    expect(isItemAllowedInSet(ITEMS.apprentice_staff, 3)).toBe(false);
+    expect(isItemAllowedInSet(ITEMS.sk_mine_helm, 3)).toBe(true);
+    expect(isItemAllowedInSet(ITEMS.sk_mine_helm, 0)).toBe(false);
     // Tools allowed in all sets
     expect(isItemAllowedInSet(ITEMS.tool_pick_iron, 1)).toBe(true);
 
     const st = createInitialState(1);
-    expect(st.equipmentSets).toHaveLength(5);
+    expect(st.equipmentSets).toHaveLength(4);
     st.qolUpgrades.qol_equip_sets = 3; // all 4 sets unlocked
     st.qolUpgrades.qol_auto_switch_loadout = 1; // Gold shop upgrade!
     expect(hasAutoSwitchLoadout(st)).toBe(true);
@@ -1934,10 +1960,10 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     // Counter magic -> ranged (set 1)
     expect(autoSwitchEquipmentSetForEnemy(st, 'magic')).toBe(true);
     expect(st.activeEquipmentSet).toBe(1);
-    // Set #4 Flex MUST NEVER be overridden by Auto-Switch!
+    // Set #4 Skilling switches safely into combat counter set when entering combat!
     st.activeEquipmentSet = 3;
-    expect(autoSwitchEquipmentSetForEnemy(st, 'ranged')).toBe(false);
-    expect(st.activeEquipmentSet).toBe(3);
+    expect(autoSwitchEquipmentSetForEnemy(st, 'ranged')).toBe(true);
+    expect(st.activeEquipmentSet).toBe(0);
   });
 
   it('auto-sells or auto-salvages normal gear when Shiny or ∞ Eternal variant is owned', () => {
@@ -2039,7 +2065,7 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     expect(st.activeRebirthTrials).toEqual([]);
     expect(st.equippedEmberEchoes).toEqual(['echo_soul_harvest', 'echo_prismatic_anvil']);
     expect(st.claimedChallenges).toContain('ch_salvage_25');
-    expect(st.equipmentSets).toHaveLength(5);
+    expect(st.equipmentSets).toHaveLength(4);
   });
 
   it('persists Bank slot picker filters through save export/import', () => {
@@ -2055,48 +2081,64 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     expect(restored.settings.pickerSortMode).toBe('power');
   });
 
-  it('splits shared combat XP evenly with exact conservation across Melee, Ranged, and Magic splits', () => {
-    // Melee 3-way split (att/str/def): 100 -> 34 + 33 + 33 = 100
-    const m3 = createInitialState(1);
-    m3.combatStyle = 'melee';
-    m3.combatXpTargets.melee = ['attack', 'strength', 'defence'];
-    grantCombatStyleXp(m3, 'melee', 100);
-    expect(m3.skills.attack.xp).toBe(34);
-    expect(m3.skills.strength.xp).toBe(33);
-    expect(m3.skills.defence.xp).toBe(33);
-    expect(m3.skills.attack.xp + m3.skills.strength.xp + m3.skills.defence.xp).toBe(100);
+  it('splits shared combat XP 75% Offense / 25% Defense with exact conservation and 3-style equilibrium', () => {
+    // Share percentages helper
+    expect(getCombatXpSharePct(['attack'], 'attack')).toBe(100);
+    expect(getCombatXpSharePct(['defence'], 'defence')).toBe(100);
+    expect(getCombatXpSharePct(['attack', 'defence'], 'attack')).toBe(75);
+    expect(getCombatXpSharePct(['attack', 'defence'], 'defence')).toBe(25);
+    expect(getCombatXpSharePct(['ranged', 'defence'], 'ranged')).toBe(75);
+    expect(getCombatXpSharePct(['magic', 'defence'], 'defence')).toBe(25);
+    expect(getCombatXpSharePct(['attack'], 'defence')).toBe(0);
 
-    // Melee 2-way splits
-    for (const pair of [
-      ['attack', 'strength'],
-      ['attack', 'defence'],
-      ['strength', 'defence'],
-    ] as Array<['attack' | 'strength' | 'defence', 'attack' | 'strength' | 'defence']>) {
-      const st = createInitialState(1);
-      st.combatStyle = 'melee';
-      st.combatXpTargets.melee = [...pair];
-      grantCombatStyleXp(st, 'melee', 100);
-      expect(st.skills[pair[0]].xp).toBe(50);
-      expect(st.skills[pair[1]].xp).toBe(50);
-      const other = (['attack', 'strength', 'defence'] as const).find((s) => !pair.includes(s))!;
-      expect(st.skills[other].xp).toBe(0);
-    }
+    // Melee 2-way split (att/def): 100 -> 75 + 25 = 100
+    const m2 = createInitialState(1);
+    m2.combatStyle = 'melee';
+    m2.combatXpTargets.melee = ['attack', 'defence'];
+    grantCombatStyleXp(m2, 'melee', 100);
+    expect(m2.skills.attack.xp).toBe(75);
+    expect(m2.skills.defence.xp).toBe(25);
+    expect(m2.skills.attack.xp + m2.skills.defence.xp).toBe(100);
 
-    // Ranged 2-way split (ranged/defence)
+    // Ranged 2-way split (ranged/defence): exact conservation on odd XP
     const rg = createInitialState(1);
     rg.combatStyle = 'ranged';
     rg.combatXpTargets.ranged = ['ranged', 'defence'];
     grantCombatStyleXp(rg, 'ranged', 101);
     expect(rg.skills.ranged.xp + rg.skills.defence.xp).toBe(101);
-    expect(Math.abs(rg.skills.ranged.xp - rg.skills.defence.xp)).toBe(1);
+    expect(rg.skills.defence.xp === 25 || rg.skills.defence.xp === 26).toBe(true);
+    expect(rg.skills.ranged.xp === 75 || rg.skills.ranged.xp === 76).toBe(true);
 
-    // Magic 2-way split (magic/defence)
+    // Magic 2-way split (magic/defence): 80 -> 60 + 20 = 80
     const mg = createInitialState(1);
     mg.combatStyle = 'magic';
     mg.combatXpTargets.magic = ['magic', 'defence'];
     grantCombatStyleXp(mg, 'magic', 80);
-    expect(mg.skills.magic.xp).toBe(40);
-    expect(mg.skills.defence.xp).toBe(40);
+    expect(mg.skills.magic.xp).toBe(60);
+    expect(mg.skills.defence.xp).toBe(20);
+
+    // Solo Defense still receives 100%
+    const soloDef = createInitialState(1);
+    soloDef.combatStyle = 'melee';
+    soloDef.combatXpTargets.melee = ['defence'];
+    grantCombatStyleXp(soloDef, 'melee', 100);
+    expect(soloDef.skills.defence.xp).toBe(100);
+    expect(soloDef.skills.attack.xp).toBe(0);
+
+    // 3-style equilibrium: equal XP across Melee, Ranged, Magic with Defense ON -> 750 each (1:1:1:1!)
+    const eq = createInitialState(1);
+    eq.combatXpTargets = {
+      melee: ['attack', 'defence'],
+      ranged: ['ranged', 'defence'],
+      magic: ['magic', 'defence'],
+    };
+    grantCombatStyleXp(eq, 'melee', 1000);
+    grantCombatStyleXp(eq, 'ranged', 1000);
+    grantCombatStyleXp(eq, 'magic', 1000);
+    expect(eq.skills.attack.xp).toBe(750);
+    expect(eq.skills.ranged.xp).toBe(750);
+    expect(eq.skills.magic.xp).toBe(750);
+    expect(eq.skills.defence.xp).toBe(750);
   });
 
   it('toggles shared combat XP skills in store, keeps at least 1 active, remembers per style, and persists saves', () => {
@@ -2109,21 +2151,20 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     store.toggleCombatXpSkill('attack');
     expect(useGameStore.getState().state.combatXpTargets.melee).toEqual(['attack']);
 
-    // Enable strength & defence -> all 3 active
-    store.toggleCombatXpSkill('strength');
+    // Enable defence -> both active
     store.toggleCombatXpSkill('defence');
-    expect(useGameStore.getState().state.combatXpTargets.melee).toEqual(['attack', 'strength', 'defence']);
+    expect(useGameStore.getState().state.combatXpTargets.melee).toEqual(['attack', 'defence']);
 
-    // Turn off attack -> strength/defence active and meleeStance synced
+    // Turn off attack -> defence active and meleeStance synced
     store.toggleCombatXpSkill('attack');
-    expect(useGameStore.getState().state.combatXpTargets.melee).toEqual(['strength', 'defence']);
-    expect(useGameStore.getState().state.meleeStance).toBe('strength');
+    expect(useGameStore.getState().state.combatXpTargets.melee).toEqual(['defence']);
+    expect(useGameStore.getState().state.meleeStance).toBe('defence');
 
     // Switch to Ranged and enable defence; Melee selection remains untouched
     store.setCombatStyle('ranged');
     store.toggleCombatXpSkill('defence');
     expect(useGameStore.getState().state.combatXpTargets.ranged).toEqual(['ranged', 'defence']);
-    expect(useGameStore.getState().state.combatXpTargets.melee).toEqual(['strength', 'defence']);
+    expect(useGameStore.getState().state.combatXpTargets.melee).toEqual(['defence']);
 
     // Switch to Magic and enable defence
     store.setCombatStyle('magic');
@@ -2134,7 +2175,7 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     const exported = exportSaveString(useGameStore.getState().state);
     const restored = importSaveString(exported, 1);
     expect(restored.combatXpTargets).toEqual({
-      melee: ['strength', 'defence'],
+      melee: ['defence'],
       ranged: ['ranged', 'defence'],
       magic: ['magic', 'defence'],
     });
@@ -2323,12 +2364,12 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     expect(restored.autoClaimRandomEventsEnabled).toBe(true);
   });
 
-  it('supports skilling outfits, Set #5 Skilling rules, auto-swap on skill start, and safe combat fallback', () => {
-    // Set #5 allows skilling gear & tools, rejects pure combat gear
-    expect(isItemAllowedInSet(ITEMS.sk_thief_helm, 4)).toBe(true);
-    expect(isItemAllowedInSet(ITEMS.tool_pick_iron, 4)).toBe(true);
-    expect(isItemAllowedInSet(ITEMS.iron_sword, 4)).toBe(false);
-    expect(isItemAllowedInSet(ITEMS.iron_body, 4)).toBe(false);
+  it('supports skilling outfits, Set #4 Skilling rules, auto-swap on skill start, and safe combat fallback', () => {
+    // Set #4 allows skilling gear & tools, rejects pure combat gear
+    expect(isItemAllowedInSet(ITEMS.sk_thief_helm, 3)).toBe(true);
+    expect(isItemAllowedInSet(ITEMS.tool_pick_iron, 3)).toBe(true);
+    expect(isItemAllowedInSet(ITEMS.iron_sword, 3)).toBe(false);
+    expect(isItemAllowedInSet(ITEMS.iron_body, 3)).toBe(false);
     // Combat-locked Sets #1–#3 reject skilling gear
     expect(isItemAllowedInSet(ITEMS.sk_thief_helm, 0)).toBe(false);
     expect(isItemAllowedInSet(ITEMS.sk_thief_helm, 1)).toBe(false);
@@ -2339,36 +2380,38 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     st.skills.thieving.level = 50;
     st.skills.hunting.level = 50;
     st.skills.agility.level = 50;
-    st.activeEquipmentSet = 4;
-    st.equipmentSets[4].helm = 'sk_thief_helm';
-    st.equipmentSets[4].body = 'sk_thief_body';
-    st.equipmentSets[4].legs = 'sk_thief_legs';
-    st.equipmentSets[4].offhand = 'sk_thief_offhand';
+    st.activeEquipmentSet = 3;
+    st.equipmentSets[3].helm = 'sk_thief_helm';
+    st.equipmentSets[3].body = 'sk_thief_body';
+    st.equipmentSets[3].legs = 'sk_thief_legs';
+    st.equipmentSets[3].offhand = 'sk_thief_offhand';
     const thiefMods = computeModifiers(st);
     expect(thiefMods.thievingSuccessBonus).toBeGreaterThan(0);
 
-    st.equipmentSets[4].helm = 'sk_hunt_helm';
-    st.equipmentSets[4].body = 'sk_hunt_body';
-    st.equipmentSets[4].legs = 'sk_hunt_legs';
-    st.equipmentSets[4].offhand = 'sk_hunt_offhand';
+    const baseHuntMods = computeModifiers(st);
+    st.equipmentSets[3].helm = 'sk_hunt_helm';
+    st.equipmentSets[3].body = 'sk_hunt_body';
+    st.equipmentSets[3].legs = 'sk_hunt_legs';
+    st.equipmentSets[3].offhand = 'sk_hunt_offhand';
     const huntMods = computeModifiers(st);
-    expect(huntMods.huntingTrophyMult).toBeGreaterThan(1);
+    expect(huntMods.doublingChance('hunting')).toBeGreaterThan(baseHuntMods.doublingChance('hunting'));
+    expect(huntMods.goldMult).toBeGreaterThan(1);
     expect(huntMods.agilityDodgeBonus).toBeGreaterThan(0);
 
-    // Auto-swap to Set #5 on startSkillAction when Tactical Loadout Codex is active
+    // Auto-swap to Set #4 on startSkillAction when Tactical Loadout Codex is active
     const sw = createInitialState(1);
-    sw.qolUpgrades.qol_equip_sets = 4;
+    sw.qolUpgrades.qol_equip_sets = 3;
     sw.qolUpgrades.qol_auto_switch_loadout = 1;
     sw.autoSwitchLoadoutEnabled = true;
-    sw.equipmentSets[4].helm = 'sk_thief_helm';
+    sw.equipmentSets[3].helm = 'sk_thief_helm';
     sw.activeEquipmentSet = 0;
     useGameStore.setState({ state: sw });
     useGameStore.getState().startSkillAction('thieving', getActionsForSkill('thieving')[0].id);
-    expect(useGameStore.getState().state.activeEquipmentSet).toBe(4);
+    expect(useGameStore.getState().state.activeEquipmentSet).toBe(3);
 
-    // Safe fallback out of Set #5 when entering combat (even with auto-switch off)
+    // Safe fallback out of Set #4 when entering combat (even with auto-switch off)
     const fb = createInitialState(1);
-    fb.activeEquipmentSet = 4;
+    fb.activeEquipmentSet = 3;
     fb.autoSwitchLoadoutEnabled = false;
     autoSwitchEquipmentSetForEnemy(fb, 'ranged');
     expect(fb.activeEquipmentSet).toBe(0);
@@ -2474,9 +2517,9 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     expect(affix20!.name.length).toBeGreaterThan(0);
   });
 
-  it('keeps APP_VERSION in sync with package.json (2.14.0-beta)', () => {
+  it('keeps APP_VERSION in sync with package.json (2.15.0-beta)', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8')) as { version: string };
-    expect(APP_VERSION).toBe('2.14.0-beta');
+    expect(APP_VERSION).toBe('2.15.0-beta');
     expect(pkg.version).toBe(APP_VERSION);
   });
 
@@ -2512,7 +2555,7 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     st.bank.tool_pick_emerald = 1;
     st.bank.tool_axe_iron = 1;
     st.bank.tool_rod_void = 1;
-    st.qolUpgrades.qol_equip_sets = 4;
+    st.qolUpgrades.qol_equip_sets = 3;
     st.settings.syncToolsAcrossLoadouts = true;
     useGameStore.setState({ state: st });
 
@@ -2520,8 +2563,8 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     useGameStore.getState().equipItem('tool_axe_iron', 'toolHatchet', 0);
     useGameStore.getState().equipItem('tool_rod_void', 'toolRod', 0);
     const afterSync = useGameStore.getState().state;
-    // Synced across all 5 sets
-    for (let i = 0; i < 5; i++) {
+    // Synced across all 4 sets
+    for (let i = 0; i < 4; i++) {
       expect(afterSync.equipmentSets[i].toolPickaxe).toBe('tool_pick_emerald');
       expect(afterSync.equipmentSets[i].toolHatchet).toBe('tool_axe_iron');
       expect(afterSync.equipmentSets[i].toolRod).toBe('tool_rod_void');
@@ -2601,11 +2644,11 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     }
     expect(tableIds.has('sk_sovereign_scepter')).toBe(true);
 
-    // 4. All 4 Lucky Relics allowed in ALL 5 equipment sets
+    // 4. All 4 Lucky Relics allowed in ALL 4 equipment sets
     for (const rid of LUCKY_RELIC_IDS) {
       expect(ITEMS[rid]?.isLuckyRelic).toBe(true);
-      for (let i = 0; i < 5; i++) {
-        expect(isItemAllowedInSet(ITEMS[rid], i as 0 | 1 | 2 | 3 | 4)).toBe(true);
+      for (let i = 0; i < 4; i++) {
+        expect(isItemAllowedInSet(ITEMS[rid], i as 0 | 1 | 2 | 3)).toBe(true);
       }
     }
 
@@ -2638,9 +2681,9 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     expect(getChallengeProgress(afterEx, chSk)).toBeGreaterThanOrEqual(1);
   });
 
-  it('expands Loot Box to 64 slots, adds 11 themes + OLED & feed settings persistence, and coalesces duplicate toasts', () => {
+  it('expands Loot Box to 64 slots, adds 12 themes + OLED & feed settings persistence, and coalesces duplicate toasts', () => {
     expect(MAX_LOOT_BOX_SLOTS).toBe(64);
-    expect(THEMES).toHaveLength(11);
+    expect(THEMES).toHaveLength(12);
 
     const st = createInitialState(1);
     st.settings.oledBlack = true;
@@ -2823,7 +2866,6 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     r1.combatStyle = 'melee';
     r1.rebirthCount = 1;
     r1.skills.attack.level = 100;
-    r1.skills.strength.level = 100;
     r1.skills.defence.level = 100;
     r1.skills.hitpoints.level = 100;
     r1.skills.prayer.level = 100;
@@ -2867,7 +2909,6 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     r10.combatStyle = 'melee';
     r10.rebirthCount = 10;
     r10.skills.attack.level = 100;
-    r10.skills.strength.level = 100;
     r10.skills.defence.level = 100;
     r10.skills.hitpoints.level = 100;
     r10.skills.prayer.level = 100;
@@ -3404,15 +3445,15 @@ describe('Monster-Style Painted Hero System & Custom Upload', () => {
   });
 
   it('flags right-facing enemy sprites for horizontal mirroring in combat', () => {
-    expect(RIGHT_FACING_ENEMY_SPRITES.size).toBe(13);
+    expect(RIGHT_FACING_ENEMY_SPRITES.size).toBe(24);
     for (const key of RIGHT_FACING_ENEMY_SPRITES) {
       expect(SPRITE_PATHS[key], `Missing SPRITE_PATHS entry for ${key}`).toBeTruthy();
     }
     expect(shouldFlipEnemySprite('mon_bone_dragon')).toBe(true);
-    expect(shouldFlipEnemySprite('mon_bone_archer')).toBe(false);
-    expect(shouldFlipEnemySprite('mon_obsidian_drake')).toBe(false);
+    expect(shouldFlipEnemySprite('mon_bone_archer')).toBe(true);
+    expect(shouldFlipEnemySprite('mon_obsidian_drake')).toBe(true);
     expect(shouldFlipEnemySprite('mon_spire_harpy')).toBe(false);
-    expect(shouldFlipEnemySprite('mon_barrow_knight')).toBe(false);
+    expect(shouldFlipEnemySprite('mon_barrow_knight')).toBe(true);
     expect(shouldFlipEnemySprite('boss_veyla')).toBe(true);
     expect(shouldFlipEnemySprite('mon_bandit_cutthroat')).toBe(false);
     expect(shouldFlipEnemySprite('mon_void_stalker')).toBe(false);
@@ -3474,14 +3515,13 @@ describe('Monster-Style Painted Hero System & Custom Upload', () => {
   it('supports v2.4 mega-overhaul systems: ring2, slot empowering, 12 new QoL upgrades, frenzy single-source, combat success & loadout upgrades', () => {
     const state = createInitialState(1, 'V24Tester');
     state.skills.attack.level = 50;
-    state.skills.strength.level = 50;
     state.skills.defence.level = 50;
     state.skills.hitpoints.level = 50;
     state.currentHp = 500;
 
     // 1. 12 new QoL upgrades registered
     const expectedUpgrades = [
-      'qol_auto_equip_best', 'qol_auto_quick_dash', 'qol_slot_empower',
+      'qol_auto_equip_best', 'qol_slot_empower',
       'qol_multi_craft', 'qol_verdant_harvest', 'qol_preserve_catalyst',
       'qol_phoenix_ward', 'qol_auto_potion', 'qol_blessing_eff',
       'qol_ember_pity', 'qol_chest_bonus_roll', 'qol_unique_compass',
@@ -3629,16 +3669,13 @@ describe('Monster-Style Painted Hero System & Custom Upload', () => {
 
     // 3. Moderate shop repricing
     expect(upgradeCost(SHOP_UPGRADES_BY_ID.qol_autoeat, 0)).toBe(2500);
-    const trophyUpgrades = SHOP_UPGRADES.filter((u) => u.currency === 'huntingTrophies');
-    expect(trophyUpgrades.length).toBeGreaterThan(0);
-    for (const u of trophyUpgrades) {
-      expect(u.baseCost, u.id).toBeGreaterThanOrEqual(30);
-    }
+    // Hunting Trophies retired; folded relics are now Gold-priced
+    expect(SHOP_UPGRADES.filter((u) => u.currency === 'huntingTrophies').length).toBe(0);
+    expect(SHOP_UPGRADES_BY_ID.hunt_whistle.baseCost).toBeGreaterThanOrEqual(10_000);
 
     // 4. Priority scoring & autoEquipExcludedSlots
     const ps = createInitialState(1, 'PriorityTest');
     ps.skills.attack.level = 100;
-    ps.skills.strength.level = 100;
     ps.skills.defence.level = 100;
     const glassSword = ALL_ITEMS.find((i) => i.slot === 'weapon' && (i.stats?.strengthBonus ?? 0) > 20);
     const tankShield = ALL_ITEMS.find((i) => i.slot === 'offhand' && (i.stats?.damageReduction ?? 0) > 0);
@@ -3654,7 +3691,7 @@ describe('Monster-Style Painted Hero System & Custom Upload', () => {
       scoreItemPower('sk_cook_helm', 'skilling', 0, 'active_skill', 'fishing'),
     );
     // Verify autoEquipExcludedSlots blocks a slot uniformly by default (for both Auto & Manual)
-    ps.qolUpgrades.qol_equip_sets = 4;
+    ps.qolUpgrades.qol_equip_sets = 3;
     ps.equipmentSets[0].weapon = null;
     ps.bank.bronze_sword = 1;
     ps.settings.autoEquipExcludedSlots = ['weapon'];
@@ -3840,12 +3877,12 @@ describe('Monster-Style Painted Hero System & Custom Upload', () => {
     expect(tip.some((l) => typeof l !== 'string' && l.text.includes('○ 4-pc:') && l.color === '#8c98ad')).toBe(true);
   });
 
-  it("Artisan's Wardrobe auto-equips matching skilling sets (preferring Eternal > Emberforged > Normal) into Loadout #5", () => {
+  it("Artisan's Wardrobe auto-equips matching skilling sets (preferring Eternal > Emberforged > Normal) into Loadout #4", () => {
     const st = createInitialState(1, 'Wardrobe');
     st.skills.mining.level = 60;
     st.skills.smithing.level = 60;
     st.skills.cooking.level = 60;
-    st.qolUpgrades.qol_equip_sets = 4; // Unlock Set #5
+    st.qolUpgrades.qol_equip_sets = 3; // Unlock Set #4 (Skilling)
     st.qolUpgrades.qol_auto_skilling_gear = 1;
     st.autoEquipSkillingGearEnabled = true;
     // Give both normal and variant pieces of Forgewarden & Hearthchef
@@ -3861,27 +3898,27 @@ describe('Monster-Style Painted Hero System & Custom Upload', () => {
     useGameStore.setState({ state: st });
     useGameStore.getState().startSkillAction('mining', 'mine_iron');
     let cur = useGameStore.getState().state;
-    expect(cur.activeEquipmentSet).toBe(4);
-    expect(cur.equipmentSets[4].helm).toBe(toEternalId('sk_mine_helm'));
-    expect(cur.equipmentSets[4].body).toBe('sk_mine_body');
-    expect(getEquippedSetCounts(cur.equipmentSets[4]).sk_forgewarden).toBe(4);
+    expect(cur.activeEquipmentSet).toBe(3);
+    expect(cur.equipmentSets[3].helm).toBe(toEternalId('sk_mine_helm'));
+    expect(cur.equipmentSets[3].body).toBe('sk_mine_body');
+    expect(getEquippedSetCounts(cur.equipmentSets[3]).sk_forgewarden).toBe(4);
 
     // Switching to cooking swaps in Hearthchef pieces
     useGameStore.getState().startSkillAction('cooking', 'cook_trout');
     cur = useGameStore.getState().state;
-    expect(cur.activeEquipmentSet).toBe(4);
-    expect(cur.equipmentSets[4].helm).toBe('sk_cook_helm');
-    expect(cur.equipmentSets[4].body).toBe('sk_cook_body');
-    expect(getEquippedSetCounts(cur.equipmentSets[4]).sk_hearthchef).toBe(2);
+    expect(cur.activeEquipmentSet).toBe(3);
+    expect(cur.equipmentSets[3].helm).toBe('sk_cook_helm');
+    expect(cur.equipmentSets[3].body).toBe('sk_cook_body');
+    expect(getEquippedSetCounts(cur.equipmentSets[3]).sk_hearthchef).toBe(2);
 
     // Turning Auto-Outfit OFF prevents automatic swapping on startSkillAction
     useGameStore.getState().toggleAutoEquipSkillingGear();
     useGameStore.getState().startSkillAction('mining', 'mine_iron');
     cur = useGameStore.getState().state;
     expect(cur.autoEquipSkillingGearEnabled).toBe(false);
-    expect(cur.equipmentSets[4].helm).toBe('sk_cook_helm');
+    expect(cur.equipmentSets[3].helm).toBe('sk_cook_helm');
 
-    // When Loadout #5 is locked, Combat Sets #1-#3 remain untouched
+    // When Loadout #4 is locked, Combat Sets #1-#3 remain untouched
     const locked = createInitialState(1, 'NoSet5');
     locked.qolUpgrades.qol_equip_sets = 0;
     locked.qolUpgrades.qol_auto_skilling_gear = 1;
@@ -3981,7 +4018,7 @@ describe('Monster-Style Painted Hero System & Custom Upload', () => {
     expect(getSkillPassiveSummary(fm, 'hitpoints').scalingNote).toContain('+8 Base Max HP');
     expect(SKILLS.hitpoints.description).toContain('+8 Max HP');
     expect(SKILLS.crafting.description.toLowerCase()).not.toContain('runes');
-    expect(ITEMS.cape_max.description).toContain('23 skills');
+    expect(ITEMS.cape_max.description).toContain('22 skills');
     expect(SHOP_UPGRADES_BY_ID.qol_shiny_lens.effectLabel).toContain('+0.4%');
     expect(EMBER_ECHOES_BY_ID.echo_chrono_surge.description).toContain('+12% ASPD');
   });
@@ -4119,7 +4156,7 @@ describe('Salvaging Skill #22, Anti-Exploit & 5 Save Slots', () => {
     expect(ITEMS.cape_salvaging).toBeDefined();
     expect(SKILLS.salvaging.skillcapeId).toBe('cape_salvaging');
     expect(PETS.some((p) => p.id === 'pet_crucible_wisp' && p.sourceSkill === 'salvaging')).toBe(true);
-    state.qolUpgrades.qol_equip_sets = 4;
+    state.qolUpgrades.qol_equip_sets = 3;
     state.bank.sk_mine_body = 1;
     state.skills.smithing.level = 30;
     const outfitRes = autoEquipSkillingSetForSkill(state, 'salvaging');
@@ -4137,7 +4174,7 @@ describe('Salvaging Skill #22, Anti-Exploit & 5 Save Slots', () => {
     const b64 = exportSaveString(legacyJson);
     const imported = importSaveString(b64, 1);
     expect(imported.skills.salvaging).toEqual({ xp: 0, level: 1 });
-    expect(imported.metaTotalLevel).toBe(23);
+    expect(imported.metaTotalLevel).toBe(22);
 
     // Save slot list + duplicate (using in-memory localStorage shim)
     const store = new Map<string, string>();
@@ -4287,7 +4324,7 @@ describe('Chest Drop Overhaul & Masterwork (Preservation Removal)', () => {
     expect(ITEMS.pot_preserve_1.modifiers?.masterworkPct).toBe(15);
     expect(ITEMS.pot_preserve_1.name).toBe('Masterwork Elixir');
     expect(SHOP_UPGRADES_BY_ID.qol_preserve_catalyst.modifiersPerLevel?.masterworkPct).toBe(6);
-    expect(SHOP_UPGRADES_BY_ID.hunt_preservation.modifiersPerLevel?.masterworkPct).toBe(4);
+    expect(SHOP_UPGRADES_BY_ID.hunt_preservation).toBeUndefined();
   });
 });
 
@@ -5274,7 +5311,6 @@ describe('Audit Wave 1-3 Regression Suite', () => {
     const bossMon = MONSTERS[boss.monsterId];
     const bState = createInitialState(1, 'BossTester');
     bState.skills.attack.level = 99;
-    bState.skills.strength.level = 99;
     bState.skills.defence.level = 99;
     bState.skills.hitpoints.level = 99;
     const mods = computeModifiers(bState, 0);
@@ -5347,7 +5383,6 @@ describe('Audit Wave 1-3 Regression Suite', () => {
     br.bank['food_trout'] = 2;
     br.equippedFoodId = 'food_trout';
     br.skills.attack.level = 99;
-    br.skills.strength.level = 99;
     br.skills.defence.level = 99;
     br.skills.hitpoints.level = 99;
     useGameStore.setState({ state: br });
@@ -5394,7 +5429,6 @@ describe('Audit Wave 1-3 Regression Suite', () => {
     // Kill an Elite Wanted foe -> guaranteed chest + Bounty Marks + elitesSlain record
     const elRun = structuredClone(useGameStore.getState().state);
     elRun.skills.attack.level = 99;
-    elRun.skills.strength.level = 99;
     elRun.skills.defence.level = 99;
     elRun.skills.hitpoints.level = 99;
     const elMods = computeModifiers(elRun, 0);
@@ -5615,8 +5649,9 @@ describe('Audit Wave 1-3 Regression Suite', () => {
     const firstNonMaxCost = upgradeCost(byAff.items[0], 0);
     expect(firstNonMaxCost).toBeLessThanOrEqual(shopSt.gold);
 
-    const byName = sortAndFilterShopUpgrades(hunting, shopSt, 'name', false);
+    const byName = sortAndFilterShopUpgrades(qol, shopSt, 'name', false);
     expect(byName.items[0].name.localeCompare(byName.items[1].name)).toBeLessThanOrEqual(0);
+    expect(hunting.length).toBe(0);
 
     const hiddenMax = sortAndFilterShopUpgrades(qol, shopSt, 'default', true);
     expect(hiddenMax.hiddenMaxedCount).toBe(1);
@@ -5840,10 +5875,9 @@ describe('Audit Wave 1-3 Regression Suite', () => {
       // 1. Excluded slots block Manual, Auto-Equip, and getLoadoutUpgrades identically
       const st = createInitialState(1, 'UnifiedEquip', 'standard');
       st.skills.attack.level = 100;
-      st.skills.strength.level = 100;
       st.skills.defence.level = 100;
       st.skills.mining.level = 100;
-      st.qolUpgrades.qol_equip_sets = 4;
+      st.qolUpgrades.qol_equip_sets = 3;
       st.qolUpgrades.qol_auto_equip_best = 1;
       st.autoEquipBestGearEnabled = true;
       st.equipmentSets[0].weapon = 'bronze_sword';
@@ -5862,9 +5896,8 @@ describe('Audit Wave 1-3 Regression Suite', () => {
       // 2. Eternal/Pinnacle protection defaults ON for both Manual & Auto, and can be relaxed
       const ep = createInitialState(1, 'EternalGuard', 'standard');
       ep.skills.attack.level = 100;
-      ep.skills.strength.level = 100;
       ep.skills.defence.level = 100;
-      ep.qolUpgrades.qol_equip_sets = 4;
+      ep.qolUpgrades.qol_equip_sets = 3;
       ep.qolUpgrades.qol_auto_equip_best = 1;
       ep.autoEquipBestGearEnabled = true;
       const etBronze = toEternalId('bronze_sword');
@@ -5891,7 +5924,7 @@ describe('Audit Wave 1-3 Regression Suite', () => {
       ringSt.gold = 10_000_000_000;
       ringSt.skills.attack.level = 100;
       ringSt.skills.defence.level = 100;
-      ringSt.qolUpgrades.qol_equip_sets = 4;
+      ringSt.qolUpgrades.qol_equip_sets = 3;
       ringSt.qolUpgrades.qol_auto_equip_best = 0;
       ringSt.equipmentSets[0].ring = null;
       ringSt.equipmentSets[0].ring2 = null;
@@ -5904,7 +5937,7 @@ describe('Audit Wave 1-3 Regression Suite', () => {
       // 4. Armory Attendant skips tools, Auto-Tool respects locks & Eternal protection, Manual includes tools
       const toolSt = createInitialState(1, 'ToolParity', 'standard');
       toolSt.skills.mining.level = 100;
-      toolSt.qolUpgrades.qol_equip_sets = 4;
+      toolSt.qolUpgrades.qol_equip_sets = 3;
       toolSt.qolUpgrades.qol_auto_equip_best = 1;
       toolSt.autoEquipBestGearEnabled = true;
       toolSt.autoEquipBestToolUnlocked = true;
@@ -5933,8 +5966,7 @@ describe('Audit Wave 1-3 Regression Suite', () => {
       // 5. Toggling Auto-Equip ON, changing priority, and refining gear trigger immediate sweeps
       const trigSt = createInitialState(1, 'TrigSweep', 'standard');
       trigSt.skills.attack.level = 100;
-      trigSt.skills.strength.level = 100;
-      trigSt.qolUpgrades.qol_equip_sets = 4;
+      trigSt.qolUpgrades.qol_equip_sets = 3;
       trigSt.qolUpgrades.qol_auto_equip_best = 1;
       trigSt.autoEquipBestGearEnabled = false;
       trigSt.equipmentSets[0].weapon = 'bronze_sword';
@@ -5945,9 +5977,8 @@ describe('Audit Wave 1-3 Regression Suite', () => {
 
       const refSt = createInitialState(1, 'RefSweep', 'standard');
       refSt.skills.attack.level = 100;
-      refSt.skills.strength.level = 100;
       refSt.rebirthCount = 2;
-      refSt.qolUpgrades.qol_equip_sets = 4;
+      refSt.qolUpgrades.qol_equip_sets = 3;
       refSt.qolUpgrades.qol_auto_equip_best = 1;
       refSt.autoEquipBestGearEnabled = true;
       refSt.equipmentSets[0].weapon = 'steel_sword';
@@ -5969,9 +6000,8 @@ describe('Audit Wave 1-3 Regression Suite', () => {
 
       const priSt = createInitialState(1, 'PriSweep', 'standard');
       priSt.skills.attack.level = 100;
-      priSt.skills.strength.level = 100;
       priSt.skills.defence.level = 100;
-      priSt.qolUpgrades.qol_equip_sets = 4;
+      priSt.qolUpgrades.qol_equip_sets = 3;
       priSt.qolUpgrades.qol_auto_equip_best = 1;
       priSt.autoEquipBestGearEnabled = true;
       priSt.equipmentSets[0].offhand = null;
@@ -6003,7 +6033,7 @@ describe('Audit Wave 1-3 Regression Suite', () => {
       }
       const nextMs = getNextSkillMilestoneProgress(st);
       expect(nextMs.targetLevel).toBe(50);
-      expect(nextMs.metCount).toBe(22);
+      expect(nextMs.metCount).toBe(21);
       expect(nextMs.lowestSkills[0].skillId).toBe('cultivating');
       expect(nextMs.lowestSkills[0].level).toBe(42);
       expect(isPortraitFrameUnlocked(st, 'gilded')).toBe(false);
@@ -6055,27 +6085,27 @@ describe('Audit Wave 1-3 Regression Suite', () => {
       const skProt = createInitialState(1, 'SkProt', 'standard');
       skProt.skills.smithing.level = 100;
       skProt.skills.defence.level = 100;
-      skProt.qolUpgrades.qol_equip_sets = 4;
+      skProt.qolUpgrades.qol_equip_sets = 3;
       const etRing = toEternalId('ring_copper_band');
       const strongerRing = ALL_ITEMS.find(
         (it) =>
           it.slot === 'ring' &&
           !it.isEternal &&
           !it.isPinnacle &&
-          isItemAllowedInSet(it, 4) &&
+          isItemAllowedInSet(it, 3) &&
           scoreItemPower(it.id, 'skilling', 0, 'active_skill', 'smithing') >
             scoreItemPower(etRing, 'skilling', 0, 'active_skill', 'smithing') + 5,
       );
       if (ITEMS[etRing] && strongerRing) {
-        skProt.equipmentSets[4].ring = etRing;
-        skProt.equipmentSets[4].ring2 = etRing;
+        skProt.equipmentSets[3].ring = etRing;
+        skProt.equipmentSets[3].ring2 = etRing;
         skProt.bank = { [strongerRing.id]: 1 };
         skProt.settings.protectEternalPinnacle = true;
         autoEquipSkillingSetForSkill(skProt, 'smithing');
-        expect(skProt.equipmentSets[4].ring).toBe(etRing);
+        expect(skProt.equipmentSets[3].ring).toBe(etRing);
         skProt.settings.protectEternalPinnacle = false;
         autoEquipSkillingSetForSkill(skProt, 'smithing');
-        expect(skProt.equipmentSets[4].ring).toBe(strongerRing.id);
+        expect(skProt.equipmentSets[3].ring).toBe(strongerRing.id);
       }
 
       // Legacy save without notifiedBadgeIds seeds silently with empty unseenBadgeIds
@@ -6228,8 +6258,9 @@ describe('Audit Wave 1-3 Regression Suite', () => {
     jState.skills.crafting.level = 99;
     jState.skills.attack.level = 99;
     jState.skills.defence.level = 99;
-    const lootScore = scoreItemPower('emerald_ring', 'melee', 0, 'balanced');
+    const lootScore = scoreItemPower('emerald_ring', 'melee', 0, 'loot');
     expect(lootScore).toBeGreaterThan(0);
+    expect(scoreItemPower('emerald_ring', 'melee', 0, 'balanced')).toBe(0);
     expect(getJewelryRole(ITEMS.emerald_ring)).toBe('loot');
     expect(getJewelryRole(ITEMS.ring_adamant_guard)).toBe('tank');
     expect(getJewelryRole(ITEMS.ruby_ring)).toBe('dps');
@@ -6269,14 +6300,14 @@ describe('Audit Wave 1-3 Regression Suite', () => {
       useGameStore.getState().empowerEquipmentSlot('weapon');
       expect(useGameStore.getState().state.slotEmpowerLevels?.weapon).toBe(4);
 
-      // Hunting store has NO Rebirth cap on R0 (all ranks purchasable) and resets on Rebirth
+      // Folded Beastcaller's Whistle lives in Gold Shop (no Rebirth cap on R0, resets on Rebirth)
       const hSt = createInitialState(1, 'HuntHero', 'standard');
       hSt.rebirthCount = 0;
-      hSt.huntingTrophies = 50_000;
-      hSt.huntingUpgrades.hunt_whistle = 2;
+      hSt.gold = 500_000;
+      hSt.qolUpgrades.hunt_whistle = 2;
       useGameStore.setState({ state: hSt });
       useGameStore.getState().buyShopUpgrade('hunt_whistle');
-      expect(useGameStore.getState().state.huntingUpgrades.hunt_whistle).toBe(3);
+      expect(useGameStore.getState().state.qolUpgrades.hunt_whistle).toBe(3);
 
       // lootAllFromBox triggers Auto-Equip Best on wearable weapon drop
       const lootSt = createInitialState(1, 'LootHero', 'standard');
@@ -6656,13 +6687,12 @@ describe('Audit Wave 1-3 Regression Suite', () => {
       'sk_sovereign_scepter',
     ];
 
-    // 1. All 8 skilling weapons are weapon-slot skilling gear, allowed in Set #5 & #4, blocked from Combat Sets #1-#3, protected from auto-salvage
+    // 1. All 8 skilling weapons are weapon-slot skilling gear, allowed ONLY in Set #4 (Skilling), blocked from Combat Sets #1-#3, protected from auto-salvage
     for (const id of skillingWeapons) {
       const it = ITEMS[id];
       expect(it, id).toBeDefined();
       expect(it.slot).toBe('weapon');
       expect(it.isSkillingGear).toBe(true);
-      expect(isItemAllowedInSet(it, 4)).toBe(true);
       expect(isItemAllowedInSet(it, 3)).toBe(true);
       expect(isItemAllowedInSet(it, 0)).toBe(false);
       expect(isItemAllowedInSet(it, 1)).toBe(false);
@@ -6681,15 +6711,15 @@ describe('Audit Wave 1-3 Regression Suite', () => {
     // 3. 4-of-5 set bonus activates when replacing an armor/offhand piece with the set weapon
     const setSt = createInitialState(1, 'SkSet4', 'standard');
     setSt.skills.cooking.level = 50;
-    setSt.activeEquipmentSet = 4;
-    setSt.equipmentSets[4] = {
-      ...setSt.equipmentSets[4],
+    setSt.activeEquipmentSet = 3;
+    setSt.equipmentSets[3] = {
+      ...setSt.equipmentSets[3],
       helm: 'sk_cook_helm',
       body: 'sk_cook_body',
       legs: 'sk_cook_legs',
       weapon: 'sk_cook_weapon',
     };
-    const setCounts = getEquippedSetCounts(setSt.equipmentSets[4]);
+    const setCounts = getEquippedSetCounts(setSt.equipmentSets[3]);
     expect(setCounts.sk_hearthchef).toBe(4);
     const setMods = computeModifiers(setSt);
     expect(setMods.activeSetBonuses.some((b) => b.setId === 'sk_hearthchef' && b.label.startsWith('4-pc:'))).toBe(true);
@@ -6706,8 +6736,8 @@ describe('Audit Wave 1-3 Regression Suite', () => {
 
     // 5. Forge rank gives +2% relative modifier scaling to skilling gear
     const baseRef = createInitialState(1, 'SkRef0', 'standard');
-    baseRef.activeEquipmentSet = 4;
-    baseRef.equipmentSets[4].weapon = 'sk_sovereign_scepter';
+    baseRef.activeEquipmentSet = 3;
+    baseRef.equipmentSets[3].weapon = 'sk_sovereign_scepter';
     const ref0Mods = computeModifiers(baseRef);
     baseRef.itemRefinement.sk_sovereign_scepter = 10; // +20% relative
     const ref10Mods = computeModifiers(baseRef);
@@ -6723,24 +6753,25 @@ describe('Audit Wave 1-3 Regression Suite', () => {
     expect(thiefBadges.some((b) => b.includes('Interval'))).toBe(true);
     const huntBadges = buildItemModifierBadges(ITEMS.sk_hunt_weapon);
     expect(huntBadges.some((b) => b.includes('Trap Dodge'))).toBe(true);
-    expect(huntBadges.some((b) => b.includes('Hunting Trophies'))).toBe(true);
+    expect(huntBadges.some((b) => b.includes('Hunting Double'))).toBe(true);
+    expect(huntBadges.some((b) => b.includes('Gold'))).toBe(true);
 
     // 7. autoEquipSkillingSetForSkill prioritizes completing the 4-pc bonus with a set weapon before equipping sovereign scepter
     const ae = createInitialState(1, 'SkAutoWep', 'standard');
     ae.skills.cooking.level = 50;
-    ae.activeEquipmentSet = 4;
+    ae.activeEquipmentSet = 3;
     ae.bank.sk_cook_helm = 1;
     ae.bank.sk_cook_body = 1;
     ae.bank.sk_cook_legs = 1;
     ae.bank.sk_cook_weapon = 1;
     ae.bank.sk_sovereign_scepter = 1;
     autoEquipSkillingSetForSkill(ae, 'cooking');
-    expect(ae.equipmentSets[4].weapon).toBe('sk_cook_weapon');
+    expect(ae.equipmentSets[3].weapon).toBe('sk_cook_weapon');
     // When 4 non-weapon pieces already complete the set, Sovereign Scepter wins the weapon slot!
     ae.bank.sk_cook_offhand = 1;
-    ae.equipmentSets[4].weapon = null;
+    ae.equipmentSets[3].weapon = null;
     autoEquipSkillingSetForSkill(ae, 'cooking');
-    expect(ae.equipmentSets[4].weapon).toBe('sk_sovereign_scepter');
+    expect(ae.equipmentSets[3].weapon).toBe('sk_sovereign_scepter');
 
     // 8. Artisan Thread Exchange charges 4 for set weapons and 12 for Sovereign Artisan's Scepter
     expect(getArtisanThreadCost('sk_cook_weapon')).toBe(4);
@@ -6976,8 +7007,8 @@ describe('Audit Wave 1-3 Regression Suite', () => {
     gb2.ownedPets = ['pet_ember_fox'];
     gb2.activePetId = 'pet_ember_fox';
     gb2.skills.beastcraft.level = 35;
-    gb2.activeEquipmentSet = 4;
-    gb2.equipmentSets[4].weapon = 'sk_beast_weapon';
+    gb2.activeEquipmentSet = 3;
+    gb2.equipmentSets[3].weapon = 'sk_beast_weapon';
     const gearMods = computeModifiers(gb2);
     expect(gearMods.petBondXpMult).toBeGreaterThan(baseMods.petBondXpMult ?? 1);
     grantPetBondXp(gb2, 100, createEmptyTickEvents(), null, gearMods);
@@ -7090,24 +7121,23 @@ describe('Audit Wave 1-3 Regression Suite', () => {
   });
 
   it('Tier 1 de-bloat & Smart Calm Audio: Shadow Trial Rank scaling, Tavern Frenzy charge, migration cleanup, SFX filtering & cooldowns', () => {
-    // 1. Shadow Trial Rank scaling (+0.3% DMG cap +6%, +0.2% DR cap +4%, +0.3% Double cap +6%)
-    const baseSt = createInitialState(1, 'TrialRankBase', 'standard');
-    baseSt.agilityTrialsCompleted = 0;
-    const m0 = computeModifiers(baseSt, 0);
+    // 1. Trial Rank micro-stats folded cleanly into Acrobatics Level Passives (+0.35% Eva, -0.15% Int, +0.15% ASPD, +0.25% Gold / lv)
+    const baseSt = createInitialState(1, 'AgilBase', 'standard');
+    baseSt.skills.agility.level = 1;
+    const m1 = computeModifiers(baseSt, 0);
 
-    const midSt = structuredClone(baseSt);
-    midSt.agilityTrialsCompleted = 50; // Rank 10
-    const m10 = computeModifiers(midSt, 0);
-    expect(m10.damageMult('melee') - m0.damageMult('melee')).toBeCloseTo(0.03, 4);
-    expect(m10.damageReduction - m0.damageReduction).toBeCloseTo(2, 4);
-    expect(m10.doublingChance('woodcutting') - m0.doublingChance('woodcutting')).toBeCloseTo(0.03, 4);
-
-    const capSt = structuredClone(baseSt);
-    capSt.agilityTrialsCompleted = 150; // Rank 30 -> capped at Rank 20
-    const mCap = computeModifiers(capSt, 0);
-    expect(mCap.damageMult('melee') - m0.damageMult('melee')).toBeCloseTo(0.06, 4);
-    expect(mCap.damageReduction - m0.damageReduction).toBeCloseTo(4, 4);
-    expect(mCap.doublingChance('woodcutting') - m0.doublingChance('woodcutting')).toBeCloseTo(0.06, 4);
+    const lv51St = structuredClone(baseSt);
+    lv51St.skills.agility.level = 51;
+    const m51 = computeModifiers(lv51St, 0);
+    expect(m51.evasionMult).toBeGreaterThan(m1.evasionMult);
+    expect(m51.attackIntervalMs).toBeLessThan(m1.attackIntervalMs);
+    expect(m51.intervalMult('mining')).toBeLessThan(m1.intervalMult('mining'));
+    expect(m51.goldMult - m1.goldMult).toBeCloseTo(50 * 0.0025, 4);
+    // agilityTrialsCompleted no longer injects hidden Trial Rank damage/DR/double micro-stats
+    const rankSt = structuredClone(baseSt);
+    rankSt.agilityTrialsCompleted = 150;
+    const mRank = computeModifiers(rankSt, 0);
+    expect(mRank.damageMult('melee')).toBeCloseTo(m1.damageMult('melee'), 4);
 
     // 2. Legacy save migration clears removed Overview contracts, shrine blessings, and agilityCourse
     const legacy = JSON.parse(JSON.stringify(createInitialState(1, 'LegacyDeBloat', 'standard')));
@@ -7609,11 +7639,10 @@ describe('Audit Wave 1-3 Regression Suite', () => {
     expect(ps.activePetId).not.toBe(ps.supportPetId);
     expect(ps.activePetId).not.toBe(ps.secondaryPetId);
 
-    // 2. getLoadoutUpgrades checks margin against worn item (not running bestScore) and infers Set #5 skilling outfit
+    // 2. getLoadoutUpgrades checks margin against worn item (not running bestScore) and infers Set #4 skilling outfit
     const eqSt = createInitialState(1, 'EquipLoopTester');
-    eqSt.qolUpgrades.qol_equip_sets = 4;
+    eqSt.qolUpgrades.qol_equip_sets = 3;
     eqSt.skills.attack.level = 99;
-    eqSt.skills.strength.level = 99;
     eqSt.skills.defence.level = 99;
     eqSt.equipmentSets[0].weapon = 'bronze_sword';
     eqSt.bank = {};
@@ -7622,8 +7651,8 @@ describe('Audit Wave 1-3 Regression Suite', () => {
     const picked = getLoadoutUpgrades(eqSt, 0, { includeTools: false }).bySlot.weapon;
     expect(picked).toBe('steel_sword');
 
-    // Set #5 infers skilling set from worn pieces when idle
-    eqSt.equipmentSets[4] = {
+    // Set #4 infers skilling set from worn pieces when idle
+    eqSt.equipmentSets[3] = {
       weapon: null, offhand: null, helm: 'sk_mine_helm', body: 'sk_mine_body', legs: null,
       ring: null, ring2: null, amulet: null, cape: null, potion: null,
       toolPickaxe: null, toolHatchet: null, toolRod: null,
@@ -7631,8 +7660,8 @@ describe('Audit Wave 1-3 Regression Suite', () => {
     eqSt.skills.mining.level = 50;
     eqSt.skills.woodcutting.level = 50;
     eqSt.bank = { sk_mine_legs: 1, sk_wood_legs: 1 };
-    const set5Legs = getLoadoutUpgrades(eqSt, 4, { includeTools: false }).bySlot.legs;
-    expect(set5Legs).toBe('sk_mine_legs');
+    const set4Legs = getLoadoutUpgrades(eqSt, 3, { includeTools: false }).bySlot.legs;
+    expect(set4Legs).toBe('sk_mine_legs');
 
     // 3. calculateCombatSafety recalibrates SAFE/RISKY/LETHAL using food buffer & lifesteal
     const stSafe = createInitialState(1, 'SafetyTester');
@@ -7640,7 +7669,6 @@ describe('Audit Wave 1-3 Regression Suite', () => {
     stSafe.equippedFoodId = 'food_trout';
     stSafe.bank.food_trout = 50;
     stSafe.skills.attack.level = 30;
-    stSafe.skills.strength.level = 30;
     stSafe.skills.defence.level = 30;
     stSafe.skills.hitpoints.level = 30;
     const safeReport = calculateCombatSafety(stSafe, MONSTERS.dire_wolf, computeModifiers(stSafe));
@@ -7907,7 +7935,6 @@ describe('Audit Wave 1-3 Regression Suite', () => {
     const eqSt = createInitialState(1, 'SetSwapHero');
     eqSt.skills.attack.level = 99;
     eqSt.skills.defence.level = 99;
-    eqSt.skills.strength.level = 99;
     eqSt.equipmentSets[0] = {
       weapon: 'iron_sword',
       offhand: 'iron_shield',
@@ -8182,7 +8209,6 @@ describe('Audit Wave 1-3 Regression Suite', () => {
 
     const sp = createInitialState(1, 'SpecHero');
     sp.skills.attack = { level: 40, xp: xpForLevel(40) };
-    sp.skills.strength = { level: 40, xp: xpForLevel(40) };
     sp.skills.hitpoints = { level: 40, xp: xpForLevel(40) };
     sp.activeCombat = {
       mode: 'zone',
@@ -8222,7 +8248,7 @@ describe('Audit Wave 1-3 Regression Suite', () => {
     bm.bank.bounty_helm = 1;
     bm.bank.bounty_helm_imbued = 1;
     bm.equipmentSets[0].helm = 'iron_helm';
-    bm.equipmentSets[3].helm = 'iron_helm';
+    bm.equipmentSets[3].helm = 'sk_mine_helm';
     bm.activeEquipmentSet = 0;
     bm.slayerTask = { tier: 'easy', monsterId: 'dire_wolf', required: 5, progress: 0, rewardCoins: 50 };
     expect(findBestOwnedBountyHelm(bm)).toBe('bounty_helm_imbued');
@@ -8232,7 +8258,7 @@ describe('Audit Wave 1-3 Regression Suite', () => {
 
     bm.activeEquipmentSet = 3;
     expect(syncBountyHelmForCombat(bm, 'dire_wolf')).toBe(true);
-    expect(bm.equipmentSets[3].helm).toBe('iron_helm');
+    expect(bm.equipmentSets[3].helm).toBe('sk_mine_helm');
     expect(bm.equipmentSets[0].helm).toBe('iron_helm');
 
     bm.activeEquipmentSet = 0;
@@ -8273,7 +8299,7 @@ describe('Audit Wave 1-3 Regression Suite', () => {
     const rb = createInitialState(1, 'ResetHero');
     rb.qolUpgrades = {
       qol_bank_slots: 5,
-      qol_equip_sets: 4,
+      qol_equip_sets: 3,
       qol_slot_empower: 1,
       qol_auto_loot: 2,
       qol_auto_sell: 1,
@@ -8298,7 +8324,7 @@ describe('Audit Wave 1-3 Regression Suite', () => {
     executeRebirth(rb);
     // Kept
     expect(rb.qolUpgrades.qol_bank_slots).toBe(5);
-    expect(rb.qolUpgrades.qol_equip_sets).toBe(4);
+    expect(rb.qolUpgrades.qol_equip_sets).toBe(3);
     expect(rb.qolUpgrades.qol_slot_empower).toBe(1);
     expect(rb.qolUpgrades.qol_auto_loot).toBe(2);
     expect(rb.qolUpgrades.qol_auto_sell).toBe(1);
@@ -8345,9 +8371,8 @@ describe('Audit Wave 1-3 Regression Suite', () => {
   it('hides worn items from Bank & Inventory, frees Inventory slots, shares across sets, and protects worn copies from sell/salvage', () => {
     const st = createInitialState(1);
     st.skills.attack.level = 10;
-    st.skills.strength.level = 10;
     st.skills.defence.level = 10;
-    st.qolUpgrades.qol_equip_sets = 4; // Unlock all 5 sets
+    st.qolUpgrades.qol_equip_sets = 3; // Unlock all 4 sets
 
     // Clear starter gear into clean test fixtures
     st.bank = { bronze_sword: 1, eternity_ring: 2, pot_xp_1: 3 };
@@ -8399,19 +8424,19 @@ describe('Audit Wave 1-3 Regression Suite', () => {
 
     // 4. Sharing 1 copy across Sets #1, #2, and #4 only reserves 1 (not 3)
     const shareSt = createInitialState(1);
-    shareSt.qolUpgrades.qol_equip_sets = 4;
+    shareSt.qolUpgrades.qol_equip_sets = 3;
     shareSt.bank = { bronze_sword: 1 };
     shareSt.inventory = {};    shareSt.equipmentSets[0].weapon = 'bronze_sword';
     shareSt.equipmentSets[1].weapon = 'bronze_sword';
-    shareSt.equipmentSets[3].weapon = 'bronze_sword';
+    shareSt.equipmentSets[2].weapon = 'bronze_sword';
     expect(getWornReservedCount(shareSt, 'bronze_sword')).toBe(1);
     expect(getAvailableBankMap(shareSt).bronze_sword).toBeUndefined();
     shareSt.equipmentSets[0].weapon = null;
-    // Still worn in sets #2 and #4 -> stays hidden
+    // Still worn in sets #2 and #3 -> stays hidden
     expect(getWornReservedCount(shareSt, 'bronze_sword')).toBe(1);
     expect(getAvailableBankMap(shareSt).bronze_sword).toBeUndefined();
     shareSt.equipmentSets[1].weapon = null;
-    shareSt.equipmentSets[3].weapon = null;
+    shareSt.equipmentSets[2].weapon = null;
     expect(getAvailableBankMap(shareSt).bronze_sword).toBe(1);
 
     // 5. Potions are NOT hidden when slotted
@@ -8476,6 +8501,1326 @@ describe('Audit Wave 1-3 Regression Suite', () => {
     useGameStore.getState().salvageAllUnlockedSpareGear();
     expect(useGameStore.getState().state.bank.bronze_sword).toBe(1);
     expect(useGameStore.getState().state.equipmentSets[0].weapon).toBe('bronze_sword');
+  });
+
+  it('auto-flips all right-facing enemy sprites globally via <Sprite> without double-flipping in 2D combat', () => {
+    const reportedKeys = [
+      'mon_dire_wolf',
+      'mon_forest_troll',
+      'mon_thorn_sprite',
+      'mon_briar_boar',
+      'mon_moss_treant',
+      'mon_crypt_wraith',
+      'mon_gargoyle_sentinel',
+      'mon_shadow_assassin',
+      'mon_barrow_knight',
+      'mon_bone_archer',
+      'mon_mummy_priest',
+      'mon_cinder_hound',
+      'mon_abyssal_naga',
+      'mon_ash_imp',
+      'mon_ember_warden',
+      'mon_obsidian_drake',
+      'mon_rift_horror',
+      'mon_starbound_sentinel',
+      'mon_dawn_valkyrie',
+      'boss_veyla',
+    ];
+    for (const key of RIGHT_FACING_ENEMY_SPRITES) {
+      expect(SPRITE_PATHS[key]).toBeDefined();
+    }
+    for (const key of reportedKeys) {
+      expect(SPRITE_PATHS[key]).toBeDefined();
+      expect(shouldFlipEnemySprite(key)).toBe(true);
+    }
+
+    const spriteSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/Sprite.tsx'), 'utf8');
+    const combatSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/CombatView.tsx'), 'utf8');
+    expect(spriteSrc).toContain('shouldFlipEnemySprite');
+    expect(spriteSrc).toContain('scaleX(-1)');
+    expect(combatSrc).not.toContain('shouldFlipEnemySprite');
+    expect(combatSrc).toContain('<Sprite spriteKey={m.spriteKey} filter={m.spriteFilter} size={58} />');
+  });
+
+  it('Batch 1: resets 3D arena seq trackers on fight switch, computes Unique drop chances, and prunes noise from Equip Best', () => {
+    // 1. BattleArena3D resets monotonic sequence trackers & recovers RAF on focus/context restore
+    const arenaSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/BattleArena3D.tsx'), 'utf8');
+    expect(arenaSrc).toContain('if (p.lastHitSeq < prevHitSeq) prevHitSeq = 0;');
+    expect(arenaSrc).toContain('if (p.lastSpecialSeq < prevSpecSeq) prevSpecSeq = 0;');
+    expect(arenaSrc).toContain('if (p.lastPlayerHitSeq < prevPlayerHitSeq) prevPlayerHitSeq = 0;');
+    expect(arenaSrc).toContain("addEventListener('webglcontextrestored'");
+    expect(arenaSrc).toContain("addEventListener('focus', onVisibilityChange)");
+
+    // 2. Effective unique drop chances scale properly and cap Pinnacle < 1%
+    const st = createInitialState(1);
+    const baseMods = computeModifiers(st);
+    const sampleUnique = UNIQUE_DROP_ITEMS.find((u) => !u.isPinnacle);
+    const samplePin = PINNACLE_ITEMS[0];
+    expect(sampleUnique).toBeDefined();
+    expect(samplePin).toBeDefined();
+    const uBase = getEffectiveUniqueDropChance(st, sampleUnique!.id, 0.02, baseMods);
+    st.qolUpgrades.qol_unique_compass = 5; // +50%
+    const uComp = getEffectiveUniqueDropChance(st, sampleUnique!.id, 0.02, computeModifiers(st));
+    expect(uComp).toBeGreaterThan(uBase);
+    const pEff = getEffectiveUniqueDropChance(st, samplePin.id, 0.008, { ...baseMods, pinnacleLuckMult: 5 });
+    expect(pEff).toBeLessThanOrEqual(0.0095);
+
+    const questSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/QuestsCodexView.tsx'), 'utf8');
+    expect(questSrc).toContain('getEffectiveUniqueDropChance');
+
+    // 3. Equip Best prunes skilling/utility noise from Combat scoring & isolates Gold/Drop/XP to Loot/XP modes
+    const tempBaseId = '__test_combat_base';
+    const tempNoiseId = '__test_combat_noise';
+    const tempLootId = '__test_combat_loot';
+    const tempXpId = '__test_combat_xp';
+    ITEMS[tempBaseId] = { id: tempBaseId, name: 'Base Ring', description: '', kind: 'accessory', slot: 'ring', rarity: 'common', value: 10, spriteKey: 'item_ring', stats: { strengthBonus: 10 } };
+    ITEMS[tempNoiseId] = {
+      id: tempNoiseId,
+      name: 'Noisy Ring',
+      description: '',
+      kind: 'accessory',
+      slot: 'ring',
+      rarity: 'common',
+      value: 10,
+      spriteKey: 'item_ring',
+      stats: { strengthBonus: 10, hazardResist: 50, prayerBonus: 40 },
+      modifiers: { doublingPct: 20, masterworkPct: 20, intervalReductionPct: 15, petChancePct: 10, prayerCostReductionPct: 25 },
+    };
+    ITEMS[tempLootId] = {
+      id: tempLootId,
+      name: 'Loot Ring',
+      description: '',
+      kind: 'accessory',
+      slot: 'ring',
+      rarity: 'common',
+      value: 10,
+      spriteKey: 'item_ring',
+      stats: { strengthBonus: 10 },
+      modifiers: { goldPct: 20, dropRatePct: 20 },
+    };
+    ITEMS[tempXpId] = {
+      id: tempXpId,
+      name: 'XP Ring',
+      description: '',
+      kind: 'accessory',
+      slot: 'ring',
+      rarity: 'common',
+      value: 10,
+      spriteKey: 'item_ring',
+      stats: { strengthBonus: 10 },
+      modifiers: { globalXpPct: 20 },
+    };
+    try {
+      const baseBal = scoreItemPower(tempBaseId, 'melee', 0, 'balanced');
+      expect(scoreItemPower(tempNoiseId, 'melee', 0, 'balanced')).toBeCloseTo(baseBal, 6);
+      expect(scoreItemPower(tempNoiseId, 'melee', 0, 'dps')).toBeCloseTo(scoreItemPower(tempBaseId, 'melee', 0, 'dps'), 6);
+      expect(scoreItemPower(tempNoiseId, 'melee', 0, 'tank')).toBeCloseTo(scoreItemPower(tempBaseId, 'melee', 0, 'tank'), 6);
+      expect(scoreItemPower(tempLootId, 'melee', 0, 'balanced')).toBeCloseTo(baseBal, 6);
+      expect(scoreItemPower(tempXpId, 'melee', 0, 'balanced')).toBeCloseTo(baseBal, 6);
+      expect(scoreItemPower(tempLootId, 'melee', 0, 'loot')).toBeGreaterThan(scoreItemPower(tempBaseId, 'melee', 0, 'loot'));
+      expect(scoreItemPower(tempXpId, 'melee', 0, 'xp')).toBeGreaterThan(scoreItemPower(tempBaseId, 'melee', 0, 'xp'));
+      // Skilling mode still values skilling modifiers
+      expect(scoreItemPower(tempNoiseId, 'skilling', 0, 'yield')).toBeGreaterThan(scoreItemPower(tempBaseId, 'skilling', 0, 'yield'));
+    } finally {
+      delete ITEMS[tempBaseId];
+      delete ITEMS[tempNoiseId];
+      delete ITEMS[tempLootId];
+      delete ITEMS[tempXpId];
+    }
+  });
+
+  it('Batch 2: drops all 18 gathering tools consistently, replaces Quick Dash with passive Shadowstep, renames Ember Surge & Bloodlust, and adds Ember Surge bar to Acrobatics', () => {
+    // 1. All 6 tiers of Pickaxes, Hatchets, and Fishing Rods drop from Mining, Woodcutting, and Fishing
+    const tiers = ['iron', 'steel', 'emerald', 'runite', 'void', 'celestial'];
+    const skillMap = [
+      { skillId: 'mining' as const, prefix: 'tool_pick_' },
+      { skillId: 'woodcutting' as const, prefix: 'tool_axe_' },
+      { skillId: 'fishing' as const, prefix: 'tool_rod_' },
+    ];
+    for (const { skillId, prefix } of skillMap) {
+      const bonusIds = new Set(
+        getActionsForSkill(skillId).flatMap((a) => (a.bonusOutputs ?? []).map((b) => b.itemId)),
+      );
+      for (const tier of tiers) {
+        expect(bonusIds.has(`${prefix}${tier}`), `Missing ${prefix}${tier} drop in ${skillId}`).toBe(true);
+      }
+    }
+
+    // 2. qol_auto_quick_dash removed from SHOP_UPGRADES and stripped safely on save import
+    expect(SHOP_UPGRADES.some((u) => u.id === 'qol_auto_quick_dash')).toBe(false);
+    const legacy = createInitialState(1, 'LegacyDash');
+    legacy.qolUpgrades.qol_auto_quick_dash = 3;
+    const legacyB64 = Buffer.from(JSON.stringify(legacy), 'utf-8').toString('base64');
+    const migrated = importSaveString(legacyB64, 1);
+    expect(migrated.qolUpgrades.qol_auto_quick_dash).toBeUndefined();
+
+    // 3. Passive Shadowstep triggers a free trap-safe bonus lap at Combo 5, Combo 10 & every 5th lap at 10/10
+    const st = createInitialState(1, 'ShadowstepTest');
+    st.skills.agility.level = 99;
+    st.agilityStance = 'safe';
+    st.agilityCombo = 4;
+    st.agilityTrialsCompleted = 4;
+    st.activeTask = { skillId: 'agility', actionId: 'trial_rooftops', progressMs: 0, xpGainedSession: 0, itemsGainedSession: 0, startedAt: 0 };
+    const mods = computeModifiers(st);
+    const ev = createEmptyTickEvents();
+    const ok = resolveAgilityTrialRun(st, 'trial_rooftops', mods, ev, fixedRng(0));
+    expect(ok).toBe(true);
+    expect(st.agilityCombo).toBe(5);
+    expect(st.agilityTrialsCompleted).toBe(5);
+    // Both normal lap + free Shadowstep bonus lap awarded
+    expect(st.activeTask!.itemsGainedSession).toBe(2);
+    expect(ev.logEntries.some((l) => /Shadowstep Bonus Lap/i.test(l.title))).toBe(true);
+
+    // Reaching Combo 10 triggers Shadowstep too
+    st.agilityCombo = 9;
+    st.activeTask!.itemsGainedSession = 0;
+    resolveAgilityTrialRun(st, 'trial_rooftops', mods, ev, fixedRng(0));
+    expect(st.agilityCombo).toBe(10);
+    expect(st.activeTask!.itemsGainedSession).toBe(2);
+
+    // 4. Ember Surge & Bloodlust UI / sound filtering parity
+    expect(isRoutineToastNotification({ title: '⚡ EMBER SURGE!', tone: 'gold' })).toBe(true);
+    expect(isRoutineToastNotification({ title: '🔥 BLOODLUST!', tone: 'gold' })).toBe(true);
+    const agilitySrc = fs.readFileSync(path.join(process.cwd(), 'src/components/AgilityView.tsx'), 'utf8');
+    expect(agilitySrc).toContain('Ember Surge');
+    expect(agilitySrc).toContain('Shadowstep (Passive)');
+    expect(agilitySrc).not.toContain('Quick Dash!');
+    expect(agilitySrc).not.toContain('Auto-Dash');
+
+    const combatSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/CombatView.tsx'), 'utf8');
+    const combatEngSrc = fs.readFileSync(path.join(process.cwd(), 'src/engine/combatEngine.ts'), 'utf8');
+    expect(combatSrc).toContain('BLOODLUST');
+    expect(combatSrc).toContain('Bloodlust Charge');
+    expect(combatEngSrc).toContain('BLOODLUST!');
+    const skillSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/SkillView.tsx'), 'utf8');
+    expect(skillSrc).toContain('EMBER SURGE');
+    expect(skillSrc).toContain('Ember Surge Charge');
+    expect(skillSrc).toContain('Tool Drop:');
+  });
+
+  it('Batch 3: removes duplicate Codex tab, adds collapsible Combat Options, retires Hunting Trophies/Store with safe migration, and folds Trial Rank into Acrobatics level passives', () => {
+    // 1. QuestsCodexView removed duplicate Item Codex tab and links to Collection Log
+    const qcSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/QuestsCodexView.tsx'), 'utf8');
+    expect(qcSrc).not.toContain("tab === 'codex'");
+    expect(qcSrc).toContain("setView('collection')");
+    expect(qcSrc).toContain('Collection Log →');
+
+    // 2. CombatView tucks secondary controls, Style Perks, and World Tier into collapsible Combat Options
+    const cbSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/CombatView.tsx'), 'utf8');
+    expect(cbSrc).toContain('showCombatOptions');
+    expect(cbSrc).toContain('Combat Options');
+    expect(cbSrc).not.toContain('className="world-tier-strip"');
+
+    // 3. Hunting Store & Trophies retired cleanly with Gold conversion & 4 preserved relics in Gold Shop (reset on Rebirth)
+    expect(SHOP_UPGRADES.filter((u) => u.store === 'hunting')).toHaveLength(0);
+    expect(SHOP_UPGRADES.filter((u) => u.currency === 'huntingTrophies')).toHaveLength(0);
+    for (const id of ['hunt_whistle', 'hunt_charm', 'hunt_snare', 'hunt_trophy']) {
+      expect(SHOP_UPGRADES_BY_ID[id]?.store).toBe('qol');
+      expect(SHOP_UPGRADES_BY_ID[id]?.currency).toBe('gold');
+      expect(isShopUpgradeRebirthSafe(id)).toBe(false);
+    }
+
+    const legacy = JSON.parse(JSON.stringify(createInitialState(1, 'LegacyHunt', 'standard')));
+    legacy.gold = 1000;
+    legacy.huntingTrophies = 100;
+    legacy.huntingUpgrades = { hunt_whistle: 3, hunt_frenzy: 2 };
+    legacy.settings.shopWishlist = ['hunt_frenzy', 'hunt_whistle', 'qol_auto_quick_dash'];
+    const mig = importSaveString(exportSaveString(legacy), 1);
+    expect(mig.huntingTrophies).toBe(0);
+    expect(mig.gold).toBe(1000 + 100 * 150);
+    expect(mig.qolUpgrades.hunt_whistle).toBe(3);
+    expect(mig.huntingUpgrades).toEqual({});
+    expect(mig.settings.shopWishlist).toEqual(['hunt_whistle']);
+
+    // Pet Awakening requires 0 Hunting Trophies
+    const pet = PETS[0];
+    expect(getPetAwakeningCost(pet).trophies).toBe(0);
+
+    // ShopView no longer renders Hunting Store panel
+    const shopSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/ShopView.tsx'), 'utf8');
+    expect(shopSrc).not.toContain('Hunting Store (Trophies');
+
+    // 4. Acrobatics view simplifies header & drops crowded Trial Rank badge
+    const agSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/AgilityView.tsx'), 'utf8');
+    expect(agSrc).not.toContain('Trial Rank');
+    expect(agSrc).toContain('0.35');
+    expect(agSrc).toContain('0.15');
+    expect(agSrc).toContain('0.25');
+  });
+
+  it('Batch 1: Trailstrider cleanup, combat & rare drop SFX, ultra-rare banner filtering, settings migration & lastView restore', () => {
+    // 1. Trailstrider set & all 5 pieces drop legacy huntingTrophyPct in favor of Hunting Double Loot + Gold
+    const striderSet = ARMOR_SETS.sk_strider;
+    expect(striderSet.pieces).toContain('sk_hunt_weapon');
+    expect(striderSet.twoPieceMods.huntingTrophyPct).toBeUndefined();
+    expect(striderSet.threePieceMods.huntingTrophyPct).toBeUndefined();
+    expect(striderSet.fourPieceMods.huntingTrophyPct).toBeUndefined();
+    expect(striderSet.fourPieceMods.skillDoublingPct?.hunting).toBe(12);
+    expect(striderSet.fourPieceMods.goldPct).toBe(12);
+    for (const id of ['sk_hunt_helm', 'sk_hunt_body', 'sk_hunt_legs', 'sk_hunt_offhand', 'sk_hunt_weapon']) {
+      const it = ITEMS[id];
+      expect(it.modifiers?.huntingTrophyPct).toBeUndefined();
+      expect(it.modifiers?.skillDoublingPct?.hunting).toBeGreaterThan(0);
+      expect(it.modifiers?.goldPct).toBeGreaterThan(0);
+      expect(it.description.toLowerCase()).not.toContain('troph');
+    }
+
+    // 2. New SFX kinds have cooldowns & filterTickSounds respects Calm Notifications
+    for (const k of ['hit_melee', 'hit_ranged', 'hit_magic', 'guard_clang', 'bloodlust_roar', 'rare_drop'] as const) {
+      expect(SFX_COOLDOWN_MS[k]).toBeGreaterThan(0);
+    }
+    const calmFiltered = filterTickSounds(
+      {
+        sounds: ['bloodlust_roar', 'guard_clang', 'rare_drop'],
+        levelsGained: [],
+        notifications: [{ title: '🔥 BLOODLUST!', tone: 'gold' }],
+        rareHighlights: [],
+        petsFound: [],
+        eggsReady: 0,
+      },
+      true,
+    );
+    expect(calmFiltered).toEqual(['guard_clang', 'rare_drop']);
+
+    // Verify combat hit emits style-specific SFX and Guard counter emits guard_clang
+    for (const style of ['melee', 'ranged', 'magic'] as const) {
+      const st = createInitialState(1, `Sfx_${style}`, 'standard');
+      st.combatStyle = style;
+      st.skills.attack.level = 60;
+      st.skills.ranged.level = 60;
+      st.skills.magic.level = 60;
+      st.skills.defence.level = 60;
+      st.skills.hitpoints.level = 60;
+      st.currentHp = 600;
+      st.equipmentSets[0].weapon =
+        style === 'ranged' ? 'bow_iron' : style === 'magic' ? 'staff_oak' : 'sword_iron';
+      const monster = Object.values(MONSTERS).find((m) => m.maxHp >= 120)!;
+      st.activeCombat = {
+        mode: 'zone',
+        zoneId: monster.zoneId,
+        monsterId: monster.id,
+        enemyHp: 99999,
+        enemyMaxHp: 99999,
+        enemyVariant: 'normal',
+        enemyPhase: 1,
+        enemyAttackCount: 0,
+        enemyTelegraph: null,
+        playerAttackProgressMs: 10000,
+        enemyAttackProgressMs: 0,
+        petCooldownProgressMs: 0,
+        respawnTimerMs: 0,
+        killsThisSession: 0,
+        xpThisSession: 0,
+        goldThisSession: 0,
+        lastDamageDealt: 0,
+        lastDamageTaken: 0,
+        lastHitCrit: false,
+        lastHitSeq: 0,
+        lastPlayerHitSeq: 0,
+        lastHealAmount: 0,
+        lastHealSeq: 0,
+        lastPetEvent: null,
+        lastPetEventSeq: 0,
+        recentLogs: [],
+      };
+      const mods = computeModifiers(st);
+      const ev = createEmptyTickEvents();
+      tickCombat(st, 50, mods, ev, () => 0.45);
+      const expected = style === 'ranged' ? 'hit_ranged' : style === 'magic' ? 'hit_magic' : 'hit_melee';
+      expect(ev.sounds).toContain(expected);
+    }
+
+    // Verify Guard counter on an enemy special emits guard_clang
+    const boss = Object.values(MONSTERS).find((m) => m.isBoss && m.special)!;
+    const guardSt = createInitialState(1, 'GuardSfx', 'standard');
+    guardSt.skills.hitpoints.level = 80;
+    guardSt.skills.defence.level = 80;
+    guardSt.currentHp = 2000;
+    guardSt.activeCombat = {
+      mode: 'boss',
+      monsterId: boss.id,
+      bossId: boss.id,
+      enemyHp: 99999,
+      enemyMaxHp: 99999,
+      enemyVariant: 'normal',
+      enemyPhase: 1,
+      enemyAttackCount: (boss.special?.intervalAttacks ?? 4) - 1,
+      enemyTelegraph: null,
+      playerAttackProgressMs: 0,
+      enemyAttackProgressMs: boss.attackIntervalMs,
+      petCooldownProgressMs: 0,
+      respawnTimerMs: 0,
+      killsThisSession: 0,
+      xpThisSession: 0,
+      goldThisSession: 0,
+      lastDamageDealt: 0,
+      lastDamageTaken: 0,
+      lastHitCrit: false,
+      lastHitSeq: 0,
+      lastPlayerHitSeq: 0,
+      lastHealAmount: 0,
+      lastHealSeq: 0,
+      lastPetEvent: null,
+      lastPetEventSeq: 0,
+      guardActive: true,
+      recentLogs: [],
+    };
+    const guardEv = createEmptyTickEvents();
+    tickCombat(guardSt, 50, computeModifiers(guardSt), guardEv, () => 0.5);
+    expect(guardEv.sounds).toContain('guard_clang');
+
+    // 3. Rare Drop Ceremony Banner helper is ultra-rare only (Pinnacle, Eternal, New Pets)
+    const bannerState = createInitialState(1, 'BannerTest', 'standard');
+    const pinnacleItem = Object.values(ITEMS).find((i) => i.isPinnacle)!;
+    const eternalItem = Object.values(ITEMS).find((i) => i.isEternal)!;
+    const regularUnique = Object.values(ITEMS).find((i) => i.uniqueDropFrom && !i.isPinnacle && !i.isEternal)!;
+    const ordinaryShiny = Object.values(ITEMS).find((i) => i.isShiny && !i.isPinnacle && !i.isEternal)!;
+    let seq = 1;
+    const banners = collectRareDropBannersFromTick(
+      bannerState,
+      {
+        petsFound: [PETS[0].id],
+        rareHighlights: [pinnacleItem.id, eternalItem.id, regularUnique.id, ordinaryShiny.id, 'egg_verdant'],
+      },
+      12345,
+      () => seq++,
+    );
+    expect(banners.map((b) => b.kind)).toEqual(['pet', 'pinnacle', 'eternal']);
+
+    bannerState.settings.rareDropBanners = false;
+    expect(
+      collectRareDropBannersFromTick(
+        bannerState,
+        { petsFound: [PETS[0].id], rareHighlights: [pinnacleItem.id, eternalItem.id] },
+        12345,
+        () => seq++,
+      ),
+    ).toEqual([]);
+
+    // 4. Settings defaults, save round-trip, resolveRestoredView & Rebirth preservation
+    const def = createInitialState(1, 'SettingsTest', 'standard');
+    expect(def.settings.rareDropBanners).toBe(true);
+    expect(def.settings.calmVisuals).toBe(false);
+    def.settings.rareDropBanners = false;
+    def.settings.calmVisuals = true;
+    def.settings.lastView = 'mining';
+    const rt = importSaveString(exportSaveString(def), 1);
+    expect(rt.settings.rareDropBanners).toBe(false);
+    expect(rt.settings.calmVisuals).toBe(true);
+    expect(rt.settings.lastView).toBe('mining');
+    expect(resolveRestoredView(rt)).toBe('mining');
+
+    rt.settings.lastView = 'beastcraft';
+    expect(resolveRestoredView(rt)).toBe('home');
+    rt.settings.lastView = 'not_a_real_view' as never;
+    expect(resolveRestoredView(rt)).toBe('home');
+
+    rt.metaTotalLevel = 200;
+    for (const sk of Object.values(rt.skills)) sk.level = 20;
+    rt.settings.rareDropBanners = false;
+    rt.settings.calmVisuals = true;
+    executeRebirth(rt);
+    expect(rt.settings.rareDropBanners).toBe(false);
+    expect(rt.settings.calmVisuals).toBe(true);
+  });
+
+  it('Batch 2: skilling floating pops (Masterwork, Shadowstep, Calm Visuals) & Roadmap Milestone Timeline', () => {
+    // 1. collectSkillPopsFromTick emits item + XP, Masterwork sparkle, Shadowstep sparkle, and respects calmVisuals
+    const st = createInitialState(1, 'PopTester', 'standard');
+    st.activeTask = {
+      skillId: 'woodcutting',
+      actionId: 'wc_pine',
+      progressMs: 0,
+      startedAt: 0,
+      xpGainedSession: 0,
+      itemsGainedSession: 0,
+    };
+    const logItem = Object.values(ITEMS).find((i) => i.id.startsWith('log_'))!;
+    let seq = 1;
+    const basePops = collectSkillPopsFromTick(
+      st,
+      { xpGained: { woodcutting: 45 }, itemsGained: { [logItem.id]: 1 }, goldGained: 0 },
+      1000,
+      () => seq++,
+    );
+    expect(basePops).toHaveLength(1);
+    expect(basePops[0].label).toContain(logItem.name);
+    expect(basePops[0].sublabel).toBe('+45 XP');
+
+    const mwPops = collectSkillPopsFromTick(
+      st,
+      { xpGained: { woodcutting: 68 }, itemsGained: { [logItem.id]: 2 }, goldGained: 0, masterworkProcs: { woodcutting: 1 } },
+      1100,
+      () => seq++,
+    );
+    expect(mwPops[0].label).toContain('MASTERWORK');
+    expect(mwPops[0].sparkle).toBe(true);
+    expect(mwPops[0].tone).toBe('gold');
+
+    st.activeTask.skillId = 'agility';
+    const ssPops = collectSkillPopsFromTick(
+      st,
+      { xpGained: { agility: 120 }, itemsGained: {}, goldGained: 250, shadowstepTriggered: true },
+      1200,
+      () => seq++,
+    );
+    expect(ssPops[0].label).toContain('SHADOWSTEP');
+    expect(ssPops[0].sparkle).toBe(true);
+    expect(ssPops[0].tone).toBe('violet');
+
+    st.settings.calmVisuals = true;
+    expect(
+      collectSkillPopsFromTick(
+        st,
+        { xpGained: { agility: 120 }, itemsGained: {}, goldGained: 250, shadowstepTriggered: true },
+        1300,
+        () => seq++,
+      ),
+    ).toEqual([]);
+
+    // 2. resolveAgilityTrialRun flags ev.shadowstepTriggered at Combo 5 milestone
+    const agSt = createInitialState(1, 'AgPop', 'standard');
+    agSt.skills.agility.level = 60;
+    agSt.currentHp = 200;
+    agSt.agilityCombo = 4;
+    const agEv = createEmptyTickEvents();
+    resolveAgilityTrialRun(agSt, 'trial_rooftops', computeModifiers(agSt), agEv, () => 0.01);
+    expect(agEv.shadowstepTriggered).toBe(true);
+
+    // 3. Roadmap milestones track early -> mid -> ascension accurately
+    expect(ROADMAP_MILESTONES).toHaveLength(15);
+    const fresh = createInitialState(1, 'FreshRoad', 'standard');
+    const rFresh = getRoadmapProgress(fresh);
+    expect(rFresh.totalCount).toBe(15);
+    expect(rFresh.nextMilestone?.id).toBe('ms_forge');
+    expect(rFresh.completedCount).toBe(0);
+
+    const mid = createInitialState(1, 'MidRoad', 'standard');
+    for (const sk of Object.values(mid.skills)) sk.level = 50;
+    mid.skills.hunting.level = 50;
+    mid.skills.beastcraft.level = 50;
+    refreshMetaLevels(mid);
+    mid.bossKills = { boss_kaelith: 1 };
+    const rMid = getRoadmapProgress(mid);
+    expect(rMid.completedCount).toBeGreaterThanOrEqual(8);
+    expect(rMid.nextMilestone?.id).toBe('ms_support_pet');
+
+    const maxHero = createInitialState(1, 'MaxRoad', 'standard');
+    for (const sk of Object.values(maxHero.skills)) sk.level = 100;
+    refreshMetaLevels(maxHero);
+    maxHero.rebirthCount = 10;
+    maxHero.bossKills = { wb_malakor: 1 };
+    const rMax = getRoadmapProgress(maxHero);
+    expect(rMax.completedCount).toBe(15);
+    expect(rMax.nextMilestone).toBeNull();
+
+    // 4. Views mount SkillPopOverlay & GuideView renders Roadmap tab + Next Milestone hint
+    expect(fs.readFileSync(path.join(process.cwd(), 'src/components/SkillView.tsx'), 'utf8')).toContain('<SkillPopOverlay');
+    expect(fs.readFileSync(path.join(process.cwd(), 'src/components/SalvagingView.tsx'), 'utf8')).toContain('<SkillPopOverlay');
+    expect(fs.readFileSync(path.join(process.cwd(), 'src/components/AgilityView.tsx'), 'utf8')).toContain('<SkillPopOverlay');
+    const guideSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/GuideView.tsx'), 'utf8');
+    expect(guideSrc).toContain('Next Milestone:');
+    expect(guideSrc).toContain("tab === 'roadmap'");
+  });
+
+  it('Batch 3: endgame-only 4pc armor set procs, Guard-Parry & Special Shatter counterplay, and 12 Boss Trophy cosmetics', () => {
+    // 1. Only the 8 endgame sets have fourPieceProcId
+    const endgameIds = [
+      'obsidian_juggernaut',
+      'voidforged_sovereign',
+      'celestial_paragon',
+      'void_ranger',
+      'celestial_arcanist',
+      'doomblade_sovereign',
+      'stormrend_phantom',
+      'astral_eternity',
+    ] as const;
+    for (const sid of endgameIds) {
+      expect(ARMOR_SETS[sid].fourPieceProcId).toBeTruthy();
+      expect(ARMOR_SETS[sid].fourPieceProcLabel).toBeTruthy();
+    }
+    for (const earlyId of ['iron_vanguard', 'runite_warden', 'dragonite_warlord', 'briar_leather', 'apprentice_weave'] as const) {
+      expect(ARMOR_SETS[earlyId].fourPieceProcId).toBeUndefined();
+    }
+
+    // Celestial Paragon 4pc fires STARLIGHT RADIANCE on the 4th swing
+    const cel = createInitialState(1, 'CelProc', 'standard');
+    cel.combatStyle = 'melee';
+    cel.skills.attack.level = 90;
+    cel.skills.defence.level = 90;
+    cel.skills.hitpoints.level = 90;
+    cel.equipmentSets[0].helm = 'celestial_helm';
+    cel.equipmentSets[0].body = 'celestial_body';
+    cel.equipmentSets[0].legs = 'celestial_legs';
+    cel.equipmentSets[0].offhand = 'celestial_shield';
+    cel.equipmentSets[0].weapon = 'celestial_sword';
+    const celMods = computeModifiers(cel);
+    expect(celMods.activeSetProcs.has('celestial_radiance')).toBe(true);
+    const boss = Object.values(MONSTERS).find((m) => m.isBoss && m.special)!;
+    cel.currentHp = 2000;
+    cel.autoSpecialEnabled = false;
+    cel.activeCombat = {
+      mode: 'boss',
+      bossId: 'wb_kaelith',
+      monsterId: boss.id,
+      enemyHp: 999999,
+      enemyMaxHp: 999999,
+      enemyVariant: 'normal',
+      enemyPhase: 1,
+      enemyAttackCount: 0,
+      enemyTelegraph: null,
+      playerAttackProgressMs: 10000,
+      enemyAttackProgressMs: 0,
+      petCooldownProgressMs: 0,
+      respawnTimerMs: 0,
+      killsThisSession: 0,
+      xpThisSession: 0,
+      goldThisSession: 0,
+      lastDamageDealt: 0,
+      lastDamageTaken: 0,
+      lastHitCrit: false,
+      lastHitSeq: 0,
+      lastPlayerHitSeq: 0,
+      lastHealAmount: 0,
+      lastHealSeq: 0,
+      lastPetEvent: null,
+      lastPetEventSeq: 0,
+      setProcHitCount: 3,
+      recentLogs: [],
+    };
+    const celEv = createEmptyTickEvents();
+    tickCombat(cel, 50, celMods, celEv, () => 0.45);
+    expect(cel.activeCombat?.lastSetProcSeq).toBe(1);
+    expect(cel.activeCombat?.lastSetProcLabel).toContain('STARLIGHT RADIANCE');
+
+    // Voidforged Sovereign 4pc grants voidWardActive on kill and reduces next hit by 25%
+    const vf = createInitialState(1, 'VoidWard', 'standard');
+    vf.combatStyle = 'melee';
+    vf.skills.attack.level = 90;
+    vf.skills.defence.level = 90;
+    vf.skills.hitpoints.level = 90;
+    vf.equipmentSets[0].helm = 'void_helm';
+    vf.equipmentSets[0].body = 'void_body';
+    vf.equipmentSets[0].legs = 'void_legs';
+    vf.equipmentSets[0].amulet = 'void_amulet';
+    vf.equipmentSets[0].weapon = 'sword_iron';
+    const vfMods = computeModifiers(vf);
+    expect(vfMods.activeSetProcs.has('void_kill_ward')).toBe(true);
+    vf.currentHp = 2000;
+    vf.activeCombat = {
+      mode: 'zone',
+      zoneId: 'zone_woods',
+      monsterId: Object.values(MONSTERS).find((m) => !m.isBoss)!.id,
+      enemyHp: 1,
+      enemyMaxHp: 100,
+      enemyVariant: 'normal',
+      enemyPhase: 1,
+      enemyAttackCount: 0,
+      enemyTelegraph: null,
+      playerAttackProgressMs: 10000,
+      enemyAttackProgressMs: 0,
+      petCooldownProgressMs: 0,
+      respawnTimerMs: 0,
+      killsThisSession: 0,
+      xpThisSession: 0,
+      goldThisSession: 0,
+      lastDamageDealt: 0,
+      lastDamageTaken: 0,
+      lastHitCrit: false,
+      lastHitSeq: 0,
+      lastPlayerHitSeq: 0,
+      lastHealAmount: 0,
+      lastHealSeq: 0,
+      lastPetEvent: null,
+      lastPetEventSeq: 0,
+      recentLogs: [],
+    };
+    tickCombat(vf, 50, vfMods, createEmptyTickEvents(), () => 0.45);
+    expect(vf.activeCombat?.voidWardActive).toBe(true);
+
+    // 2. Guard-Parry burst deals counter damage, staggers boss & sets PARRIED banner
+    const gp = createInitialState(1, 'ParryTest', 'standard');
+    gp.skills.attack.level = 70;
+    gp.skills.defence.level = 70;
+    gp.skills.hitpoints.level = 70;
+    gp.currentHp = 3000;
+    gp.autoSpecialEnabled = false;
+    gp.equipmentSets[0].weapon = 'sword_iron';
+    gp.activeCombat = {
+      mode: 'boss',
+      bossId: 'wb_kaelith',
+      monsterId: boss.id,
+      enemyHp: 50000,
+      enemyMaxHp: 50000,
+      enemyVariant: 'normal',
+      enemyPhase: 1,
+      enemyAttackCount: (boss.special?.intervalAttacks ?? 4) - 1,
+      enemyTelegraph: boss.special?.telegraph ?? 'Incoming special!',
+      playerAttackProgressMs: 0,
+      enemyAttackProgressMs: boss.attackIntervalMs,
+      petCooldownProgressMs: 0,
+      respawnTimerMs: 0,
+      killsThisSession: 0,
+      xpThisSession: 0,
+      goldThisSession: 0,
+      lastDamageDealt: 0,
+      lastDamageTaken: 0,
+      lastHitCrit: false,
+      lastHitSeq: 0,
+      lastPlayerHitSeq: 0,
+      lastHealAmount: 0,
+      lastHealSeq: 0,
+      lastPetEvent: null,
+      lastPetEventSeq: 0,
+      guardActive: true,
+      recentLogs: [],
+    };
+    const gpEv = createEmptyTickEvents();
+    tickCombat(gp, 50, computeModifiers(gp), gpEv, () => 0.5);
+    expect(gp.activeCombat!.enemyHp).toBeLessThan(50000);
+    expect(gp.activeCombat!.enemyChilledHits).toBe(1);
+    expect(gp.activeCombat!.lastCounterBanner).toContain('PARRIED');
+    expect(gpEv.sounds).toContain('guard_clang');
+
+    // Special Shield-Shatter deals +45% dmg vs non-telegraph & clears telegraph
+    const makeSpecState = (telegraph: string | null) => {
+      const s = createInitialState(1, 'ShatterTest', 'standard');
+      s.combatStyle = 'melee';
+      s.skills.attack.level = 80;
+      s.skills.hitpoints.level = 80;
+      s.equipmentSets[0].weapon = 'sword_iron';
+      s.currentHp = 2000;
+      s.activeCombat = {
+        mode: 'boss',
+        bossId: 'wb_kaelith',
+        monsterId: boss.id,
+        enemyHp: 50000,
+        enemyMaxHp: 50000,
+        enemyVariant: 'normal',
+        enemyPhase: 1,
+        enemyAttackCount: 0,
+        enemyTelegraph: telegraph,
+        playerAttackProgressMs: 0,
+        enemyAttackProgressMs: 1200,
+        petCooldownProgressMs: 0,
+        respawnTimerMs: 0,
+        killsThisSession: 0,
+        xpThisSession: 0,
+        goldThisSession: 0,
+        lastDamageDealt: 0,
+        lastDamageTaken: 0,
+        lastHitCrit: false,
+        lastHitSeq: 0,
+        lastPlayerHitSeq: 0,
+        lastHealAmount: 0,
+        lastHealSeq: 0,
+        lastPetEvent: null,
+        lastPetEventSeq: 0,
+        recentLogs: [],
+      };
+      return s;
+    };
+    const sNorm = makeSpecState(null);
+    const sShat = makeSpecState('Telegraphed blow!');
+    triggerCombatSpecial(sNorm, computeModifiers(sNorm), createEmptyTickEvents(), () => 0.5);
+    const shatEv = createEmptyTickEvents();
+    triggerCombatSpecial(sShat, computeModifiers(sShat), shatEv, () => 0.5);
+    expect(sShat.activeCombat!.lastDamageDealt).toBeGreaterThan(sNorm.activeCombat!.lastDamageDealt);
+    expect(sShat.activeCombat!.enemyTelegraph).toBeNull();
+    expect(sShat.activeCombat!.nextEnemyChilled).toBe(true);
+    expect(sShat.activeCombat!.lastCounterBanner).toContain('SHATTERED');
+    expect(shatEv.sounds).toContain('guard_clang');
+
+    // 3. All 12 World Bosses map to unique cosmetics (4 frames, 4 backdrops, 4 tints)
+    expect(BOSS_TROPHY_COSMETICS).toHaveLength(12);
+    expect(BOSS_TROPHY_COSMETICS.filter((t) => t.kind === 'frame')).toHaveLength(4);
+    expect(BOSS_TROPHY_COSMETICS.filter((t) => t.kind === 'backdrop')).toHaveLength(4);
+    expect(BOSS_TROPHY_COSMETICS.filter((t) => t.kind === 'tint')).toHaveLength(4);
+    for (const wb of WORLD_BOSSES) {
+      expect(BOSS_TROPHY_BY_BOSS_ID[wb.id]).toBeTruthy();
+    }
+    const freshHero = createInitialState(1, 'CosmTest', 'standard');
+    for (const t of BOSS_TROPHY_COSMETICS) {
+      expect(isBossCosmeticUnlocked(freshHero, t)).toBe(false);
+    }
+    freshHero.bossKills = { wb_kaelith: 1, wb_morvane: 1, wb_kaelor: 1 };
+    expect(isBossCosmeticUnlocked(freshHero, BOSS_TROPHY_BY_BOSS_ID.wb_kaelith)).toBe(true);
+    expect(isBossBackdropUnlocked(freshHero, 'ashen_throne')).toBe(true);
+    expect(isBossTintUnlocked(freshHero, 'doomforged')).toBe(true);
+    expect(isBossTintUnlocked(freshHero, 'chrono_gold')).toBe(false);
+
+    // Survives Rebirth permanently
+    freshHero.metaTotalLevel = 200;
+    for (const sk of Object.values(freshHero.skills)) sk.level = 20;
+    executeRebirth(freshHero);
+    expect(isBossCosmeticUnlocked(freshHero, BOSS_TROPHY_BY_BOSS_ID.wb_kaelith)).toBe(true);
+
+    // Randomizer never selects locked boss tints or backdrops
+    const lockedTints = new Set(ARMOR_TINTS.filter((t) => t.bossUnlockId).map((t) => t.id));
+    const lockedBgs = new Set(PORTRAIT_BACKDROPS.styles.filter((s) => s.bossUnlockId).map((s) => s.id));
+    for (let i = 0; i < 40; i++) {
+      const rand = randomizePaintedHero(freshHero.characterAppearance);
+      expect(lockedTints.has(rand.paintedHero!.armorTint)).toBe(false);
+      expect(lockedBgs.has(rand.paintedHero!.bgStyle)).toBe(false);
+    }
+  });
+
+  it('Batch 4: Endless Dungeon 1-of-3 Run Boons, 10s AFK auto-pick, offline parity, run-only scoping & save round-trip', () => {
+    // 1. rollDungeonBoonOffer returns 3 distinct boons (1 Offense, 1 Defense, 1 Loot) & pickPreferredBoonFromOffer matches focus
+    const offer = rollDungeonBoonOffer({}, () => 0.1);
+    expect(offer).toHaveLength(3);
+    expect(new Set(offer).size).toBe(3);
+    expect(offer.map((id) => DUNGEON_BOONS_BY_ID[id].focus)).toEqual(['offense', 'defense', 'loot']);
+    expect(DUNGEON_BOONS_BY_ID[pickPreferredBoonFromOffer(offer, 'offense')].focus).toBe('offense');
+    expect(DUNGEON_BOONS_BY_ID[pickPreferredBoonFromOffer(offer, 'defense')].focus).toBe('defense');
+    expect(DUNGEON_BOONS_BY_ID[pickPreferredBoonFromOffer(offer, 'loot')].focus).toBe('loot');
+
+    // 2. Defeating a Floor 10 Guardian spawns a 3-choice offer with 10s timer; chooseDungeonBoon applies run-only modifiers
+    const dg = DUNGEONS[0];
+    const st = createInitialState(1, 'BoonHero', 'standard');
+    st.combatStyle = 'melee';
+    st.skills.attack.level = 85;
+    st.skills.defence.level = 85;
+    st.skills.hitpoints.level = 85;
+    st.currentHp = 2000;
+    st.equipmentSets[0].weapon = 'sword_iron';
+    st.autoSpecialEnabled = false;
+    st.activeCombat = {
+      mode: 'dungeon',
+      dungeonId: dg.id,
+      dungeonFloor: 10,
+      monsterId: dg.monsterPool[0],
+      enemyHp: 1,
+      enemyMaxHp: 100,
+      enemyVariant: 'normal',
+      enemyPhase: 1,
+      enemyAttackCount: 0,
+      enemyTelegraph: null,
+      playerAttackProgressMs: 10000,
+      enemyAttackProgressMs: 0,
+      petCooldownProgressMs: 0,
+      respawnTimerMs: 0,
+      killsThisSession: 0,
+      xpThisSession: 0,
+      goldThisSession: 0,
+      lastDamageDealt: 0,
+      lastDamageTaken: 0,
+      lastHitCrit: false,
+      lastHitSeq: 0,
+      lastPlayerHitSeq: 0,
+      lastHealAmount: 0,
+      lastHealSeq: 0,
+      lastPetEvent: null,
+      lastPetEventSeq: 0,
+      dungeonRunBoons: {},
+      pendingDungeonBoonOffer: null,
+      pendingDungeonBoonTimerMs: 0,
+      recentLogs: [],
+    };
+    const baseMods = computeModifiers(st);
+    tickCombat(st, 50, baseMods, createEmptyTickEvents(), () => 0.4);
+    expect(st.activeCombat?.dungeonFloor).toBe(11);
+    expect(st.activeCombat?.pendingDungeonBoonOffer).toHaveLength(3);
+    expect(st.activeCombat?.pendingDungeonBoonTimerMs).toBe(DUNGEON_BOON_COUNTDOWN_MS);
+    expect(st.activeCombat?.pendingDungeonBoonFloor).toBe(10);
+
+    // Choose the Loot boon via store action and verify modifiers ONLY apply while in dungeon mode
+    useGameStore.setState({ state: st });
+    const lootBoonId = pickPreferredBoonFromOffer(st.activeCombat!.pendingDungeonBoonOffer!, 'loot');
+    useGameStore.getState().chooseDungeonBoon(lootBoonId);
+    const afterPick = useGameStore.getState().state;
+    expect(afterPick.activeCombat?.pendingDungeonBoonOffer).toBeNull();
+    expect(afterPick.activeCombat?.dungeonRunBoons?.[lootBoonId]).toBe(1);
+    const boonMods = computeModifiers(afterPick);
+    expect(boonMods.goldMult).toBeGreaterThan(baseMods.goldMult);
+    // Exiting dungeon mode immediately drops run-only boon bonuses
+    const outsideState = structuredClone(afterPick);
+    outsideState.activeCombat = null;
+    outsideState.killStreak = 0;
+    expect(computeModifiers(outsideState).goldMult).toBe(baseMods.goldMult);
+
+    // 3. 10s AFK countdown auto-picks preferred focus without stalling combat
+    const afk = structuredClone(st);
+    afk.settings.dungeonBoonFocus = 'defense';
+    afk.activeCombat!.respawnTimerMs = 0;
+    const expectedDefId = pickPreferredBoonFromOffer(afk.activeCombat!.pendingDungeonBoonOffer!, 'defense');
+    tickCombat(afk, DUNGEON_BOON_COUNTDOWN_MS + 100, computeModifiers(afk), createEmptyTickEvents(), () => 0.4);
+    expect(afk.activeCombat?.pendingDungeonBoonOffer).toBeNull();
+    expect(afk.activeCombat?.dungeonRunBoons?.[expectedDefId]).toBe(1);
+
+    // 4. Offline simulation auto-resolves pending Guardian boons without stalling
+    const off = structuredClone(st);
+    off.settings.dungeonBoonFocus = 'offense';
+    const expectedOffId = pickPreferredBoonFromOffer(off.activeCombat!.pendingDungeonBoonOffer!, 'offense');
+    simulateOfflineProgress(off, 30_000, Date.now());
+    expect(off.activeCombat?.pendingDungeonBoonOffer ?? null).toBeNull();
+    expect((off.activeCombat?.dungeonRunBoons?.[expectedOffId] ?? 0)).toBeGreaterThanOrEqual(1);
+
+    // 5. Save migration defaults, round-trip & Rebirth preservation
+    const def = createInitialState(1, 'BoonSave', 'standard');
+    expect(def.settings.dungeonBoonFocus).toBe('offense');
+    def.settings.dungeonBoonFocus = 'loot';
+    const rt = importSaveString(exportSaveString(def), 1);
+    expect(rt.settings.dungeonBoonFocus).toBe('loot');
+    rt.metaTotalLevel = 200;
+    for (const sk of Object.values(rt.skills)) sk.level = 20;
+    executeRebirth(rt);
+    expect(rt.settings.dungeonBoonFocus).toBe('loot');
+    expect(rt.activeCombat).toBeNull();
+
+    // 6. CombatView renders the non-blocking Guardian Boon ribbon & AFK Auto-Pick focus selector
+    const cbSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/CombatView.tsx'), 'utf8');
+    expect(cbSrc).toContain('Dungeon Guardian Boon Choice');
+    expect(cbSrc).toContain('AFK Auto-Pick Focus:');
+    expect(cbSrc).toContain('chooseDungeonBoon');
+  });
+
+  it('Batch 1 (UX/Equip Best): Shop in TitleBar, ring double-count fix, set-preserving upgrades, manual lock override & Upgrades Only picker', () => {
+    // 1. Shop moved to horizontal top bar (TitleBar) and removed from Sidebar adventureItems
+    const titleBarSrc = fs.readFileSync(path.resolve('src/components/TitleBar.tsx'), 'utf8');
+    expect(titleBarSrc).toContain("setView('shop')");
+    expect(titleBarSrc).toContain('Open Shop');
+    const sidebarSrc = fs.readFileSync(path.resolve('src/components/Sidebar.tsx'), 'utf8');
+    const advMatch = sidebarSrc.match(/const adventureItems:[^=]+= \[([\s\S]*?)\n  \];/);
+    expect(advMatch).not.toBeNull();
+    expect(advMatch![1]).not.toContain("id: 'shop'");
+
+    // 2. Ring double-count fix: wearing 1 copy of a ring must never suggest duplicating it into ring2
+    const rSt = createInitialState(1, 'RingFix', 'standard');
+    rSt.skills.attack.level = 80;
+    rSt.skills.defence.level = 80;
+    rSt.skills.crafting.level = 80;
+    rSt.bank.ruby_ring = 1;
+    rSt.equipmentSets[0].ring = 'ruby_ring';
+    rSt.equipmentSets[0].ring2 = null;
+    expect(getLoadoutUpgrades(rSt, 0, { includeTools: false }).bySlot.ring2).toBeUndefined();
+    rSt.bank.ring_adamant_guard = 1;
+    const rUp = getLoadoutUpgrades(rSt, 0, { includeTools: false });
+    const finalRing1 = rUp.bySlot.ring ?? rSt.equipmentSets[0].ring;
+    const finalRing2 = rUp.bySlot.ring2 ?? rSt.equipmentSets[0].ring2;
+    expect(finalRing1).not.toBe(finalRing2);
+    expect(new Set([finalRing1, finalRing2])).toEqual(new Set(['ruby_ring', 'ring_adamant_guard']));
+
+    // 3. Set-preserving upgrade: 4-pc Iron Vanguard armor still upgrades a weaker weapon cleanly
+    const sSt = createInitialState(1, 'SetKeep', 'standard');
+    sSt.skills.attack.level = 80;
+    sSt.skills.defence.level = 80;
+    sSt.equipmentSets[0].helm = 'iron_helm';
+    sSt.equipmentSets[0].body = 'iron_body';
+    sSt.equipmentSets[0].legs = 'iron_legs';
+    sSt.equipmentSets[0].offhand = 'iron_shield';
+    sSt.equipmentSets[0].weapon = 'bronze_sword';
+    sSt.bank.iron_helm = 1;
+    sSt.bank.iron_body = 1;
+    sSt.bank.iron_legs = 1;
+    sSt.bank.iron_shield = 1;
+    sSt.bank.bronze_sword = 1;
+    sSt.bank.adamant_sword = 1;
+    const setUp = getLoadoutUpgrades(sSt, 0, { includeTools: false });
+    expect(setUp.bySlot.weapon).toBe('adamant_sword');
+
+    // 4. Manual Equip Best overrides Auto-Equip slot locks while still protecting ∞ Eternal gear
+    const prev = useGameStore.getState().state;
+    try {
+      const mSt = createInitialState(1, 'ManualOverride', 'standard');
+      mSt.skills.attack.level = 90;
+      mSt.skills.defence.level = 90;
+      mSt.qolUpgrades.qol_auto_equip_best = 1;
+      mSt.autoEquipBestGearEnabled = true;
+      mSt.settings.autoEquipExcludedSlots = ['weapon'];
+      mSt.equipmentSets[0].weapon = 'bronze_sword';
+      mSt.bank.bronze_sword = 1;
+      mSt.bank.adamant_sword = 1;
+      expect(runAutoEquipBestSweep(mSt)).toHaveLength(0);
+      expect(mSt.equipmentSets[0].weapon).toBe('bronze_sword');
+      useGameStore.setState({ state: mSt });
+      useGameStore.getState().equipBestForLoadout(0);
+      expect(useGameStore.getState().state.equipmentSets[0].weapon).toBe('adamant_sword');
+
+      // ∞ Eternal protection still blocks manual Equip Best & reports skippedProtectedSlots
+      const etBronze = toEternalId('bronze_sword');
+      const strongNonEternal = ALL_ITEMS.find(
+        (it) =>
+          it.slot === 'weapon' &&
+          !it.isEternal &&
+          !it.isPinnacle &&
+          isItemAllowedInSet(it, 0) &&
+          scoreItemPower(it.id, 'melee', 0) > scoreItemPower(etBronze, 'melee', 0) + 5,
+      )!;
+      const pSt = createInitialState(1, 'ProtReport', 'standard');
+      pSt.skills.attack.level = 100;
+      pSt.skills.defence.level = 100;
+      pSt.settings.protectEternalPinnacle = true;
+      pSt.equipmentSets[0].weapon = etBronze;
+      pSt.bank[etBronze] = 1;
+      pSt.bank[strongNonEternal.id] = 1;
+      const pRes = getLoadoutUpgrades(pSt, 0, { includeTools: false, respectExcludedSlots: false });
+      expect(pRes.bySlot.weapon).toBeUndefined();
+      expect(pRes.skippedProtectedSlots).toContain('weapon');
+    } finally {
+      useGameStore.setState({ state: prev });
+    }
+
+    // 5. Unified Slot Picker evaluator & settings round-trip
+    const pickSt = createInitialState(1, 'PickEval', 'standard');
+    pickSt.skills.attack.level = 80;
+    pickSt.equipmentSets[0].weapon = 'bronze_sword';
+    const upEval = evaluateSlotPickerCandidate(pickSt, 0, 'weapon', 'adamant_sword');
+    expect(upEval.isUpgrade).toBe(true);
+    expect(upEval.powerDelta).toBeGreaterThan(0);
+    pickSt.skills.attack.level = 1;
+    const lockedEval = evaluateSlotPickerCandidate(pickSt, 0, 'weapon', 'adamant_sword');
+    expect(lockedEval.isUpgrade).toBe(false);
+
+    pickSt.settings.pickerUpgradesOnly = true;
+    pickSt.settings.pickerSortMode = 'upgrade';
+    const rt = importSaveString(exportSaveString(pickSt), 1);
+    expect(rt.settings.pickerUpgradesOnly).toBe(true);
+    expect(rt.settings.pickerSortMode).toBe('upgrade');
+  });
+
+  it('Batch 2: removes Flex loadout (4 clean sets) and idempotently migrates legacy 5-set saves + Gold refund', () => {
+    // 1. Fresh state & Shop upgrade cap
+    expect(SHOP_UPGRADES_BY_ID.qol_equip_sets.maxLevel).toBe(3);
+    expect(EQUIPMENT_SET_META).toHaveLength(4);
+    expect(EQUIPMENT_SET_META.map((m) => m.shortLabel)).toEqual(['Melee', 'Ranged', 'Magic', 'Skilling']);
+    const fresh = createInitialState(1, 'FourSets', 'standard');
+    expect(fresh.equipmentSets).toHaveLength(4);
+    expect(isItemAllowedInSet(ITEMS.sk_mine_helm, 3)).toBe(true);
+    expect(isItemAllowedInSet(ITEMS.iron_sword, 3)).toBe(false);
+    expect(isItemAllowedInSet(ITEMS.sk_mine_helm, 0)).toBe(false);
+
+    // 2. Legacy 5-set save with Rank 4 bought & activeEquipmentSet = 4 (Skilling)
+    const legacy = JSON.parse(JSON.stringify(fresh)) as Record<string, unknown>;
+    legacy.gold = 1000;
+    legacy.bank = { bronze_sword: 1, steel_sword: 1, sk_mine_helm: 1 };
+    legacy.qolUpgrades = { qol_equip_sets: 4 };
+    legacy.activeEquipmentSet = 4;
+    legacy.bountyHelmSavedBySet = { 0: 'iron_helm', 3: 'steel_helm', 4: 'iron_helm' };
+    legacy.settings = {
+      ...(fresh.settings as unknown as Record<string, unknown>),
+      loadoutPriorities: { 0: 'dps', 3: 'tank', 4: 'xp' },
+    };
+    legacy.equipmentSets = [
+      { ...fresh.equipmentSets[0], weapon: 'bronze_sword' },
+      { ...fresh.equipmentSets[1] },
+      { ...fresh.equipmentSets[2] },
+      { ...fresh.equipmentSets[3], weapon: 'steel_sword' }, // old Flex
+      { ...fresh.equipmentSets[3], helm: 'sk_mine_helm' }, // old Skilling
+    ];
+    const encodedLegacy = Buffer.from(JSON.stringify(legacy), 'utf8').toString('base64');
+    const expectedRefund = upgradeCost(SHOP_UPGRADES_BY_ID.qol_equip_sets, 3);
+    const migrated = importSaveString(encodedLegacy, 1);
+
+    expect(migrated.equipmentSets).toHaveLength(4);
+    expect(migrated.equipmentSets[3].helm).toBe('sk_mine_helm');
+    expect(migrated.activeEquipmentSet).toBe(3);
+    expect(migrated.qolUpgrades.qol_equip_sets).toBe(3);
+    expect(migrated.gold).toBe(1000 + expectedRefund);
+    expect(migrated.settings.loadoutPriorities?.[0]).toBe('dps');
+    expect(migrated.settings.loadoutPriorities?.[3]).toBe('xp');
+    expect((migrated.settings.loadoutPriorities as Record<string, unknown>)[4]).toBeUndefined();
+    expect(migrated.bountyHelmSavedBySet).toEqual({ 0: 'iron_helm' });
+    // Old Flex item remains safely owned & spare in Bank
+    expect(getAvailableBankMap(migrated).steel_sword).toBe(1);
+
+    // 3. Reloading the migrated 4-set save is 100% idempotent (no second refund, Skilling stays active!)
+    const remigrated = importSaveString(exportSaveString(migrated), 1);
+    expect(remigrated.equipmentSets).toHaveLength(4);
+    expect(remigrated.equipmentSets[3].helm).toBe('sk_mine_helm');
+    expect(remigrated.activeEquipmentSet).toBe(3);
+    expect(remigrated.qolUpgrades.qol_equip_sets).toBe(3);
+    expect(remigrated.gold).toBe(1000 + expectedRefund);
+
+    // 4. Legacy 5-set save with activeEquipmentSet = 3 (old Flex) & rank 3 -> remaps to 0 with 0 refund
+    const legacyFlex = { ...legacy, qolUpgrades: { qol_equip_sets: 3 }, activeEquipmentSet: 3, gold: 500 };
+    const migratedFlex = importSaveString(Buffer.from(JSON.stringify(legacyFlex), 'utf8').toString('base64'), 1);
+    expect(migratedFlex.activeEquipmentSet).toBe(0);
+    expect(migratedFlex.qolUpgrades.qol_equip_sets).toBe(3);
+    expect(migratedFlex.gold).toBe(500);
+
+    // 5. Rebirth produces 4 loadouts, preserves qol_equip_sets = 3, resets activeEquipmentSet = 0
+    executeRebirth(remigrated);
+    expect(remigrated.equipmentSets).toHaveLength(4);
+    expect(remigrated.qolUpgrades.qol_equip_sets).toBe(3);
+    expect(remigrated.activeEquipmentSet).toBe(0);
+  });
+
+  it('Batch 3: merges Attack & Strength into Attack with safe XP + cape_strength migration', () => {
+    // 1. Symmetric 22-skill roster, melee XP options, and merged Attack Master Mantle
+    expect(ALL_SKILL_IDS).toHaveLength(22);
+    expect(ALL_SKILL_IDS as string[]).not.toContain('strength');
+    expect(COMBAT_XP_OPTIONS_BY_STYLE.melee).toEqual(['attack', 'defence']);
+    expect(ITEMS.cape_strength).toBeUndefined();
+    expect(ITEMS.cape_attack.modifiers?.critDamagePct).toBe(10);
+
+    // 2. Attack drives both melee max hit and Lv 100 perks; Combat Level range preserved (3 -> 127)
+    const lv1 = createInitialState(1, 'AtkMerge1', 'standard');
+    const lv100 = createInitialState(1, 'AtkMerge100', 'standard');
+    lv100.skills.attack = { level: 100, xp: xpForLevel(100) };
+    const lv1Mods = computeModifiers(lv1);
+    const lv100Mods = computeModifiers(lv100);
+    expect(computePlayerMaxHit(lv100, lv100Mods)).toBeGreaterThan(computePlayerMaxHit(lv1, lv1Mods));
+    expect(lv100Mods.accuracyMult).toBeGreaterThan(lv1Mods.accuracyMult);
+    expect(lv100Mods.damageMult('melee')).toBeGreaterThan(lv1Mods.damageMult('melee'));
+    expect(lv1.metaCombatLevel).toBe(3);
+    expect(
+      computeCombatLevel({ attack: 100, defence: 100, ranged: 100, magic: 100, hitpoints: 100, prayer: 100 }),
+    ).toBe(127);
+
+    // 3. Legacy 23-skill save migration (Attack Lv 50 + Strength Lv 40 + cape_strength + eternal_cape_strength)
+    const legacy = JSON.parse(JSON.stringify(lv1)) as Record<string, unknown>;
+    const legacySkills = legacy.skills as Record<string, { xp: number; level: number }>;
+    legacySkills.attack = { level: 50, xp: xpForLevel(50) };
+    legacySkills.strength = { level: 40, xp: xpForLevel(40) };
+    legacy.bank = { cape_strength: 1, eternal_cape_strength: 1 };
+    legacy.equipmentSets = [
+      { ...lv1.equipmentSets[0], cape: 'cape_strength' },
+      { ...lv1.equipmentSets[1] },
+      { ...lv1.equipmentSets[2] },
+      { ...lv1.equipmentSets[3] },
+    ];
+    legacy.itemRefinement = { cape_strength: 7, eternal_cape_strength: 5 };
+    legacy.lockedItems = { cape_strength: true, eternal_cape_strength: true };
+    legacy.discoveredItems = ['cape_strength', 'eternal_cape_strength'];
+    legacy.combatXpTargets = { melee: ['strength', 'defence'], ranged: ['ranged'], magic: ['magic'] };
+    legacy.meleeStance = 'strength';
+    legacy.settings = { ...(lv1.settings as unknown as Record<string, unknown>), lastView: 'strength' };
+    legacy.pinnedViews = ['strength', 'bank'];
+
+    const migrated = importSaveString(Buffer.from(JSON.stringify(legacy), 'utf8').toString('base64'), 1);
+    const expectedMergedXp = xpForLevel(50) + Math.floor(0.25 * xpForLevel(40));
+    expect(migrated.skills.attack.xp).toBe(expectedMergedXp);
+    expect(migrated.skills.attack.level).toBe(levelForXp(expectedMergedXp));
+    expect((migrated.skills as Record<string, unknown>).strength).toBeUndefined();
+    expect(migrated.bank.cape_strength).toBeUndefined();
+    expect(migrated.bank.cape_attack).toBe(1);
+    expect(migrated.bank.eternal_cape_strength).toBeUndefined();
+    expect(migrated.bank.eternal_cape_attack).toBe(1);
+    expect(migrated.equipmentSets[0].cape).toBe('cape_attack');
+    expect(migrated.itemRefinement.cape_attack).toBe(7);
+    expect(migrated.itemRefinement.eternal_cape_attack).toBe(5);
+    expect(migrated.lockedItems.cape_attack).toBe(true);
+    expect(migrated.discoveredItems).toContain('cape_attack');
+    expect(migrated.discoveredItems).toContain('eternal_cape_attack');
+    expect(migrated.discoveredItems).not.toContain('cape_strength');
+    expect(migrated.combatXpTargets.melee).toEqual(['attack', 'defence']);
+    expect(migrated.meleeStance).toBe('attack');
+    expect(migrated.settings.lastView).toBe('attack');
+    expect(migrated.pinnedViews).toEqual(['attack', 'bank']);
+    expect(migrated.metaTotalLevel).toBe(21 + migrated.skills.attack.level);
+    expect(migrated.metaCombatLevel).toBe(
+      computeCombatLevel({
+        attack: migrated.skills.attack.level,
+        defence: 1,
+        ranged: 1,
+        magic: 1,
+        hitpoints: 1,
+        prayer: 1,
+      }),
+    );
+
+    // 4. Reloading migrated save is 100% idempotent
+    const remigrated = importSaveString(exportSaveString(migrated), 1);
+    expect(remigrated.skills.attack.xp).toBe(expectedMergedXp);
+    expect(remigrated.bank.cape_attack).toBe(1);
+    expect(remigrated.equipmentSets[0].cape).toBe('cape_attack');
+
+    // 5. High-level cap: Attack 99 + Strength 99 caps at Lv 100 XP
+    const highLegacy = JSON.parse(JSON.stringify(lv1)) as Record<string, unknown>;
+    const highSkills = highLegacy.skills as Record<string, { xp: number; level: number }>;
+    highSkills.attack = { level: 99, xp: xpForLevel(99) };
+    highSkills.strength = { level: 99, xp: xpForLevel(99) };
+    const highMigrated = importSaveString(Buffer.from(JSON.stringify(highLegacy), 'utf8').toString('base64'), 1);
+    expect(highMigrated.skills.attack.level).toBe(100);
+    expect(highMigrated.skills.attack.xp).toBe(xpForLevel(100));
+
+    // 6. Rebirth resets all 22 skills (no strength) and preserves eternal_cape_attack + refinement
+    executeRebirth(migrated);
+    expect((migrated.skills as Record<string, unknown>).strength).toBeUndefined();
+    expect(migrated.skills.attack.level).toBe(1);
+    expect(migrated.bank.eternal_cape_attack).toBe(1);
+    expect(migrated.itemRefinement.eternal_cape_attack).toBe(5);
+  });
+
+  it('UI Polish & Winterkeep Theme: bigger clickable Gold pill with Gold/hr, 52px Shop Top Bar, Winterkeep snow & music auto-switch', () => {
+    // 1. computeRollingGoldPerHour accuracy, 10s floor, zero delta, and window pruning
+    expect(computeRollingGoldPerHour([], 100_000)).toBe(0);
+    expect(computeRollingGoldPerHour([{ t: 0, total: 100 }], 60_000)).toBe(0);
+    expect(computeRollingGoldPerHour([{ t: 0, total: 100 }, { t: 60_000, total: 100 }], 60_000)).toBe(0);
+    // 1000g over 60s -> 60,000g/h
+    expect(computeRollingGoldPerHour([{ t: 0, total: 500 }, { t: 60_000, total: 1500 }], 60_000)).toBe(60_000);
+    // 10s floor prevents wild spikes on sub-10s bursts
+    expect(computeRollingGoldPerHour([{ t: 10_000, total: 0 }, { t: 11_000, total: 100 }], 11_000)).toBe(36_000);
+    // Ignores stale samples older than 5m window (uses oldest sample within window: 1000g / 60s = 60,000g/h)
+    expect(
+      computeRollingGoldPerHour(
+        [
+          { t: 0, total: 0 },
+          { t: 600_000, total: 10_000 },
+          { t: 660_000, total: 11_000 },
+        ],
+        660_000,
+        300_000,
+      ),
+    ).toBe(60_000);
+
+    // 2. Winterkeep theme & shouldRenderSnowfall rules
+    expect(THEMES_BY_ID.winterkeep).toBeDefined();
+    expect(THEMES.some((t) => t.id === 'winterkeep')).toBe(true);
+    expect(shouldRenderSnowfall('winterkeep', 'auto', false)).toBe(true);
+    expect(shouldRenderSnowfall('thornkeep', 'auto', false)).toBe(false);
+    expect(shouldRenderSnowfall('thornkeep', 'on', false)).toBe(true);
+    expect(shouldRenderSnowfall('winterkeep', 'off', false)).toBe(false);
+    expect(shouldRenderSnowfall('winterkeep', 'on', true)).toBe(false);
+    expect(shouldRenderSnowfall('winterkeep', 'auto', true)).toBe(false);
+
+    // 3. Picking Winterkeep auto-switches musicTrackId to 'frostpeak' without unmuting
+    const prev = useGameStore.getState().state;
+    try {
+      const st = createInitialState(1, 'WinterHero', 'standard');
+      st.settings.theme = 'thornkeep';
+      st.settings.musicTrackId = 'hearth';
+      st.settings.musicEnabled = false;
+      useGameStore.setState({ state: st });
+      useGameStore.getState().updateSettings({ theme: 'winterkeep' });
+      const after = useGameStore.getState().state;
+      expect(after.settings.theme).toBe('winterkeep');
+      expect(after.settings.musicTrackId).toBe('frostpeak');
+      expect(after.settings.musicEnabled).toBe(false);
+
+      // Explicit musicTrackId in same call is respected
+      const st2 = createInitialState(1, 'WinterHero2', 'standard');
+      useGameStore.setState({ state: st2 });
+      useGameStore.getState().updateSettings({ theme: 'winterkeep', musicTrackId: 'tavern' });
+      expect(useGameStore.getState().state.settings.musicTrackId).toBe('tavern');
+
+      // 4. Save round-trip & Rebirth persistence
+      after.settings.winterSnowMode = 'on';
+      const rt = importSaveString(exportSaveString(after), 1);
+      expect(rt.settings.theme).toBe('winterkeep');
+      expect(rt.settings.winterSnowMode).toBe('on');
+      executeRebirth(rt);
+      expect(rt.settings.theme).toBe('winterkeep');
+      expect(rt.settings.winterSnowMode).toBe('on');
+    } finally {
+      useGameStore.setState({ state: prev });
+    }
+
+    // 5. Structural source guards
+    const headerSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/HeaderStatusBar.tsx'), 'utf8');
+    const titleSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/TitleBar.tsx'), 'utf8');
+    const cssSrc = fs.readFileSync(path.join(process.cwd(), 'src/styles/theme.css'), 'utf8');
+    const mainSrc = fs.readFileSync(path.join(process.cwd(), 'electron/main.ts'), 'utf8');
+    expect(headerSrc).toContain('status-chip-gold');
+    expect(headerSrc).toContain("setView('shop')");
+    expect(titleSrc).toContain('titlebar-shop-btn');
+    expect(cssSrc).toContain('grid-template-rows: 52px 1fr;');
+    expect(cssSrc).toContain("[data-theme='winterkeep']");
+    expect(mainSrc).toContain('height: 44,');
+  });
+
+  it('Left Sidebar Upgrade: persists sidebarCollapsed and wires 308px rail, hub cards, training highlight, level pills & Winterkeep sheen', () => {
+    const fresh = createInitialState(1, 'RailHero', 'standard');
+    expect(fresh.settings.sidebarCollapsed).toBe(false);
+    fresh.settings.sidebarCollapsed = true;
+    const rt = importSaveString(exportSaveString(fresh), 1);
+    expect(rt.settings.sidebarCollapsed).toBe(true);
+    executeRebirth(rt);
+    expect(rt.settings.sidebarCollapsed).toBe(true);
+
+    const sidebarSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/Sidebar.tsx'), 'utf8');
+    const appSrc = fs.readFileSync(path.join(process.cwd(), 'src/App.tsx'), 'utf8');
+    const cssSrc = fs.readFileSync(path.join(process.cwd(), 'src/styles/theme.css'), 'utf8');
+    expect(sidebarSrc).toContain('sidebar-collapsed');
+    expect(sidebarSrc).toContain('nav-item-adventure');
+    expect(sidebarSrc).toContain('nav-item-training');
+    expect(sidebarSrc).toContain('level-max');
+    expect(appSrc).toContain('data-sidebar-collapsed');
+    expect(cssSrc).toContain('--left-col: 308px;');
+    expect(cssSrc).toContain("[data-theme='winterkeep'] .sidebar");
+  });
+
+  it('Defense 25%/50% cycle per style & adaptive 4->5->6->8 Inventory layout with 2x2 toggles', () => {
+    const prev = useGameStore.getState().state;
+    try {
+      // 1. Defense button cycles Off -> 25% -> 50% -> Off independently per style
+      const st = createInitialState(1, 'DefCycle', 'standard');
+      st.combatStyle = 'melee';
+      useGameStore.setState({ state: st });
+      const store = useGameStore.getState();
+
+      expect(getDefenceXpSplitPct(useGameStore.getState().state, 'melee')).toBe(25);
+      store.toggleCombatXpSkill('defence'); // Off -> 25%
+      let cur = useGameStore.getState().state;
+      expect(cur.combatXpTargets.melee).toEqual(['attack', 'defence']);
+      expect(getDefenceXpSplitPct(cur, 'melee')).toBe(25);
+      expect(getCombatXpSharePct(cur.combatXpTargets.melee, 'defence', getDefenceXpSplitPct(cur, 'melee'))).toBe(25);
+
+      store.toggleCombatXpSkill('defence'); // 25% -> 50%
+      cur = useGameStore.getState().state;
+      expect(cur.combatXpTargets.melee).toEqual(['attack', 'defence']);
+      expect(getDefenceXpSplitPct(cur, 'melee')).toBe(50);
+      expect(getCombatXpSharePct(cur.combatXpTargets.melee, 'defence', getDefenceXpSplitPct(cur, 'melee'))).toBe(50);
+
+      // Ranged stays independent at 25%
+      store.setCombatStyle('ranged');
+      store.toggleCombatXpSkill('defence');
+      cur = useGameStore.getState().state;
+      expect(getDefenceXpSplitPct(cur, 'melee')).toBe(50);
+      expect(getDefenceXpSplitPct(cur, 'ranged')).toBe(25);
+
+      // grantCombatStyleXp honors 50/50 on Melee and 75/25 on Ranged
+      grantCombatStyleXp(cur, 'melee', 100);
+      grantCombatStyleXp(cur, 'ranged', 100);
+      expect(cur.skills.attack.xp).toBe(50);
+      expect(cur.skills.ranged.xp).toBe(75);
+      expect(cur.skills.defence.xp).toBe(75); // 50 + 25
+
+      // 3rd click on Melee Defense turns it OFF (50% -> Off)
+      store.setCombatStyle('melee');
+      store.toggleCombatXpSkill('defence');
+      expect(useGameStore.getState().state.combatXpTargets.melee).toEqual(['attack']);
+
+      // Save round-trip & Rebirth persistence
+      cur.combatDefenceSplitByStyle = { melee: 50, ranged: 25, magic: 50 };
+      const rt = importSaveString(exportSaveString(cur), 1);
+      expect(rt.combatDefenceSplitByStyle).toEqual({ melee: 50, ranged: 25, magic: 50 });
+      executeRebirth(rt);
+      expect(rt.combatDefenceSplitByStyle).toEqual({ melee: 50, ranged: 25, magic: 50 });
+    } finally {
+      useGameStore.setState({ state: prev });
+    }
+
+    // 2. Adaptive Inventory layout steps 4 -> 5 -> 6 -> 8 as feed grows and clamps maxFeedHeight
+    const colsSeen = new Set<number>();
+    for (const h of [90, 180, 300, 420, 520]) {
+      const l = computeInventoryGridLayout({
+        sidebarHeight: 980,
+        sidebarWidth: 300,
+        feedOpen: true,
+        desiredFeedHeight: h,
+        manualCompact: false,
+        qolToggleCount: 4,
+      });
+      colsSeen.add(l.cols);
+      expect(l.effectiveFeedHeight).toBeLessThanOrEqual(l.maxFeedHeight);
+    }
+    expect(colsSeen.has(4)).toBe(true);
+    expect(colsSeen.has(5)).toBe(true);
+    expect(colsSeen.has(6)).toBe(true);
+    expect(colsSeen.has(8)).toBe(true);
+    const tight = computeInventoryGridLayout({
+      sidebarHeight: 740,
+      sidebarWidth: 280,
+      feedOpen: true,
+      desiredFeedHeight: 560,
+      manualCompact: false,
+      qolToggleCount: 4,
+    });
+    expect(tight.cols).toBe(8);
+    expect(tight.effectiveFeedHeight).toBeLessThanOrEqual(tight.maxFeedHeight);
+    expect(tight.showEmptyHint).toBe(false);
   });
 });
 

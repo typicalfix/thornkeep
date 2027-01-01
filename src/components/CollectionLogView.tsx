@@ -524,7 +524,7 @@ export const CollectionLogView: React.FC = () => {
             <div className="panel" style={{ textAlign: 'center', color: 'var(--text-dim)', padding: 36 }}>
               {state.rebirthCount < 1
                 ? '∞ Eternal artifacts unlock automatically once you complete Rebirth 1!'
-                : 'No ∞ Eternal artifacts discovered yet. Hunt Emberborn monsters, open chests, and forge during Golden Frenzy for your best odds!'}
+                : 'No ∞ Eternal artifacts discovered yet. Hunt Emberborn monsters, open chests, and forge during Ember Surge for your best odds!'}
             </div>
           ) : (
             <div className="grid-bank">

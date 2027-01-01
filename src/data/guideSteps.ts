@@ -122,7 +122,7 @@ export const EARLY_GAME_STEPS: GuideStep[] = [
     id: 'step_quest',
     phase: 2,
     title: '10. Claim Your First Quest',
-    tip: 'Quests pay out Gold, treasure chests, Bounty Marks, and permanent Golden Frenzy duration.',
+    tip: 'Quests pay out Gold, treasure chests, Bounty Marks, and permanent Ember Surge duration.',
     sprite: 'item_rune',
     targetView: 'quests',
     actionLabel: 'Quests',

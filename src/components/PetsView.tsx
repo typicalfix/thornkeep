@@ -637,7 +637,7 @@ export const PetsView: React.FC = () => {
                         '• +25% Passive Bonus',
                         '• +30% Companion Skill Power & -15% Cooldown',
                         '• 40% Inactive Collection Aura (up from 30%)',
-                        `Cost: ${formatNumber(awkCheck.cost.gold)}g · ${awkCheck.cost.dust} Ember Dust · ${awkCheck.cost.trophies} Trophies${awkCheck.cost.crystals > 0 ? ` · ${awkCheck.cost.crystals} Void Crystals` : ''}`,
+                        `Cost: ${formatNumber(awkCheck.cost.gold)}g · ${awkCheck.cost.dust} Ember Dust${awkCheck.cost.crystals > 0 ? ` · ${awkCheck.cost.crystals} Void Crystals` : ''}`,
                         awkCheck.ok ? 'Ready to Awaken!' : `Missing: ${awkCheck.missing.join(', ')}`,
                       ]}
                     >

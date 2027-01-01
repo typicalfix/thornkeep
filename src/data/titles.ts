@@ -48,7 +48,7 @@ export const TITLE_COLLECTION_MILESTONES: TitleMilestoneDef[] = [
 ];
 
 const ARTISAN_SKILLS: SkillId[] = ['firemaking', 'smithing', 'cooking', 'fletching', 'crafting', 'alchemy', 'salvaging'];
-const COMBAT_SKILLS: SkillId[] = ['attack', 'strength', 'defence', 'ranged', 'magic', 'hitpoints'];
+const COMBAT_SKILLS: SkillId[] = ['attack', 'defence', 'ranged', 'magic', 'hitpoints'];
 const PINNACLE_BOSS_IDS = ['wb_malakor', 'wb_nyxara', 'wb_aurelion'];
 
 function totalLevelOf(state: GameState): number {
@@ -153,7 +153,7 @@ export const HERO_TITLES: HeroTitleDef[] = [
     label: 'Warlord of the Keep',
     category: 'skilling',
     color: '#e87878',
-    requirement: 'Reach Level 100 in all 6 core combat stats',
+    requirement: 'Reach Level 100 in all 5 core combat stats',
     perkLabel: '+4% All DMG & +3% DR',
     modifiers: { damagePct: 4, damageReductionPct: 3 },
     check: (s) => COMBAT_SKILLS.every((id) => (s.skills[id]?.level ?? 1) >= 100),
@@ -163,10 +163,10 @@ export const HERO_TITLES: HeroTitleDef[] = [
     label: 'Ascended Paragon',
     category: 'skilling',
     color: '#b695ff',
-    requirement: 'Reach 2,300 Total Level',
+    requirement: 'Reach 2,200 Total Level',
     perkLabel: '+5% Global XP & +4% All Action Speed',
     modifiers: { globalXpPct: 5, intervalReductionPct: 4 },
-    check: (s) => totalLevelOf(s) >= 2300,
+    check: (s) => totalLevelOf(s) >= 2200,
   },
 
   // Rebirth & Dungeons (4)

@@ -112,7 +112,7 @@ export const EMBER_ECHOES: EmberEchoDef[] = [
     name: 'Chrono Surge',
     rebirthReq: 1,
     badgeLabel: '+35% Surge/Frenzy · -1.5s Spec CD',
-    description: 'Charges Golden Frenzy & Battle Surge 35% faster, cuts Style Special cooldown by 1.5s, and grants +12% ASPD during Battle Overdrive.',
+    description: 'Charges Ember Surge & Bloodlust 35% faster, cuts Style Special cooldown by 1.5s, and grants +12% ASPD during Bloodlust.',
     modifiers: { intervalReductionPct: 5 },
   },
   {
@@ -180,8 +180,8 @@ export const REBIRTH_TRIALS: RebirthTrialDef[] = [
   {
     id: 'trial_ascetic_rush',
     name: 'Ascetic Rush',
-    description: 'Silence Golden Frenzy bursts in exchange for permanently faster, higher-yield baseline skilling.',
-    drawbackLabel: 'Golden Frenzy Disabled',
+    description: 'Silence Ember Surge bursts in exchange for permanently faster, higher-yield baseline skilling.',
+    drawbackLabel: 'Ember Surge Disabled',
     rewardLabel: '-15% Global Interval · +25% Double Loot · +25% Global XP',
     modifiers: { intervalReductionPct: 15, doublingPct: 25, globalXpPct: 25 },
     disableFrenzy: true,

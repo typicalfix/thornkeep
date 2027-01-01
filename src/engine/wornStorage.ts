@@ -14,7 +14,7 @@ export interface StorageBreakdown {
 /**
  * Number of copies of `itemId` that must remain reserved because they are worn.
  * Uses max count across any single loadout set so:
- *  - Sharing 1 copy across Sets #1, #2, #5 reserves 1 (not 3).
+ *  - Sharing 1 copy across Sets #1, #2, #4 reserves 1 (not 3).
  *  - Wearing the same ring in both `ring` + `ring2` of one set reserves 2.
  * Potions return 0 because they consume via `activePotionCharges` and spare bottles stay visible.
  */
@@ -37,7 +37,7 @@ export function getWornReservedCount(state: GameState, itemId: string): number {
 }
 
 /**
- * Unique non-potion item IDs currently equipped in any Loadout Set (#1-#5).
+ * Unique non-potion item IDs currently equipped in any Loadout Set (#1-#4).
  */
 export function getUniqueWornItemIds(state: GameState): string[] {
   const seen = new Set<string>();

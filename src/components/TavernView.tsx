@@ -94,7 +94,7 @@ export const TavernView: React.FC<{ embedded?: boolean }> = ({ embedded = false 
               </span>
             ))}
             <span className="badge badge-gold" style={{ fontSize: 10.5, padding: '2px 7px' }}>
-              ⚡ +25% Frenzy
+              ⚡ +25% Surge
             </span>
           </div>
           {ready && (

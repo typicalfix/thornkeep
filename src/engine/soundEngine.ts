@@ -12,6 +12,12 @@ export type SfxKind =
   | 'loot'
   | 'pet'
   | 'hit'
+  | 'hit_melee'
+  | 'hit_ranged'
+  | 'hit_magic'
+  | 'guard_clang'
+  | 'bloodlust_roar'
+  | 'rare_drop'
   | 'crit'
   | 'death'
   | 'heal'
@@ -23,6 +29,12 @@ export type SfxKind =
 export const SFX_COOLDOWN_MS: Record<SfxKind, number> = {
   tick: 400,
   hit: 650,
+  hit_melee: 650,
+  hit_ranged: 650,
+  hit_magic: 650,
+  guard_clang: 350,
+  bloodlust_roar: 2000,
+  rare_drop: 500,
   crit: 900,
   heal: 3000,
   loot: 4000,
@@ -863,6 +875,34 @@ class SoundEngine {
       case 'hit':
         this.softTone(ctx, now, 118, 56, 0.12, 'sine', 0.19);
         this.softNoise(ctx, now, 680, 0.055, 0.09);
+        break;
+      case 'hit_melee':
+        this.softTone(ctx, now, 138, 54, 0.11, 'triangle', 0.18);
+        this.softNoise(ctx, now, 1450, 0.055, 0.11);
+        this.softTone(ctx, now, 880, 420, 0.06, 'sine', 0.06);
+        break;
+      case 'hit_ranged':
+        this.softTone(ctx, now, 310, 175, 0.09, 'triangle', 0.14);
+        this.softNoise(ctx, now + 0.01, 2200, 0.045, 0.10);
+        break;
+      case 'hit_magic':
+        this.voice(ctx, now, 523.25, 0.10, 0.22, 'sine', 0.22, 2400, 1.5);
+        this.softTone(ctx, now + 0.02, 784, 587.33, 0.18, 'triangle', 0.07);
+        break;
+      case 'guard_clang':
+        this.voice(ctx, now, 622.25, 0.15, 0.34, 'triangle', 0.28, 2800, 2.38);
+        this.softTone(ctx, now, 180, 92, 0.12, 'sine', 0.16);
+        break;
+      case 'bloodlust_roar':
+        this.softTone(ctx, now, 98.0, 146.83, 0.48, 'triangle', 0.22);
+        this.voice(ctx, now + 0.04, 220.0, 0.13, 0.55, 'triangle', 0.22, 1650, 1.5);
+        this.softNoise(ctx, now, 720, 0.32, 0.11);
+        break;
+      case 'rare_drop':
+        this.softTone(ctx, now, 196.0, 196.0, 1.15, 'sine', 0.13);
+        [392.0, 493.88, 587.33, 783.99, 987.77].forEach((f, i) => {
+          this.playPackNote(ctx, now + i * 0.068, f, 0.14, 0.72);
+        });
         break;
       case 'crit':
         this.softTone(ctx, now, 146.83, 68, 0.16, 'sine', 0.18);

@@ -9,10 +9,12 @@ import { DEFAULT_PAINTED_HERO_CONFIG } from '../data/paintedHero';
 import { ALL_SKILL_IDS } from '../data/skills';
 import { getMaxActivePrayers } from '../data/supportSystems';
 import { APP_VERSION } from '../data/version';
-import { createDefaultCombatXpTargets, sanitizeCombatXpTargets } from './combatEngine';
+import { computeCombatLevel, levelForXp, MAX_SKILL_LEVEL, xpForLevel } from '../data/xp';
+import { SHOP_UPGRADES_BY_ID, upgradeCost } from '../data/realmSystems';
+import { createDefaultCombatXpTargets, getLoadoutCombatStyle, sanitizeCombatXpTargets } from './combatEngine';
 import { BONFIRE_MAX_DURATION_MS } from './modifiers';
 import { createDefaultAutoLootRules } from './salvageEngine';
-import type { CharacterAppearance, EquipmentLoadout, GameModeId, GameState, ModularPortraitConfig, PersonalRecords, WorldTier } from '../types/game';
+import type { CharacterAppearance, EquipmentLoadout, GameModeId, GameState, ModularPortraitConfig, PersonalRecords, ViewId, WorldTier } from '../types/game';
 
 export function createDefaultPersonalRecords(): PersonalRecords {
   return {
@@ -214,7 +216,6 @@ export function createInitialState(slot = 1, characterName = 'Wanderer', gameMod
       emptyLoadout(),
       emptyLoadout(),
       emptyLoadout(),
-      emptyLoadout(),
     ],
     activeEquipmentSet: 0,
     itemRefinement: {},
@@ -223,7 +224,6 @@ export function createInitialState(slot = 1, characterName = 'Wanderer', gameMod
     equippedFoodId: 'food_trout',
     autoEquipBestGearEnabled: false,
     autoEquipSkillingGearEnabled: false,
-    autoQuickDashEnabled: false,
     autoRestockPotionEnabled: false,
     emberforgedPityCounter: 0,
     phoenixWardCooldownMs: 0,
@@ -234,6 +234,7 @@ export function createInitialState(slot = 1, characterName = 'Wanderer', gameMod
     combatStyle: 'melee',
     meleeStance: 'attack',
     combatXpTargets: createDefaultCombatXpTargets(),
+    combatDefenceSplitByStyle: { melee: 25, ranged: 25, magic: 25 },
     autoEatEnabled: true,
     autoSpecialEnabled: true,
     autoSwitchLoadoutEnabled: true,
@@ -362,6 +363,10 @@ export function createInitialState(slot = 1, characterName = 'Wanderer', gameMod
       shopSortMode: 'default',
       shopHideMaxed: false,
       calmNotifications: true,
+      rareDropBanners: true,
+      calmVisuals: false,
+      winterSnowMode: 'auto',
+      dungeonBoonFocus: 'offense',
       showSkillStoppedPopup: true,
       showCombatStoppedPopup: true,
       skipEggHatchAnimation: false,
@@ -385,12 +390,14 @@ export function createInitialState(slot = 1, characterName = 'Wanderer', gameMod
       syncToolsAcrossLoadouts: true,
       compactMode: false,
       highReadability: true,
+      sidebarCollapsed: false,
       inventoryCollapsed: false,
       compactInventory: false,
       lastSeenChangelogVersion: APP_VERSION,
       pickerHideSupersededNormal: true,
       pickerHideSupersededShiny: false,
       pickerHideUnusable: false,
+      pickerUpgradesOnly: false,
       pickerSortMode: 'level',
       combatArenaMode: '3d',
       combatHeroDisplay: 'fighter',
@@ -409,7 +416,18 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
   const validSkills = { ...base.skills };
   if (parsed.skills) {
     for (const sid of ALL_SKILL_IDS) {
-      if (parsed.skills[sid]) validSkills[sid] = parsed.skills[sid];
+      if (parsed.skills[sid]) validSkills[sid] = { ...parsed.skills[sid] };
+    }
+    const legacyStrength = (parsed.skills as Record<string, { xp?: number; level?: number } | undefined>).strength;
+    if (legacyStrength && typeof legacyStrength === 'object') {
+      const atkRaw = validSkills.attack;
+      const atkXp = Math.max(0, Number(atkRaw?.xp) || 0, xpForLevel(Number(atkRaw?.level) || 1));
+      const strXp = Math.max(0, Number(legacyStrength.xp) || 0, xpForLevel(Number(legacyStrength.level) || 1));
+      const maxXp = Math.max(atkXp, strXp);
+      const minXp = Math.min(atkXp, strXp);
+      const lv100Xp = xpForLevel(MAX_SKILL_LEVEL);
+      const mergedXp = maxXp >= lv100Xp ? maxXp : Math.min(lv100Xp, maxXp + Math.floor(0.25 * minXp));
+      validSkills.attack = { xp: mergedXp, level: levelForXp(mergedXp) };
     }
   }
   const cleanLoadout = (raw?: Partial<EquipmentLoadout> & { tool?: string | null }): EquipmentLoadout => {
@@ -535,7 +553,11 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
     autoEquipBountyHelmEnabled: parsed.autoEquipBountyHelmEnabled ?? true,
     bountyHelmSavedBySet:
       parsed.bountyHelmSavedBySet && typeof parsed.bountyHelmSavedBySet === 'object'
-        ? { ...parsed.bountyHelmSavedBySet }
+        ? Object.fromEntries(
+            Object.entries(parsed.bountyHelmSavedBySet).filter(
+              ([k]) => k === '0' || k === '1' || k === '2',
+            ),
+          )
         : {},
     randomEventsClaimed: parsed.randomEventsClaimed ?? 0,
     loginStreak: parsed.loginStreak ?? 0,
@@ -546,7 +568,6 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
     slotEmpowerLevels: { ...(parsed.slotEmpowerLevels ?? {}) },
     autoEquipBestGearEnabled: parsed.autoEquipBestGearEnabled ?? ((parsed.qolUpgrades?.qol_auto_equip_best ?? 0) >= 1),
     autoEquipSkillingGearEnabled: parsed.autoEquipSkillingGearEnabled ?? ((parsed.qolUpgrades?.qol_auto_skilling_gear ?? 0) >= 1),
-    autoQuickDashEnabled: parsed.autoQuickDashEnabled ?? false,
     autoRestockPotionEnabled: parsed.autoRestockPotionEnabled ?? false,
     totalPlaytimeMs: Math.max(
       0,
@@ -603,6 +624,20 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
           : 'default',
       shopHideMaxed: Boolean(parsed.settings?.shopHideMaxed),
       calmNotifications: parsed.settings?.calmNotifications !== false,
+      rareDropBanners: parsed.settings?.rareDropBanners !== false,
+      calmVisuals: Boolean(parsed.settings?.calmVisuals),
+      winterSnowMode:
+        parsed.settings?.winterSnowMode === 'on' || parsed.settings?.winterSnowMode === 'off'
+          ? parsed.settings.winterSnowMode
+          : 'auto',
+      dungeonBoonFocus:
+        parsed.settings?.dungeonBoonFocus === 'defense' || parsed.settings?.dungeonBoonFocus === 'loot'
+          ? parsed.settings.dungeonBoonFocus
+          : 'offense',
+      lastView:
+        typeof parsed.settings?.lastView === 'string'
+          ? ((parsed.settings.lastView as string) === 'strength' ? 'attack' : (parsed.settings.lastView as ViewId))
+          : undefined,
       showSkillStoppedPopup: parsed.settings?.showSkillStoppedPopup !== false,
       showCombatStoppedPopup: parsed.settings?.showCombatStoppedPopup !== false,
       skipEggHatchAnimation: Boolean(parsed.settings?.skipEggHatchAnimation),
@@ -610,7 +645,13 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
       pickerHideSupersededNormal: parsed.settings?.pickerHideSupersededNormal ?? true,
       pickerHideSupersededShiny: parsed.settings?.pickerHideSupersededShiny ?? false,
       pickerHideUnusable: parsed.settings?.pickerHideUnusable ?? false,
-      pickerSortMode: parsed.settings?.pickerSortMode ?? 'level',
+      pickerUpgradesOnly: Boolean(parsed.settings?.pickerUpgradesOnly),
+      pickerSortMode:
+        parsed.settings?.pickerSortMode === 'power' ||
+        parsed.settings?.pickerSortMode === 'rarity' ||
+        parsed.settings?.pickerSortMode === 'upgrade'
+          ? parsed.settings.pickerSortMode
+          : 'level',
       syncToolsAcrossLoadouts: parsed.settings?.syncToolsAcrossLoadouts ?? true,
       oledBlack: parsed.settings?.oledBlack ?? false,
       feedHiddenCategories: Array.isArray(parsed.settings?.feedHiddenCategories) ? parsed.settings.feedHiddenCategories : [],
@@ -655,7 +696,22 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
         parsed.settings?.notificationSoundPack === 'arcane'
           ? parsed.settings.notificationSoundPack
           : 'kalimba',
-      loadoutPriorities: parsed.settings?.loadoutPriorities ? { ...parsed.settings.loadoutPriorities } : {},
+      loadoutPriorities: (() => {
+        const raw = parsed.settings?.loadoutPriorities;
+        if (!raw || typeof raw !== 'object') return {};
+        const isLegacyFive = Array.isArray(parsed.equipmentSets) && parsed.equipmentSets.length >= 5;
+        const out: NonNullable<GameState['settings']['loadoutPriorities']> = {};
+        if (raw[0]) out[0] = raw[0];
+        if (raw[1]) out[1] = raw[1];
+        if (raw[2]) out[2] = raw[2];
+        if (isLegacyFive) {
+          const oldSkilling = (raw as Record<string, typeof raw[0]>)[4];
+          if (oldSkilling) out[3] = oldSkilling;
+        } else if (raw[3]) {
+          out[3] = raw[3];
+        }
+        return out;
+      })(),
       autoEquipExcludedSlots: Array.isArray(parsed.settings?.autoEquipExcludedSlots) ? parsed.settings.autoEquipExcludedSlots : [],
       protectEternalPinnacle: parsed.settings?.protectEternalPinnacle ?? true,
       shopWishlist: Array.isArray(parsed.settings?.shopWishlist) ? parsed.settings.shopWishlist : [],
@@ -669,6 +725,7 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
           : undefined,
       eventChimeEnabled: parsed.settings?.eventChimeEnabled ?? true,
       farmPreferredSeeds: parsed.settings?.farmPreferredSeeds ? { ...parsed.settings.farmPreferredSeeds } : {},
+      sidebarCollapsed: Boolean(parsed.settings?.sidebarCollapsed),
       inventoryCollapsed: Boolean(parsed.settings?.inventoryCollapsed),
       compactInventory: Boolean(parsed.settings?.compactInventory),
       itemTooltipMode: parsed.settings?.itemTooltipMode === 'tile' ? 'tile' : 'icon',
@@ -745,21 +802,142 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
     lastMerchantCycleNotified: typeof parsed.lastMerchantCycleNotified === 'number' ? parsed.lastMerchantCycleNotified : undefined,
     lootCategoryRoutes: { ...base.lootCategoryRoutes, ...(parsed.lootCategoryRoutes ?? {}) },
     dungeonCheckpoints: { ...base.dungeonCheckpoints, ...(parsed.dungeonCheckpoints ?? {}) },
-    equipmentSets: [
-      cleanLoadout(parsed.equipmentSets?.[0] ?? base.equipmentSets[0]),
-      cleanLoadout(parsed.equipmentSets?.[1]),
-      cleanLoadout(parsed.equipmentSets?.[2]),
-      cleanLoadout(parsed.equipmentSets?.[3]),
-      cleanLoadout(parsed.equipmentSets?.[4]),
-    ],
+    equipmentSets: (() => {
+      const rawSets = Array.isArray(parsed.equipmentSets) ? parsed.equipmentSets : [];
+      const isLegacyFive = rawSets.length >= 5;
+      return [
+        cleanLoadout(rawSets[0] ?? base.equipmentSets[0]),
+        cleanLoadout(rawSets[1]),
+        cleanLoadout(rawSets[2]),
+        cleanLoadout(isLegacyFive ? rawSets[4] : rawSets[3]),
+      ];
+    })(),
   };
+
+  // Idempotent migration from legacy 5-set (Flex at #4, Skilling at #5) to 4-set (Skilling at #4)
+  const rawEquipSets = Array.isArray(parsed.equipmentSets) ? parsed.equipmentSets : [];
+  if (rawEquipSets.length >= 5) {
+    if ((parsed.activeEquipmentSet as number) === 4) {
+      merged.activeEquipmentSet = 3;
+    } else if ((parsed.activeEquipmentSet as number) === 3) {
+      merged.activeEquipmentSet = 0;
+      merged.combatStyle = getLoadoutCombatStyle(merged.equipmentSets[0], 0);
+    }
+  }
+  const equipSetsDef = SHOP_UPGRADES_BY_ID.qol_equip_sets;
+  const rawEquipSetsRank = Math.max(0, Math.floor(Number(merged.qolUpgrades?.qol_equip_sets) || 0));
+  if (rawEquipSetsRank > 3) {
+    let refund = 0;
+    if (equipSetsDef) {
+      for (let r = 3; r < rawEquipSetsRank; r++) {
+        refund += upgradeCost(equipSetsDef, r);
+      }
+    }
+    merged.qolUpgrades.qol_equip_sets = 3;
+    if (refund > 0) {
+      merged.gold = (merged.gold ?? 0) + refund;
+    }
+  }
 
   merged.contracts = [];
   merged.activeBlessing = null;
   merged.agilityCourse = [];
-  // Remove redundant legacy left-sidebar 'log' view from pinned views
+  if (merged.qolUpgrades && 'qol_auto_quick_dash' in merged.qolUpgrades) {
+    delete merged.qolUpgrades.qol_auto_quick_dash;
+  }
+  // Migrate retired Hunting Trophies -> Gold and preserved 4 relics -> Gold Shop (qolUpgrades)
+  if ((merged.huntingTrophies ?? 0) > 0) {
+    merged.gold = (merged.gold ?? 0) + Math.min(25_000_000, Math.floor(merged.huntingTrophies * 150));
+    merged.huntingTrophies = 0;
+  }
+  const PRESERVED_HUNTING_IDS = ['hunt_whistle', 'hunt_charm', 'hunt_snare', 'hunt_trophy'];
+  const RETIRED_HUNTING_IDS = new Set([
+    'hunt_frenzy',
+    'hunt_event',
+    'hunt_slayer_sigil',
+    'hunt_preservation',
+    'hunt_vitality',
+    'hunt_prayer_beads',
+    'hunt_crit_lens',
+    'hunt_overdrive',
+  ]);
+  if (merged.huntingUpgrades && typeof merged.huntingUpgrades === 'object') {
+    for (const hid of PRESERVED_HUNTING_IDS) {
+      const rank = merged.huntingUpgrades[hid] ?? 0;
+      if (rank > 0) {
+        merged.qolUpgrades[hid] = Math.max(merged.qolUpgrades[hid] ?? 0, rank);
+      }
+    }
+    merged.huntingUpgrades = {};
+  }
+  if (Array.isArray(merged.settings?.shopWishlist)) {
+    merged.settings.shopWishlist = merged.settings.shopWishlist.filter((id) => !RETIRED_HUNTING_IDS.has(id) && id !== 'qol_auto_quick_dash');
+  }
+  // Remove redundant legacy left-sidebar 'log' view and merged 'strength' view from pinned views
   if (Array.isArray(merged.pinnedViews)) {
-    merged.pinnedViews = merged.pinnedViews.filter((v) => v !== 'log');
+    merged.pinnedViews = Array.from(
+      new Set(
+        merged.pinnedViews
+          .filter((v) => v !== 'log')
+          .map((v) => ((v as string) === 'strength' ? ('attack' as ViewId) : v)),
+      ),
+    );
+  }
+  if (merged.skillActionCounts && 'strength' in (merged.skillActionCounts as Record<string, number>)) {
+    delete (merged.skillActionCounts as Record<string, number>).strength;
+  }
+
+  // Convert legacy Strength Master Mantles into Attack Master Mantles (idempotent)
+  const CAPE_STRENGTH_MIGRATIONS: Array<[string, string]> = [
+    ['cape_strength', 'cape_attack'],
+    ['shiny_cape_strength', 'shiny_cape_attack'],
+    ['eternal_cape_strength', 'eternal_cape_attack'],
+  ];
+  for (const [oldId, newId] of CAPE_STRENGTH_MIGRATIONS) {
+    for (const bag of [merged.bank, merged.inventory, merged.lootBox]) {
+      if (!bag) continue;
+      const q = bag[oldId] ?? 0;
+      if (q > 0) {
+        bag[newId] = (bag[newId] ?? 0) + Math.floor(q);
+      }
+      delete bag[oldId];
+    }
+    for (const eq of merged.equipmentSets) {
+      if (eq.cape === oldId) eq.cape = newId;
+    }
+    if ((merged.itemRefinement?.[oldId] ?? 0) > 0) {
+      merged.itemRefinement[newId] = Math.max(merged.itemRefinement[newId] ?? 0, merged.itemRefinement[oldId]);
+    }
+    if (merged.itemRefinement) delete merged.itemRefinement[oldId];
+    if (merged.lockedItems?.[oldId]) {
+      merged.lockedItems[newId] = true;
+    }
+    if (merged.lockedItems) delete merged.lockedItems[oldId];
+    if (Array.isArray(merged.discoveredItems) && merged.discoveredItems.includes(oldId)) {
+      merged.discoveredItems = Array.from(new Set(merged.discoveredItems.map((id) => (id === oldId ? newId : id))));
+    }
+    if (Array.isArray(merged.bankPlaceholders) && merged.bankPlaceholders.includes(oldId)) {
+      merged.bankPlaceholders = Array.from(new Set(merged.bankPlaceholders.map((id) => (id === oldId ? newId : id))));
+    }
+    if (Array.isArray(merged.bankTabs)) {
+      for (const tab of merged.bankTabs) {
+        if (Array.isArray(tab.itemIds) && tab.itemIds.includes(oldId)) {
+          tab.itemIds = Array.from(new Set(tab.itemIds.map((id) => (id === oldId ? newId : id))));
+        }
+        if (Array.isArray(tab.itemOrder) && tab.itemOrder.includes(oldId)) {
+          tab.itemOrder = Array.from(new Set(tab.itemOrder.map((id) => (id === oldId ? newId : id))));
+        }
+        if (Array.isArray(tab.excludedItemIds) && tab.excludedItemIds.includes(oldId)) {
+          tab.excludedItemIds = Array.from(new Set(tab.excludedItemIds.map((id) => (id === oldId ? newId : id))));
+        }
+      }
+    }
+    if (merged.autoLootRules?.itemOverrides && oldId in merged.autoLootRules.itemOverrides) {
+      if (!(newId in merged.autoLootRules.itemOverrides)) {
+        merged.autoLootRules.itemOverrides[newId] = merged.autoLootRules.itemOverrides[oldId];
+      }
+      delete merged.autoLootRules.itemOverrides[oldId];
+    }
   }
 
   // Seed notifiedTitleIds for legacy saves so existing unlocked titles don't spam toasts on load
@@ -838,10 +1016,23 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
 
   merged.combatXpTargets = sanitizeCombatXpTargets(parsed.combatXpTargets, parsed.meleeStance);
   merged.meleeStance = merged.combatXpTargets.melee[0] ?? 'attack';
+  merged.combatDefenceSplitByStyle = {
+    melee: parsed.combatDefenceSplitByStyle?.melee === 50 ? 50 : 25,
+    ranged: parsed.combatDefenceSplitByStyle?.ranged === 50 ? 50 : 25,
+    magic: parsed.combatDefenceSplitByStyle?.magic === 50 ? 50 : 25,
+  };
 
   const bankRanks = merged.qolUpgrades?.qol_bank_slots ?? 0;
   merged.maxBankSlots = Math.max(merged.maxBankSlots ?? 160, 160 + bankRanks * 40);
   merged.metaTotalLevel = ALL_SKILL_IDS.reduce((sum, id) => sum + (merged.skills[id]?.level ?? 1), 0);
+  merged.metaCombatLevel = computeCombatLevel({
+    attack: merged.skills.attack.level,
+    defence: merged.skills.defence.level,
+    ranged: merged.skills.ranged.level,
+    magic: merged.skills.magic.level,
+    hitpoints: merged.skills.hitpoints.level,
+    prayer: merged.skills.prayer.level,
+  });
 
   // Seamlessly migrate legacy 4-tier Salvage Essences into universal Ember Dust
   const LEGACY_ESSENCE_RATES: Record<string, number> = {
@@ -901,7 +1092,7 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
   merged.currentHp = safeNum(merged.currentHp, 100, 1);
   merged.prayerPoints = safeNum(merged.prayerPoints, 150, 0);
   merged.lastSavedAt = safeNum(merged.lastSavedAt, Date.now(), 0);
-  merged.activeEquipmentSet = safeInt(merged.activeEquipmentSet, 0, 0, 4) as GameState['activeEquipmentSet'];
+  merged.activeEquipmentSet = safeInt(merged.activeEquipmentSet, 0, 0, 3) as GameState['activeEquipmentSet'];
   merged.treasuryTithesThisRebirth = safeInt(merged.treasuryTithesThisRebirth, 0, 0);
   merged.treasuryFrenzyBuysThisRebirth = safeInt(merged.treasuryFrenzyBuysThisRebirth, 0, 0);
   for (const sid of ALL_SKILL_IDS) {

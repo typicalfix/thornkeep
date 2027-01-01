@@ -41,7 +41,6 @@ export function skillProgressPct(xp: number, level: number): number {
 
 export function computeCombatLevel(levels: {
   attack: number;
-  strength: number;
   defence: number;
   ranged: number;
   magic: number;
@@ -49,7 +48,7 @@ export function computeCombatLevel(levels: {
   prayer: number;
 }): number {
   const base = 0.25 * (levels.defence + levels.hitpoints + Math.floor(levels.prayer / 2));
-  const melee = 0.325 * (levels.attack + levels.strength);
+  const melee = 0.325 * (levels.attack * 2);
   const ranged = 0.325 * Math.floor(levels.ranged * 1.5);
   const magic = 0.325 * Math.floor(levels.magic * 1.5);
   return Math.max(3, Math.floor(base + Math.max(melee, ranged, magic)));

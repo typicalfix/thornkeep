@@ -16,13 +16,15 @@ import {
   Trophy,
 } from 'lucide-react';
 import { EARLY_GAME_STEPS, isGuideStepDone } from '../data/guideSteps';
+import { isFeatureUnlocked } from '../data/progressionUnlocks';
+import { getRoadmapProgress, ROADMAP_ERAS } from '../data/roadmapMilestones';
 import { ITEMS } from '../data/items';
 import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../engine/gameStore';
 import { formatFrenzySummary } from '../engine/modifiers';
 import { Sprite } from './Sprite';
 
-type GuideTab = 'checklist' | 'loop' | 'combat' | 'loot' | 'endgame';
+type GuideTab = 'checklist' | 'roadmap' | 'loop' | 'combat' | 'loot' | 'endgame';
 
 export const GuideView: React.FC = () => {
   const { state, setView } = useGameStore(
@@ -42,6 +44,7 @@ export const GuideView: React.FC = () => {
 
   const completedCount = phase1Done + phase2Done;
   const pct = Math.round((completedCount / EARLY_GAME_STEPS.length) * 100);
+  const roadmap = getRoadmapProgress(state);
   const ownedChestCount =
     Object.entries(state.bank).reduce((sum, [id, q]) => (q > 0 && ITEMS[id]?.kind === 'chest' ? sum + q : sum), 0) +
     Object.entries(state.inventory ?? {}).reduce((sum, [id, q]) => (q > 0 && ITEMS[id]?.kind === 'chest' ? sum + q : sum), 0);
@@ -81,6 +84,25 @@ export const GuideView: React.FC = () => {
                 {completedCount}/{EARLY_GAME_STEPS.length} Steps
               </span>
             </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, flexWrap: 'wrap', fontSize: 12.5 }}>
+              {roadmap.nextMilestone ? (
+                <>
+                  <span style={{ color: 'var(--text-dim)' }}>
+                    Next Milestone: <strong style={{ color: 'var(--gold-bright)' }}>{roadmap.nextMilestone.title}</strong> ({roadmap.nextMilestone.requirementLabel})
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    style={{ padding: '2px 8px', fontSize: 11.5 }}
+                    onClick={() => setTab('roadmap')}
+                  >
+                    Roadmap <ArrowRight size={11} />
+                  </button>
+                </>
+              ) : (
+                <span className="badge badge-safe">★ All {roadmap.totalCount} Realm Milestones Reached!</span>
+              )}
+            </div>
           </div>
         </div>
         {ownedChestCount > 0 && (
@@ -93,6 +115,7 @@ export const GuideView: React.FC = () => {
       <div className="tabs-row">
         {([
           ['checklist', `Starter Roadmap (${completedCount}/${EARLY_GAME_STEPS.length})`],
+          ['roadmap', `Roadmap (${roadmap.completedCount}/${roadmap.totalCount})`],
           ['loop', '1. Skilling & Core Loop'],
           ['combat', '2. Combat & Loadouts'],
           ['loot', '3. Bank, Forge & Eternal Gear'],
@@ -193,6 +216,103 @@ export const GuideView: React.FC = () => {
         </div>
       )}
 
+      {tab === 'roadmap' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-dim)', padding: '0 2px' }}>
+            Your long-term progression timeline from first Forge unlock through Rebirth 10 and Pinnacle Sovereigns.
+          </div>
+          {ROADMAP_ERAS.map((era) => {
+            const eraItems = roadmap.items.filter((it) => it.era === era.id);
+            const eraDone = eraItems.filter((it) => it.done).length;
+            return (
+              <div key={era.id} className="panel" style={{ padding: '14px 16px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
+                  <div>
+                    <strong style={{ fontSize: 14.5, color: era.accent }}>{era.title}</strong>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{era.subtitle}</div>
+                  </div>
+                  <span className={`badge tabular ${eraDone === eraItems.length ? 'badge-safe' : 'badge-gold'}`}>
+                    {eraDone}/{eraItems.length}
+                  </span>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, borderLeft: `2px solid ${era.accent}44`, paddingLeft: 14, marginLeft: 7 }}>
+                  {eraItems.map((item) => {
+                    const canGo = isFeatureUnlocked(state, item.targetView);
+                    return (
+                      <div
+                        key={item.id}
+                        className="card"
+                        style={{
+                          position: 'relative',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 12,
+                          padding: '10px 12px',
+                          borderColor: item.done
+                            ? 'rgba(52,194,125,0.52)'
+                            : item.isNext
+                              ? 'rgba(242,204,118,0.85)'
+                              : undefined,
+                          background: item.done
+                            ? 'rgba(52,194,125,0.06)'
+                            : item.isNext
+                              ? 'rgba(242,204,118,0.08)'
+                              : undefined,
+                        }}
+                      >
+                        <span
+                          aria-hidden="true"
+                          style={{
+                            position: 'absolute',
+                            left: -21,
+                            top: '50%',
+                            transform: 'translateY(-50%)',
+                            width: 12,
+                            height: 12,
+                            borderRadius: '50%',
+                            background: item.done ? '#5ce09d' : item.isNext ? '#f2cc76' : '#3b4252',
+                            border: item.isNext ? '2px solid #fff3c4' : '2px solid var(--bg-panel)',
+                          }}
+                        />
+                        {item.done ? (
+                          <CheckCircle2 size={19} color="#5ce09d" style={{ flexShrink: 0 }} />
+                        ) : (
+                          <Circle size={19} color={item.isNext ? '#f2cc76' : 'var(--text-muted)'} style={{ flexShrink: 0 }} />
+                        )}
+                        <Sprite spriteKey={item.spriteKey} size={32} />
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                            <span style={{ fontWeight: 700, fontSize: 13.5, color: item.done ? '#8cf0be' : item.isNext ? 'var(--gold-bright)' : 'var(--text-main)' }}>
+                              {item.title}
+                            </span>
+                            {item.isNext && <span className="badge badge-gold" style={{ fontSize: 10 }}>NEXT UP</span>}
+                            <span className="badge" style={{ fontSize: 10.5, color: 'var(--text-dim)' }}>{item.requirementLabel}</span>
+                            <span className={`tabular ${item.done ? 'badge badge-safe' : ''}`} style={{ fontSize: 11, color: item.done ? undefined : 'var(--text-muted)' }}>
+                              {item.currentLabel}
+                            </span>
+                          </div>
+                          <div style={{ fontSize: 12.5, color: 'var(--text-dim)', marginTop: 2 }}>{item.unlockSummary}</div>
+                        </div>
+                        <button
+                          type="button"
+                          className={`btn btn-sm ${item.isNext ? 'btn-gold' : ''}`}
+                          style={{ flexShrink: 0 }}
+                          disabled={!canGo}
+                          title={canGo ? `Go to ${item.title}` : `Locked (${item.requirementLabel})`}
+                          onClick={() => setView(item.targetView)}
+                        >
+                          Go <ArrowRight size={12} />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       {tab === 'loop' && (
         <div className="grid-2">
           <div className="panel">
@@ -211,11 +331,11 @@ export const GuideView: React.FC = () => {
 
           <div className="panel">
             <h3 style={{ margin: '0 0 8px', color: '#5ce09d', display: 'flex', alignItems: 'center', gap: 7 }}>
-              <Flame size={16} /> Parallel Systems &amp; Golden Frenzy
+              <Flame size={16} /> Parallel Systems &amp; Ember Surge
             </h3>
             <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.65 }}>
               <li><strong>Parallel Farming:</strong> Plant allotment, herb, and spirit seeds — they grow in the background while you do ANY other activity!</li>
-              <li><strong>Golden Frenzy Surge:</strong> Every skilling action charges the gold Surge meter at the top of the screen. At 100%, <strong>Golden Frenzy</strong> erupts ({formatFrenzySummary()}, capped at 60s).</li>
+              <li><strong>Ember Surge:</strong> Every skilling action charges the Ember Surge meter. At 100%, <strong>Ember Surge</strong> erupts ({formatFrenzySummary()}, capped at 60s).</li>
               <li><strong>Skill Level Passives:</strong> Every skill shows its live passive bonuses and Lv 100 Master Perk + Master Mantle right at the top of its page!</li>
               <li><strong>Offline Progress:</strong> Closing the app safely simulates up to 24h (expandable in the Shop) of skilling, cultivating, and combat when you return.</li>
             </ul>
@@ -240,11 +360,11 @@ export const GuideView: React.FC = () => {
 
           <div className="panel">
             <h3 style={{ margin: '0 0 8px', color: 'var(--gold-bright)', display: 'flex', alignItems: 'center', gap: 7 }}>
-              <Shield size={16} /> Safety Calculator, Overdrive &amp; Blessings
+              <Shield size={16} /> Safety Calculator, Bloodlust &amp; Blessings
             </h3>
             <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.65 }}>
               <li><strong>SAFE / RISKY / LETHAL Badge:</strong> Compares the monster&apos;s worst-case hit (including zone hazards &amp; boss specials) against your <strong>Auto-Heal</strong> threshold. Always aim for <span style={{ color: '#5ce09d' }}>SAFE</span> before leaving combat idle!</li>
-              <li><strong>Battle Overdrive &amp; Specials:</strong> Fighting charges <strong>Battle Surge</strong>; at 100% you trigger <strong>Battle Overdrive</strong> (+ASPD, +DMG, +Crit, +Lifesteal). Your style Special Attack fires automatically when Auto-Special is ON.</li>
+              <li><strong>Bloodlust &amp; Specials:</strong> Fighting charges <strong>Bloodlust</strong>; at 100% you enter <strong>Bloodlust</strong> (+ASPD, +DMG, +Crit, +Lifesteal). Your style Special Attack fires automatically when Auto-Special is ON.</li>
               <li><strong>Blessings &amp; Auto-Bury:</strong> Bury bones (or buy <em>Bonekeeper&apos;s Urn</em> in the Shop to auto-bury bones in combat!) to sustain vows like Ward of Steel, Ward of Gales, and Ward of Null.</li>
               <li><strong>Zone Hazards:</strong> Crypts, Citadel, Dreadspire, Void, Sanctum, Sundered Throne, and Abyssal Crucible deal hazard damage unless countered with Warden&apos;s Ward Shield, Purifier Pendant, high-tier armor, or Aegis Sigils.</li>
             </ul>
@@ -305,7 +425,7 @@ export const GuideView: React.FC = () => {
               <li><strong>Collection Log Milestones:</strong> Discovering items, monsters, bosses, and pets unlocks <strong>10 permanent stacking buffs</strong> (XP, Gold, Drop Rate, Damage, Speed, Crit &amp; Double Loot).</li>
               <li><strong>Great Houses &amp; Pets:</strong> Swear an oath to a Great House for active buffs and earn permanent Rank passives. Pets grant passive bonuses just by owning them — and fight beside you!</li>
               <li><strong>Endless Dungeons &amp; World Bosses:</strong> Push repeatable zone gauntlets for milestones &amp; checkpoints, and defeat 2-phase World Bosses for mythic sets.</li>
-              <li><strong>Altar of Rebirth (Top Bar):</strong> Once all 23 skills hit Lv 100 and all quests are claimed, ascend for permanent multipliers &amp; a 16-node Talent Tree — keeping <strong>Core Auto-QoL, Bank Slots, Loadouts, Slot Empowering, Sovereign Vault, Pets, Houses, Achievements, Bank Tabs &amp; ∞ Eternal / ❖ Pinnacle Gear!</strong> (Gold Shop power/economy upgrades, Hunting Store &amp; Trophies, and Bounty Marks &amp; Bounty Shop reset each run.)</li>
+              <li><strong>Altar of Rebirth (Top Bar):</strong> Once all 22 skills hit Lv 100 and all quests are claimed, ascend for permanent multipliers &amp; a 16-node Talent Tree — keeping <strong>Core Auto-QoL, Bank Slots, Loadouts, Slot Empowering, Sovereign Vault, Pets, Houses, Achievements, Bank Tabs &amp; ∞ Eternal / ❖ Pinnacle Gear!</strong> (Gold Shop power/economy upgrades and Bounty Marks &amp; Bounty Shop reset each run.)</li>
             </ul>
           </div>
         </div>

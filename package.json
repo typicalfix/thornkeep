@@ -1,7 +1,7 @@
 {
   "name": "thornkeep-age-of-embers",
   "productName": "Thornkeep - Age of Embers",
-  "version": "2.14.0-beta",
+  "version": "2.15.0-beta",
   "description": "100% offline dark-fantasy native Windows & Linux idle RPG inspired by RuneScape featuring an HD-2.5D Three.js animated combat arena, Hero Portrait & Fighter Studio, 23 skills, 102 monsters, 12 World Bosses, Boss Rush, Tavern & Caravan, Endless Dungeons, and R1–R20 Rebirth.",
   "author": "Thornkeep Studio",
   "main": "dist-electron/main.js",

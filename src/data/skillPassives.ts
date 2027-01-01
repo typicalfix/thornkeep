@@ -23,12 +23,8 @@ export function getSkillPassiveSummary(state: GameState, skillId: SkillId): Skil
 
   switch (skillId) {
     case 'attack':
-      liveBadges.push(`+${Math.floor(lv * 2.4)} Base Melee Acc`);
-      scalingNote = 'Each level grants +2.4 Melee Accuracy & unlocks higher-tier melee weapons.';
-      break;
-    case 'strength':
-      liveBadges.push(`+${Math.floor(lv * 1.35)} Base Melee Max Hit`);
-      scalingNote = 'Each level grants +1.35 Melee Max Hit scaling before gear & crit multipliers.';
+      liveBadges.push(`+${Math.floor(lv * 3.15)} Base Melee Acc`, `+${Math.floor(lv * 0.9)} Base Melee Max Hit`);
+      scalingNote = 'Each level grants +3.15 Melee Accuracy, +0.9 Melee Max Hit & unlocks higher-tier melee weapons.';
       break;
     case 'defence':
       liveBadges.push(`+${Math.floor(lv * 2.3)} Base Evasion`);
@@ -63,10 +59,10 @@ export function getSkillPassiveSummary(state: GameState, skillId: SkillId): Skil
       break;
     case 'agility': {
       liveBadges.push(
-        `+${(lv * 0.25).toFixed(1)}% Evasion`,
-        `-${(lv * 0.1).toFixed(1)}% Global Interval`,
-        `+${(lv * 0.12).toFixed(1)}% Attack Speed`,
-        `+${(lv * 0.2).toFixed(1)}% Gold`,
+        `+${(lv * 0.35).toFixed(1)}% Evasion`,
+        `-${(lv * 0.15).toFixed(1)}% Global Interval`,
+        `+${(lv * 0.15).toFixed(1)}% Attack Speed`,
+        `+${(lv * 0.25).toFixed(1)}% Gold`,
         `+${(lv * 0.15).toFixed(1)}% Heisting Stealth`,
       );
       scalingNote = 'Every Acrobatics level permanently boosts all 5 realm-wide stats above!';
@@ -79,8 +75,8 @@ export function getSkillPassiveSummary(state: GameState, skillId: SkillId): Skil
       scalingNote = 'Higher Heisting & Acrobatics levels boost heist success rate up to 98%.';
       break;
     case 'hunting':
-      liveBadges.push(`+${(lv * 0.4).toFixed(1)}% Trophy Drop Scaling`);
-      scalingNote = 'Higher-tier hunts yield more Hunting Trophies to spend on Hunting Store relics (reset on Rebirth).';
+      liveBadges.push(`+${(lv * 0.4).toFixed(1)}% Bonus Gold Yield`);
+      scalingNote = 'Higher-tier hunts yield richer hides, bones, seeds, and bonus Gold.';
       break;
     case 'cultivating':
       liveBadges.push('Real-time parallel plots', lv >= 100 ? '+25% Yield & +20% Speed Active' : 'Lv 100: +25% Yield & +20% Growth');

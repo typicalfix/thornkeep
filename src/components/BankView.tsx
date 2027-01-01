@@ -43,7 +43,7 @@ import { formatNumber } from '../data/xp';
 import { EQUIPMENT_SET_META, isItemAllowedInSet } from '../engine/combatEngine';
 import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../engine/gameStore';
-import { buildChestPreviewLines, buildItemComparisonLines, getLoadoutUpgrades } from '../engine/itemHelpers';
+import { buildChestPreviewLines, buildItemComparisonLines, evaluateSlotPickerCandidate, getLoadoutUpgrades, type SlotPickerCandidateEval } from '../engine/itemHelpers';
 import { computeModifiers, getCachedUiModifiers } from '../engine/modifiers';
 import { formatSalvagePreviewLines, isSalvageableItem, ownsEternalVariant, ownsShinyOrEternalVariant } from '../engine/salvageEngine';
 import { getAvailableBankMap, getUniqueWornItemIds } from '../engine/wornStorage';
@@ -224,7 +224,6 @@ export const BankView: React.FC = () => {
   const [sortMode, setSortMode] = useState<SortMode>('rarity');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [pickerSlot, setPickerSlot] = useState<EquipmentSlot | null>(null);
-  const [pickerStyleFilter, setPickerStyleFilter] = useState<'all' | EquipmentTag>('all');
   const [ctxMenu, setCtxMenu] = useState<ItemContextMenuState | null>(null);
 
   // Drag-and-drop state (items onto tabs, items onto items, tabs onto tabs)
@@ -260,14 +259,18 @@ export const BankView: React.FC = () => {
   // Local Bank loadout editor index — changing gear or browsing sets in Bank NEVER changes the active combat loadout!
   const [editingSetIdx, setEditingSetIdx] = useState<EquipmentSetIndex>(state.activeEquipmentSet);
 
-  const maxSets = 1 + (state.qolUpgrades.qol_equip_sets ?? 0);
+  const maxSets = Math.min(EQUIPMENT_SET_META.length, 1 + (state.qolUpgrades.qol_equip_sets ?? 0));
   const safeEditingIdx = (editingSetIdx < maxSets ? editingSetIdx : state.activeEquipmentSet) as EquipmentSetIndex;
   const editingMeta = EQUIPMENT_SET_META[safeEditingIdx];
   const isEditingActiveSet = safeEditingIdx === state.activeEquipmentSet;
   const setUpgradesByIdx = useMemo(() => {
     const out: Record<number, { count: number; bySlot: Partial<Record<EquipmentSlot, string>> }> = {};
     for (let i = 0; i < maxSets; i++) {
-      out[i] = getLoadoutUpgrades(state, i as EquipmentSetIndex);
+      out[i] = getLoadoutUpgrades(state, i as EquipmentSetIndex, {
+        includeTools: true,
+        respectExcludedSlots: false,
+        forAutoEquip: false,
+      });
     }
     return out;
   }, [state, maxSets]);
@@ -292,7 +295,7 @@ export const BankView: React.FC = () => {
     (autoSellOwned && state.autoLootRules.autoSellEnabled) ||
     (autoSalvageOwned && state.autoLootRules.autoSalvageEnabled);
 
-  // Reserve items currently worn in any Loadout Set (#1-#5) so only spare copies appear in Bank
+  // Reserve items currently worn in any Loadout Set (#1-#4) so only spare copies appear in Bank
   const availableBank = useMemo(() => getAvailableBankMap(state), [state.bank, state.inventory, state.equipmentSets]);
   const wornIds = useMemo(() => getUniqueWornItemIds(state), [state.equipmentSets]);
   const wornSet = useMemo(() => new Set(wornIds), [wornIds]);
@@ -373,10 +376,23 @@ export const BankView: React.FC = () => {
   const pickerHideSupersededNormal = state.settings.pickerHideSupersededNormal !== false;
   const pickerHideSupersededShiny = Boolean(state.settings.pickerHideSupersededShiny);
   const pickerHideUnusable = Boolean(state.settings.pickerHideUnusable);
+  const pickerUpgradesOnly = Boolean(state.settings.pickerUpgradesOnly);
   const pickerSortMode = state.settings.pickerSortMode ?? 'level';
 
   const RARITY_ORDER: Record<string, number> = { mythic: 6, legendary: 5, epic: 4, rare: 3, uncommon: 2, common: 1 };
   const getVariantRank = (it?: ItemDef | null) => (!it ? 0 : it.isEternal ? 2 : it.isShiny ? 1 : 0);
+
+  const pickerEvalMap = useMemo(() => {
+    const map = new Map<string, SlotPickerCandidateEval>();
+    if (!pickerSlot) return map;
+    const targetItemSlot: EquipmentSlot = pickerSlot === 'ring2' ? 'ring' : pickerSlot;
+    for (const id of Object.keys({ ...state.bank, ...(state.inventory ?? {}) })) {
+      const it = ITEMS[id];
+      if (!it || it.slot !== targetItemSlot) continue;
+      map.set(id, evaluateSlotPickerCandidate(state, safeEditingIdx, pickerSlot, id));
+    }
+    return map;
+  }, [pickerSlot, state, safeEditingIdx]);
 
   const pickerCandidates = useMemo(() => {
     if (!pickerSlot) return [];
@@ -412,32 +428,25 @@ export const BankView: React.FC = () => {
         if (pickerHideSupersededShiny && it.isShiny && ownsEternalVariant(state, id.replace(/^shiny_/, ''))) {
           return false;
         }
+        if (pickerUpgradesOnly && !pickerEvalMap.get(id)?.isUpgrade) {
+          return false;
+        }
         return true;
       })
       .sort((a, b) => {
         const ia = ITEMS[a[0]];
         const ib = ITEMS[b[0]];
         if (!ia || !ib) return 0;
+        const evalA = pickerEvalMap.get(a[0]);
+        const evalB = pickerEvalMap.get(b[0]);
         if (pickerSortMode === 'rarity') {
           return (RARITY_ORDER[ib.rarity] ?? 0) - (RARITY_ORDER[ia.rarity] ?? 0) || (ib.levelReq ?? 0) - (ia.levelReq ?? 0);
         }
         if (pickerSortMode === 'power') {
-          const pwr = (it: ItemDef, id: string) => {
-            const ref = 1 + (state.itemRefinement[id] ?? 0) * 0.05;
-            const s = it.stats;
-            return (
-              ((s?.attackBonus ?? 0) +
-                (s?.strengthBonus ?? 0) +
-                (s?.rangedAttack ?? 0) +
-                (s?.rangedStrength ?? 0) +
-                (s?.magicAttack ?? 0) +
-                (s?.defenceBonus ?? 0) +
-                (s?.damageReduction ?? 0) * 4 +
-                (s?.toolSpeedPct ?? 0) * 3) *
-              ref
-            );
-          };
-          return pwr(ib, b[0]) - pwr(ia, a[0]);
+          return (evalB?.itemPower ?? 0) - (evalA?.itemPower ?? 0);
+        }
+        if (pickerSortMode === 'upgrade') {
+          return (evalB?.powerDelta ?? 0) - (evalA?.powerDelta ?? 0) || (evalB?.itemPower ?? 0) - (evalA?.itemPower ?? 0);
         }
         return (ib.levelReq ?? 0) - (ia.levelReq ?? 0) || Number(Boolean(ib.isEternal)) - Number(Boolean(ia.isEternal)) || Number(Boolean(ib.isShiny)) - Number(Boolean(ia.isShiny));
       });
@@ -448,22 +457,10 @@ export const BankView: React.FC = () => {
     pickerHideSupersededNormal,
     pickerHideSupersededShiny,
     pickerHideUnusable,
+    pickerUpgradesOnly,
     pickerSortMode,
+    pickerEvalMap,
   ]);
-
-  const pickerStyleCounts = useMemo(() => {
-    const counts: Record<EquipmentTag, number> = { melee: 0, ranged: 0, magic: 0, hybrid: 0 };
-    for (const [cid] of pickerCandidates) {
-      const tag = getEquipmentStyleTag(ITEMS[cid]);
-      if (tag) counts[tag] += 1;
-    }
-    return counts;
-  }, [pickerCandidates]);
-
-  const filteredPickerCandidates = useMemo(() => {
-    if (editingMeta.fixedStyle !== null || pickerStyleFilter === 'all') return pickerCandidates;
-    return pickerCandidates.filter(([cid]) => getEquipmentStyleTag(ITEMS[cid]) === pickerStyleFilter);
-  }, [pickerCandidates, pickerStyleFilter, editingMeta.fixedStyle]);
 
   const totalItems = Object.keys(availableBank).length;
   const selectedItem = selectedId ? ITEMS[selectedId] : null;
@@ -504,7 +501,6 @@ export const BankView: React.FC = () => {
                   disabled={meta.idx >= maxSets}
                   onClick={() => {
                     setEditingSetIdx(meta.idx);
-                    setPickerStyleFilter('all');
                   }}
                   title={
                     meta.idx >= maxSets
@@ -544,7 +540,7 @@ export const BankView: React.FC = () => {
           </div>
           <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', alignItems: 'center' }}>
             <select
-              value={state.settings.loadoutPriorities?.[safeEditingIdx] ?? (safeEditingIdx === 4 ? 'active_skill' : 'balanced')}
+              value={state.settings.loadoutPriorities?.[safeEditingIdx] ?? (safeEditingIdx === 3 ? 'active_skill' : 'balanced')}
               onChange={(e) => {
                 const nextPriority = e.target.value as LoadoutStatPriority;
                 updateSettings({
@@ -565,7 +561,7 @@ export const BankView: React.FC = () => {
                 border: '1px solid var(--border-gold)',
               }}
             >
-              {safeEditingIdx === 4 ? (
+              {safeEditingIdx === 3 ? (
                 <>
                   <option value="balanced">Priority: Balanced</option>
                   <option value="active_skill">Priority: Active Skill Match</option>
@@ -588,29 +584,20 @@ export const BankView: React.FC = () => {
               style={{ padding: '2px 8px', fontSize: 11.5 }}
               disabled={editingUpgrades.count === 0}
               onClick={() => equipBestForLoadout(safeEditingIdx)}
-              title="Equip every stronger wearable style-matched item currently owned into this loadout"
+              title="Equips best wearable gear for this loadout (overrides Auto-Equip slot locks; respects ∞ Protection toggle)."
             >
               ▲ Equip Best{editingUpgrades.count > 0 ? ` (${editingUpgrades.count})` : ''}
             </button>
-            {safeEditingIdx === 4 && (state.qolUpgrades.qol_auto_skilling_gear ?? 0) >= 1 && (
+            {safeEditingIdx === 3 && (state.qolUpgrades.qol_auto_skilling_gear ?? 0) >= 1 && (
               <button
                 type="button"
                 className={`btn btn-sm ${state.autoEquipSkillingGearEnabled !== false ? 'btn-emerald' : ''}`}
                 style={{ padding: '2px 8px', fontSize: 11.5 }}
                 onClick={toggleAutoEquipSkillingGear}
-                title="Automatically equip matching Skilling Outfit & utility gear into Loadout #5 whenever you start training a skill"
+                title="Automatically equip matching Skilling Outfit & utility gear into Loadout #4 whenever you start training a skill"
               >
                 Auto-Outfit: {state.autoEquipSkillingGearEnabled !== false ? 'ON' : 'OFF'}
               </button>
-            )}
-            {safeEditingIdx === 3 && (state.qolUpgrades.qol_auto_equip_best ?? 0) >= 1 && (
-              <span
-                className="badge"
-                style={{ fontSize: 10.5, padding: '2px 7px', color: '#f0b86c', borderColor: 'rgba(240,184,108,0.45)', background: 'rgba(240,184,108,0.1)' }}
-                title="Loadout #4 (Flex) is always manual — Auto-Equip only updates Sets #1–#3 (and Set #5 when Wardrobe is off)."
-              >
-                Manual Only (Flex)
-              </span>
             )}
             {(state.qolUpgrades.qol_auto_equip_best ?? 0) >= 1 && (
               <button
@@ -627,8 +614,8 @@ export const BankView: React.FC = () => {
                   const hasWardrobe =
                     (state.qolUpgrades.qol_auto_skilling_gear ?? 0) >= 1 &&
                     state.autoEquipSkillingGearEnabled !== false &&
-                    unlockedSets >= 5;
-                  return `Auto-Equip Best (${state.autoEquipBestGearEnabled !== false ? 'ON' : 'OFF'}): Updates Sets #1–#3${!hasWardrobe && unlockedSets >= 5 ? ' + Set #5' : ''}. Set #4 (Flex) is always manual. Locked slots: ${locked} · Eternal/Pinnacle protection: ${prot}. Triggers on drops, Loot Box claims, Chest opens, Shop/Bounty/Caravan buys, Quests & offline returns.`;
+                    unlockedSets >= 4;
+                  return `Auto-Equip Best (${state.autoEquipBestGearEnabled !== false ? 'ON' : 'OFF'}): Updates Sets #1–#3${!hasWardrobe && unlockedSets >= 4 ? ' + Set #4 (Skilling)' : ''}. Locked slots: ${locked} · Eternal/Pinnacle protection: ${prot}. Triggers on drops, Loot Box claims, Chest opens, Shop/Bounty/Caravan buys, Quests & offline returns.`;
                 })()}
               >
                 Auto-Equip: {state.autoEquipBestGearEnabled !== false ? 'ON' : 'OFF'}
@@ -791,9 +778,8 @@ export const BankView: React.FC = () => {
                 lines={[
                   ...(item ? buildItemTooltipLines(item, 1, ref, loadout) : ['Click to browse available gear for this slot.']),
                   ...(upgradeItem ? [{ text: `▲ Upgrade owned: ${upgradeItem.name}`, color: '#6ef0b4' }] : []),
-                  ...(isSlotExcluded ? [{ text: '🔒 Slot locked in Auto-Slots (skipped by Equip Best & Auto-Equip)', color: '#f0b86c' }] : []),
+                  ...(isSlotExcluded ? [{ text: '🔒 Slot locked in Auto-Slots (skipped by Auto-Equip)', color: '#f0b86c' }] : []),
                   ...(isEternalProtected ? [{ text: '🛡 Protected Eternal/Pinnacle (skipped unless replaced by Eternal/Pinnacle)', color: '#ffe484' }] : []),
-                  ...(safeEditingIdx === 3 && (state.qolUpgrades.qol_auto_equip_best ?? 0) >= 1 ? [{ text: 'ℹ Set #4 (Flex) is manual-only (skipped by Auto-Equip)', color: '#9aa7bd' }] : []),
                 ]}
                 footer="Click to choose equipment · Right-click to unequip."
               >
@@ -812,7 +798,6 @@ export const BankView: React.FC = () => {
                   }}
                   onClick={() => {
                     setPickerSlot(isPicking ? null : key);
-                    setPickerStyleFilter('all');
                   }}
                   onContextMenu={(e) => {
                     if (id) {
@@ -905,7 +890,6 @@ export const BankView: React.FC = () => {
                     }}
                     onClick={() => {
                       setPickerSlot(isPicking ? null : key);
-                      setPickerStyleFilter('all');
                     }}
                     onContextMenu={(e) => {
                       if (id) {
@@ -943,7 +927,7 @@ export const BankView: React.FC = () => {
           <div className="card" style={{ marginTop: 12, borderColor: 'var(--gold-bright)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
               <strong style={{ color: 'var(--gold-bright)', fontSize: 12.5 }}>
-                Equip {SLOT_LABELS[pickerSlot]} ({filteredPickerCandidates.length}{pickerStyleFilter !== 'all' ? `/${pickerCandidates.length}` : ''})
+                Equip {SLOT_LABELS[pickerSlot]} ({pickerCandidates.length})
               </strong>
               <div style={{ display: 'flex', gap: 4 }}>
                 {loadout[pickerSlot] && (
@@ -962,29 +946,15 @@ export const BankView: React.FC = () => {
                   Showing {editingMeta.label} + Hybrid Only
                 </span>
                 <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                  (Use Set #4 Flex for mixed styles, Set #5 Skilling for skilling outfits)
+                  (Use Set #4 Skilling for skilling outfits &amp; utility gear)
                 </span>
               </div>
             )}
-            {!isToolSlot(pickerSlot) && pickerSlot !== 'potion' && editingMeta.fixedStyle === null && pickerCandidates.length > 0 && (
-              <div className="style-filter-bar">
-                <button
-                  type="button"
-                  className={`style-filter-pill ${pickerStyleFilter === 'all' ? 'active' : ''}`}
-                  onClick={() => setPickerStyleFilter('all')}
-                >
-                  All ({pickerCandidates.length})
-                </button>
-                {(['melee', 'ranged', 'magic', 'hybrid'] as EquipmentTag[]).map((tag) => (
-                  <button
-                    key={tag}
-                    type="button"
-                    className={`style-filter-pill tag-${tag} ${pickerStyleFilter === tag ? 'active' : ''}`}
-                    onClick={() => setPickerStyleFilter(tag)}
-                  >
-                    {EQUIPMENT_TAG_META[tag].label} ({pickerStyleCounts[tag]})
-                  </button>
-                ))}
+            {!isToolSlot(pickerSlot) && pickerSlot !== 'potion' && editingMeta.isSkillingSet && (
+              <div style={{ marginTop: 6, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <span className="equip-tag-badge tag-hybrid" style={{ fontSize: 11 }}>
+                  Showing Skilling &amp; Utility Gear Only
+                </span>
               </div>
             )}
             {/* Persistent Slot Picker Filters (remembered in Settings!) */}
@@ -1013,27 +983,36 @@ export const BankView: React.FC = () => {
                 />
                 Usable Only
               </label>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, cursor: 'pointer' }} title="Show only wearable items that increase this loadout's power">
+                <input
+                  type="checkbox"
+                  checked={pickerUpgradesOnly}
+                  onChange={(e) => updateSettings({ pickerUpgradesOnly: e.target.checked })}
+                />
+                Upgrades Only
+              </label>
               <select
                 className="sort-select"
                 style={{ width: 'auto', minWidth: 82, fontSize: 12, padding: '2px 6px', marginLeft: 'auto' }}
                 value={pickerSortMode}
                 aria-label="Slot picker sort"
-                onChange={(e) => updateSettings({ pickerSortMode: e.target.value as 'level' | 'power' | 'rarity' })}
+                onChange={(e) => updateSettings({ pickerSortMode: e.target.value as 'level' | 'power' | 'rarity' | 'upgrade' })}
               >
                 <option value="level">Sort: Level</option>
                 <option value="power">Sort: Power</option>
+                <option value="upgrade">Sort: Upgrade Gain</option>
                 <option value="rarity">Sort: Rarity</option>
               </select>
             </div>
-            {filteredPickerCandidates.length === 0 ? (
+            {pickerCandidates.length === 0 ? (
               <div style={{ fontSize: 13, color: 'var(--text-muted)', padding: '12px 4px', textAlign: 'center' }}>
-                {pickerCandidates.length === 0
-                  ? `No available ${pickerSlot} items in Vault or Inventory.`
-                  : `No ${pickerStyleFilter} ${pickerSlot} items found.`}
+                {pickerUpgradesOnly
+                  ? 'No stronger wearable upgrades for this slot (uncheck Upgrades Only to view all items).'
+                  : `No available ${pickerSlot} items in Vault or Inventory.`}
               </div>
             ) : (
               <div className="slot-picker-list">
-                {filteredPickerCandidates.map(([cid, qty]) => {
+                {pickerCandidates.map(([cid, qty]) => {
                   const it = ITEMS[cid];
                   if (!it) return null;
                   const ref = state.itemRefinement[cid] ?? 0;
@@ -1048,6 +1027,7 @@ export const BankView: React.FC = () => {
                   const isVariantUpgrade = Boolean(
                     curEq && getBaseItemId(cid) === getBaseItemId(curEq.id) && getVariantRank(it) > getVariantRank(curEq),
                   );
+                  const evalRes = pickerEvalMap.get(cid);
                   return (
                     <ItemTooltipAnchor
                       key={`pick-${cid}`}
@@ -1086,9 +1066,13 @@ export const BankView: React.FC = () => {
                           {it.isPinnacle && (
                             <span className="badge-pinnacle" style={{ fontSize: 10 }}>❖ PINNACLE</span>
                           )}
-                          {isVariantUpgrade && (
+                          {isVariantUpgrade ? (
                             <span className="badge badge-safe" style={{ fontSize: 10.5, padding: '1px 5px' }}>▲ Upgrade Variant</span>
-                          )}
+                          ) : evalRes?.isUpgrade ? (
+                            <span className="badge badge-safe" style={{ fontSize: 10.5, padding: '1px 5px' }}>
+                              ▲ Upgrade{evalRes.pctGain !== null && evalRes.pctGain > 0 ? ` +${evalRes.pctGain}%` : ''}
+                            </span>
+                          ) : null}
                           {styleTag && (
                             <span className={`equip-tag-badge tag-${styleTag}`}>
                               {EQUIPMENT_TAG_META[styleTag].label}

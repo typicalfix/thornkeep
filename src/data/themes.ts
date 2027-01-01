@@ -1,4 +1,4 @@
-import type { ThemeId } from '../types/game';
+import type { ThemeId, WinterSnowMode } from '../types/game';
 
 export interface ThemeDef {
   id: ThemeId;
@@ -6,6 +6,17 @@ export interface ThemeDef {
   description: string;
   swatches: [string, string, string];
   isLight?: boolean;
+}
+
+export function shouldRenderSnowfall(
+  theme: ThemeId | undefined,
+  snowMode: WinterSnowMode | undefined,
+  calmVisuals: boolean | undefined,
+): boolean {
+  if (calmVisuals) return false;
+  if (snowMode === 'off') return false;
+  if (snowMode === 'on') return true;
+  return theme === 'winterkeep';
 }
 
 export const THEMES: ThemeDef[] = [
@@ -26,6 +37,12 @@ export const THEMES: ThemeDef[] = [
     name: 'Frostveil',
     description: 'Crisp glacial navy illuminated by pale ice-blue frost.',
     swatches: ['#080f18', '#132234', '#69c2f2'],
+  },
+  {
+    id: 'winterkeep',
+    name: 'Winterkeep ❄',
+    description: 'Snowy pine-midnight frosted in glacial ice-blue, warm hearth-gold, and drifting snowfall.',
+    swatches: ['#09131e', '#1a3047', '#cfefff'],
   },
   {
     id: 'verdant',

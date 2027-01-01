@@ -120,14 +120,15 @@ export const ShopView: React.FC = () => {
   };
 
   const qol = SHOP_UPGRADES.filter((u) => u.store === 'qol');
-  const hunting = SHOP_UPGRADES.filter((u) => u.store === 'hunting');
+  const hunting: typeof SHOP_UPGRADES = [];
   const [qolCat, setQolCat] = useState<'all' | 'automation' | 'crafting' | 'combat' | 'luck' | 'capacity'>('all');
   const [showLockedUpgrades, setShowLockedUpgrades] = useState(false);
   const getQolCategory = (id: string): 'automation' | 'crafting' | 'combat' | 'luck' | 'capacity' => {
     if (id.includes('auto') || id.includes('replant') || id.includes('open_chest') || id.includes('bury')) return 'automation';
     if (id.includes('craft') || id.includes('verdant') || id.includes('preserve') || id.includes('dual_wc') || id.includes('salvage')) return 'crafting';
     if (id.includes('phoenix') || id.includes('blessing') || id.includes('eat') || id.includes('frenzy')) return 'combat';
-    if (id.includes('ember') || id.includes('chest') || id.includes('unique') || id.includes('lucky')) return 'luck';
+    if (id.includes('ember') || id.includes('chest') || id.includes('unique') || id.includes('lucky') || id === 'hunt_whistle' || id === 'hunt_charm' || id === 'hunt_trophy') return 'luck';
+    if (id === 'hunt_snare') return 'crafting';
     return 'capacity';
   };
   const filteredQolRaw = qolCat === 'all' ? qol : qol.filter((u) => getQolCategory(u.id) === qolCat);
@@ -140,12 +141,7 @@ export const ShopView: React.FC = () => {
   const totalHiddenMaxed = qolProcessed.hiddenMaxedCount + huntingProcessed.hiddenMaxedCount;
 
   const threads = state.artisanThreads ?? 0;
-  const showTrophies =
-    state.huntingTrophies > 0 ||
-    Object.keys(state.huntingUpgrades ?? {}).length > 0 ||
-    (state.skills.hunting?.level ?? 1) >= 5 ||
-    state.rebirthCount > 0 ||
-    Boolean(state.settings?.showAllLockedContent);
+  const showTrophies = false;
   const showThreads =
     threads > 0 ||
     (state.skills.salvaging?.level ?? 1) >= 5 ||
@@ -169,7 +165,7 @@ export const ShopView: React.FC = () => {
           <div>
             <h1 className="page-title">Shop</h1>
             <p className="page-subtitle">
-              Permanent Auto-QoL & Capacity upgrades survive Rebirth; Gold power/economy upgrades and Hunting Trophy relics reset on Rebirth, alongside the Caravan, Treasury, and Thread Exchange.
+              Permanent Auto-QoL & Capacity upgrades survive Rebirth; Gold power/economy relics reset on Rebirth, alongside the Caravan, Treasury, and Thread Exchange.
             </p>
             <div style={{ display: 'flex', gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
               <span className="badge badge-gold tabular">Gold: {formatNumber(state.gold)}</span>
@@ -353,12 +349,12 @@ export const ShopView: React.FC = () => {
                 </span>
                 <span style={{ color: 'var(--text-muted)' }}>·</span>
                 <span style={{ color: '#f6d37f' }}>
-                  <strong>↺ Resets on Rebirth:</strong> Gold Power/Economy ({resetQolOwned} owned) &amp; Hunting Store ({huntingOwned} owned)
+                  <strong>↺ Resets on Rebirth:</strong> Gold Power/Economy &amp; Relics ({resetQolOwned + huntingOwned} owned)
                 </span>
               </div>
             );
           })()}
-          <div className="grid-2">
+          <div>
             <div className="panel">
               <h3 style={{ margin: '0 0 8px', color: 'var(--gold-bright)' }}>Gold Shop Upgrades</h3>
               <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginBottom: 10 }}>
@@ -381,7 +377,7 @@ export const ShopView: React.FC = () => {
                   </button>
                 ))}
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div className="grid-2" style={{ gap: 10 }}>
                 {qolProcessed.items.length === 0 ? (
                   <div className="card" style={{ textAlign: 'center', color: 'var(--text-muted)', fontSize: 13 }}>
                     No upgrades match the current filter.
@@ -403,7 +399,6 @@ export const ShopView: React.FC = () => {
                       if (u.id === 'qol_auto_faction' && cur > 0) return { label: state.autoFactionEnabled ? 'ACTIVE: ON' : 'PAUSED: OFF', on: state.autoFactionEnabled };
                       if (u.id === 'qol_auto_equip_best' && cur > 0) return { label: state.autoEquipBestGearEnabled !== false ? 'ACTIVE: ON' : 'PAUSED: OFF', on: state.autoEquipBestGearEnabled !== false };
                       if (u.id === 'qol_auto_skilling_gear' && cur > 0) return { label: state.autoEquipSkillingGearEnabled !== false ? 'ACTIVE: ON' : 'PAUSED: OFF', on: state.autoEquipSkillingGearEnabled !== false };
-                      if (u.id === 'qol_auto_quick_dash' && cur > 0) return { label: state.autoQuickDashEnabled !== false ? 'ACTIVE: ON' : 'PAUSED: OFF', on: state.autoQuickDashEnabled !== false };
                       if (u.id === 'qol_auto_potion' && cur > 0) return { label: state.autoRestockPotionEnabled !== false ? 'ACTIVE: ON' : 'PAUSED: OFF', on: state.autoRestockPotionEnabled !== false };
                       if (u.id === 'qol_auto_sell' && cur > 0) return { label: state.autoLootRules.autoSellEnabled ? 'ACTIVE: ON' : 'PAUSED: OFF', on: state.autoLootRules.autoSellEnabled };
                       if (u.id === 'qol_auto_salvage' && cur > 0) return { label: state.autoLootRules.autoSalvageEnabled ? 'ACTIVE: ON' : 'PAUSED: OFF', on: state.autoLootRules.autoSalvageEnabled };
@@ -488,57 +483,7 @@ export const ShopView: React.FC = () => {
               </div>
             </div>
 
-            <div className="panel">
-              <h3 style={{ margin: '0 0 12px', color: '#c4a4fa' }}>Hunting Store (Trophies — Resets on Rebirth)</h3>
-              <p style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 0 }}>
-                Train <strong>Hunting</strong> &amp; run Beast Expeditions to earn Trophies for powerful run-wide relics. All ranks are unlocked immediately and reset on Rebirth.
-              </p>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {huntingProcessed.items.length === 0 ? (
-                  <div className="card" style={{ textAlign: 'center', color: 'var(--text-muted)', fontSize: 13 }}>
-                    All Hunting Store relics are maxed!
-                  </div>
-                ) : (
-                  huntingProcessed.items.map((u) => {
-                    const cur = state.huntingUpgrades[u.id] ?? 0;
-                    const maxed = cur >= u.maxLevel;
-                    const cost = upgradeCost(u, cur);
-                    return (
-                      <div key={u.id} className="card rarity-epic" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-                        <div>
-                          <div style={{ fontWeight: 700, fontSize: 14.5 }}>
-                            {u.name} <span className="tabular" style={{ color: '#c4a4fa', fontSize: 13 }}>({cur}/{u.maxLevel})</span>
-                            {maxed && <span className="badge badge-safe" style={{ fontSize: 10, marginLeft: 6 }}>✓ MAXED</span>}
-                          </div>
-                          <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>{u.description}</div>
-                          <div style={{ fontSize: 13, color: 'var(--gold-bright)', marginTop: 2 }}>{u.effectLabel}</div>
-                        </div>
-                        <div style={{ display: 'flex', gap: 6, flexShrink: 0, alignItems: 'center' }}>
-                          <button
-                            type="button"
-                            className="btn btn-sm"
-                            style={{ padding: '4px 6px' }}
-                            onClick={() => toggleWishlist(u.id)}
-                            title={wishlist.includes(u.id) ? 'Remove from Wishlist' : 'Pin to Wishlist to track saving progress'}
-                            aria-label={`Wishlist ${u.name}`}
-                          >
-                            <Star size={12} fill={wishlist.includes(u.id) ? '#f2cc76' : 'none'} color={wishlist.includes(u.id) ? '#f2cc76' : 'var(--text-muted)'} />
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-violet"
-                            disabled={maxed || state.huntingTrophies < cost}
-                            onClick={() => buyShopUpgrade(u.id)}
-                          >
-                            {maxed ? 'MAXED' : `${cost} Trophies`}
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-            </div>
+
           </div>
         </>
       )}

@@ -160,12 +160,12 @@ export interface PetAwakeningCost {
 
 export function getPetAwakeningCost(pet: PetDef): PetAwakeningCost {
   if (pet.sourceType === 'boss' || pet.sourceLabel.includes('Astral')) {
-    return { gold: 300_000, dust: 800, trophies: 90, crystals: 10 };
+    return { gold: 300_000, dust: 800, trophies: 0, crystals: 10 };
   }
   if (pet.sourceType === 'combat' || pet.sourceLabel.includes('Ember')) {
-    return { gold: 150_000, dust: 450, trophies: 60, crystals: 4 };
+    return { gold: 150_000, dust: 450, trophies: 0, crystals: 4 };
   }
-  return { gold: 75_000, dust: 250, trophies: 35, crystals: 0 };
+  return { gold: 75_000, dust: 250, trophies: 0, crystals: 0 };
 }
 
 export function getItemTotalOwned(state: GameState, itemId: string): number {
@@ -188,7 +188,7 @@ export function canAwakenPet(
   if (state.gold < cost.gold) missing.push(`${cost.gold.toLocaleString()} Gold`);
   const dust = getItemTotalOwned(state, 'ess_ember_dust');
   if (dust < cost.dust) missing.push(`${cost.dust.toLocaleString()} Ember Dust`);
-  if ((state.huntingTrophies ?? 0) < cost.trophies) missing.push(`${cost.trophies} Hunting Trophies`);
+  if (cost.trophies > 0 && (state.huntingTrophies ?? 0) < cost.trophies) missing.push(`${cost.trophies} Hunting Trophies`);
   if (cost.crystals > 0) {
     const crys = getItemTotalOwned(state, 'mat_void_crystal');
     if (crys < cost.crystals) missing.push(`${cost.crystals} Void Crystals`);

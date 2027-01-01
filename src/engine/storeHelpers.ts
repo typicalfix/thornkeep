@@ -74,7 +74,6 @@ export function cloneTickState(s: GameState): GameState {
       { ...s.equipmentSets[1] },
       { ...s.equipmentSets[2] },
       { ...s.equipmentSets[3] },
-      { ...s.equipmentSets[4] },
     ],
     activeBlessing: null,
     itemRefinement: { ...(s.itemRefinement ?? {}) },
@@ -86,6 +85,7 @@ export function cloneTickState(s: GameState): GameState {
     bank: { ...s.bank },
     activePotionCharges: { ...s.activePotionCharges },
     activeTask: s.activeTask ? { ...s.activeTask } : null,
+    combatDefenceSplitByStyle: s.combatDefenceSplitByStyle ? { ...s.combatDefenceSplitByStyle } : undefined,
     activeCombat: s.activeCombat ? { ...s.activeCombat, recentLogs: [...s.activeCombat.recentLogs] } : null,
     slayerTask: s.slayerTask ? { ...s.slayerTask } : null,
     slayerTasksByTier: s.slayerTasksByTier

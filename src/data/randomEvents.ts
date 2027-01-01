@@ -54,10 +54,10 @@ export function rollRandomEvent(state: GameState, nowMs = Date.now(), rng = Math
       return {
         id: uid,
         title: 'Mysterious Shrine',
-        description: 'Ancient embers pulse inside a mossy shrine — supercharge Golden Frenzy!',
+        description: 'Ancient embers pulse inside a mossy shrine — supercharge Ember Surge!',
         spriteKey: 'skill_firemaking',
         tone: 'gold',
-        rewardLabel: '+60% Frenzy Surge Charge',
+        rewardLabel: '+60% Ember Surge Charge',
         frenzyCharge: 60,
         expiresAtMs,
       };
@@ -75,15 +75,18 @@ export function rollRandomEvent(state: GameState, nowMs = Date.now(), rng = Math
       };
     }
     case 5: {
-      const trophies = Math.max(3, Math.floor((4 + rng() * 5) * (1 + state.rebirthCount * 0.4)));
+      const gold = Math.floor((600 + rng() * 500) * scale);
+      const dust = Math.max(8, Math.floor(10 * (1 + state.rebirthCount * 0.4)));
       return {
         id: uid,
-        title: 'Rare Trophy Stag',
-        description: 'A shimmering stag darts past, shedding pristine Hunting Trophies!',
+        title: 'Gilded Stag',
+        description: 'A shimmering stag darts past, shedding Ember Dust & gold!',
         spriteKey: 'pet_moss_stag',
         tone: 'emerald',
-        rewardLabel: `+${trophies} Hunting Trophies`,
-        trophies,
+        rewardLabel: `+${dust} Ember Dust & +${gold.toLocaleString()}g`,
+        gold,
+        itemId: 'ess_ember_dust',
+        itemQty: dust,
         expiresAtMs,
       };
     }
@@ -110,7 +113,7 @@ export function rollRandomEvent(state: GameState, nowMs = Date.now(), rng = Math
         description: 'Catch the giggling sprite before it vanishes into the veil!',
         spriteKey: 'pet_golden_scarab',
         tone: 'emerald',
-        rewardLabel: `+${gold.toLocaleString()}g & +35% Frenzy Charge`,
+        rewardLabel: `+${gold.toLocaleString()}g & +35% Ember Surge Charge`,
         gold,
         frenzyCharge: 35,
         expiresAtMs,

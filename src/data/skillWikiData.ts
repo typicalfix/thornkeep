@@ -14,31 +14,16 @@ export const SKILL_WIKI_GUIDES: Record<SkillId, SkillWikiGuide> = {
     howToTrain: [
       'Equip a melee weapon in Loadout #1 (Melee) and pick Attack in the shared Combat XP selector.',
       'Enter a Combat Zone where your Auto-Heal badge reads SAFE or RISKY.',
-      'Upgrade blades/axes as Attack unlocks higher material tiers for faster accuracy & hits.',
+      'Upgrade blades/axes as Attack unlocks higher material tiers for faster accuracy & max hits.',
     ],
-    synergies: 'Pairs directly with Strength (max hit) and Defense (evasion/armor). Beats Ranged in the combat triangle.',
+    synergies: 'Drives both Melee Accuracy and Base Melee Max Hit, and pairs directly with Defense (evasion/armor). Beats Ranged in the combat triangle.',
     tips: [
-      'You can split combat XP across Attack, Strength, and Defense simultaneously.',
-      'Melee sets grant progressive Melee DMG bonuses on top of Armor Set 2/3/4-pc bonuses.',
+      'You can split combat XP between Attack and Defense simultaneously.',
+      'Lv 100 unlocks +8% Accuracy, +8% Melee Damage & +5% Crit Damage permanently.',
     ],
     recommendedShopIds: ['qol_autoeat', 'qol_auto_potion', 'qol_phoenix_ward'],
     recommendedHouseId: 'ignis',
     recommendedPotionIds: ['pot_combat_1', 'pot_void_1'],
-  },
-  strength: {
-    howToTrain: [
-      'Equip a melee weapon in Loadout #1 and highlight Strength in Combat XP targets.',
-      'Target monsters weak to Melee (Ranged foes) for faster kills and higher XP/hr.',
-      'Keep Food equipped and toggle Auto-Heal ON for safe AFK streaks.',
-    ],
-    synergies: 'Every Strength level raises Base Melee Max Hit before crit, prayer, and gear multipliers.',
-    tips: [
-      'Combine with Combat Blessings (Blessings tab) when pushing Endless Dungeons or World Bosses.',
-      'Lv 100 unlocks +8% Melee Damage & +5% Crit Damage permanently.',
-    ],
-    recommendedShopIds: ['qol_autoeat', 'qol_slot_empower', 'qol_phoenix_ward'],
-    recommendedHouseId: 'ignis',
-    recommendedPotionIds: ['pot_combat_1', 'pot_dr_1'],
   },
   defence: {
     howToTrain: [
@@ -226,7 +211,7 @@ export const SKILL_WIKI_GUIDES: Record<SkillId, SkillWikiGuide> = {
       'Always keep a Bonfire running before long Combat or Skilling sessions for free +XP%.',
       'Higher-tier logs give stronger Global XP bonuses (up to +20% XP, +25% at Lv 100).',
     ],
-    synergies: 'Directly boosts XP across all 23 skills and combat while the Bonfire burns.',
+    synergies: 'Directly boosts XP across all 22 skills and combat while the Bonfire burns.',
     tips: [
       'Masterwork procs on Bonfires add +35% extra duration (still capped at 4h).',
       'Lv 100 adds +5% permanent Global XP even with no Bonfire lit.',
@@ -239,7 +224,7 @@ export const SKILL_WIKI_GUIDES: Record<SkillId, SkillWikiGuide> = {
     howToTrain: [
       'Smelt mined ores 1-for-1 into bars (uses 100% real ore; up to 35% Artisan Doubling!).',
       'Forge melee armor, blades, and upgradable tools across per-tier tabs.',
-      'Stack Masterwork (cap 60%) for pre-refined +1–+3 gear, +50% XP & 2.5× Golden Frenzy charge.',
+      'Stack Masterwork (cap 60%) for pre-refined +1–+3 gear, +50% XP & 2.5× Ember Surge charge.',
     ],
     synergies: 'Core supplier of Melee armor/weapons, Pickaxes, Hatchets, and Jewelry bars.',
     tips: [
@@ -253,7 +238,7 @@ export const SKILL_WIKI_GUIDES: Record<SkillId, SkillWikiGuide> = {
   cooking: {
     howToTrain: [
       'Cook raw catches from Fishing (100% real fish; up to 35% Double Meals).',
-      'Masterwork procs give +50% Cooking XP and 2.5× Golden Frenzy charge.',
+      'Masterwork procs give +50% Cooking XP and 2.5× Ember Surge charge.',
       'Equip your cooked stacks in the Food slot for Combat, Heisting, and Acrobatics.',
     ],
     synergies: 'Directly powers Auto-Heal survival across every dangerous activity.',
@@ -299,7 +284,7 @@ export const SKILL_WIKI_GUIDES: Record<SkillId, SkillWikiGuide> = {
     howToTrain: [
       'Grow Moonleaf, Bloodroot, Frostbloom, and Voidshade herbs in parallel Farming plots.',
       'Brew charged XP, Gathering, Masterwork, Combat, and Sovereign Ambition potions.',
-      'Masterwork brews award +1 bonus potion bottle, +50% XP & 2.5× Frenzy charge!',
+      'Masterwork brews award +1 bonus potion bottle, +50% XP & 2.5× Ember Surge charge!',
     ],
     synergies: 'Multiplies efficiency across every skill and combat zone in Thornkeep.',
     tips: [
@@ -329,14 +314,14 @@ export const SKILL_WIKI_GUIDES: Record<SkillId, SkillWikiGuide> = {
     howToTrain: [
       'Run Shadow Trials at the highest unlocked tier and pick a Stance (Safe / Balanced / Reckless).',
       'Every Acrobatics level permanently boosts 5 stats: Evasion, Global Speed, Attack Speed, Gold & Heisting Stealth!',
-      'Use Quick Dash (or Auto-Dash Reflex) to dodge traps, build combo streaks, and boost XP/Gold.',
+      'Reaching Combo 5 and Combo 10 — and every 5th lap at 10/10 — triggers a free trap-safe Shadowstep bonus lap!',
     ],
     synergies: 'Passively accelerates EVERY other skill, Combat Attack Speed, Gold income, and Heisting success.',
     tips: [
-      'Unlock Auto-Dash Reflex in the Shop to trigger bonus Shadow Trial runs on cooldown.',
+      'Stay in Safe or Balanced stance until your dodge bonuses climb so you keep your Combo 10/10 Shadowstep streak alive.',
       'Lv 100 grants -5% Global Interval & +15% Gold.',
     ],
-    recommendedShopIds: ['qol_auto_quick_dash', 'qol_autoeat', 'qol_auto_skilling_gear'],
+    recommendedShopIds: ['qol_autoeat', 'qol_auto_skilling_gear'],
     recommendedHouseId: 'nyx',
     recommendedPotionIds: ['pot_swift_1', 'pot_xp_1'],
   },

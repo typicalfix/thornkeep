@@ -1,4 +1,5 @@
 import { getUnlockedCollectionMilestones } from '../data/collectionMilestones';
+import { DUNGEON_BOONS_BY_ID } from '../data/dungeonBoons';
 import { ARMOR_SETS, getBaseItemId, getEquippedSetCounts, ITEMS } from '../data/items';
 import { getUnlockedBadges } from '../data/badges';
 import { getEquippedTitle, getUnlockedTitleMilestones } from '../data/titles';
@@ -121,6 +122,7 @@ import { getMaxActivePrayers, PRAYERS_BY_ID } from '../data/supportSystems';
 import { SKILLS } from '../data/skills';
 import type {
   ArmorSetId,
+  ArmorSetProcId,
   CombatStyle,
   ComputedModifiers,
   EmberEchoId,
@@ -365,6 +367,7 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
   // 2. Armor Set Bonuses (2-pc / 3-pc / 4-pc — strictly from set pieces; Emberforged & Eternal share their set's setId!)
   const setCounts = getEquippedSetCounts(eq);
   const activeSetBonuses: ComputedModifiers['activeSetBonuses'] = [];
+  const activeSetProcs = new Set<ArmorSetProcId>();
   for (const [setId, count] of Object.entries(setCounts) as Array<[ArmorSetId, number]>) {
     const def = ARMOR_SETS[setId];
     if (!def) continue;
@@ -379,6 +382,7 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     if (count >= 4) {
       merge(acc, def.fourPieceMods, 1);
       activeSetBonuses.push({ setId, name: def.name, count, label: `4-pc: ${def.fourPieceLabel}` });
+      if (def.fourPieceProcId) activeSetProcs.add(def.fourPieceProcId);
     }
   }
 
@@ -473,31 +477,30 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     }
   }
 
-  // Agility Level Passive Bonuses (scales every single level!)
-  const agilLv = Math.max(0, state.skills.agility.level);
-  if (agilLv > 0) {
-    acc.evasionPct += agilLv * 0.25;          // up to +25% Evasion at Lv 100
-    acc.intervalReductionPct += agilLv * 0.1; // up to +10% Global Action Speed
-    acc.attackSpeedPct += agilLv * 0.12;      // up to +12% Combat Attack Speed
-    acc.goldPct += agilLv * 0.2;              // up to +20% Gold Gain
+  // Endless Dungeon Run Boons (run-only, strictly scoped to active dungeon mode)
+  if (state.activeCombat?.mode === 'dungeon' && state.activeCombat.dungeonRunBoons) {
+    for (const [boonId, rawStacks] of Object.entries(state.activeCombat.dungeonRunBoons)) {
+      const bDef = DUNGEON_BOONS_BY_ID[boonId];
+      const stacks = Math.max(0, Math.min(bDef?.maxStacks ?? 0, Math.floor(rawStacks ?? 0)));
+      if (bDef && stacks > 0) merge(acc, bDef.modifiers, stacks);
+    }
   }
 
-  // Shadow Trials Agility passive progression (combo & lifetime rank)
-  const trialRank = Math.floor((state.agilityTrialsCompleted ?? 0) / 5);
-  if (trialRank > 0) {
-    acc.evasionPct += Math.min(15, trialRank * 0.5);
-    acc.intervalReductionPct += Math.min(5, trialRank * 0.15);
-    acc.damagePct += Math.min(6, Math.round(trialRank * 0.3 * 10) / 10);
-    acc.damageReductionPct += Math.min(4, Math.round(trialRank * 0.2 * 10) / 10);
-    acc.doublingPct += Math.min(6, Math.round(trialRank * 0.3 * 10) / 10);
+  // Agility Level Passive Bonuses (scales every single level; folded legacy Trial Rank stats cleanly here!)
+  const agilLv = Math.max(0, state.skills.agility.level);
+  if (agilLv > 0) {
+    acc.evasionPct += agilLv * 0.35;           // up to +35% Evasion at Lv 100
+    acc.intervalReductionPct += agilLv * 0.15; // up to +15% Global Action Speed
+    acc.attackSpeedPct += agilLv * 0.15;       // up to +15% Combat Attack Speed
+    acc.goldPct += agilLv * 0.25;              // up to +25% Gold Gain
   }
   if ((state.agilityCombo ?? 0) > 0) {
     acc.evasionPct += Math.min(10, state.agilityCombo);
   }
 
   // 3. Level 100 Master Perks
-  if (state.skills.attack.level >= 100) acc.accuracyPct += 8;
-  if (state.skills.strength.level >= 100) {
+  if (state.skills.attack.level >= 100) {
+    acc.accuracyPct += 8;
     acc.meleeDamagePct += 8;
     acc.critDamagePct += 5;
   }
@@ -927,6 +930,7 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     collectionMilestoneCount: unlockedColMilestones.length,
     uniqueEffects,
     activeSetBonuses,
+    activeSetProcs,
     protectStyles,
     toolSpeedPct: (s) => toolSpeed[s] ?? 0,
     toolYieldPct: (s) => toolYield[s] ?? 0,
@@ -1165,16 +1169,9 @@ export function computeStatBreakdown(state: GameState, nowMs = Date.now()): Stat
   const { event: worldEvent } = getActiveWorldEvent(nowMs, state.worldEventSeedOffset, state.attunedWorldEventId, state.rebirthCount);
   addBundleToRow(rTemp, worldEvent.modifiers, 1);
   const agilLv = Math.max(0, state.skills.agility.level);
-  rTemp.intervalReductionPct += agilLv * 0.1;
-  rTemp.attackSpeedPct += agilLv * 0.12;
-  rTemp.goldPct += agilLv * 0.2;
-  const trialRankBd = Math.floor((state.agilityTrialsCompleted ?? 0) / 5);
-  if (trialRankBd > 0) {
-    rTemp.intervalReductionPct += Math.min(5, trialRankBd * 0.15);
-    rTemp.damagePct += Math.min(6, Math.round(trialRankBd * 0.3 * 10) / 10);
-    rTemp.damageReductionPct += Math.min(4, Math.round(trialRankBd * 0.2 * 10) / 10);
-    rTemp.doublingPct += Math.min(6, Math.round(trialRankBd * 0.3 * 10) / 10);
-  }
+  rTemp.intervalReductionPct += agilLv * 0.15;
+  rTemp.attackSpeedPct += agilLv * 0.15;
+  rTemp.goldPct += agilLv * 0.25;
   if (state.prayerPoints > 0) {
     const maxPrayers = getMaxActivePrayers(state);
     for (const pid of state.activePrayers.slice(0, maxPrayers)) {
@@ -1186,6 +1183,19 @@ export function computeStatBreakdown(state: GameState, nowMs = Date.now()): Stat
   }
 
   const rows = [rEquip, rSets, rPets, rHouses, rRebirth, rEchoes, rShop, rTemp];
+  if (state.activeCombat?.mode === 'dungeon' && state.activeCombat.dungeonRunBoons) {
+    const rBoons = emptySourceRow('✦ Dungeon Run Boons');
+    let hasAnyBoon = false;
+    for (const [boonId, rawStacks] of Object.entries(state.activeCombat.dungeonRunBoons)) {
+      const bDef = DUNGEON_BOONS_BY_ID[boonId];
+      const stacks = Math.max(0, Math.min(bDef?.maxStacks ?? 0, Math.floor(rawStacks ?? 0)));
+      if (bDef && stacks > 0) {
+        addBundleToRow(rBoons, bDef.modifiers, stacks);
+        hasAnyBoon = true;
+      }
+    }
+    if (hasAnyBoon) rows.push(rBoons);
+  }
   if (state.gameMode === 'turbo') {
     const rTurbo = emptySourceRow('⚡ Turbo Mode (2× XP, 1.5× Spd, +50% Luck)');
     rTurbo.globalXpPct = 100;

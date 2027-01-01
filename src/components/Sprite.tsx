@@ -1,5 +1,5 @@
 import React from 'react';
-import { spriteUrl } from '../data/spriteMap';
+import { shouldFlipEnemySprite, spriteUrl } from '../data/spriteMap';
 
 interface SpriteProps {
   spriteKey: string;
@@ -8,6 +8,7 @@ interface SpriteProps {
   alt?: string;
   className?: string;
   style?: React.CSSProperties;
+  autoFlipEnemy?: boolean;
 }
 
 export const Sprite: React.FC<SpriteProps> = ({
@@ -17,7 +18,15 @@ export const Sprite: React.FC<SpriteProps> = ({
   alt = '',
   className = '',
   style,
+  autoFlipEnemy = true,
 }) => {
+  const flipEnemy = autoFlipEnemy && shouldFlipEnemySprite(spriteKey);
+  const mergedTransform = flipEnemy
+    ? style?.transform
+      ? `scaleX(-1) ${style.transform}`
+      : 'scaleX(-1)'
+    : style?.transform;
+
   return (
     <img
       src={spriteUrl(spriteKey)}
@@ -32,6 +41,7 @@ export const Sprite: React.FC<SpriteProps> = ({
         height: size,
         filter: filter && filter !== 'none' ? filter : undefined,
         ...style,
+        ...(mergedTransform ? { transform: mergedTransform } : {}),
       }}
     />
   );

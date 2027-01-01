@@ -4,6 +4,47 @@ All notable changes to **Thornkeep: Age of Embers** are documented here. Release
 
 ---
 
+## [2.15.0-beta] — 2027-01-01
+
+> **22-Skill Attack/Strength Merge, Winterkeep Theme & Snowfall, Endless Dungeon Boons, Boss Trophy Cosmetics, 4 Streamlined Loadouts & UI Overhaul:** Merges Attack and Strength into a clean 22-skill roster, adds the frost-lit Winterkeep theme with live snowfall, brings 1-of-3 Run Boons to Endless Dungeons, adds 4-piece armor set procs, World Boss Guard-Parry and Shield-Shatter, 12 Boss Trophy cosmetics, a 3-Era Roadmap, upgraded top/left/right UI panels, Defense 25%/50% XP split cycling, and fixes 20 monster facing directions.
+
+### Highlights
+- **Attack & Strength Merged (22 Clean Skills):** Combined *Attack* and *Strength* into a single unified **Attack** skill across a balanced 22-skill roster (7 Combat, 15 Non-Combat, max Total Level 2,200), preserving your Combat Level (`3–127`), Master Mantle, and migrating existing saves seamlessly.
+- **Winterkeep Theme & Live Snowfall:** Added the frost-lit **Winterkeep** UI theme with gentle 60fps falling snow, a **"Let It Snow"** toggle in Settings (Auto / Always / Off), and automatic switching to *Dreadspire Snowfall* music.
+- **Endless Dungeon Run Boons:** Choose **1 of 3 stackable Run Boons** every 10 Endless Dungeon floors across offense, defense, and loot paths, with an AFK auto-pick timer, offline parity, and preferred focus setting.
+- **Endgame 4-Piece Armor Set Procs:** Added active combat procs for all 8 endgame 4-piece armor sets to make completing late-game sets feel impactful.
+- **World Boss Guard-Parry & Shield-Shatter:** Timing **Guard** against boss telegraphs triggers a **2× Counter-Burst** that staggers the boss and cancels self-heals, while Style Specials trigger **Shield-Shatter** (`+45%` damage, clears telegraphs, chills the next hit).
+- **12 Boss Trophy Cosmetics:** Defeating World Bosses unlocks 4 new Portrait Frames, 4 Hero Studio Backdrops, and 4 Armor Tints.
+- **3-Era Progression Roadmap:** Added a 15-milestone **Roadmap** tab inside the Gameplay Guide tracking your journey across Early, Mid, and Endgame eras.
+- **Ultra-Rare Drop Ceremony & Combat Audio:** Added a celebratory banner for Pinnacle, Eternal, and New Pet drops plus 6 crisp new combat and rare-drop sound effects.
+- **Floating Skilling Pops:** Added floating XP and resource popups on Skilling, Salvaging, and Acrobatics views (respecting *Calm Visuals*).
+
+### Balance
+- **25% / 50% Defense XP Split Cycle:** Click **Defense** in the Combat XP bar to cycle between **Off**, **25% (Balanced)**, and **50% (Even)** XP sharing per combat style so Defense no longer outlevels Melee, Ranged, and Magic.
+- **Streamlined 4 Equipment Loadouts:** Removed the redundant Flex slot to leave 4 focused loadouts (**#1 Melee**, **#2 Ranged**, **#3 Magic**, **#4 Skilling**), migrating legacy Set #5 gear automatically and refunding Rank-4 unlock Gold (`172,445g`).
+- **Reworked Equip Best Scoring:** Evaluates keeping your current armor set alongside 4-piece procs, fixes ring double-counting, lets manual **Equip Best** override Auto-Equip slot locks (while respecting Eternal protection), and keeps skilling gear exclusive to Loadout #4.
+- **Consistent Tool Drops:** All 18 gathering tools now have reliable monster drop sources alongside smithing.
+- **Passive Shadowstep & Renamed Surges:** Replaced manual Quick Dash in Acrobatics with passive **Shadowstep** procs, renamed Golden Frenzy to **Ember Surge** (now also charged in Acrobatics), and renamed Battle Overdrive to **Bloodlust**.
+- **Retired Hunting Trophies & Folded Trial Passives:** Converted existing Hunting Trophies into Gold, moved the 4 Hunting relics into the Gold Shop, folded Shadow Trial Rank stats directly into Acrobatics levels, and updated the Trailstrider set to grant Double Hunting Loot and Bonus Gold.
+
+### UI & QoL
+- **Shop Moved to Taller Top Bar:** Increased the top bar height for better readability and placed a prominent gilded **Shop** button right beside your resources.
+- **Larger Clickable Gold Counter & Gold/hr:** Enlarged the Gold display in the status bar with a live rolling 5-minute **Gold/hr** readout; clicking it opens the Shop directly.
+- **Upgraded Collapsible Left Sidebar:** Enlarged skill icons, labels, XP bars, and gilded Lv 100 level pills, framed Adventure hub cards, and added a collapse toggle to shrink the sidebar into a compact icon rail.
+- **Adaptive Right Sidebar & Adventure Feed:** Resizing the Adventure Feed now automatically compacts your 32-slot Inventory grid (`4 → 5 → 6 → 8` columns) and packs bottom auto-toggles into a tidy 2×2 grid so everything stays visible without scrolling.
+- **Bank Loadout Upgrade Filters:** Added an **Upgrades Only** toggle, **Sort by Upgrade Gain**, and green **`▲ Upgrade +X%`** badges when picking gear in the Bank.
+- **Collapsible Combat Options & Cleaner Navigation:** Tucked extra combat toggles into a collapsible **Options** drawer, removed the duplicate Codex tab, added Unique drop chances to Quest & Collection views, and added a Quick-Start Welcome launchpad with remembered last view and a **Calm Visuals** toggle.
+
+### Fixes
+- **20 Monster Facing Directions Fixed:** Corrected horizontal facing for 20 monsters and bosses (including Dire Wolf, Forest Troll, Shadow Assassin, Obsidian Drake, Rift Horror, Dawn Valkyrie, and Veyla) without double-flipping.
+- **3D Combat Animations Stalling Fixed:** Fixed an animation sequence reset bug that could cause 3D hero and monster attack animations to pause when switching fights.
+- **Equip Best False-Upgrade & Ring Fixes:** Fixed cases where Equip Best reported no upgrade or double-counted owned rings across Ring 1 and Ring 2.
+
+### Verification
+- `176/176` unit & regression tests passing, `0` TypeScript errors, clean Vite + Electron build, and Windows Portable `.exe` + Linux `x86_64 AppImage` releases.
+
+---
+
 ## [2.14.0-beta] — 2027-01-01
 
 > **Worn Gear Hiding, What's New Changelog, 16-Step Gameplay Guide, Egg Shard Batch Assembly, Bounty Mask Auto-Equip & Major Balance Pass:** Hides equipped gear from Bank and Inventory while protecting worn copies from Sell/Salvage, adds in-game What's New patch notes, expands the Starter Roadmap to 16 steps across two phases, strengthens Zones 2–8 and World Bosses, tunes Rebirth pacing and pet odds, and fixes the Living Armory Rebirth soft-lock.

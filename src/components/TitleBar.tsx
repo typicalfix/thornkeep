@@ -3,7 +3,8 @@ import { Award, BarChart3, BookOpen, Compass, HelpCircle, Minus, Music, Palette,
 import { ALL_ITEMS, ITEMS } from '../data/items';
 import { getPinnedBadges } from '../data/badges';
 import { getEquippedTitle, getUnlockedPublicTitles, PUBLIC_HERO_TITLES } from '../data/titles';
-import { getActiveWorldEvent, WORLD_EVENTS } from '../data/realmSystems';
+import { getActiveWorldEvent, SHOP_UPGRADES, upgradeCost, WORLD_EVENTS } from '../data/realmSystems';
+import { getMerchantWindow } from '../data/tavernSystems';
 import { THEMES, THEMES_BY_ID } from '../data/themes';
 import { APP_VERSION } from '../data/version';
 import { hasUnseenChangelog } from '../data/changelog';
@@ -20,7 +21,7 @@ import { Tooltip } from './Tooltip';
 function formatEventEffects(mods: Record<string, number | undefined>): string[] {
   const lines: string[] = [];
   if (mods.globalXpPct) lines.push(`+${mods.globalXpPct}% Global XP for all skills & combat`);
-  if (mods.masterworkPct) lines.push(`+${mods.masterworkPct}% Artisan Masterwork Chance (pre-refined gear, +50% XP & 2.5× Frenzy)`);
+  if (mods.masterworkPct) lines.push(`+${mods.masterworkPct}% Artisan Masterwork Chance (pre-refined gear, +50% XP & 2.5× Ember Surge)`);
   if (mods.goldPct) lines.push(`+${mods.goldPct}% Gold earned from all sources`);
   if (mods.doublingPct) lines.push(`+${mods.doublingPct}% Double Loot chance on gathering & drops`);
   if (mods.damagePct) lines.push(`+${mods.damagePct}% All Combat Damage`);
@@ -114,6 +115,21 @@ export const TitleBar: React.FC = React.memo(() => {
     () => getEquippedTitle(gameState),
     [gameState.activeTitleId, unlockedTitlesCount],
   );
+  const merchantOpen = getMerchantWindow().isOpen;
+  const affordableWishlistCount = useMemo(() => {
+    const wishlist = gameState.settings.shopWishlist ?? [];
+    let count = 0;
+    for (const wid of wishlist) {
+      const wu = SHOP_UPGRADES.find((x) => x.id === wid);
+      if (!wu) continue;
+      const cur = (wu.store === 'qol' ? gameState.qolUpgrades : gameState.huntingUpgrades)[wid] ?? 0;
+      const bountyOwned = wid === 'qol_auto_switch_loadout' && (gameState.slayerUpgrades.autoSwitchLoadout ?? 0) >= 1;
+      if (cur >= wu.maxLevel || bountyOwned) continue;
+      const have = wu.currency === 'gold' ? gameState.gold : gameState.huntingTrophies;
+      if (have >= upgradeCost(wu, cur)) count += 1;
+    }
+    return count;
+  }, [gameState.settings.shopWishlist, gameState.qolUpgrades, gameState.huntingUpgrades, gameState.slayerUpgrades.autoSwitchLoadout, gameState.gold, gameState.huntingTrophies]);
   const activeRandomEvent = useGameStore((s) => s.state.activeRandomEvent);
   const claimRandomEvent = useGameStore((s) => s.claimRandomEvent);
   const [now, setNow] = useState(() => Date.now());
@@ -161,7 +177,7 @@ export const TitleBar: React.FC = React.memo(() => {
     <header className="titlebar">
       <div className="titlebar-left">
         <div className="titlebar-brand">
-          <Sprite spriteKey="app_icon" size={26} alt="Thornkeep" />
+          <Sprite spriteKey="app_icon" size={28} alt="Thornkeep" />
           <span>THORNKEEP: Age of Embers</span>
           <button
             type="button"
@@ -340,6 +356,37 @@ export const TitleBar: React.FC = React.memo(() => {
                 NEW
               </span>
             )}
+          </button>
+        </Tooltip>
+        <Tooltip
+          title="Shop"
+          subtitle="Gold Upgrades, Caravan, Royal Treasury & Artisan Threads"
+          accent="#f2cc76"
+          lines={[
+            merchantOpen
+              ? 'Traveling Merchant Caravan is OPEN right now!'
+              : affordableWishlistCount > 0
+                ? `${affordableWishlistCount} wishlisted upgrade${affordableWishlistCount === 1 ? '' : 's'} affordable!`
+                : 'Buy permanent QoL upgrades, Caravan deals, and Royal Treasury offers.',
+          ]}
+        >
+          <button
+            type="button"
+            className={`titlebar-btn titlebar-shop-btn${view === 'shop' ? ' active' : ''}${merchantOpen || affordableWishlistCount > 0 ? ' shop-live-glow' : ''}`}
+            onClick={() => setView('shop')}
+            aria-label="Open Shop"
+          >
+            <Sprite spriteKey="item_gold" size={19} />
+            <span>Shop</span>
+            {merchantOpen ? (
+              <span className="badge badge-safe" style={{ fontSize: 10.5, padding: '1px 5px' }}>
+                OPEN
+              </span>
+            ) : affordableWishlistCount > 0 ? (
+              <span className="badge badge-gold tabular" style={{ fontSize: 10.5, padding: '1px 5px' }}>
+                ★ {affordableWishlistCount}
+              </span>
+            ) : null}
           </button>
         </Tooltip>
         <Tooltip

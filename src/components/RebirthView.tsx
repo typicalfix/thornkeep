@@ -69,7 +69,7 @@ export const RebirthView: React.FC = () => {
             className="btn btn-violet"
             disabled={!check.ready}
             onClick={() => {
-              if (window.confirm(`Perform Rebirth #${state.rebirthCount + 1}? Skills, Gold, regular Bank items, Gold Shop power/economy upgrades, Hunting Store & Trophies, and Bounty Marks/Shop reset (with a rich Rebirth care package!), while ∞ Eternal Gear (${ownedEternals} owned + Forge ranks), Pets, Appearance, House Rep, Core Auto-QoL/Capacity, Sovereign Vault, Bank Tabs, Achievements & Talents are KEPT.`)) {
+              if (window.confirm(`Perform Rebirth #${state.rebirthCount + 1}? Skills, Gold, regular Bank items, Gold Shop power/economy upgrades and Bounty Marks/Shop reset (with a rich Rebirth care package!), while ∞ Eternal Gear (${ownedEternals} owned + Forge ranks), Pets, Appearance, House Rep, Core Auto-QoL/Capacity, Sovereign Vault, Bank Tabs, Achievements & Talents are KEPT.`)) {
                 performRebirth();
               }
             }}
@@ -217,7 +217,7 @@ export const RebirthView: React.FC = () => {
         <div className="panel" style={{ padding: '12px 14px', borderColor: 'rgba(242,124,139,0.4)' }}>
           <div style={{ fontWeight: 700, fontSize: 12.5, color: '#f28b97', marginBottom: 4 }}>↺ Resets (with Care Package)</div>
           <div style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.55 }}>
-            All 23 skill levels (back to Lv 1, or R5–R20 headstart levels), regular Gold &amp; Bank items, <strong>Gold Shop power/economy upgrades</strong>, <strong>Hunting Store &amp; Trophies</strong>, <strong>Bounty Marks &amp; Bounty Shop</strong>, and active Bounty/Combat tasks. You restart with{' '}
+            All 22 skill levels (back to Lv 1, or R5–R20 headstart levels), regular Gold &amp; Bank items, <strong>Gold Shop power/economy upgrades</strong>, <strong>Bounty Marks &amp; Bounty Shop</strong>, and active Bounty/Combat tasks. You restart with{' '}
             <strong>{(5000 * (state.rebirthCount + 1)).toLocaleString()}g</strong>, Salmon food, Ashen Chests &amp; Refinement Stones.
           </div>
         </div>
@@ -241,7 +241,7 @@ export const RebirthView: React.FC = () => {
               Ember Herald&apos;s Seal (Auto-Claim Events)
             </div>
             <div style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.45 }}>
-              Automatically claims Random Events the instant they spawn with <strong>+15% bonus Gold &amp; Frenzy charge</strong> (logged quietly to Adventure Feed).
+              Automatically claims Random Events the instant they spawn with <strong>+15% bonus Gold &amp; Ember Surge charge</strong> (logged quietly to Adventure Feed).
             </div>
           </div>
           {state.autoClaimRandomEventsUnlocked ? (

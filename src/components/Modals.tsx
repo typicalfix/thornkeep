@@ -39,7 +39,7 @@ import { exportSaveString, MAX_SAVE_SLOTS } from '../engine/saveManager';
 import { MUSIC_TRACKS, NOTIFICATION_SOUND_PACKS, soundEngine } from '../engine/soundEngine';
 import { computeEffectiveUiScale, readUnzoomedViewportSize } from '../engine/uiScale';
 import { findEnemyDropSources } from '../engine/itemHelpers';
-import type { CharacterAppearance, EggHatchRevealItem, MusicPlayMode, MusicTrackId, NotificationSoundPack } from '../types/game';
+import type { CharacterAppearance, EggHatchRevealItem, MusicPlayMode, MusicTrackId, NotificationSoundPack, WinterSnowMode } from '../types/game';
 import { Sprite } from './Sprite';
 import { Tooltip } from './Tooltip';
 
@@ -928,6 +928,33 @@ const SaveSettingsDialogContent: React.FC = () => {
                 );
               })}
             </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 12, fontSize: 12.5 }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <span>❄ Snowfall Effect (&ldquo;Let It Snow&rdquo;)</span>
+                {state.settings.calmVisuals && (
+                  <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>(paused by Calm Visuals)</span>
+                )}
+              </span>
+              <div style={{ display: 'inline-flex', gap: 4 }}>
+                {([
+                  ['auto', 'Auto (Winterkeep)'],
+                  ['on', 'Always On'],
+                  ['off', 'Off'],
+                ] as Array<[WinterSnowMode, string]>).map(([mode, label]) => {
+                  const active = (state.settings.winterSnowMode ?? 'auto') === mode;
+                  return (
+                    <button
+                      key={mode}
+                      type="button"
+                      className={`btn btn-sm ${active ? 'btn-gold' : ''}`}
+                      onClick={() => updateSettings({ winterSnowMode: mode })}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
             <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--gold-bright)', marginBottom: 6 }}>
               {(() => {
                 const autoFit = state.settings.autoFitUi !== false;
@@ -1049,6 +1076,22 @@ const SaveSettingsDialogContent: React.FC = () => {
                   type="checkbox"
                   checked={state.settings.calmNotifications !== false}
                   onChange={(e) => updateSettings({ calmNotifications: e.target.checked })}
+                />
+              </label>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>Rare Drop Ceremony Banners (Pinnacle, Eternal &amp; New Pets)</span>
+                <input
+                  type="checkbox"
+                  checked={state.settings.rareDropBanners !== false}
+                  onChange={(e) => updateSettings({ rareDropBanners: e.target.checked })}
+                />
+              </label>
+              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>Calm Visuals (reduce celebratory shimmer &amp; animations)</span>
+                <input
+                  type="checkbox"
+                  checked={Boolean(state.settings.calmVisuals)}
+                  onChange={(e) => updateSettings({ calmVisuals: e.target.checked })}
                 />
               </label>
               <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -1628,7 +1671,27 @@ const WelcomeGuideDialog: React.FC = React.memo(() => {
           <strong style={{ color: '#a8dbf7' }}>Quick Tips:</strong> Follow the combat triangle (<strong>Melee &gt; Ranged &gt; Magic &gt; Melee</strong>), buy <strong>Auto-Heal Mastery</strong> early in the Shop, and watch the glowing top banner for <strong>Random Events</strong>!
         </div>
 
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8 }}>
+          <button
+            type="button"
+            className="btn btn-emerald"
+            onClick={() => {
+              setOpen(false);
+              setView('woodcutting');
+            }}
+          >
+            Chop Pine Trees
+          </button>
+          <button
+            type="button"
+            className="btn btn-gold"
+            onClick={() => {
+              setOpen(false);
+              setView('combat');
+            }}
+          >
+            Enter Combat
+          </button>
           <button
             type="button"
             className="btn"
@@ -1637,10 +1700,13 @@ const WelcomeGuideDialog: React.FC = React.memo(() => {
               setView('guide');
             }}
           >
-            <Compass size={14} /> Open Full Gameplay Guide
+            <Compass size={14} /> Open Gameplay Guide
           </button>
-          <button type="button" className="btn btn-gold" onClick={() => setOpen(false)}>
-            Start Playing
+        </div>
+
+        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+          <button type="button" className="btn btn-sm" onClick={() => setOpen(false)}>
+            Stay on Overview
           </button>
         </div>
       </div>
@@ -2150,7 +2216,7 @@ const TitlesDialogContent: React.FC = () => {
                 <span>
                   {milestoneSummary.badge.icon}{' '}
                   {milestoneSummary.allCompleted
-                    ? 'All 23 Skills at Level 100 — Omniscient Sovereign!'
+                    ? 'All 22 Skills at Level 100 — Omniscient Sovereign!'
                     : `Next All-Skills Milestone: All Level ${milestoneSummary.targetLevel} (${milestoneSummary.badge.label})`}
                 </span>
                 <span className="tabular">{milestoneSummary.metCount}/{milestoneSummary.totalCount} skills</span>

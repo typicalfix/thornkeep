@@ -1,9 +1,8 @@
 export type SkillCategory = 'combat' | 'gathering' | 'artisan' | 'support';
 
 export type SkillId =
-  // Combat (8)
+  // Combat (7)
   | 'attack'
-  | 'strength'
   | 'defence'
   | 'ranged'
   | 'magic'
@@ -42,7 +41,7 @@ export interface BeastExpeditionSlot {
 
 export type NonCombatSkillId = Exclude<
   SkillId,
-  'attack' | 'strength' | 'defence' | 'ranged' | 'magic' | 'hitpoints' | 'prayer' | 'slayer'
+  'attack' | 'defence' | 'ranged' | 'magic' | 'hitpoints' | 'prayer' | 'slayer'
 >;
 
 export type Rarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary' | 'mythic';
@@ -50,8 +49,9 @@ export type Rarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary' | 'my
 export type CombatStyle = 'melee' | 'ranged' | 'magic';
 export type EquipmentTag = 'melee' | 'ranged' | 'magic' | 'hybrid';
 export type MonsterVariant = 'normal' | 'shiny';
-export type MeleeStance = 'attack' | 'strength' | 'defence';
-export type CombatXpSkill = 'attack' | 'strength' | 'defence' | 'ranged' | 'magic';
+export type MeleeStance = 'attack' | 'defence';
+export type CombatXpSkill = 'attack' | 'defence' | 'ranged' | 'magic';
+export type DefenceXpSplitPct = 25 | 50;
 export interface CombatXpTargets {
   melee: MeleeStance[];
   ranged: Array<'ranged' | 'defence'>;
@@ -114,7 +114,11 @@ export type ArmorTintId =
   | 'royal_purple'
   | 'moss'
   | 'ivory'
-  | 'rose_gold';
+  | 'rose_gold'
+  | 'doomforged'
+  | 'worldeater_magma'
+  | 'veil_eclipse'
+  | 'chrono_gold';
 
 export type PortraitBackdropStyle =
   | 'keep'
@@ -126,7 +130,11 @@ export type PortraitBackdropStyle =
   | 'nebula'
   | 'frostpeak'
   | 'throne'
-  | 'eclipse';
+  | 'eclipse'
+  | 'ashen_throne'
+  | 'void_rift'
+  | 'tempest_spire'
+  | 'star_forge';
 
 export type PortraitFrameId =
   | 'none'
@@ -138,6 +146,10 @@ export type PortraitFrameId =
   | 'eternal'
   | 'astral_sovereign'
   | 'crimson_crown'
+  | 'plague_bough'
+  | 'magma_core'
+  | 'abyssal_tide'
+  | 'solar_seraph'
   | 'architect_ember'
   | 'nethic_crown'
   | 'vanguard_crest'
@@ -339,6 +351,7 @@ export type ThemeId =
   | 'thornkeep'
   | 'emberforge'
   | 'frostveil'
+  | 'winterkeep'
   | 'verdant'
   | 'astral'
   | 'parchment'
@@ -347,6 +360,8 @@ export type ThemeId =
   | 'twilight_moss'
   | 'void_prism'
   | 'nordic_slate';
+
+export type WinterSnowMode = 'auto' | 'on' | 'off';
 
 export interface ModifierBundle {
   globalXpPct?: number;
@@ -478,6 +493,16 @@ export interface ItemDef {
   yieldMax?: number;
 }
 
+export type ArmorSetProcId =
+  | 'obsidian_bastion'
+  | 'void_kill_ward'
+  | 'celestial_radiance'
+  | 'void_barrage'
+  | 'arcane_echo'
+  | 'doomblade_reap'
+  | 'stormrend_tempest'
+  | 'astral_supernova';
+
 export interface ArmorSetDef {
   id: ArmorSetId;
   name: string;
@@ -489,6 +514,8 @@ export interface ArmorSetDef {
   threePieceMods: ModifierBundle;
   fourPieceLabel: string;
   fourPieceMods: ModifierBundle;
+  fourPieceProcId?: ArmorSetProcId;
+  fourPieceProcLabel?: string;
 }
 
 export interface ActionIngredient {
@@ -877,7 +904,7 @@ export interface WorldEventDef {
   modifiers: ModifierBundle;
 }
 
-export type EquipmentSetIndex = 0 | 1 | 2 | 3 | 4;
+export type EquipmentSetIndex = 0 | 1 | 2 | 3;
 
 export type EmberEchoId =
   | 'echo_twin_strike'
@@ -1090,6 +1117,15 @@ export interface ActiveCombatState {
   guardActive?: boolean;
   guardCooldownMs?: number;
   lastCounterSeq?: number;
+  lastCounterBanner?: string;
+  setProcHitCount?: number;
+  voidWardActive?: boolean;
+  lastSetProcSeq?: number;
+  lastSetProcLabel?: string;
+  dungeonRunBoons?: Record<string, number>;
+  pendingDungeonBoonOffer?: string[] | null;
+  pendingDungeonBoonTimerMs?: number;
+  pendingDungeonBoonFloor?: number;
   recentLogs: string[];
 }
 
@@ -1212,6 +1248,11 @@ export interface GameSettings {
   shopSortMode?: ShopSortMode;
   shopHideMaxed?: boolean;
   calmNotifications?: boolean;
+  rareDropBanners?: boolean;
+  calmVisuals?: boolean;
+  winterSnowMode?: WinterSnowMode;
+  dungeonBoonFocus?: DungeonBoonFocus;
+  lastView?: ViewId;
   showSkillStoppedPopup?: boolean;
   showCombatStoppedPopup?: boolean;
   skipEggHatchAnimation?: boolean;
@@ -1236,7 +1277,8 @@ export interface GameSettings {
   pickerHideSupersededNormal?: boolean;
   pickerHideSupersededShiny?: boolean;
   pickerHideUnusable?: boolean;
-  pickerSortMode?: 'level' | 'power' | 'rarity';
+  pickerUpgradesOnly?: boolean;
+  pickerSortMode?: 'level' | 'power' | 'rarity' | 'upgrade';
   syncToolsAcrossLoadouts?: boolean;
   oledBlack?: boolean;
   feedHiddenCategories?: Array<AdventureLogEntry['category']>;
@@ -1259,6 +1301,7 @@ export interface GameSettings {
   lastCombatTab?: 'zones' | 'dungeons' | 'bosses' | 'slayer';
   eventChimeEnabled?: boolean;
   farmPreferredSeeds?: Partial<Record<'allotment' | 'herb' | 'spirit', string>>;
+  sidebarCollapsed?: boolean;
   inventoryCollapsed?: boolean;
   compactInventory?: boolean;
   lastSeenChangelogVersion?: string;
@@ -1279,6 +1322,8 @@ export interface EquipmentLoadout {
   toolRod: string | null;
   potion: string | null;
 }
+
+export type DungeonBoonFocus = 'offense' | 'defense' | 'loot';
 
 export type MusicTrackId =
   | 'hearth'
@@ -1420,7 +1465,7 @@ export interface GameState {
   bankPlaceholdersEnabled?: boolean;
   lockedItems: Record<string, boolean>;
   maxBankSlots: number;
-  equipmentSets: [EquipmentLoadout, EquipmentLoadout, EquipmentLoadout, EquipmentLoadout, EquipmentLoadout];
+  equipmentSets: [EquipmentLoadout, EquipmentLoadout, EquipmentLoadout, EquipmentLoadout];
   activeEquipmentSet: EquipmentSetIndex;
   itemRefinement: Record<string, number>;
   slotEmpowerLevels?: Partial<Record<EquipmentSlot, number>>;
@@ -1442,6 +1487,7 @@ export interface GameState {
   combatStyle: CombatStyle;
   meleeStance: MeleeStance;
   combatXpTargets: CombatXpTargets;
+  combatDefenceSplitByStyle?: Partial<Record<CombatStyle, DefenceXpSplitPct>>;
   autoEatEnabled: boolean;
   autoSpecialEnabled?: boolean;
   autoSwitchLoadoutEnabled?: boolean;
@@ -1637,6 +1683,7 @@ export interface ComputedModifiers {
   collectionMilestoneCount: number;
   uniqueEffects: Set<string>;
   activeSetBonuses: Array<{ setId: ArmorSetId; name: string; count: number; label: string }>;
+  activeSetProcs: Set<ArmorSetProcId>;
   protectStyles: Set<CombatStyle>;
   toolSpeedPct: (skillId: SkillId) => number;
   toolYieldPct: (skillId: SkillId) => number;

@@ -1,10 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, Pin, Search, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, PanelLeftClose, PanelLeftOpen, Pin, Search, X } from 'lucide-react';
 import { ITEMS } from '../data/items';
 import { CHALLENGES, getChallengeProgress } from '../data/rebirthMechanics';
 import { canAwakenPet } from '../data/petSystems';
-import { countClaimableTavernBounties, getMerchantWindow } from '../data/tavernSystems';
-import { getQuestProgress, isQuestAvailableForRebirth, PETS, QUESTS, SHOP_UPGRADES, upgradeCost } from '../data/realmSystems';
+import { countClaimableTavernBounties } from '../data/tavernSystems';
+import { getQuestProgress, isQuestAvailableForRebirth, PETS, QUESTS } from '../data/realmSystems';
 import { getNextSkillMilestoneProgress } from '../data/badges';
 import { isFeatureUnlocked } from '../data/progressionUnlocks';
 import { SKILLS, SKILLS_BY_CATEGORY } from '../data/skills';
@@ -25,6 +25,8 @@ export const Sidebar: React.FC = React.memo(() => {
   const setView = useGameStore((s) => s.setView);
   const setShowTitlesModal = useGameStore((s) => s.setShowTitlesModal);
   const togglePinView = useGameStore((s) => s.togglePinView);
+  const updateSettings = useGameStore((s) => s.updateSettings);
+  const sidebarCollapsed = Boolean(state.settings.sidebarCollapsed);
   const milestoneSummary = useMemo(() => getNextSkillMilestoneProgress(state), [state.skills]);
   const [search, setSearch] = useState('');
   const [collapsed, setCollapsed] = useState<Partial<Record<GroupKey, boolean>>>({});
@@ -82,21 +84,6 @@ export const Sidebar: React.FC = React.memo(() => {
         : `${state.ownedPets.length}/${PETS.length}`;
   const petsBadgeClass = readyEggsCount > 0 ? 'badge-violet' : readyAwakenCount > 0 ? 'badge-gold' : 'badge-gold';
 
-  const merchantOpen = getMerchantWindow().isOpen;
-  const affordableWishlistCount = useMemo(() => {
-    const wishlist = state.settings.shopWishlist ?? [];
-    let count = 0;
-    for (const wid of wishlist) {
-      const wu = SHOP_UPGRADES.find((x) => x.id === wid);
-      if (!wu) continue;
-      const cur = (wu.store === 'qol' ? state.qolUpgrades : state.huntingUpgrades)[wid] ?? 0;
-      const bountyOwned = wid === 'qol_auto_switch_loadout' && (state.slayerUpgrades.autoSwitchLoadout ?? 0) >= 1;
-      if (cur >= wu.maxLevel || bountyOwned) continue;
-      const have = wu.currency === 'gold' ? state.gold : state.huntingTrophies;
-      if (have >= upgradeCost(wu, cur)) count += 1;
-    }
-    return count;
-  }, [state.settings.shopWishlist, state.qolUpgrades, state.huntingUpgrades, state.slayerUpgrades.autoSwitchLoadout, state.gold, state.huntingTrophies]);
   const tavernClaims = countClaimableTavernBounties(state);
 
   const activeCombatBadge = state.activeCombat
@@ -136,21 +123,13 @@ export const Sidebar: React.FC = React.memo(() => {
       badge: refineStones > 0 ? `${refineStones}` : undefined,
       badgeClass: 'badge-gold',
     },
-    {
-      id: 'shop',
-      label: 'Shop',
-      sprite: 'item_gold',
-      tip: 'QoL Upgrades, Hunting Trophy relics, Traveling Merchant Caravan, Royal Treasury & Artisan Threads',
-      badge: merchantOpen ? 'OPEN' : affordableWishlistCount > 0 ? `★ ${affordableWishlistCount}` : undefined,
-      badgeClass: merchantOpen ? 'badge-safe' : 'badge-gold',
-    },
     { id: 'factions', label: 'Factions', sprite: 'sys_factions', tip: 'Swear an Oath to 1 of 4 Great Houses and earn permanent Rank passives' },
     { id: 'pets', label: 'Pets', sprite: 'pet_ember_fox', tip: 'Hatch Mystery Eggs, Awaken Bond-10 pets & fight beside companions', badge: petsBadge, badgeClass: petsBadgeClass },
     {
       id: 'quests',
       label: 'Quests',
       sprite: 'item_rune',
-      tip: 'Claim Daily/Weekly Tavern Bounties, guided quests, permanent challenges, uniques, achievements & Item Codex',
+      tip: 'Claim Daily/Weekly Tavern Bounties, guided quests, permanent challenges, uniques & achievements',
       badge: totalQuestClaims > 0 ? `${totalQuestClaims}` : undefined,
       badgeClass: 'badge-safe',
     },
@@ -175,11 +154,12 @@ export const Sidebar: React.FC = React.memo(() => {
       sid === 'beastcraft' && Array.isArray(state.beastExpeditions)
         ? state.beastExpeditions.filter((sl) => sl.missionId && sl.ready).length
         : 0;
+    const isTraining = isActiveTask || isActivePrayer || (isCombatSkill && activeCombatXpSkills.includes(sid as CombatXpSkill));
     return (
       <div key={sid} className="nav-item-wrap">
         <button
           type="button"
-          className={`nav-item ${view === sid ? 'active' : ''}`}
+          className={`nav-item ${view === sid ? 'active' : ''} ${isTraining ? 'nav-item-training' : ''}`}
           title={`${def.description} (Right-click to pin/unpin)`}
           onClick={() => setView(def.category === 'combat' && sid !== 'prayer' ? 'combat' : sid)}
           onContextMenu={(e) => {
@@ -187,7 +167,7 @@ export const Sidebar: React.FC = React.memo(() => {
             togglePinView(sid);
           }}
         >
-          <Sprite spriteKey={`skill_${sid}`} size={26} />
+          <Sprite spriteKey={`skill_${sid}`} size={30} />
           <span className="nav-item-label">{def.name}</span>
           {readyExpeditions > 0 && (
             <span className="badge badge-safe" style={{ fontSize: 11, padding: '1px 5px' }}>
@@ -218,8 +198,8 @@ export const Sidebar: React.FC = React.memo(() => {
               ▲ {craftUpgradeCount}
             </span>
           )}
-          {(isActiveTask || isActivePrayer || (isCombatSkill && activeCombatXpSkills.includes(sid as CombatXpSkill))) && <span className="active-dot" />}
-          <span className="nav-item-level tabular">{s.level}</span>
+          {isTraining && <span className="active-dot" />}
+          <span className={`nav-item-level tabular ${s.level >= 100 ? 'level-max' : ''}`}>{s.level}</span>
           {state.settings.showSkillProgressBars !== false && (
             <span className="nav-progress">
               <div style={{ width: `${pct}%`, background: def.accentColor }} />
@@ -260,23 +240,108 @@ export const Sidebar: React.FC = React.memo(() => {
   const artisanSkills = SKILLS_BY_CATEGORY.artisan.map(renderSkillNav).filter(Boolean);
   const supportSkills = SKILLS_BY_CATEGORY.support.map(renderSkillNav).filter(Boolean);
 
+  if (sidebarCollapsed) {
+    const railSkillIds: SkillId[] = [
+      ...SKILLS_BY_CATEGORY.combat,
+      ...SKILLS_BY_CATEGORY.gathering,
+      ...SKILLS_BY_CATEGORY.artisan,
+      ...SKILLS_BY_CATEGORY.support,
+    ].filter((sid) => sid !== 'beastcraft' || isFeatureUnlocked(state, sid));
+
+    return (
+      <aside className="sidebar sidebar-collapsed" aria-label="Compact Navigation Sidebar">
+        <button
+          type="button"
+          className="sidebar-collapse-btn"
+          onClick={() => updateSettings({ sidebarCollapsed: false })}
+          title="Expand left sidebar"
+          aria-label="Expand left sidebar"
+          style={{ width: 44, height: 34, marginBottom: 2 }}
+        >
+          <PanelLeftOpen size={17} />
+        </button>
+        {unlockedAdventure.map((it) => {
+          const isAdvActive =
+            view === it.id ||
+            (it.id === 'combat' && (view === 'dungeons' || view === 'bosses')) ||
+            (it.id === 'quests' && view === 'tavern');
+          const hasAlert = Boolean(
+            (it.id === 'quests' && totalQuestClaims > 0) ||
+            (it.id === 'pets' && (readyEggsCount > 0 || readyAwakenCount > 0)) ||
+            (it.id === 'bank' && unopenedChests > 0) ||
+            (it.id === 'combat' && activeCombatBadge),
+          );
+          return (
+            <button
+              key={it.id}
+              type="button"
+              className={`sidebar-rail-btn ${isAdvActive ? 'active' : ''}`}
+              onClick={() => setView(it.id)}
+              title={`${it.label}${it.badge ? ` (${it.badge})` : ''} — ${it.tip}`}
+              aria-label={it.label}
+            >
+              <Sprite spriteKey={it.sprite} size={30} />
+              {hasAlert && <span className="sidebar-rail-dot" />}
+            </button>
+          );
+        })}
+        <div className="sidebar-rail-divider" />
+        {railSkillIds.map((sid) => {
+          const def = SKILLS[sid];
+          const s = state.skills[sid];
+          const isTraining =
+            state.activeTask?.skillId === sid ||
+            (sid === 'prayer' && state.activePrayers.length > 0) ||
+            (def.category === 'combat' && Boolean(state.activeCombat) && activeCombatXpSkills.includes(sid as CombatXpSkill));
+          return (
+            <button
+              key={sid}
+              type="button"
+              className={`sidebar-rail-btn ${view === sid ? 'active' : ''} ${isTraining ? 'training' : ''}`}
+              onClick={() => setView(def.category === 'combat' && sid !== 'prayer' ? 'combat' : sid)}
+              title={`${def.name} Lv ${s.level} — ${def.description}`}
+              aria-label={`${def.name} Level ${s.level}`}
+            >
+              <Sprite spriteKey={`skill_${sid}`} size={28} />
+              <span className={`sidebar-rail-lvl tabular ${s.level >= 100 ? 'level-max' : ''}`}>
+                {s.level}
+              </span>
+              {isTraining && <span className="sidebar-rail-dot" />}
+            </button>
+          );
+        })}
+      </aside>
+    );
+  }
+
   return (
     <aside className="sidebar">
-      <div className="sidebar-search-wrap">
-        <Search size={15} className="sidebar-search-icon" />
-        <input
-          type="text"
-          className="sidebar-search"
-          placeholder="Search skills & pages..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          aria-label="Search navigation"
-        />
-        {search && (
-          <button type="button" className="sidebar-search-clear" onClick={() => setSearch('')} aria-label="Clear search">
-            <X size={12} />
-          </button>
-        )}
+      <div className="sidebar-top-row">
+        <div className="sidebar-search-wrap">
+          <Search size={15} className="sidebar-search-icon" />
+          <input
+            type="text"
+            className="sidebar-search"
+            placeholder="Search skills & pages..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            aria-label="Search navigation"
+          />
+          {search && (
+            <button type="button" className="sidebar-search-clear" onClick={() => setSearch('')} aria-label="Clear search">
+              <X size={12} />
+            </button>
+          )}
+        </div>
+        <button
+          type="button"
+          className="sidebar-collapse-btn"
+          onClick={() => updateSettings({ sidebarCollapsed: true })}
+          title="Collapse left sidebar to compact icon rail"
+          aria-label="Collapse left sidebar"
+        >
+          <PanelLeftClose size={16} />
+        </button>
       </div>
 
       {filteredAdventure.length > 0 && (
@@ -292,7 +357,7 @@ export const Sidebar: React.FC = React.memo(() => {
               <div key={it.id} className="nav-item-wrap">
                 <button
                   type="button"
-                  className={`nav-item ${isAdvActive ? 'active' : ''}`}
+                  className={`nav-item nav-item-adventure ${isAdvActive ? 'active' : ''}`}
                   title={`${it.tip} (Right-click to pin/unpin)`}
                   onClick={() => setView(it.id)}
                   onContextMenu={(e) => {
@@ -300,7 +365,7 @@ export const Sidebar: React.FC = React.memo(() => {
                     togglePinView(it.id);
                   }}
                 >
-                  <Sprite spriteKey={it.sprite} size={26} />
+                  <Sprite spriteKey={it.sprite} size={30} />
                   <span className="nav-item-label">{it.label}</span>
                   {it.badge && (
                     <span className={`badge ${it.badgeClass ?? 'badge-gold'} tabular`} style={{ fontSize: 12, padding: '2px 7px' }}>
@@ -346,28 +411,28 @@ export const Sidebar: React.FC = React.memo(() => {
           onClick={() => setShowTitlesModal(true, 'badges')}
           title={
             milestoneSummary.allCompleted
-              ? 'All 23 skills reached Level 100! Click to view Skill Milestones & Badges.'
+              ? 'All 22 skills reached Level 100! Click to view Skill Milestones & Badges.'
               : `Next All-Skills Milestone: All Lv ${milestoneSummary.targetLevel} (${milestoneSummary.metCount}/${milestoneSummary.totalCount})${milestoneSummary.lowestSkills.length > 0 ? `\nLowest: ${milestoneSummary.lowestSkills.map((s) => `${s.name} ${s.level}`).join(', ')}` : ''}\nReward: ${milestoneSummary.badge.perkLabel ?? milestoneSummary.badge.label}`
           }
           style={{
             display: 'flex',
             flexDirection: 'column',
-            gap: 4,
-            margin: '8px 6px 2px',
-            padding: '6px 9px',
+            gap: 5,
+            margin: '8px 4px 2px',
+            padding: '8px 10px',
             textAlign: 'left',
             cursor: 'pointer',
-            borderColor: milestoneSummary.allCompleted ? 'rgba(124,246,255,0.55)' : 'rgba(212,168,79,0.32)',
-            background: milestoneSummary.allCompleted ? 'rgba(124,246,255,0.08)' : 'rgba(212,168,79,0.06)',
+            borderColor: milestoneSummary.allCompleted ? 'rgba(124,246,255,0.55)' : 'rgba(212,168,79,0.38)',
+            background: milestoneSummary.allCompleted ? 'rgba(124,246,255,0.08)' : 'rgba(212,168,79,0.07)',
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11, fontWeight: 700, color: milestoneSummary.allCompleted ? '#7cf6ff' : 'var(--gold-bright)' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, fontWeight: 700, color: milestoneSummary.allCompleted ? '#7cf6ff' : 'var(--gold-bright)' }}>
             <span>
               {milestoneSummary.badge.icon} {milestoneSummary.allCompleted ? 'All Lv 100 Complete!' : `All Lv ${milestoneSummary.targetLevel}`}
             </span>
             <span className="tabular">{milestoneSummary.metCount}/{milestoneSummary.totalCount}</span>
           </div>
-          <div style={{ height: 4, borderRadius: 999, background: 'rgba(255,255,255,0.1)', overflow: 'hidden' }}>
+          <div style={{ height: 5, borderRadius: 999, background: 'rgba(255,255,255,0.1)', overflow: 'hidden' }}>
             <div
               style={{
                 width: `${Math.round((milestoneSummary.metCount / milestoneSummary.totalCount) * 100)}%`,
@@ -378,7 +443,7 @@ export const Sidebar: React.FC = React.memo(() => {
             />
           </div>
           {!milestoneSummary.allCompleted && milestoneSummary.lowestSkills[0] && (
-            <div style={{ fontSize: 10, color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            <div style={{ fontSize: 11, color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               Lowest: {milestoneSummary.lowestSkills[0].name} {milestoneSummary.lowestSkills[0].level}
             </div>
           )}

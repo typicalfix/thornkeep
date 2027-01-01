@@ -108,7 +108,7 @@ export const StatsView: React.FC = () => {
                 Collection Aura: {breakdown.inactivePetCount} (30% each)
               </span>
               {breakdown.frenzyActive && (
-                <span className="badge badge-gold">⚡ Golden Frenzy 2× Speed Active</span>
+                <span className="badge badge-gold">⚡ Ember Surge 2× Speed Active</span>
               )}
             </div>
           </div>
@@ -369,7 +369,7 @@ export const StatsView: React.FC = () => {
             { label: 'Drop Rate Multiplier', raw: `+${mods.rawStatSummary.dropRawPct}%`, eff: `${mods.rawStatSummary.dropEffectiveMult}×`, note: 'Sqrt soft-cap > +100%', pct: Math.min(100, (mods.rawStatSummary.dropEffectiveMult / 3.5) * 100), color: '#c4a4fa' },
             { label: 'Double / Triple Loot (Gathering)', raw: `${doublePct}%`, eff: doublePct > 100 ? `2× + ${doublePct - 100}% 3×` : `${doublePct}% 2×`, note: `Overflow >100% rolls 3× (cap ${gatherCapPct}%)`, pct: Math.min(100, (doublePct / gatherCapPct) * 100), color: '#5ce09d' },
             { label: 'Double Yield (Artisan)', raw: `${artisanDoublePct}%`, eff: `${artisanDoublePct}% 2×`, note: `Hard cap ${artisanCapPct}% (consumables/bars only)`, pct: Math.min(100, (artisanDoublePct / artisanCapPct) * 100), color: '#5ce09d' },
-            { label: 'Masterwork (Smithing)', raw: `${masterworkPct}%`, eff: `${masterworkPct}%`, note: `Cap ${mwCapPct}% · +1–+3 gear, +50% XP, 2.5× Frenzy`, pct: Math.min(100, (masterworkPct / mwCapPct) * 100), color: '#a882ff' },
+            { label: 'Masterwork (Smithing)', raw: `${masterworkPct}%`, eff: `${masterworkPct}%`, note: `Cap ${mwCapPct}% · +1–+3 gear, +50% XP, 2.5× Surge`, pct: Math.min(100, (masterworkPct / mwCapPct) * 100), color: '#a882ff' },
             { label: 'Chest Drop Scaling', raw: `${mods.rawStatSummary.dropEffectiveMult}× DR`, eff: `${chestDropMult.toFixed(2)}×`, note: '35% DR scaling · 16% non-boss cap', pct: Math.min(100, ((chestDropMult - 1) / 1.5) * 100), color: '#f2cc76' },
           ].map((m) => (
             <div key={m.label} className="card" style={{ padding: '8px 10px' }}>
@@ -396,7 +396,7 @@ export const StatsView: React.FC = () => {
             <h3 style={{ margin: 0, color: '#ffe484' }}>✨ Emberforged &amp; ∞ Eternal Drop Odds</h3>
             <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>
               Live variant roll chances based on your Drop Rate ({rareOdds.dropScaleMult}×), Catalyst Lens (+{rareOdds.lensBonusPct.toFixed(2)}%), Gear Bonus ({rareOdds.gearMult}×)
-              {rareOdds.frenzyMult > 1 ? `, and Golden Frenzy (${rareOdds.frenzyMult}×)` : ''}.
+              {rareOdds.frenzyMult > 1 ? `, and Ember Surge (${rareOdds.frenzyMult}×)` : ''}.
             </div>
           </div>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>

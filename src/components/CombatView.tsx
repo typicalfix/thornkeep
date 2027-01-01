@@ -18,6 +18,8 @@ import {
   Zap,
 } from 'lucide-react';
 import { COMBAT_ZONES, DUNGEONS, DUNGEONS_BY_ID, getWorldTierDef, MONSTERS, WORLD_BOSSES, WORLD_BOSSES_BY_ID, WORLD_TIERS } from '../data/combat';
+import { BOSS_TROPHY_BY_BOSS_ID, isBossCosmeticUnlocked } from '../data/bossCosmetics';
+import { DUNGEON_BOON_COUNTDOWN_MS, DUNGEON_BOON_FOCUS_META, DUNGEON_BOONS_BY_ID } from '../data/dungeonBoons';
 import {
   BOSS_RUSH_MILESTONES,
   BOSS_RUSH_TIERS,
@@ -44,6 +46,8 @@ import {
   EQUIPMENT_SET_META,
   findBestOwnedBountyHelm,
   getActiveCombatXpSkills,
+  getCombatXpSharePct,
+  getDefenceXpSplitPct,
   getActiveMonsterDef,
   getLoadoutCombatStyle,
   getMonsterVariantStats,
@@ -60,7 +64,6 @@ import type { CombatXpSkill, ItemDef, LootRouteCategory, LootRouteMode, MonsterD
 import { getFeatureUnlockInfo, isFeatureUnlocked } from '../data/progressionUnlocks';
 import { getGearOutfitStyle, resolveGearArmorTints } from '../data/paintedHero';
 import { useComposedHero } from '../engine/heroCompositor';
-import { shouldFlipEnemySprite } from '../data/spriteMap';
 import { Sprite } from './Sprite';
 
 const BattleArena3D = React.lazy(() => import('./BattleArena3D'));
@@ -114,6 +117,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
     toggleAutoRestockPotion,
     triggerSpecialAttack,
     triggerCombatGuard,
+    chooseDungeonBoon,
     manualEat,
     equipFood,
     togglePrayer,
@@ -130,6 +134,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
     lootAllFromBox,
     salvageLootBoxGear,
     setShowAutoLootModal,
+    setShowCharacterEditor,
     clearLootBox,
     setLootRouteMode,
     setLootCategoryRouting,
@@ -154,6 +159,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
       toggleAutoRestockPotion: s.toggleAutoRestockPotion,
       triggerSpecialAttack: s.triggerSpecialAttack,
       triggerCombatGuard: s.triggerCombatGuard,
+      chooseDungeonBoon: s.chooseDungeonBoon,
       manualEat: s.manualEat,
       equipFood: s.equipFood,
       togglePrayer: s.togglePrayer,
@@ -171,6 +177,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
       lootAllFromBox: s.lootAllFromBox,
       salvageLootBoxGear: s.salvageLootBoxGear,
       setShowAutoLootModal: s.setShowAutoLootModal,
+      setShowCharacterEditor: s.setShowCharacterEditor,
       clearLootBox: s.clearLootBox,
       setLootRouteMode: s.setLootRouteMode,
       setLootCategoryRouting: s.setLootCategoryRouting,
@@ -192,6 +199,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
   });
   const [dropModalMonster, setDropModalMonster] = useState<MonsterDef | null>(null);
   const [showCombatPassives, setShowCombatPassives] = useState(false);
+  const [showCombatOptions, setShowCombatOptions] = useState(false);
   const [showRouteRules, setShowRouteRules] = useState(false);
   const [webglFailed, setWebglFailed] = useState(false);
   const [bossRushTier, setBossRushTier] = useState<'standard' | 'apex'>('standard');
@@ -208,6 +216,8 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
   const mountHitSeqRef = useRef<number>(state.activeCombat?.lastHitSeq ?? 0);
   const mountPlayerHitSeqRef = useRef<number>(state.activeCombat?.lastPlayerHitSeq ?? 0);
   const mountHealSeqRef = useRef<number>(state.activeCombat?.lastHealSeq ?? 0);
+  const mountSetProcSeqRef = useRef<number>(state.activeCombat?.lastSetProcSeq ?? 0);
+  const mountCounterSeqRef = useRef<number>(state.activeCombat?.lastCounterSeq ?? 0);
 
   // Sync deep-linked enemy highlight, zone switch & smooth scroll
   useEffect(() => {
@@ -374,6 +384,147 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
 
   return (
     <div>
+      {/* Non-Blocking Endless Dungeon Guardian Boon Ribbon (1-of-3, 10s AFK Auto-Pick) */}
+      {c?.mode === 'dungeon' && c.pendingDungeonBoonOffer && c.pendingDungeonBoonOffer.length > 0 && (() => {
+        const boonFocus = state.settings.dungeonBoonFocus ?? 'offense';
+        const timerMs = Math.max(0, c.pendingDungeonBoonTimerMs ?? 0);
+        const timerPct = Math.min(100, (timerMs / DUNGEON_BOON_COUNTDOWN_MS) * 100);
+        return (
+          <div
+            className="panel"
+            style={{
+              marginBottom: 10,
+              padding: '10px 14px',
+              borderColor: 'rgba(196,164,250,0.75)',
+              background: 'linear-gradient(135deg, rgba(30,22,48,0.96), rgba(24,20,32,0.96))',
+            }}
+            role="region"
+            aria-label="Dungeon Guardian Boon Choice"
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <strong style={{ color: '#e9d5ff', fontSize: 13.5 }}>
+                  ✦ Floor {c.pendingDungeonBoonFloor ?? ''} Guardian Boon — Choose 1 of 3
+                </strong>
+                <span className="badge badge-gold tabular" style={{ fontSize: 11 }}>
+                  Auto-picks {DUNGEON_BOON_FOCUS_META[boonFocus].label} in {Math.max(1, Math.ceil(timerMs / 1000))}s
+                </span>
+              </div>
+              <div style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+                <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>AFK Focus:</span>
+                {(['offense', 'defense', 'loot'] as const).map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    className={`btn btn-sm ${boonFocus === f ? 'btn-gold' : ''}`}
+                    style={{ padding: '1px 7px', fontSize: 10.5 }}
+                    onClick={() => updateSettings({ dungeonBoonFocus: f })}
+                  >
+                    {DUNGEON_BOON_FOCUS_META[f].label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="bar-track" style={{ height: 4, marginBottom: 8 }}>
+              <div
+                className="bar-fill"
+                style={{
+                  width: `${timerPct}%`,
+                  background: `linear-gradient(90deg, ${DUNGEON_BOON_FOCUS_META[boonFocus].color}, #f2cc76)`,
+                  transition: 'width 0.12s linear',
+                }}
+              />
+            </div>
+            <div className="grid-3" style={{ gap: 8 }}>
+              {c.pendingDungeonBoonOffer.map((bid) => {
+                const b = DUNGEON_BOONS_BY_ID[bid];
+                if (!b) return null;
+                const fMeta = DUNGEON_BOON_FOCUS_META[b.focus];
+                const stacks = c.dungeonRunBoons?.[bid] ?? 0;
+                const isAuto = b.focus === boonFocus;
+                return (
+                  <button
+                    key={bid}
+                    type="button"
+                    className="card"
+                    style={{
+                      textAlign: 'left',
+                      cursor: 'pointer',
+                      padding: '8px 10px',
+                      borderColor: isAuto ? fMeta.color : 'rgba(255,255,255,0.16)',
+                      background: isAuto ? 'rgba(255,255,255,0.06)' : undefined,
+                    }}
+                    onClick={() => chooseDungeonBoon(bid)}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
+                      <span style={{ fontSize: 10.5, fontWeight: 800, color: fMeta.color, textTransform: 'uppercase' }}>
+                        {fMeta.label}
+                      </span>
+                      {isAuto && <span className="badge badge-gold" style={{ fontSize: 9.5, padding: '0 5px' }}>AUTO-PICK</span>}
+                    </div>
+                    <div style={{ fontWeight: 700, fontSize: 13, color: '#f8fafc', marginTop: 2 }}>
+                      {b.name}{stacks > 0 ? ` ×${stacks}` : ''}
+                    </div>
+                    <div style={{ fontSize: 11.5, color: 'var(--text-dim)', marginTop: 2 }}>{b.effectLabel}</div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Active Endless Dungeon Run Boons Chip Strip */}
+      {c?.mode === 'dungeon' && (() => {
+        const activeEntries = Object.entries(c.dungeonRunBoons ?? {}).filter(
+          ([bid, n]) => n > 0 && Boolean(DUNGEON_BOONS_BY_ID[bid]),
+        );
+        if (activeEntries.length === 0) return null;
+        return (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              flexWrap: 'wrap',
+              marginBottom: 8,
+              padding: '5px 10px',
+              borderRadius: 8,
+              background: 'rgba(196,164,250,0.08)',
+              border: '1px solid rgba(196,164,250,0.28)',
+              fontSize: 11.5,
+            }}
+          >
+            <span style={{ color: '#d8b4ff', fontWeight: 700, marginRight: 2 }}>Run Boons:</span>
+            {activeEntries.map(([bid, stacks]) => {
+              const b = DUNGEON_BOONS_BY_ID[bid];
+              const fMeta = DUNGEON_BOON_FOCUS_META[b.focus];
+              return (
+                <Tooltip
+                  key={bid}
+                  title={`${b.name} (${stacks}/${b.maxStacks})`}
+                  accent={fMeta.color}
+                  lines={[`Focus: ${fMeta.label}`, `Per stack: ${b.effectLabel}`]}
+                >
+                  <span
+                    className="badge"
+                    style={{
+                      fontSize: 11,
+                      color: fMeta.color,
+                      borderColor: `${fMeta.color}66`,
+                      background: 'rgba(0,0,0,0.25)',
+                      cursor: 'help',
+                    }}
+                  >
+                    {b.name} ×{stacks}
+                  </span>
+                </Tooltip>
+              );
+            })}
+          </div>
+        );
+      })()}
+
       {/* Battle Stage (3D Animated WebGL Arena or Classic 2D Stage) */}
       {use3D ? (
         <div className="battle-stage battle-stage-3d" style={{ backgroundImage: `url(${backdrop})`, marginBottom: 16 }}>
@@ -420,6 +571,8 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
               lastPetEventSeq={c?.lastPetEventSeq ?? 0}
               lastStylePerkSeq={c?.lastStylePerkSeq ?? 0}
               lastStylePerkKind={c?.lastStylePerkKind}
+              lastSetProcSeq={c?.lastSetProcSeq ?? 0}
+              lastCounterSeq={c?.lastCounterSeq ?? 0}
               killsThisSession={c?.killsThisSession ?? 0}
               onWebGLError={() => setWebglFailed(true)}
             />
@@ -477,6 +630,28 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                       : c.lastHitCrit
                         ? `CRIT! ${c.lastDamageDealt}`
                         : c.lastDamageDealt}
+                </div>
+              </div>
+            )}
+            {c && (c.lastSetProcSeq ?? 0) > mountSetProcSeqRef.current && c.lastSetProcLabel && (
+              <div className="battle-3d-float-anchor" style={{ left: 'var(--enemy-x, 70%)', top: '12%' }}>
+                <div
+                  key={`sp3d-${c.lastSetProcSeq}`}
+                  className="float-dmg float-dmg-special"
+                  style={{ color: '#ffe08a', fontSize: 13.5, whiteSpace: 'nowrap' }}
+                >
+                  {c.lastSetProcLabel}
+                </div>
+              </div>
+            )}
+            {c && (c.lastCounterSeq ?? 0) > mountCounterSeqRef.current && c.lastCounterBanner && (
+              <div className="battle-3d-float-anchor" style={{ left: '50%', top: '16%' }}>
+                <div
+                  key={`ctr3d-${c.lastCounterSeq}`}
+                  className="float-dmg float-dmg-crit"
+                  style={{ color: '#7cf6ff', fontSize: 15, whiteSpace: 'nowrap' }}
+                >
+                  {c.lastCounterBanner}
                 </div>
               </div>
             )}
@@ -987,7 +1162,6 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                   spriteKey={enemy.spriteKey}
                   filter={enemyVariantFilter}
                   size={enemy.isBoss ? 168 : 148}
-                  style={shouldFlipEnemySprite(enemy.spriteKey) ? { transform: 'scaleX(-1)' } : undefined}
                 />
                 {isEnemyShiny && (
                   <span className="variant-badge variant-badge-shiny">
@@ -1120,7 +1294,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
       </div>
       )}
 
-      {/* Battle Overdrive & Style Special Attack Bar */}
+      {/* Bloodlust & Style Special Attack Bar */}
       {c && (() => {
         const odMs = c.combatOverdriveMs ?? 0;
         const odActive = odMs > 0;
@@ -1154,8 +1328,8 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 700, color: odActive ? '#f6d37f' : 'var(--text-main)' }}>
                   <span>
                     {odActive
-                      ? `🔥 BATTLE OVERDRIVE (${(odMs / 1000).toFixed(1)}s) — +${22 + odPow * 4}% ASPD · +${18 + odPow * 6}% DMG · +${10 + odPow * 2}% Crit · +${3 + odPow}% LS`
-                      : `Battle Surge (${Math.round(odDur / 1000)}s Overdrive · ${Math.round(mods.combatSurgeGainMult * 100)}% Charge Rate)`}
+                      ? `🔥 BLOODLUST (${(odMs / 1000).toFixed(1)}s) — +${22 + odPow * 4}% ASPD · +${18 + odPow * 6}% DMG · +${10 + odPow * 2}% Crit · +${3 + odPow}% LS`
+                      : `Bloodlust Charge (${Math.round(odDur / 1000)}s duration · ${Math.round(mods.combatSurgeGainMult * 100)}% Charge Rate)`}
                   </span>
                   <span className="tabular">{odActive ? 'ACTIVE' : `${c.combatSurgeCharge ?? 0}%`}</span>
                 </div>
@@ -1182,14 +1356,14 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                     className={`btn btn-sm ${c.guardActive ? 'btn-emerald' : c.enemyTelegraph && gReady ? 'btn-crimson' : ''}`}
                     disabled={!gReady && !c.guardActive}
                     onClick={triggerCombatGuard}
-                    title="Optional active counterplay (100% AFK-safe): halve the next enemy Special Attack damage, gain +25 Surge & trim Special CD by 2.5s."
+                    title="Optional active counterplay (100% AFK-safe): halve incoming Special DMG, unleash a 2× weapon counter-burst, stagger the enemy, gain +25 Surge & trim Special CD by 2.5s."
                   >
                     <Shield size={12} />{' '}
                     {c.guardActive
                       ? 'GUARDING!'
                       : gReady
                         ? c.enemyTelegraph
-                          ? 'COUNTER!'
+                          ? 'PARRY!'
                           : 'Guard'
                         : `Guard (${(gCd / 1000).toFixed(1)}s)`}
                   </button>
@@ -1197,12 +1371,17 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
               })()}
               <button
                 type="button"
-                className={`btn btn-sm ${specReady ? 'btn-gold' : ''}`}
+                className={`btn btn-sm ${specReady ? ((enemy?.isBoss || enemy?.isGuardian) && c.enemyTelegraph ? 'btn-crimson' : 'btn-gold') : ''}`}
                 disabled={!specReady}
                 onClick={triggerSpecialAttack}
-                title={`Unleash ${specName} (${(mods.specialCooldownMs / 1000).toFixed(2)}s cooldown)`}
+                title={`Unleash ${specName} (${(mods.specialCooldownMs / 1000).toFixed(2)}s cooldown). Using during a Boss/Guardian telegraph SHATTERS it (+45% DMG & -50% next hit)!`}
               >
-                <Zap size={12} /> {specReady ? `${specName}!` : `${specName} (${(specCd / 1000).toFixed(1)}s)`}
+                <Zap size={12} />{' '}
+                {specReady
+                  ? (enemy?.isBoss || enemy?.isGuardian) && c.enemyTelegraph
+                    ? `SHATTER (${specName})!`
+                    : `${specName}!`
+                  : `${specName} (${(specCd / 1000).toFixed(1)}s)`}
               </button>
               <button
                 type="button"
@@ -1418,11 +1597,10 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
       <div className="panel" style={{ marginBottom: 14, display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between' }}>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
           <span style={{ fontSize: 13, color: 'var(--text-muted)', fontWeight: 700 }}>LOADOUTS:</span>
-          {EQUIPMENT_SET_META.filter((m) => m.idx < 4).map((meta) => {
+          {EQUIPMENT_SET_META.filter((m) => !m.isSkillingSet).map((meta) => {
             const idx = meta.idx;
             const unlocked = idx < 1 + (state.qolUpgrades.qol_equip_sets ?? 0);
             const eq = state.equipmentSets[idx];
-            const setStyle = getLoadoutCombatStyle(eq, idx);
             const weapon = eq.weapon ? ITEMS[eq.weapon] : null;
             const active = state.activeEquipmentSet === idx;
             return (
@@ -1434,7 +1612,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                 onClick={() => setEquipmentSet(idx)}
                 title={
                   unlocked
-                    ? `Set #${idx + 1}: ${meta.label}${weapon ? ` · ${weapon.name}` : ' · Unarmed'} — ${meta.fixedStyle ? `Locked to ${meta.label} + Hybrid gear (auto-switch enabled).` : 'Unrestricted Flex loadout (never overridden by Auto-Switch).'}`
+                    ? `Set #${idx + 1}: ${meta.label}${weapon ? ` · ${weapon.name}` : ' · Unarmed'} — Locked to ${meta.label} + Hybrid gear (auto-switch enabled).`
                     : 'Unlock extra Equipment Sets in the Shop'
                 }
               >
@@ -1444,18 +1622,13 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                   <Swords size={13} opacity={unlocked ? 0.8 : 0.4} />
                 )}
                 <span>{unlocked ? `#${idx + 1} ${meta.shortLabel}` : `🔒 #${idx + 1}`}</span>
-                {unlocked && meta.fixedStyle === null && (
-                  <span className={`equip-tag-badge tag-${setStyle}`} style={{ fontSize: 10, padding: '0 4px' }}>
-                    {EQUIPMENT_TAG_META[setStyle].label}
-                  </span>
-                )}
               </button>
             );
           })}
           {(() => {
             const styleXpOptions = COMBAT_XP_OPTIONS_BY_STYLE[state.combatStyle];
             const activeXpSkills = getActiveCombatXpSkills(state);
-            const sharePct = Math.round(100 / Math.max(1, activeXpSkills.length));
+            const defSplit = getDefenceXpSplitPct(state, state.combatStyle);
             return (
               <div
                 className="combat-xp-group"
@@ -1466,140 +1639,189 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                 {styleXpOptions.map((sid) => {
                   const isActive = activeXpSkills.includes(sid);
                   const isOnly = isActive && activeXpSkills.length === 1;
+                  const skillShare = getCombatXpSharePct(activeXpSkills, sid, defSplit);
+                  const defClass =
+                    sid === 'defence' && isActive && !isOnly
+                      ? defSplit === 50
+                        ? ' def-split-50'
+                        : ' def-split-25'
+                      : '';
+                  const tooltip = isOnly
+                    ? `${SKILLS[sid].name} receives 100% of combat XP. Click another skill to split XP.`
+                    : sid === 'defence'
+                      ? !isActive
+                        ? 'Click once for 25% Defense (balanced across all 3 styles), twice for 50% Defense.'
+                        : defSplit === 25
+                          ? 'Training Defense (25% share — balanced across all 3 styles). Click again for 50% split.'
+                          : 'Training Defense (50% share — even split). Click again to turn off.'
+                      : isActive
+                        ? `Training ${SKILLS[sid].name} (${skillShare}% share). Click to turn off.`
+                        : `Click to share combat XP with ${SKILLS[sid].name} (${100 - defSplit}% / ${defSplit}% Defense).`;
                   return (
                     <button
                       key={sid}
                       type="button"
-                      className={`combat-xp-btn ${isActive ? 'active' : ''}`}
+                      className={`combat-xp-btn ${isActive ? 'active' : ''}${defClass}`}
                       aria-pressed={isActive}
                       onClick={() => toggleCombatXpSkill(sid)}
-                      title={
-                        isOnly
-                          ? `${SKILLS[sid].name} receives 100% of combat XP. Click another skill to split XP.`
-                          : isActive
-                            ? `Training ${SKILLS[sid].name} (${sharePct}% share). Click to turn off.`
-                            : `Click to share combat XP with ${SKILLS[sid].name} (${Math.round(100 / (activeXpSkills.length + 1))}% each).`
-                      }
+                      title={tooltip}
                     >
                       <Sprite spriteKey={`skill_${sid}`} size={16} />
                       <span>{SKILLS[sid].name}</span>
-                      {isActive && <span className="combat-xp-share tabular">{sharePct}%</span>}
+                      {isActive && <span className="combat-xp-share tabular">{skillShare}%</span>}
                     </button>
                   );
                 })}
-                {styleXpOptions.length === 3 && (
-                  <button
-                    type="button"
-                    className={`combat-xp-btn ${activeXpSkills.length === 3 ? 'active' : ''}`}
-                    style={{ fontSize: 11.5 }}
-                    onClick={() => {
-                      if (activeXpSkills.length === 3) {
-                        toggleCombatXpSkill('attack');
-                        toggleCombatXpSkill('defence');
-                      } else {
-                        for (const sid of styleXpOptions) {
-                          if (!activeXpSkills.includes(sid)) toggleCombatXpSkill(sid);
-                        }
-                      }
-                    }}
-                    title="Toggle training Attack, Strength & Defence together (33% XP each)"
-                  >
-                    All 3
-                  </button>
-                )}
               </div>
             );
           })()}
-          {hasAutoSwitchLoadout(state) && (
-            <button
-              type="button"
-              className={`btn btn-sm ${state.autoSwitchLoadoutEnabled !== false ? 'btn-violet' : ''}`}
-              onClick={toggleAutoSwitchLoadout}
-              title="Automatically switch among Sets #1–#3 (Melee/Ranged/Magic) to counter enemy weaknesses. Never overrides Set #4 (Flex)!"
-            >
-              <Repeat size={12} /> Auto-Switch: {state.autoSwitchLoadoutEnabled !== false ? 'ON' : 'OFF'}
-            </button>
-          )}
-          {Boolean(findBestOwnedBountyHelm(state)) && (
-            <Tooltip
-              title="Auto-Equip Bounty Mask"
-              accent="#f2cc76"
-              lines={[
-                'Automatically wears your strongest owned Bounty Helm (Imbued > Mask, Eternal > Emberforged > Normal) when fighting your active Bounty Contract target on Sets #1–#3.',
-                'Restores your previous helm when leaving combat, fighting a non-bounty foe, or completing the contract. Never touches Set #4 (Flex) or Set #5 (Skilling).',
-              ]}
-            >
-              <button
-                type="button"
-                className={`btn btn-sm ${state.autoEquipBountyHelmEnabled !== false ? 'btn-gold' : ''}`}
-                onClick={toggleAutoEquipBountyHelm}
-              >
-                <Shield size={12} /> Bounty Mask: {state.autoEquipBountyHelmEnabled !== false ? 'ON' : 'OFF'}
-              </button>
-            </Tooltip>
-          )}
-          {mods.activeTrials.size > 0 && Array.from(mods.activeTrials).map((tid) => (
-            <span key={tid} className="badge badge-lethal" style={{ fontSize: 12 }} title={REBIRTH_TRIALS_BY_ID[tid].description}>
-              {REBIRTH_TRIALS_BY_ID[tid].name}
-            </span>
-          ))}
-          {mods.activeEchoes.size > 0 && Array.from(mods.activeEchoes).map((eid) => (
-            <span key={eid} className="badge badge-violet" style={{ fontSize: 12 }} title={EMBER_ECHOES_BY_ID[eid].description}>
-              {EMBER_ECHOES_BY_ID[eid].name}
-            </span>
-          ))}
           <button type="button" className="btn btn-sm" onClick={() => setView('bank')}>
             <Package size={12} /> Gear
           </button>
-          <button
-            type="button"
-            className={`btn btn-sm ${showCombatPassives ? 'btn-gold' : ''}`}
-            onClick={() => setShowCombatPassives((v) => !v)}
-            title="View live passive bonuses & Lv 100 Master Perks for all Combat skills"
-          >
-            <Award size={12} /> Skill Passives
-          </button>
+          {(() => {
+            const activeWt = getWorldTierDef(state.worldTier, state.rebirthCount);
+            const stylePerksForStyle = COMBAT_STYLE_PERKS.filter((p) => p.style === state.combatStyle);
+            const ownedStylePerkCount = stylePerksForStyle.filter((p) => hasStylePerk(state, p.id)).length;
+            const canUnlockAny = stylePerksForStyle.some((p) => !hasStylePerk(state, p.id) && canUnlockStylePerk(state, p).ok);
+            return (
+              <button
+                type="button"
+                className={`btn btn-sm ${showCombatOptions ? 'btn-gold' : ''}`}
+                onClick={() => setShowCombatOptions((v) => !v)}
+                title="Expand Combat Options: Auto-Switch, Bounty Mask, Style Perks, World Tier & Skill Passives"
+              >
+                <SlidersHorizontal size={12} /> Combat Options
+                {activeWt.tier > 1 ? ` · WT ${activeWt.roman}` : ''}
+                {` · Perks ${ownedStylePerkCount}/${stylePerksForStyle.length}`}
+                {canUnlockAny && <span style={{ color: '#5ce09d', marginLeft: 2 }}>●</span>}
+              </button>
+            );
+          })()}
         </div>
 
-        {/* Combat Style Perks (Mini Talent Row for Active Style) */}
-        <div style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', paddingTop: 6, borderTop: '1px solid var(--border-subtle)' }}>
-          <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--gold)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-            {state.combatStyle.toUpperCase()} PERKS:
-          </span>
-          {COMBAT_STYLE_PERKS.filter((p) => p.style === state.combatStyle).map((perk) => {
-            const owned = hasStylePerk(state, perk.id);
-            const check = canUnlockStylePerk(state, perk);
-            return (
-              <Tooltip
-                key={perk.id}
-                title={`${perk.icon} ${perk.name} (${perk.shortTag})`}
-                accent={perk.color}
-                lines={[
-                  perk.description,
-                  owned
-                    ? 'Active (Rebirth-safe permanent unlock)'
-                    : `Requires ${perk.levelSkill === 'attack' ? 'Attack' : perk.levelSkill === 'ranged' ? 'Ranged' : 'Magic'} Lv ${perk.levelReq} · ${formatNumber(perk.goldCost)}g + ${perk.emberDustCost} Ember Dust`,
-                  ...(!owned && check.reason ? [`Status: ${check.reason}`] : []),
-                ]}
-              >
+        {/* Collapsible Combat Options Drawer */}
+        {showCombatOptions && (
+          <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 8, borderTop: '1px solid var(--border-subtle)' }}>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+              {hasAutoSwitchLoadout(state) && (
                 <button
                   type="button"
-                  className={`btn btn-sm ${owned ? 'btn-gold' : ''}`}
-                  disabled={!owned && !check.ok}
-                  onClick={() => { if (!owned) unlockStylePerk(perk.id); }}
-                  style={{
-                    fontSize: 11,
-                    padding: '3px 8px',
-                    borderColor: owned ? perk.color : undefined,
-                    opacity: owned || check.ok ? 1 : 0.62,
-                  }}
+                  className={`btn btn-sm ${state.autoSwitchLoadoutEnabled !== false ? 'btn-violet' : ''}`}
+                  onClick={toggleAutoSwitchLoadout}
+                  title="Automatically switch among Sets #1–#3 (Melee/Ranged/Magic) to counter enemy weaknesses."
                 >
-                  {perk.icon} {perk.name} {owned ? '✓' : `(Lv ${perk.levelReq})`}
+                  <Repeat size={12} /> Auto-Switch: {state.autoSwitchLoadoutEnabled !== false ? 'ON' : 'OFF'}
                 </button>
-              </Tooltip>
-            );
-          })}
-        </div>
+              )}
+              {Boolean(findBestOwnedBountyHelm(state)) && (
+                <Tooltip
+                  title="Auto-Equip Bounty Mask"
+                  accent="#f2cc76"
+                  lines={[
+                    'Automatically wears your strongest owned Bounty Helm (Imbued > Mask, Eternal > Emberforged > Normal) when fighting your active Bounty Contract target on Sets #1–#3.',
+                    'Restores your previous helm when leaving combat, fighting a non-bounty foe, or completing the contract. Never touches Set #4 (Skilling).',
+                  ]}
+                >
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${state.autoEquipBountyHelmEnabled !== false ? 'btn-gold' : ''}`}
+                    onClick={toggleAutoEquipBountyHelm}
+                  >
+                    <Shield size={12} /> Bounty Mask: {state.autoEquipBountyHelmEnabled !== false ? 'ON' : 'OFF'}
+                  </button>
+                </Tooltip>
+              )}
+              <button
+                type="button"
+                className={`btn btn-sm ${showCombatPassives ? 'btn-gold' : ''}`}
+                onClick={() => setShowCombatPassives((v) => !v)}
+                title="View live passive bonuses & Lv 100 Master Perks for all Combat skills"
+              >
+                <Award size={12} /> Skill Passives
+              </button>
+              {mods.activeTrials.size > 0 && Array.from(mods.activeTrials).map((tid) => (
+                <span key={tid} className="badge badge-lethal" style={{ fontSize: 12 }} title={REBIRTH_TRIALS_BY_ID[tid].description}>
+                  {REBIRTH_TRIALS_BY_ID[tid].name}
+                </span>
+              ))}
+              {mods.activeEchoes.size > 0 && Array.from(mods.activeEchoes).map((eid) => (
+                <span key={eid} className="badge badge-violet" style={{ fontSize: 12 }} title={EMBER_ECHOES_BY_ID[eid].description}>
+                  {EMBER_ECHOES_BY_ID[eid].name}
+                </span>
+              ))}
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--gold)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                {state.combatStyle.toUpperCase()} PERKS:
+              </span>
+              {COMBAT_STYLE_PERKS.filter((p) => p.style === state.combatStyle).map((perk) => {
+                const owned = hasStylePerk(state, perk.id);
+                const check = canUnlockStylePerk(state, perk);
+                return (
+                  <Tooltip
+                    key={perk.id}
+                    title={`${perk.icon} ${perk.name} (${perk.shortTag})`}
+                    accent={perk.color}
+                    lines={[
+                      perk.description,
+                      owned
+                        ? 'Active (Rebirth-safe permanent unlock)'
+                        : `Requires ${perk.levelSkill === 'attack' ? 'Attack' : perk.levelSkill === 'ranged' ? 'Ranged' : 'Magic'} Lv ${perk.levelReq} · ${formatNumber(perk.goldCost)}g + ${perk.emberDustCost} Ember Dust`,
+                      ...(!owned && check.reason ? [`Status: ${check.reason}`] : []),
+                    ]}
+                  >
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${owned ? 'btn-gold' : ''}`}
+                      disabled={!owned && !check.ok}
+                      onClick={() => { if (!owned) unlockStylePerk(perk.id); }}
+                      style={{
+                        fontSize: 11,
+                        padding: '3px 8px',
+                        borderColor: owned ? perk.color : undefined,
+                        opacity: owned || check.ok ? 1 : 0.62,
+                      }}
+                    >
+                      {perk.icon} {perk.name} {owned ? '✓' : `(Lv ${perk.levelReq})`}
+                    </button>
+                  </Tooltip>
+                );
+              })}
+            </div>
+
+            {(() => {
+              const activeWt = getWorldTierDef(state.worldTier, state.rebirthCount);
+              return (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--gold-bright)', letterSpacing: '0.04em' }}>
+                    WORLD TIER:
+                  </span>
+                  {WORLD_TIERS.map((wt) => {
+                    const locked = state.rebirthCount < wt.rebirthReq;
+                    const isSelected = activeWt.tier === wt.tier;
+                    return (
+                      <button
+                        key={wt.tier}
+                        type="button"
+                        className={`btn btn-sm ${isSelected ? 'btn-gold' : ''}`}
+                        disabled={locked}
+                        onClick={() => setWorldTier(wt.tier)}
+                        title={locked ? `Unlocks at Rebirth ${wt.rebirthReq}` : wt.summary}
+                        style={isSelected ? { borderColor: wt.accent, color: wt.accent } : undefined}
+                      >
+                        {locked ? '🔒 ' : ''}{wt.roman} · {wt.name}{locked ? ` (R${wt.rebirthReq})` : ''}
+                      </button>
+                    );
+                  })}
+                  <span style={{ fontSize: 11.5, color: 'var(--text-dim)', marginLeft: 'auto' }}>
+                    {activeWt.summary}
+                  </span>
+                </div>
+              );
+            })()}
+          </div>
+        )}
 
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <button
@@ -1697,7 +1919,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
               const info = getSkillPassiveSummary(state, sid);
               const activeXpSkills = getActiveCombatXpSkills(state);
               const isTraining = activeXpSkills.includes(sid as CombatXpSkill);
-              const sharePct = Math.round(100 / Math.max(1, activeXpSkills.length));
+              const sharePct = getCombatXpSharePct(activeXpSkills, sid as CombatXpSkill, getDefenceXpSplitPct(state, state.combatStyle));
               return (
                 <div key={sid} className="card" style={{ padding: '8px 10px', borderColor: isTraining ? 'rgba(66, 200, 138, 0.6)' : undefined }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
@@ -1757,38 +1979,6 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                 DPS: <strong style={{ color: '#f2cc76' }}>{safety.playerDps}</strong> (~{safety.estKillTimeSec}s/kill) · In: <strong style={{ color: '#ff8da8' }}>{safety.enemyDps} DPS</strong> (Hit {safety.enemyHitChancePct}%, Crit {safety.enemyCritChancePct}% {safety.enemyCritMult}×) · Leech: <strong style={{ color: '#5ce09d' }}>{safety.lifestealHps} HP/s</strong> · Food: <strong style={{ color: safety.foodPerMin > 0 ? '#f6d37f' : '#5ce09d' }}>{safety.foodPerMin}/min</strong>
               </span>
             )}
-          </div>
-        );
-      })()}
-
-      {/* World Tier I–V Selector Strip */}
-      {(() => {
-        const activeWt = getWorldTierDef(state.worldTier, state.rebirthCount);
-        return (
-          <div className="world-tier-strip">
-            <span style={{ fontSize: 12, fontWeight: 800, color: 'var(--gold-bright)', letterSpacing: '0.04em', marginRight: 4 }}>
-              WORLD TIER:
-            </span>
-            {WORLD_TIERS.map((wt) => {
-              const locked = state.rebirthCount < wt.rebirthReq;
-              const isSelected = activeWt.tier === wt.tier;
-              return (
-                <button
-                  key={wt.tier}
-                  type="button"
-                  className={`btn btn-sm ${isSelected ? 'btn-gold' : ''}`}
-                  disabled={locked}
-                  onClick={() => setWorldTier(wt.tier)}
-                  title={locked ? `Unlocks at Rebirth ${wt.rebirthReq}` : wt.summary}
-                  style={isSelected ? { borderColor: wt.accent, color: wt.accent } : undefined}
-                >
-                  {locked ? `🔒 ` : ''}{wt.roman} · {wt.name}{locked ? ` (R${wt.rebirthReq})` : ''}
-                </button>
-              );
-            })}
-            <span style={{ fontSize: 12, color: 'var(--text-dim)', marginLeft: 'auto' }}>
-              {activeWt.summary}
-            </span>
           </div>
         );
       })()}
@@ -2007,7 +2197,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                           </div>
                         )}
                         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                          <Sprite spriteKey={m.spriteKey} size={58} />
+                          <Sprite spriteKey={m.spriteKey} filter={m.spriteFilter} size={58} />
                           <div style={{ flex: 1, minWidth: 0 }}>
                             <div style={{ fontWeight: 700, fontSize: 13.5 }}>{m.name}</div>
                             <div style={{ fontSize: 13, color: 'var(--text-dim)', textTransform: 'uppercase' }}>
@@ -2107,7 +2297,43 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
       )}
 
       {tab === 'dungeons' && (
-        <div className="grid-3">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div
+            className="panel"
+            style={{
+              padding: '10px 14px',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 10,
+              flexWrap: 'wrap',
+              borderColor: 'rgba(196,164,250,0.42)',
+            }}
+          >
+            <div style={{ fontSize: 12.5, color: 'var(--text-dim)' }}>
+              <strong style={{ color: '#e9d5ff' }}>✦ Run Boons (Every 10 Floors):</strong>{' '}
+              Guardian clears offer <strong>1 of 3</strong> run-only buffs above the arena. Combat never pauses — auto-picks your focus after 10s &amp; offline.
+            </div>
+            <div style={{ display: 'inline-flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>AFK Auto-Pick Focus:</span>
+              {(['offense', 'defense', 'loot'] as const).map((f) => {
+                const active = (state.settings.dungeonBoonFocus ?? 'offense') === f;
+                const fMeta = DUNGEON_BOON_FOCUS_META[f];
+                return (
+                  <button
+                    key={f}
+                    type="button"
+                    className={`btn btn-sm ${active ? 'btn-gold' : ''}`}
+                    title={fMeta.desc}
+                    onClick={() => updateSettings({ dungeonBoonFocus: f })}
+                  >
+                    {fMeta.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <div className="grid-3">
           {DUNGEONS.map((dg) => {
             const cp = state.dungeonCheckpoints[dg.id] ?? 1;
             const best = state.dungeonBestFloors[dg.id] ?? 0;
@@ -2159,6 +2385,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
               </div>
             );
           })}
+          </div>
         </div>
       )}
 
@@ -2348,6 +2575,43 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                     </span>
                   </div>
                 )}
+                {(() => {
+                  const bossTrophy = BOSS_TROPHY_BY_BOSS_ID[wb.id];
+                  if (!bossTrophy) return null;
+                  const trophyUnlocked = isBossCosmeticUnlocked(state, bossTrophy);
+                  return (
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 6,
+                        fontSize: 12,
+                        padding: '4px 8px',
+                        borderRadius: 7,
+                        marginBottom: 8,
+                        background: trophyUnlocked ? 'rgba(242,204,118,0.1)' : 'rgba(255,255,255,0.03)',
+                        border: `1px solid ${trophyUnlocked ? 'rgba(242,204,118,0.45)' : 'rgba(255,255,255,0.12)'}`,
+                      }}
+                    >
+                      <span style={{ color: trophyUnlocked ? 'var(--gold-bright)' : 'var(--text-dim)', fontWeight: 600 }}>
+                        🏆 {bossTrophy.kindLabel}: {bossTrophy.label}
+                      </span>
+                      {trophyUnlocked ? (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          style={{ padding: '1px 7px', fontSize: 10.5, color: '#5ce09d', borderColor: 'rgba(92,224,157,0.45)' }}
+                          onClick={() => setShowCharacterEditor(true)}
+                        >
+                          Unlocked ✓
+                        </button>
+                      ) : (
+                        <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>1st Kill Unlock</span>
+                      )}
+                    </div>
+                  );
+                })()}
                 <div style={{ fontSize: 13, color: '#c4a4fa', marginBottom: 10 }}>
                   <Flame size={11} style={{ verticalAlign: 'middle', marginRight: 4 }} />
                   Phase 2 Enrage at 50% HP · Special: {mon.special?.name}

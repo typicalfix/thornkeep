@@ -2,13 +2,14 @@ import React, { useMemo } from 'react';
 import { Flame, Heart, Shield, Zap } from 'lucide-react';
 import { AGILITY_TRIALS, STANCE_CONFIG } from '../data/agilityTrials';
 import { ITEMS } from '../data/items';
-import { formatNumber } from '../data/xp';
+import { formatDuration, formatNumber } from '../data/xp';
 import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../engine/gameStore';
-import { getCachedUiModifiers, getEffectiveChestDropChance } from '../engine/modifiers';
+import { formatFrenzySummary, getCachedUiModifiers, getEffectiveChestDropChance, getFrenzyTargetRechargeMs } from '../engine/modifiers';
 import { calculateSkillingSafety, getAgilitySuccessBreakdown, getOwnedQty, getWayfaringTrapDamage } from '../engine/skillEngine';
 import type { AgilityStance } from '../types/game';
 import { Sprite } from './Sprite';
+import { SkillPopOverlay } from './SkillPopOverlay';
 import { Tooltip } from './Tooltip';
 
 export const AgilityView: React.FC = () => {
@@ -17,8 +18,6 @@ export const AgilityView: React.FC = () => {
     setView,
     setAgilityTrial,
     setAgilityStance,
-    agilityQuickDash,
-    toggleAutoQuickDash,
     toggleAutoEquipSkillingGear,
     startSkillAction,
     stopActivity,
@@ -31,8 +30,6 @@ export const AgilityView: React.FC = () => {
       setView: s.setView,
       setAgilityTrial: s.setAgilityTrial,
       setAgilityStance: s.setAgilityStance,
-      agilityQuickDash: s.agilityQuickDash,
-      toggleAutoQuickDash: s.toggleAutoQuickDash,
       toggleAutoEquipSkillingGear: s.toggleAutoEquipSkillingGear,
       startSkillAction: s.startSkillAction,
       stopActivity: s.stopActivity,
@@ -49,8 +46,8 @@ export const AgilityView: React.FC = () => {
   const isRunning = state.activeTask?.skillId === 'agility';
   const stance = state.agilityStance ?? 'balanced';
   const stCfg = STANCE_CONFIG[stance];
-  const dashCdMs = state.agilityDashCooldownMs ?? 0;
-  const trialRank = Math.floor((state.agilityTrialsCompleted ?? 0) / 5);
+  const frenzyTargetRechargeMs = getFrenzyTargetRechargeMs(state, mods);
+  const frenzyEtaSec = Math.max(1, Math.ceil(((100 - (state.surgeCharge ?? 0)) / 100) * (frenzyTargetRechargeMs / 1000)));
   const intMs = Math.max(700, Math.floor(activeTrial.baseIntervalMs * mods.intervalMult('agility')));
   const runPct = isRunning ? Math.min(100, ((state.activeTask?.progressMs ?? 0) / intMs) * 100) : 0;
 
@@ -78,13 +75,13 @@ export const AgilityView: React.FC = () => {
           <div>
             <h1 className="page-title">Acrobatics — Shadow Trials</h1>
             <p className="page-subtitle">
-              Pick a risk/reward stance, chain Combo streaks (+5% XP &amp; Gold each, up to +50%), and use Quick Dash for bonus chests &amp; shiny luck!
+              Pick a risk/reward stance, chain Combo streaks (+5% XP &amp; Gold each, up to +50%), and trigger free passive Shadowstep bonus laps at Combo 5 &amp; 10!
             </p>
             <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
               <span className="badge badge-gold tabular">Lv {s.level}/100</span>
               <span className="badge badge-safe tabular">Combo: {state.agilityCombo ?? 0}/10 (Best {state.agilityBestCombo ?? 0})</span>
               <span className="badge badge-violet tabular">
-                Trial Rank {trialRank} (+{Math.min(15, trialRank * 0.5).toFixed(1)}% Eva · -{Math.min(5, trialRank * 0.15).toFixed(1)}% Int · +{Math.min(6, Math.round(trialRank * 0.3 * 10) / 10)}% DMG · +{Math.min(4, Math.round(trialRank * 0.2 * 10) / 10)}% DR · +{Math.min(6, Math.round(trialRank * 0.3 * 10) / 10)}% Dbl)
+                Laps: {formatNumber(state.agilityTrialsCompleted ?? 0)}
               </span>
             </div>
           </div>
@@ -94,11 +91,11 @@ export const AgilityView: React.FC = () => {
           {(state.qolUpgrades.qol_auto_skilling_gear ?? 0) >= 1 && (
             <Tooltip
               title="Artisan's Wardrobe"
-              subtitle={1 + (state.qolUpgrades.qol_equip_sets ?? 0) >= 5 ? 'Loadout #5 Ready' : 'Requires Loadout #5'}
+              subtitle={1 + (state.qolUpgrades.qol_equip_sets ?? 0) >= 4 ? 'Loadout #4 Ready' : 'Requires Loadout #4'}
               lines={[
-                1 + (state.qolUpgrades.qol_equip_sets ?? 0) >= 5
-                  ? 'Automatically equips Trailstrider & utility gear into Loadout #5 when starting Shadow Trials.'
-                  : 'Unlock all 4 ranks of Armory Loadouts in the Shop to enable Loadout #5 auto-equipping.',
+                1 + (state.qolUpgrades.qol_equip_sets ?? 0) >= 4
+                  ? 'Automatically equips Trailstrider & utility gear into Loadout #4 when starting Shadow Trials.'
+                  : 'Unlock all 3 ranks of Armory Loadouts in the Shop to enable Loadout #4 auto-equipping.',
               ]}
             >
               <button
@@ -110,36 +107,6 @@ export const AgilityView: React.FC = () => {
               </button>
             </Tooltip>
           )}
-          {(state.qolUpgrades.qol_auto_quick_dash ?? 0) >= 1 && (
-            <button
-              type="button"
-              className={`btn ${state.autoQuickDashEnabled !== false ? 'btn-emerald' : ''}`}
-              onClick={toggleAutoQuickDash}
-              title="Automatically triggers Quick Dash while training Acrobatics"
-            >
-              Auto-Dash ({(state.qolUpgrades.qol_auto_quick_dash ?? 0) >= 3 ? '4s' : (state.qolUpgrades.qol_auto_quick_dash ?? 0) === 2 ? '6s' : '8s'}): {state.autoQuickDashEnabled !== false ? 'ON' : 'OFF'}
-            </button>
-          )}
-          <Tooltip
-            title="Quick Dash!"
-            subtitle={dashCdMs > 0 ? `Cooldown: ${(dashCdMs / 1000).toFixed(1)}s` : 'Ready to use'}
-            accent="#c4a4fa"
-            lines={[
-              `Instantly resolves an extra run of ${activeTrial.name} using your active ${stCfg.label} Stance.`,
-              'Great for stacking Combo faster and rolling bonus chests, gold, and shiny luck!',
-            ]}
-            footer="4.0s cooldown between dashes."
-          >
-            <button
-              type="button"
-              className="btn btn-violet"
-              disabled={dashCdMs > 0 || s.level < activeTrial.levelReq}
-              onClick={agilityQuickDash}
-            >
-              <Zap size={14} />
-              {dashCdMs > 0 ? `Dash (${(dashCdMs / 1000).toFixed(1)}s)` : 'Quick Dash!'}
-            </button>
-          </Tooltip>
           <Tooltip
             title={isRunning ? 'Stop Shadow Trial' : 'Start Shadow Trial'}
             accent={isRunning ? '#f27c8b' : 'var(--gold-bright)'}
@@ -237,14 +204,12 @@ export const AgilityView: React.FC = () => {
         </div>
       </div>
 
-      {/* Quick Dash Callout */}
+      {/* Shadowstep Passive Callout */}
       <div className="panel" style={{ padding: '10px 14px', borderColor: 'rgba(166,108,242,0.45)', fontSize: 12.5, color: 'var(--text-dim)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <span>
-          <strong style={{ color: '#d8beff' }}>⚡ Quick Dash:</strong> Fires an instant bonus lap using your current <strong>{stCfg.label}</strong> Stance (4s cooldown) to build Combo faster and roll extra chests &amp; Refinement Stones.
+          <strong style={{ color: '#d8beff' }}>⚡ Shadowstep (Passive):</strong> Reaching <strong>Combo 5</strong> and <strong>Combo 10</strong> — and every <strong>5th lap</strong> while at max Combo 10/10 — automatically triggers a free, trap-safe bonus lap for extra XP, Gold, Chests, and Refinement Stones!
         </span>
-        {(state.qolUpgrades.qol_auto_quick_dash ?? 0) < 1 && (
-          <span style={{ color: 'var(--gold-bright)', fontSize: 12 }}>Unlock <strong>Auto-Dash Reflex</strong> in the Shop to automate it (8s / 6s / 4s)!</span>
-        )}
+        <span className="badge badge-violet tabular">Streak: {state.agilityCombo ?? 0}/10</span>
       </div>
 
       {/* Live Passive Bonuses from Acrobatics Level */}
@@ -253,14 +218,14 @@ export const AgilityView: React.FC = () => {
           Passive Acrobatics Bonuses (Active Everywhere · Lv {s.level})
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-          <span className="badge badge-safe tabular">+{(s.level * 0.25).toFixed(1)}% Evasion</span>
-          <span className="badge badge-gold tabular">-{(s.level * 0.1).toFixed(1)}% Action Interval</span>
-          <span className="badge badge-violet tabular">+{(s.level * 0.12).toFixed(1)}% Attack Speed</span>
-          <span className="badge badge-gold tabular">+{(s.level * 0.2).toFixed(1)}% Gold Gain</span>
+          <span className="badge badge-safe tabular">+{(s.level * 0.35).toFixed(1)}% Evasion</span>
+          <span className="badge badge-gold tabular">-{(s.level * 0.15).toFixed(1)}% Action Interval</span>
+          <span className="badge badge-violet tabular">+{(s.level * 0.15).toFixed(1)}% Attack Speed</span>
+          <span className="badge badge-gold tabular">+{(s.level * 0.25).toFixed(1)}% Gold Gain</span>
           <span className="badge badge-safe tabular">+{(s.level * 0.15).toFixed(1)}% Heisting Stealth</span>
         </div>
         <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 6 }}>
-          Every Acrobatics level permanently boosts all five stats above (stacks with Shadow Trials Dodge Rank &amp; Combo).
+          Every Acrobatics level permanently boosts all five stats above (stacks with your active Combo Evasion bonus).
           {' '}
           <strong style={{ color: s.level >= 100 ? 'var(--emerald)' : 'var(--gold-bright)' }}>
             {s.level >= 100 ? '★ Lv 100 Master Perk Active:' : 'Lv 100 Master Perk:'}
@@ -269,8 +234,64 @@ export const AgilityView: React.FC = () => {
         </div>
       </div>
 
+      {/* Ember Surge Bar */}
+      <Tooltip
+        title="⚡ Ember Surge"
+        subtitle={
+          state.frenzyRemainingMs > 0
+            ? `Active — ${formatDuration(state.frenzyRemainingMs)} left`
+            : `~${frenzyEtaSec}s to full Ember Surge (full charge ~${Math.round(frenzyTargetRechargeMs / 1000)}s vs ${Math.round(mods.frenzyDurationMs / 1000)}s burst)`
+        }
+        accent="#f6d37f"
+        lines={[
+          formatFrenzySummary(),
+          'Successful Shadow Trial laps & Shadowstep bonus laps both charge Ember Surge!',
+          'Recharge is time-anchored to stay longer than burst duration (floor 1.3×).',
+        ]}
+      >
+      <div
+        className="panel"
+        style={{
+          padding: '10px 14px',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 12,
+          flexWrap: 'wrap',
+          cursor: 'help',
+          borderColor: state.frenzyRemainingMs > 0 ? 'rgba(242,204,118,0.85)' : undefined,
+          background: state.frenzyRemainingMs > 0
+            ? 'linear-gradient(90deg, rgba(212,168,79,0.22), rgba(240,124,46,0.14))'
+            : undefined,
+        }}
+      >
+        <Zap size={15} color={state.frenzyRemainingMs > 0 ? '#f6d37f' : 'var(--gold)'} />
+        <span style={{ fontSize: 13, fontWeight: 700, color: state.frenzyRemainingMs > 0 ? '#f6d37f' : 'var(--text-main)', whiteSpace: 'nowrap' }}>
+          {state.frenzyRemainingMs > 0
+            ? `⚡ EMBER SURGE (${formatDuration(state.frenzyRemainingMs)}) — ${formatFrenzySummary()}`
+            : `Ember Surge Charge (${Math.round(mods.frenzyDurationMs / 1000)}s duration)`}
+        </span>
+        <div className="bar-track" style={{ height: 8, flex: 1, minWidth: 80 }}>
+          <div
+            className="bar-fill"
+            style={{
+              width: state.frenzyRemainingMs > 0
+                ? `${Math.min(100, (state.frenzyRemainingMs / Math.max(1000, mods.frenzyDurationMs)) * 100)}%`
+                : `${state.surgeCharge ?? 0}%`,
+              background: state.frenzyRemainingMs > 0
+                ? 'linear-gradient(90deg, #f07c2e, #f6d37f)'
+                : 'linear-gradient(90deg, #b88a32, #e0b458)',
+            }}
+          />
+        </div>
+        <span className="tabular" style={{ fontSize: 13, color: 'var(--text-dim)', whiteSpace: 'nowrap' }}>
+          {state.frenzyRemainingMs > 0 ? 'ACTIVE' : `${state.surgeCharge ?? 0}%`}
+        </span>
+      </div>
+      </Tooltip>
+
       {/* Live Progress Bar */}
-      <div className="panel" style={{ padding: '12px 16px' }}>
+      <div className="panel" style={{ position: 'relative', padding: '12px 16px' }}>
+        <SkillPopOverlay skillId="agility" />
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12.5, marginBottom: 6 }}>
           <span>
             Active Course: <strong style={{ color: 'var(--gold-bright)' }}>{activeTrial.name}</strong> ({stCfg.label} Stance)

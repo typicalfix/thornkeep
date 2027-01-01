@@ -110,7 +110,7 @@ export function buildItemTooltipLines(
     lines.push(`Tags: ${allTags.map((t) => ITEM_TAG_META[t].label).join(' · ')}`);
   }
   if (item.isSkillingGear && item.slot === 'weapon') {
-    lines.push({ text: '⚒ Skilling Weapon · Equips in Loadout #5 (Skilling) or #4 (Flex)', color: '#6ee7b7' });
+    lines.push({ text: '⚒ Skilling Weapon · Equips in Loadout #4 (Skilling)', color: '#6ee7b7' });
   }
   if (item.description) lines.push(item.description);
 

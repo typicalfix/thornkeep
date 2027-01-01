@@ -34,6 +34,77 @@ import { ItemTooltipAnchor, Tooltip } from './Tooltip';
 
 const SORT_LABELS = SORT_MODE_LABELS;
 
+export interface InventoryGridLayout {
+  cols: 4 | 5 | 6 | 8;
+  spriteSize: number;
+  maxFeedHeight: number;
+  effectiveFeedHeight: number;
+  showEmptyHint: boolean;
+}
+
+const INV_COL_STEPS: ReadonlyArray<4 | 5 | 6 | 8> = [4, 5, 6, 8];
+const INV_SPRITE_BY_COLS: Record<4 | 5 | 6 | 8, number> = {
+  4: 42,
+  5: 32,
+  6: 26,
+  8: 20,
+};
+const INV_GAP_BY_COLS: Record<4 | 5 | 6 | 8, number> = {
+  4: 6,
+  5: 4,
+  6: 3,
+  8: 3,
+};
+
+export function computeInventoryGridLayout(params: {
+  sidebarHeight: number;
+  sidebarWidth: number;
+  feedOpen: boolean;
+  desiredFeedHeight: number;
+  manualCompact: boolean;
+  qolToggleCount: number;
+}): InventoryGridLayout {
+  const { sidebarHeight, sidebarWidth, feedOpen, desiredFeedHeight, manualCompact, qolToggleCount } = params;
+  const safeW = Math.max(180, sidebarWidth);
+  const feedChrome = feedOpen ? 70 : 36;
+  const invHeaderAndSort = 74;
+  const qolRows = Math.ceil(Math.max(0, qolToggleCount) / 2);
+  const footerHeight = 28 + qolRows * 30;
+  const baseOverhead = feedChrome + invHeaderAndSort + footerHeight + 24;
+
+  const gridHeightFor = (cols: 4 | 5 | 6 | 8) => {
+    const gap = INV_GAP_BY_COLS[cols];
+    const tile = Math.max(22, Math.floor((safeW - (cols - 1) * gap) / cols));
+    const rows = Math.ceil(MAX_INVENTORY_SLOTS / cols);
+    return rows * tile + (rows - 1) * gap;
+  };
+
+  const minGridH = gridHeightFor(8);
+  const maxFeedHeight = Math.max(90, Math.min(560, Math.floor(sidebarHeight - baseOverhead - minGridH)));
+  const effectiveFeedHeight = feedOpen ? Math.max(90, Math.min(maxFeedHeight, desiredFeedHeight)) : 0;
+  const available = sidebarHeight - baseOverhead - effectiveFeedHeight;
+
+  const candidates = manualCompact ? INV_COL_STEPS.slice(1) : INV_COL_STEPS;
+  let chosen: 4 | 5 | 6 | 8 = 8;
+  let chosenGridH = minGridH;
+  for (const cols of candidates) {
+    const gh = gridHeightFor(cols);
+    if (gh <= available) {
+      chosen = cols;
+      chosenGridH = gh;
+      break;
+    }
+  }
+
+  return {
+    cols: chosen,
+    spriteSize: INV_SPRITE_BY_COLS[chosen],
+    maxFeedHeight,
+    effectiveFeedHeight,
+    showEmptyHint: available - chosenGridH >= 58,
+  };
+}
+
 export const InventorySidebar: React.FC = React.memo(() => {
   const state = useGameStore((s) => s.state);
   const setView = useGameStore((s) => s.setView);
@@ -60,9 +131,47 @@ export const InventorySidebar: React.FC = React.memo(() => {
   const [isFeedScrolledUp, setIsFeedScrolledUp] = useState(false);
   const [ctxMenu, setCtxMenu] = useState<ItemContextMenuState | null>(null);
   const feedRef = useRef<HTMLDivElement>(null);
+  const sidebarRef = useRef<HTMLElement>(null);
+  const [sidebarSize, setSidebarSize] = useState<{ height: number; width: number }>({
+    height: 820,
+    width: 300,
+  });
 
   const hiddenCats = state.settings.feedHiddenCategories ?? [];
-  const feedHeight = dragHeight ?? Math.max(110, Math.min(560, state.settings.adventureFeedHeightPx ?? 190));
+  const feedHeight = dragHeight ?? Math.max(90, Math.min(560, state.settings.adventureFeedHeightPx ?? 190));
+
+  const collapsed = Boolean(state.settings.inventoryCollapsed);
+  useEffect(() => {
+    if (collapsed) return;
+    const el = sidebarRef.current;
+    if (!el) return;
+    const updateSize = () => {
+      setSidebarSize({
+        height: el.clientHeight || 820,
+        width: Math.max(180, (el.clientWidth || 320) - 20),
+      });
+    };
+    updateSize();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(updateSize);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [collapsed]);
+
+  const qolToggleCount =
+    ((state.qolUpgrades.qol_auto_open_chests ?? 0) >= 1 ? 1 : 0) +
+    ((state.qolUpgrades.qol_auto_bury ?? 0) >= 1 ? 1 : 0) +
+    ((state.qolUpgrades.qol_auto_bank_skill ?? 0) >= 1 ? 1 : 0) +
+    (((state.qolUpgrades.qol_auto_sell ?? 0) >= 1 || (state.qolUpgrades.qol_auto_salvage ?? 0) >= 1) ? 1 : 0);
+  const manualCompact = Boolean(state.settings.compactInventory);
+  const layout = computeInventoryGridLayout({
+    sidebarHeight: sidebarSize.height,
+    sidebarWidth: sidebarSize.width,
+    feedOpen,
+    desiredFeedHeight: feedHeight,
+    manualCompact,
+    qolToggleCount,
+  });
 
   const recentFeed = (state.adventureLog ?? [])
     .filter((e) => !hiddenCats.includes(e.category))
@@ -72,10 +181,11 @@ export const InventorySidebar: React.FC = React.memo(() => {
   const startFeedResize = (e: React.MouseEvent) => {
     e.preventDefault();
     const startY = e.clientY;
-    const startH = feedHeight;
+    const startH = layout.effectiveFeedHeight;
     let latestH = startH;
+    const maxDrag = layout.maxFeedHeight;
     const onMove = (ev: MouseEvent) => {
-      latestH = Math.max(110, Math.min(560, Math.round(startH + (ev.clientY - startY))));
+      latestH = Math.max(90, Math.min(maxDrag, Math.round(startH + (ev.clientY - startY))));
       setDragHeight(latestH);
     };
     const onUp = () => {
@@ -108,10 +218,8 @@ export const InventorySidebar: React.FC = React.memo(() => {
     return state.skills[it.skillReq].level >= it.levelReq;
   };
 
-  const collapsed = Boolean(state.settings.inventoryCollapsed);
-  const manualCompact = Boolean(state.settings.compactInventory);
-  const autoCompact = feedOpen && feedHeight >= 250;
-  const isCompactInv = manualCompact || autoCompact;
+  const isCompactInv = layout.cols >= 5;
+  const autoCompact = !manualCompact && layout.cols >= 5;
   const slots = Array.from({ length: MAX_INVENTORY_SLOTS }, (_, idx) => invEntries[idx] ?? null);
 
   if (collapsed) {
@@ -176,7 +284,11 @@ export const InventorySidebar: React.FC = React.memo(() => {
   }
 
   return (
-    <aside className={`inventory-sidebar${isCompactInv ? ' compact-inv' : ''}`}>
+    <aside
+      ref={sidebarRef}
+      className={`inventory-sidebar${isCompactInv ? ' compact-inv' : ''}`}
+      data-inv-cols={layout.cols}
+    >
       {/* Live Adventure Feed Dock (above Inventory!) */}
       <div className="sidebar-feed-panel">
         <div className="sidebar-feed-header">
@@ -252,7 +364,7 @@ export const InventorySidebar: React.FC = React.memo(() => {
             <div
               ref={feedRef}
               className="sidebar-feed-list"
-              style={{ height: feedHeight, maxHeight: feedHeight, position: 'relative' }}
+              style={{ height: layout.effectiveFeedHeight, maxHeight: layout.effectiveFeedHeight, position: 'relative' }}
               onScroll={(e) => {
                 const el = e.currentTarget;
                 const up = el.scrollHeight - el.scrollTop - el.clientHeight > 40;
@@ -435,7 +547,7 @@ export const InventorySidebar: React.FC = React.memo(() => {
                   setCtxMenu({ itemId: id, x: e.clientX, y: e.clientY, source: 'inventory' });
                 }}
               >
-                <Sprite spriteKey={item.spriteKey} filter={item.spriteFilter} size={isCompactInv ? 30 : 44} />
+                <Sprite spriteKey={item.spriteKey} filter={item.spriteFilter} size={layout.spriteSize} />
                 <span className={`rarity-pip rarity-pip-${item.rarity}`} />
                 <span className="inv-qty tabular">{formatNumber(qty)}</span>
                 {matChip ? (
@@ -690,11 +802,11 @@ export const InventorySidebar: React.FC = React.memo(() => {
             </div>
           )}
         </div>
-      ) : (
+      ) : layout.showEmptyHint ? (
         <div style={{ marginTop: 10, padding: '10px 8px', textAlign: 'center', fontSize: 13, color: 'var(--text-muted)', border: '1px dashed var(--border-muted)', borderRadius: 8 }}>
           Click a slot to inspect, equip, or bank.<br />Double-click to quick-use!
         </div>
-      )}
+      ) : null}
 
       {state.lastSaleUndo && Date.now() <= state.lastSaleUndo.expiresAt && (
         <div className="undo-sale-bar" style={{ marginTop: 8 }}>
@@ -707,90 +819,89 @@ export const InventorySidebar: React.FC = React.memo(() => {
         </div>
       )}
 
-      {/* Subtle RNG Stats & Auto QoL Toggles Footer */}
-      <div style={{ marginTop: 'auto', paddingTop: 10, borderTop: '1px solid var(--border-muted)', display: 'flex', flexDirection: 'column', gap: 6 }}>
-        {(state.qolUpgrades.qol_auto_open_chests ?? 0) >= 1 && (
-          <Tooltip
-            title="Skeleton Key — Auto-Open Chests"
-            accent="#c4a4fa"
-            lines={['When ON, newly obtained chests & reliquaries open automatically with full loot & shiny rolls.']}
-          >
-            <button
-              type="button"
-              className={`btn btn-sm ${state.autoOpenChestsEnabled ? 'btn-violet' : ''}`}
-              style={{ width: '100%', fontSize: 13 }}
-              onClick={toggleAutoOpenChests}
-            >
-              <KeyRound size={12} /> Auto-Open Chests: {state.autoOpenChestsEnabled ? 'ON' : 'OFF'}
-            </button>
-          </Tooltip>
+      {/* Subtle RNG Stats & Compact 2×2 Auto QoL Toggles Footer */}
+      <div className="inv-footer">
+        {qolToggleCount > 0 && (
+          <div className="inv-qol-grid">
+            {(state.qolUpgrades.qol_auto_open_chests ?? 0) >= 1 && (
+              <Tooltip
+                title="Skeleton Key — Auto-Open Chests"
+                accent="#c4a4fa"
+                lines={['When ON, newly obtained chests & reliquaries open automatically with full loot & shiny rolls.']}
+              >
+                <button
+                  type="button"
+                  className={`btn btn-sm inv-qol-btn ${state.autoOpenChestsEnabled ? 'btn-violet' : ''}`}
+                  onClick={toggleAutoOpenChests}
+                >
+                  <KeyRound size={11} /> Chests: {state.autoOpenChestsEnabled ? 'ON' : 'OFF'}
+                </button>
+              </Tooltip>
+            )}
+            {(state.qolUpgrades.qol_auto_bury ?? 0) >= 1 && (
+              <Tooltip
+                title="Bonekeeper's Urn — Auto-Bury Bones"
+                accent="#e8d089"
+                lines={['When ON, looted bones are immediately offered for Blessings XP & Blessing Points (+50% bonus).']}
+              >
+                <button
+                  type="button"
+                  className={`btn btn-sm inv-qol-btn ${state.autoBuryBonesEnabled ? 'btn-gold' : ''}`}
+                  onClick={toggleAutoBuryBones}
+                >
+                  <Flame size={11} /> Bones: {state.autoBuryBonesEnabled ? 'ON' : 'OFF'}
+                </button>
+              </Tooltip>
+            )}
+            {(state.qolUpgrades.qol_auto_bank_skill ?? 0) >= 1 && (
+              <Tooltip
+                title="Courier's Satchel — Auto-Bank Skilling"
+                accent="var(--emerald)"
+                lines={['When ON, items gathered or crafted from skilling go straight to your Bank instead of filling your 32 inventory slots.']}
+              >
+                <button
+                  type="button"
+                  className={`btn btn-sm inv-qol-btn ${state.autoBankSkillingEnabled ? 'btn-emerald' : ''}`}
+                  onClick={toggleAutoBankSkilling}
+                >
+                  <PackageCheck size={11} /> Bank: {state.autoBankSkillingEnabled ? 'ON' : 'OFF'}
+                </button>
+              </Tooltip>
+            )}
+            {((state.qolUpgrades.qol_auto_sell ?? 0) >= 1 || (state.qolUpgrades.qol_auto_salvage ?? 0) >= 1) && (
+              <Tooltip
+                title="Auto-Sell & Auto-Salvage Rules"
+                accent="var(--gold-bright)"
+                lines={['Click to choose which gear rarities or specific items are automatically sold or salvaged on drop.']}
+              >
+                <button
+                  type="button"
+                  className={`btn btn-sm inv-qol-btn ${
+                    ((state.qolUpgrades.qol_auto_sell ?? 0) >= 1 && state.autoLootRules.autoSellEnabled) ||
+                    ((state.qolUpgrades.qol_auto_salvage ?? 0) >= 1 && state.autoLootRules.autoSalvageEnabled)
+                      ? 'btn-gold'
+                      : ''
+                  }`}
+                  onClick={() => setShowAutoLootModal(true)}
+                >
+                  <SlidersHorizontal size={11} /> Rules: {
+                    ((state.qolUpgrades.qol_auto_sell ?? 0) >= 1 && state.autoLootRules.autoSellEnabled) ||
+                    ((state.qolUpgrades.qol_auto_salvage ?? 0) >= 1 && state.autoLootRules.autoSalvageEnabled)
+                      ? 'ON'
+                      : 'OFF'
+                  }
+                </button>
+              </Tooltip>
+            )}
+          </div>
         )}
-        {(state.qolUpgrades.qol_auto_bury ?? 0) >= 1 && (
-          <Tooltip
-            title="Bonekeeper's Urn — Auto-Bury Bones"
-            accent="#e8d089"
-            lines={['When ON, looted bones are immediately offered for Blessings XP & Blessing Points (+50% bonus).']}
-          >
-            <button
-              type="button"
-              className={`btn btn-sm ${state.autoBuryBonesEnabled ? 'btn-gold' : ''}`}
-              style={{ width: '100%', fontSize: 13 }}
-              onClick={toggleAutoBuryBones}
-            >
-              <Flame size={12} /> Auto-Bury Bones: {state.autoBuryBonesEnabled ? 'ON' : 'OFF'}
-            </button>
-          </Tooltip>
-        )}
-        {(state.qolUpgrades.qol_auto_bank_skill ?? 0) >= 1 && (
-          <Tooltip
-            title="Courier's Satchel — Auto-Bank Skilling"
-            accent="var(--emerald)"
-            lines={['When ON, items gathered or crafted from skilling go straight to your Bank instead of filling your 32 inventory slots.']}
-          >
-            <button
-              type="button"
-              className={`btn btn-sm ${state.autoBankSkillingEnabled ? 'btn-emerald' : ''}`}
-              style={{ width: '100%', fontSize: 13 }}
-              onClick={toggleAutoBankSkilling}
-            >
-              <PackageCheck size={12} /> Auto-Bank Skilling: {state.autoBankSkillingEnabled ? 'ON' : 'OFF'}
-            </button>
-          </Tooltip>
-        )}
-        {((state.qolUpgrades.qol_auto_sell ?? 0) >= 1 || (state.qolUpgrades.qol_auto_salvage ?? 0) >= 1) && (
-          <Tooltip
-            title="Auto-Sell & Auto-Salvage Rules"
-            accent="var(--gold-bright)"
-            lines={['Click to choose which gear rarities or specific items are automatically sold or salvaged on drop.']}
-          >
-            <button
-              type="button"
-              className={`btn btn-sm ${
-                ((state.qolUpgrades.qol_auto_sell ?? 0) >= 1 && state.autoLootRules.autoSellEnabled) ||
-                ((state.qolUpgrades.qol_auto_salvage ?? 0) >= 1 && state.autoLootRules.autoSalvageEnabled)
-                  ? 'btn-gold'
-                  : ''
-              }`}
-              style={{ width: '100%', fontSize: 13 }}
-              onClick={() => setShowAutoLootModal(true)}
-            >
-              <SlidersHorizontal size={12} /> Auto-Rules:
-              {(state.qolUpgrades.qol_auto_sell ?? 0) >= 1 && (
-                <span style={{ marginLeft: 3 }}>Sell {state.autoLootRules.autoSellEnabled ? 'ON' : 'OFF'}</span>
-              )}
-              {(state.qolUpgrades.qol_auto_salvage ?? 0) >= 1 && (
-                <span style={{ marginLeft: 4 }}>Salv {state.autoLootRules.autoSalvageEnabled ? 'ON' : 'OFF'}</span>
-              )}
-            </button>
-          </Tooltip>
-        )}
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: 'var(--text-muted)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--text-muted)' }}>
           <span>
             ✨ <strong className="tabular" style={{ color: '#f6d37f' }}>{state.shinyFound ?? 0}</strong>
             {' · '}
             ∞ <strong className="tabular" style={{ color: '#7cf6ff' }}>{state.eternalFound ?? 0}</strong>
           </span>
-          <span>Right-click items: Menu</span>
+          <span>Right-click: Menu</span>
         </div>
       </div>
       <ItemContextMenu menu={ctxMenu} onClose={() => setCtxMenu(null)} />

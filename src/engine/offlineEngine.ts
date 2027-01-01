@@ -1,6 +1,7 @@
 import { ACTIONS_BY_ID } from '../data/actions';
 import { AGILITY_TRIALS_BY_ID } from '../data/agilityTrials';
 import { DUNGEONS_BY_ID, MONSTERS, WORLD_BOSSES_BY_ID } from '../data/combat';
+import { applyDungeonBoonSelection, pickPreferredBoonFromOffer } from '../data/dungeonBoons';
 import { ITEMS } from '../data/items';
 import { SKILLS } from '../data/skills';
 import type { GameState, OfflineReport } from '../types/game';
@@ -162,20 +163,6 @@ export function simulateOfflineProgress(
         if ((state.phoenixWardCooldownMs ?? 0) > 0) {
           state.phoenixWardCooldownMs = Math.max(0, (state.phoenixWardCooldownMs ?? 0) - subDt);
         }
-        // Mirror online Auto Quick Dash during offline Acrobatics
-        const autoDashRank = state.qolUpgrades.qol_auto_quick_dash ?? 0;
-        if (
-          state.activeTask?.skillId === 'agility' &&
-          autoDashRank >= 1 &&
-          state.autoQuickDashEnabled !== false &&
-          (state.agilityDashCooldownMs ?? 0) <= 0
-        ) {
-          const dashTrial = AGILITY_TRIALS_BY_ID[state.agilityTrialId];
-          if (dashTrial && state.skills.agility.level >= dashTrial.levelReq) {
-            resolveAgilityTrialRun(state, dashTrial.id, mods, ev, rng);
-            state.agilityDashCooldownMs = autoDashRank >= 3 ? 4000 : autoDashRank === 2 ? 6000 : 8000;
-          }
-        }
         if (!state.activeTask && ev.sounds.slice(prevSoundsLen).includes('death')) {
           died = true;
         }
@@ -196,6 +183,14 @@ export function simulateOfflineProgress(
 
     state.totalPlaytimeMs += stepMs;
     state.totalTimePlayedRebirthMs += stepMs;
+  }
+
+  if (state.activeCombat?.mode === 'dungeon' && state.activeCombat.pendingDungeonBoonOffer?.length) {
+    const focus = state.settings.dungeonBoonFocus ?? 'offense';
+    applyDungeonBoonSelection(
+      state.activeCombat,
+      pickPreferredBoonFromOffer(state.activeCombat.pendingDungeonBoonOffer, focus),
+    );
   }
 
   const floorsCleared = Math.max(0, (state.activeCombat?.dungeonFloor ?? startFloor) - startFloor);

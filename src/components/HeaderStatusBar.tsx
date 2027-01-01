@@ -29,12 +29,78 @@ import type { ViewId } from '../types/game';
 import { Sprite } from './Sprite';
 import { Tooltip } from './Tooltip';
 
+export function computeRollingGoldPerHour(
+  samples: Array<{ t: number; total: number }>,
+  nowMs: number,
+  windowMs = 300_000,
+): number {
+  if (samples.length < 2) return 0;
+  const latest = samples[samples.length - 1];
+  const cutoff = nowMs - windowMs;
+  let anchor = samples[0];
+  for (let i = 0; i < samples.length - 1; i++) {
+    if (samples[i].t >= cutoff) {
+      anchor = samples[i];
+      break;
+    }
+    anchor = samples[i];
+  }
+  const deltaGold = latest.total - anchor.total;
+  if (deltaGold <= 0) return 0;
+  const elapsedMs = Math.max(10_000, nowMs - anchor.t);
+  return Math.round((deltaGold / elapsedMs) * 3_600_000);
+}
+
 export const HeaderStatusBar: React.FC = React.memo(() => {
   const state = useGameStore((s) => s.state);
   const stopActivity = useGameStore((s) => s.stopActivity);
   const manualEat = useGameStore((s) => s.manualEat);
   const setView = useGameStore((s) => s.setView);
   const mods = getCachedUiModifiers(state);
+  const goldSamplesRef = React.useRef<Array<{ t: number; total: number }>>([]);
+  const goldMetaRef = React.useRef<{ slot: number; rebirth: number }>({
+    slot: state.saveSlot,
+    rebirth: state.rebirthCount,
+  });
+  const [goldNowMs, setGoldNowMs] = React.useState(() => Date.now());
+
+  React.useEffect(() => {
+    const now = Date.now();
+    const samples = goldSamplesRef.current;
+    const total = state.totalGoldEarned ?? state.gold;
+    if (
+      goldMetaRef.current.slot !== state.saveSlot ||
+      goldMetaRef.current.rebirth !== state.rebirthCount ||
+      (samples.length > 0 && total < samples[samples.length - 1].total)
+    ) {
+      goldMetaRef.current = { slot: state.saveSlot, rebirth: state.rebirthCount };
+      goldSamplesRef.current = [{ t: now, total }];
+      setGoldNowMs(now);
+      return;
+    }
+    if (samples.length === 0) {
+      samples.push({ t: now, total });
+      return;
+    }
+    const last = samples[samples.length - 1];
+    if (total > last.total && now - last.t >= 500) {
+      samples.push({ t: now, total });
+      const cutoff = now - 300_000;
+      while (samples.length > 2 && samples[1].t < cutoff) samples.shift();
+      setGoldNowMs(now);
+    }
+  }, [state.totalGoldEarned, state.gold, state.saveSlot, state.rebirthCount]);
+
+  React.useEffect(() => {
+    const id = window.setInterval(() => {
+      if (goldSamplesRef.current.length >= 2) {
+        setGoldNowMs(Date.now());
+      }
+    }, 3000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const goldPerHour = computeRollingGoldPerHour(goldSamplesRef.current, goldNowMs);
 
   let taskLabel = 'Idle — choose a skill or hunt';
   let taskSprite = 'app_icon';
@@ -211,7 +277,7 @@ export const HeaderStatusBar: React.FC = React.memo(() => {
 
         {state.frenzyRemainingMs > 0 && (
           <Tooltip
-            title="Golden Frenzy Surge"
+            title="Ember Surge"
             subtitle={`Active for ${formatDuration(state.frenzyRemainingMs)}`}
             accent="#f6d37f"
             lines={[
@@ -226,7 +292,7 @@ export const HeaderStatusBar: React.FC = React.memo(() => {
               style={{ borderColor: 'rgba(242,204,118,0.8)', color: '#f6d37f', background: 'rgba(212,168,79,0.16)', cursor: 'help' }}
             >
               <Zap size={13} />
-              <span className="tabular">Frenzy {formatDuration(state.frenzyRemainingMs)}</span>
+              <span className="tabular">Surge {formatDuration(state.frenzyRemainingMs)}</span>
             </div>
           </Tooltip>
         )}
@@ -257,16 +323,26 @@ export const HeaderStatusBar: React.FC = React.memo(() => {
           accent="var(--gold-bright)"
           lines={[
             `Total in Treasury: ${state.gold.toLocaleString()}g`,
+            ...(goldPerHour > 0 ? [`Live Gold Rate: +${formatNumber(goldPerHour)}/h (5m avg)`] : []),
             `Gold: +${mods.rawStatSummary.goldRawPct}% raw → ${mods.rawStatSummary.goldEffectiveMult}× effective`,
             `Global XP: +${mods.rawStatSummary.xpRawPct}% raw → ${mods.rawStatSummary.xpEffectiveMult}× effective`,
             `Drop Rate: +${mods.rawStatSummary.dropRawPct}% raw → ${mods.rawStatSummary.dropEffectiveMult}× effective`,
             'Used for QoL upgrades, Forge refinement, shop gear, and faction bounties.',
           ]}
+          footer="Click to open the Shop."
         >
-          <div className="status-chip" style={{ color: 'var(--gold-bright)', cursor: 'help' }}>
-            <Sprite spriteKey="item_gold" size={20} />
-            <span className="tabular">{formatNumber(state.gold)}</span>
-          </div>
+          <button
+            type="button"
+            className="status-chip status-chip-gold"
+            onClick={() => setView('shop')}
+            aria-label={`Gold balance ${formatNumber(state.gold)} — open Shop`}
+          >
+            <Sprite spriteKey="item_gold" size={24} />
+            <span className="tabular status-chip-gold-value">{formatNumber(state.gold)}</span>
+            {goldPerHour > 0 && (
+              <span className="tabular status-chip-gold-rate">+{formatNumber(goldPerHour)}/h</span>
+            )}
+          </button>
         </Tooltip>
 
         {(state.gameMode && state.gameMode !== 'standard') || state.hardcoreFallen ? (() => {

@@ -41,6 +41,8 @@ export interface BattleArena3DProps {
   lastPetEventSeq: number;
   lastStylePerkSeq?: number;
   lastStylePerkKind?: StylePerkFxKind;
+  lastSetProcSeq?: number;
+  lastCounterSeq?: number;
   killsThisSession: number;
   onWebGLError?: () => void;
 }
@@ -1025,6 +1027,8 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
     let prevHealSeq = propsRef.current.lastHealSeq;
     let prevPetSeq = propsRef.current.lastPetEventSeq;
     let prevPerkSeq = propsRef.current.lastStylePerkSeq ?? 0;
+    let prevSetProcSeq = propsRef.current.lastSetProcSeq ?? 0;
+    let prevCounterSeq = propsRef.current.lastCounterSeq ?? 0;
     let prevKills = propsRef.current.killsThisSession;
 
     // Animation state
@@ -1209,6 +1213,13 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
         enemyFloorHalo.visible = false;
         curEnemyId = '';
         curEnemyKey = '';
+        prevHitSeq = 0;
+        prevSpecSeq = 0;
+        prevPlayerHitSeq = 0;
+        prevHealSeq = 0;
+        prevPetSeq = 0;
+        prevPerkSeq = 0;
+        prevKills = 0;
       } else {
         enemyGroup.visible = true;
         enemyShadow.visible = true;
@@ -1464,7 +1475,14 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
         rafId = requestAnimationFrame(tick);
       }
     }
+    const onContextRestored = () => {
+      if (disposed || document.hidden || rafId) return;
+      lastTs = performance.now();
+      rafId = requestAnimationFrame(tick);
+    };
     document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('focus', onVisibilityChange);
+    renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
 
     function tick(ts: number) {
       if (disposed) return;
@@ -1480,6 +1498,17 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
       const p = propsRef.current;
 
       syncAssets(p);
+
+      // Reset sequence trackers whenever a new combat session resets monotonic counters to 0
+      if (p.lastHitSeq < prevHitSeq) prevHitSeq = 0;
+      if (p.lastSpecialSeq < prevSpecSeq) prevSpecSeq = 0;
+      if (p.lastPlayerHitSeq < prevPlayerHitSeq) prevPlayerHitSeq = 0;
+      if (p.lastHealSeq < prevHealSeq) prevHealSeq = 0;
+      if (p.lastPetEventSeq < prevPetSeq) prevPetSeq = 0;
+      if ((p.lastStylePerkSeq ?? 0) < prevPerkSeq) prevPerkSeq = 0;
+      if ((p.lastSetProcSeq ?? 0) < prevSetProcSeq) prevSetProcSeq = 0;
+      if ((p.lastCounterSeq ?? 0) < prevCounterSeq) prevCounterSeq = 0;
+      if (p.killsThisSession < prevKills) prevKills = 0;
 
       // Detect combat events from sequence counters
       if (p.lastSpecialSeq > prevSpecSeq) {
@@ -1552,6 +1581,18 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
             onImpact: () => spawnBurst(ENEMY_HOME.x, 1.35, 0.4, 0xc29eff, 18, 3.8, 0.8, 0.32),
           });
         }
+      }
+      if ((p.lastSetProcSeq ?? 0) > prevSetProcSeq) {
+        prevSetProcSeq = p.lastSetProcSeq ?? 0;
+        spawnRing(ENEMY_HOME.x, 1.35, 0.38, 0xf2cc76, 0.34, 2.85, 0.42, false, 4.2);
+        spawnBurst(ENEMY_HOME.x, 1.3, 0.4, 0xc4a4fa, 18, 3.6, 1.1, 0.3);
+        anim.shakeMag = Math.max(anim.shakeMag, 0.16);
+      }
+      if ((p.lastCounterSeq ?? 0) > prevCounterSeq) {
+        prevCounterSeq = p.lastCounterSeq ?? 0;
+        spawnRing(HERO_HOME.x, 1.05, HERO_HOME.z + 0.3, 0x67e8f9, 0.38, 2.6, 0.36, false, 3.5);
+        spawnBurst(ENEMY_HOME.x, 1.35, 0.4, 0xffd766, 20, 4.1, 1.4, 0.32);
+        anim.shakeMag = Math.max(anim.shakeMag, 0.2);
       }
       if (p.killsThisSession > prevKills) {
         prevKills = p.killsThisSession;
@@ -2065,6 +2106,8 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
       disposed = true;
       if (rafId) cancelAnimationFrame(rafId);
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('focus', onVisibilityChange);
+      renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
       ro.disconnect();
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       for (const sm of shadowMaterials) sm.dispose();

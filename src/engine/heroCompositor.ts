@@ -264,6 +264,83 @@ function paintBackdrop(ctx: CanvasRenderingContext2D, size: number, cfg: Painted
     ctx.beginPath();
     ctx.arc(size * 0.5, size * 0.38, size * 0.25, 0, Math.PI * 2);
     ctx.stroke();
+  } else if (cfg.bgStyle === 'ashen_throne') {
+    const glow = ctx.createRadialGradient(size * 0.5, size * 0.65, size * 0.08, size * 0.5, size * 0.5, size * 0.72);
+    glow.addColorStop(0, 'rgba(255,112,48,0.48)');
+    glow.addColorStop(0.48, 'rgba(130,30,22,0.28)');
+    glow.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = '#180c0d';
+    for (const [x0, w, top] of [[0.04, 0.11, 0.14], [0.85, 0.11, 0.18], [0.22, 0.07, 0.3], [0.71, 0.07, 0.28]]) {
+      ctx.fillRect(size * x0, size * top, size * w, size * (1 - top));
+    }
+    ctx.fillStyle = 'rgba(255,190,92,0.78)';
+    for (const [x, y, r] of [[0.18, 0.72, 2.1], [0.34, 0.28, 1.6], [0.66, 0.22, 1.9], [0.82, 0.64, 2.0], [0.5, 0.14, 1.5]]) {
+      ctx.beginPath();
+      ctx.arc(size * x, size * y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (cfg.bgStyle === 'void_rift') {
+    const rift = ctx.createRadialGradient(size * 0.5, size * 0.42, size * 0.08, size * 0.5, size * 0.42, size * 0.54);
+    rift.addColorStop(0, 'rgba(12,6,22,0.96)');
+    rift.addColorStop(0.32, 'rgba(168,85,247,0.52)');
+    rift.addColorStop(0.62, 'rgba(56,189,248,0.26)');
+    rift.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = rift;
+    ctx.fillRect(0, 0, size, size);
+    ctx.strokeStyle = 'rgba(196,132,252,0.52)';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.ellipse(size * 0.5, size * 0.42, size * 0.34, size * 0.19, -0.25, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(103,232,249,0.42)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.ellipse(size * 0.5, size * 0.42, size * 0.28, size * 0.14, 0.3, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (cfg.bgStyle === 'tempest_spire') {
+    const storm = ctx.createRadialGradient(size * 0.5, size * 0.38, size * 0.06, size * 0.5, size * 0.42, size * 0.62);
+    storm.addColorStop(0, 'rgba(103,232,249,0.48)');
+    storm.addColorStop(0.45, 'rgba(34,116,165,0.28)');
+    storm.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = storm;
+    ctx.fillRect(0, 0, size, size);
+    ctx.strokeStyle = 'rgba(186,242,255,0.55)';
+    ctx.lineWidth = 2;
+    for (const r of [0.22, 0.31, 0.4]) {
+      ctx.beginPath();
+      ctx.arc(size * 0.5, size * 0.4, size * r, 0.2, Math.PI * 1.45);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(224,248,255,0.8)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(size * 0.24, size * 0.08);
+    ctx.lineTo(size * 0.3, size * 0.26);
+    ctx.lineTo(size * 0.22, size * 0.36);
+    ctx.lineTo(size * 0.29, size * 0.52);
+    ctx.stroke();
+  } else if (cfg.bgStyle === 'star_forge') {
+    const forge = ctx.createRadialGradient(size * 0.5, size * 0.42, size * 0.08, size * 0.5, size * 0.42, size * 0.58);
+    forge.addColorStop(0, 'rgba(255,215,102,0.42)');
+    forge.addColorStop(0.5, 'rgba(120,86,204,0.24)');
+    forge.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = forge;
+    ctx.fillRect(0, 0, size, size);
+    ctx.strokeStyle = 'rgba(245,208,122,0.48)';
+    ctx.lineWidth = 1.8;
+    for (const r of [0.24, 0.34, 0.42]) {
+      ctx.beginPath();
+      ctx.arc(size * 0.5, size * 0.42, size * r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(255,244,196,0.85)';
+    for (const [x, y, r] of [[0.5, 0.08, 2.2], [0.84, 0.42, 2.0], [0.16, 0.42, 2.0], [0.26, 0.18, 1.7], [0.74, 0.18, 1.7]]) {
+      ctx.beginPath();
+      ctx.arc(size * x, size * y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
   } else {
     ctx.strokeStyle = 'rgba(180,155,220,0.16)';
     ctx.lineWidth = 1.6;
@@ -346,6 +423,10 @@ function paintPortraitFrame(ctx: CanvasRenderingContext2D, size: number, frameId
     eternal: { outer: '#145869', inner: '#7cf6ff', corner: '#e0fdff', glow: 'rgba(124,246,255,0.55)', width: 8 },
     astral_sovereign: { outer: '#3a2268', inner: '#c4a4fa', corner: '#7cf6ff', glow: 'rgba(196,164,250,0.58)', width: 9 },
     crimson_crown: { outer: '#5e1624', inner: '#ff6e7c', corner: '#ffd678', glow: 'rgba(255,96,120,0.55)', width: 8 },
+    plague_bough: { outer: '#143d27', inner: '#52e088', corner: '#c7f9cc', glow: 'rgba(82,224,136,0.52)', width: 8 },
+    magma_core: { outer: '#591e0e', inner: '#ff783c', corner: '#ffd485', glow: 'rgba(255,120,60,0.56)', width: 8 },
+    abyssal_tide: { outer: '#0e3654', inner: '#5cd4ff', corner: '#d9f6ff', glow: 'rgba(92,212,255,0.54)', width: 8 },
+    solar_seraph: { outer: '#694914', inner: '#ffe07d', corner: '#fff7d6', glow: 'rgba(255,224,125,0.62)', width: 9 },
     architect_ember: { outer: '#6e4e14', inner: '#ffd76b', corner: '#fff4c9', glow: 'rgba(255,215,107,0.62)', width: 9 },
     nethic_crown: { outer: '#3c1561', inner: '#d28cff', corner: '#ffe18a', glow: 'rgba(210,140,255,0.62)', width: 9 },
     vanguard_crest: { outer: '#692418', inner: '#ff8b6b', corner: '#ffd9b0', glow: 'rgba(255,139,107,0.58)', width: 9 },
@@ -390,6 +471,10 @@ function paintPortraitFrame(ctx: CanvasRenderingContext2D, size: number, frameId
       frameId === 'eternal' ||
       frameId === 'astral_sovereign' ||
       frameId === 'crimson_crown' ||
+      frameId === 'plague_bough' ||
+      frameId === 'magma_core' ||
+      frameId === 'abyssal_tide' ||
+      frameId === 'solar_seraph' ||
       frameId === 'architect_ember' ||
       frameId === 'nethic_crown' ||
       frameId === 'vanguard_crest' ||

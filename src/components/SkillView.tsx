@@ -37,6 +37,7 @@ import {
 import type { NonCombatSkillId } from '../types/game';
 const SkillWikiModal = lazy(() => import('./SkillWikiModal').then((m) => ({ default: m.SkillWikiModal })));
 import { Sprite } from './Sprite';
+import { SkillPopOverlay } from './SkillPopOverlay';
 import { Tooltip } from './Tooltip';
 
 export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) => {
@@ -105,8 +106,8 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
   const rareOdds = useMemo(() => getRareVariantOdds(state, mods), [state, mods]);
   const skillingSetUpgrades = useMemo(() => {
     const unlockedSets = 1 + (state.qolUpgrades.qol_equip_sets ?? 0);
-    if (unlockedSets < 5) return { count: 0 };
-    return getLoadoutUpgrades(state, 4, { activeSkillId: skillId });
+    if (unlockedSets < 4) return { count: 0 };
+    return getLoadoutUpgrades(state, 3, { activeSkillId: skillId });
   }, [state, skillId]);
 
   const eq = state.equipmentSets[state.activeEquipmentSet];
@@ -184,7 +185,8 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
   return (
     <div>
       {/* Skill Banner */}
-      <div className="page-header" style={{ padding: '12px 16px', marginBottom: 14 }}>
+      <div className="page-header" style={{ position: 'relative', padding: '12px 16px', marginBottom: 14 }}>
+        <SkillPopOverlay skillId={skillId} />
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <div
             style={{
@@ -251,7 +253,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
                   lines={[
                     `${mwPct}% chance on each Artisan action (cap ${mwCapPct}%).`,
                     'Gear crafts: pre-refined +1–+3 Forge rank & boosted Emberforged odds.',
-                    'All crafts: +50% XP, 1.25× Golden Frenzy charge, & +1 bonus Alchemy bottle.',
+                    'All crafts: +50% XP, 1.25× Ember Surge charge, & +1 bonus Alchemy bottle.',
                     'Every craft strictly consumes 100% of its ingredients.',
                   ]}
                   accent="#c4a4fa"
@@ -270,11 +272,11 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
               {(state.qolUpgrades.qol_auto_skilling_gear ?? 0) >= 1 && (
                 <Tooltip
                   title="Artisan's Wardrobe"
-                  subtitle={1 + (state.qolUpgrades.qol_equip_sets ?? 0) >= 5 ? 'Loadout #5 Ready' : 'Requires Loadout #5'}
+                  subtitle={1 + (state.qolUpgrades.qol_equip_sets ?? 0) >= 4 ? 'Loadout #4 Ready' : 'Requires Loadout #4'}
                   lines={[
-                    1 + (state.qolUpgrades.qol_equip_sets ?? 0) >= 5
-                      ? 'Automatically equips the matching Skilling Outfit & best utility gear into Loadout #5 and activates it when you start a skill.'
-                      : 'Unlock all 4 ranks of Armory Loadouts in the Shop to enable Loadout #5 auto-equipping.',
+                    1 + (state.qolUpgrades.qol_equip_sets ?? 0) >= 4
+                      ? 'Automatically equips the matching Skilling Outfit & best utility gear into Loadout #4 and activates it when you start a skill.'
+                      : 'Unlock all 3 ranks of Armory Loadouts in the Shop to enable Loadout #4 auto-equipping.',
                   ]}
                 >
                   <button
@@ -293,7 +295,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
                   className="badge badge-safe"
                   style={{ cursor: 'pointer', background: 'rgba(52,194,125,0.16)', borderColor: 'rgba(52,194,125,0.5)' }}
                   onClick={() => setView('bank')}
-                  title="Stronger skilling gear is available in your Bank for Set #5 (Skilling)."
+                  title="Stronger skilling gear is available in your Bank for Set #4 (Skilling)."
                 >
                   ▲ Skilling Gear Available ({skillingSetUpgrades.count})
                 </button>
@@ -520,20 +522,20 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
         );
       })()}
 
-      {/* Golden Frenzy Surge Bar */}
+      {/* Ember Surge Bar */}
       <Tooltip
-        title="⚡ Golden Frenzy"
+        title="⚡ Ember Surge"
         subtitle={
           state.frenzyRemainingMs > 0
             ? `Active — ${formatDuration(state.frenzyRemainingMs)} left`
-            : `~${frenzyEtaSec}s to full Frenzy (full charge ~${Math.round(frenzyTargetRechargeMs / 1000)}s vs ${Math.round(mods.frenzyDurationMs / 1000)}s burst)`
+            : `~${frenzyEtaSec}s to full Ember Surge (full charge ~${Math.round(frenzyTargetRechargeMs / 1000)}s vs ${Math.round(mods.frenzyDurationMs / 1000)}s burst)`
         }
         accent="#f6d37f"
         lines={[
           formatFrenzySummary(),
           'Double Yield: chance to gain 2× skilling outputs.',
           'Above 100% Double Yield rolls Triple Loot (3× output)!',
-          'Recharge is time-anchored to stay longer than Frenzy duration (floor 1.3×).',
+          'Recharge is time-anchored to stay longer than Ember Surge duration (floor 1.3×).',
         ]}
       >
       <div
@@ -554,8 +556,8 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
         <Zap size={15} color={state.frenzyRemainingMs > 0 ? '#f6d37f' : 'var(--gold)'} />
         <span style={{ fontSize: 13, fontWeight: 700, color: state.frenzyRemainingMs > 0 ? '#f6d37f' : 'var(--text-main)', whiteSpace: 'nowrap' }}>
           {state.frenzyRemainingMs > 0
-            ? `⚡ GOLDEN FRENZY (${formatDuration(state.frenzyRemainingMs)}) — ${formatFrenzySummary()}`
-            : `Frenzy Charge (${Math.round(mods.frenzyDurationMs / 1000)}s duration)`}
+            ? `⚡ EMBER SURGE (${formatDuration(state.frenzyRemainingMs)}) — ${formatFrenzySummary()}`
+            : `Ember Surge Charge (${Math.round(mods.frenzyDurationMs / 1000)}s duration)`}
         </span>
         <div className="bar-track" style={{ height: 8, flex: 1, minWidth: 80 }}>
           <div
@@ -932,7 +934,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
                   <Tooltip
                     title={eff.isGearCraft ? 'Masterwork Gear Craft' : 'Artisan Craftsmanship'}
                     lines={[
-                      `Masterwork: ${mwPct}% (cap ${mwCapPct}%) → +50% XP, 1.25× Frenzy charge${eff.isGearCraft ? ', +1–+3 Forge rank & boosted Emberforged odds' : ', +1 bonus bottle / +35% Bonfire time'}.`,
+                      `Masterwork: ${mwPct}% (cap ${mwCapPct}%) → +50% XP, 1.25× Ember Surge charge${eff.isGearCraft ? ', +1–+3 Forge rank & boosted Emberforged odds' : ', +1 bonus bottle / +35% Bonfire time'}.`,
                       eff.isGearCraft
                         ? 'Consumes 100% of ingredients · Gear crafts never double.'
                         : act.outputs.length > 0
@@ -970,6 +972,28 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
                     >
                       <div className="tabular" style={{ fontSize: 11.5, color: '#c4a4fa', marginTop: 3, cursor: 'help' }}>
                         📦 {effPct.toFixed(2)}% {chestItem?.name ?? 'Chest'}
+                      </div>
+                    </Tooltip>
+                  );
+                })}
+
+                {/* Tool Drop Rate Badge (Woodcutting / Mining / Fishing) */}
+                {act.bonusOutputs?.filter((b) => ITEMS[b.itemId]?.kind === 'tool').map((b) => {
+                  const toolItem = ITEMS[b.itemId];
+                  const effPct = Math.min(0.25, b.chance * mods.dropRateMult) * 100;
+                  return (
+                    <Tooltip
+                      key={b.itemId}
+                      title={`Tool Drop: ${toolItem?.name ?? b.itemId}`}
+                      lines={[
+                        `Base chance: ${(b.chance * 100).toFixed(2)}% per action`,
+                        `Effective chance: ${effPct.toFixed(2)}% (scales with Drop Rate)`,
+                        'Auto-Equip Best Tool equips upgrades automatically when found.',
+                      ]}
+                      accent="#7cc2f5"
+                    >
+                      <div className="tabular" style={{ fontSize: 11.5, color: '#7cc2f5', marginTop: 3, cursor: 'help' }}>
+                        ⚒ {effPct.toFixed(2)}% {toolItem?.name ?? 'Tool'}
                       </div>
                     </Tooltip>
                   );

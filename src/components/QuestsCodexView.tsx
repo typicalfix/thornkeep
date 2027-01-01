@@ -11,7 +11,9 @@ import { formatNumber } from '../data/xp';
 import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../engine/gameStore';
 import type { ItemDef, QuestDef, ViewId } from '../types/game';
+import { getEffectiveUniqueDropChance } from '../engine/combatEngine';
 import { findEnemyDropSources, formatEnemyDropSourceLines } from '../engine/itemHelpers';
+import { getCachedUiModifiers } from '../engine/modifiers';
 import { Sprite } from './Sprite';
 import { TavernView } from './TavernView';
 import { Tooltip } from './Tooltip';
@@ -84,7 +86,7 @@ function uniqueStatsPreview(item: ItemDef): string {
   return parts.join(' · ');
 }
 
-export type QuestsCodexTab = 'quests' | 'bounties' | 'challenges' | 'uniques' | 'achievements' | 'codex';
+export type QuestsCodexTab = 'quests' | 'bounties' | 'challenges' | 'uniques' | 'achievements';
 
 export const QuestsCodexView: React.FC<{ initialTab?: QuestsCodexTab }> = ({ initialTab = 'quests' }) => {
   const { state, setView, claimQuest, claimChallenge, claimAllReadyChallenges, startZoneCombat, startWorldBoss, updateSettings } = useGameStore(
@@ -100,6 +102,7 @@ export const QuestsCodexView: React.FC<{ initialTab?: QuestsCodexTab }> = ({ ini
     })),
   );
   const [tab, setTab] = useState<QuestsCodexTab>(initialTab);
+  const mods = getCachedUiModifiers(state);
   const bountiesUnlocked = isFeatureUnlocked(state, 'tavern');
   const bountiesReq = getFeatureUnlockInfo('tavern')?.requirementLabel ?? 'Total Lv 35';
   const tavernClaims = countClaimableTavernBounties(state);
@@ -182,9 +185,15 @@ export const QuestsCodexView: React.FC<{ initialTab?: QuestsCodexTab }> = ({ ini
               <span className="badge badge-safe tabular">Challenges: {claimedEligibleCh}/{eligibleChallenges.length}</span>
               <span className="badge badge-unique tabular">★ Uniques: {uniquesFound}/{UNIQUE_DROP_ITEMS.length}</span>
               <span className="badge badge-violet tabular">Achievements: {state.unlockedAchievements.length}/{ACHIEVEMENTS.length}</span>
-              <span className="badge badge-safe tabular">
-                Codex: {state.discoveredItems.filter((id) => Boolean(ITEMS[id] && !ITEMS[id].isShiny && !ITEMS[id].isEternal)).length}/{ALL_ITEMS.length}
-              </span>
+              <button
+                type="button"
+                className="badge badge-safe tabular"
+                style={{ cursor: 'pointer', border: '1px solid rgba(92,224,157,0.45)' }}
+                onClick={() => setView('collection')}
+                title="Open full Collection Log & Item Codex (L)"
+              >
+                Collection: {state.discoveredItems.filter((id) => Boolean(ITEMS[id] && !ITEMS[id].isShiny && !ITEMS[id].isEternal)).length}/{ALL_ITEMS.length} →
+              </button>
             </div>
           </div>
         </div>
@@ -202,7 +211,7 @@ export const QuestsCodexView: React.FC<{ initialTab?: QuestsCodexTab }> = ({ ini
           title={
             !bountiesUnlocked && tab !== 'bounties'
               ? `Unlocks at ${bountiesReq} (or enable Show All in Settings)`
-              : 'Daily & Weekly Tavern Notice Board bounties (+25% Golden Frenzy Charge each!)'
+              : 'Daily & Weekly Tavern Notice Board bounties (+25% Ember Surge Charge each!)'
           }
           onClick={() => (bountiesUnlocked || tab === 'bounties') && setTab('bounties')}
         >
@@ -218,7 +227,7 @@ export const QuestsCodexView: React.FC<{ initialTab?: QuestsCodexTab }> = ({ ini
           ★ Unique Drops ({uniquesFound}/{UNIQUE_DROP_ITEMS.length})
         </button>
         <button type="button" className={`tab-btn ${tab === 'achievements' ? 'active' : ''}`} onClick={() => setTab('achievements')}>Achievements</button>
-        <button type="button" className={`tab-btn ${tab === 'codex' ? 'active' : ''}`} onClick={() => setTab('codex')}>Item Codex</button>
+        <button type="button" className="tab-btn" onClick={() => setView('collection')} title="Open full Collection Log & Item Codex (L)">Collection Log →</button>
       </div>
 
       {tab === 'bounties' && <TavernView embedded />}
@@ -284,7 +293,7 @@ export const QuestsCodexView: React.FC<{ initialTab?: QuestsCodexTab }> = ({ ini
                         Progress: {Math.min(prog, q.target)} / {q.target} · Reward: {formatNumber(q.rewardGold)}g
                         {q.rewardSlayerCoins ? ` + ${q.rewardSlayerCoins} BM` : ''}
                         {q.rewardRebirthShards ? ` + ${q.rewardRebirthShards} Shards` : ''}
-                        {q.rewardFrenzySec ? ` + ${q.rewardFrenzySec}s Frenzy!` : ''}
+                        {q.rewardFrenzySec ? ` + ${q.rewardFrenzySec}s Surge!` : ''}
                       </div>
                     </div>
                     <div style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
@@ -417,6 +426,17 @@ export const QuestsCodexView: React.FC<{ initialTab?: QuestsCodexTab }> = ({ ini
             const found = state.discoveredItems.includes(item.id);
             const srcName = item.uniqueDropFrom ?? '';
             const preview = uniqueStatsPreview(item);
+            const dropSources = findEnemyDropSources(item.id);
+            const primarySrc = dropSources[0];
+            const fmtPct = (c: number) => `${(c * 100).toFixed(c < 0.01 ? 2 : 1)}%`;
+            const baseChance = primarySrc?.chance ?? 0;
+            const effChance = primarySrc
+              ? getEffectiveUniqueDropChance(state, item.id, baseChance, mods, {
+                  bossId: primarySrc.bossId,
+                  monsterId: primarySrc.monsterId,
+                })
+              : 0;
+            const oddsN = effChance > 0 ? Math.max(1, Math.round(1 / effChance)) : 0;
             return (
               <div key={item.id} className={`card rarity-${item.rarity}`} style={{ opacity: found ? 1 : 0.82 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -430,7 +450,26 @@ export const QuestsCodexView: React.FC<{ initialTab?: QuestsCodexTab }> = ({ ini
                     </div>
                     <div style={{ display: 'flex', gap: 4, marginTop: 4, flexWrap: 'wrap' }}>
                       {item.isPinnacle && (
-                        <span className="badge badge-pinnacle" style={{ fontSize: 10.5 }}>❖ PINNACLE · &lt;1%</span>
+                        <span className="badge badge-pinnacle" style={{ fontSize: 10.5 }}>❖ PINNACLE</span>
+                      )}
+                      {primarySrc && baseChance > 0 && (
+                        <Tooltip
+                          title={`Drop Chance: ${item.name}`}
+                          accent={item.isPinnacle ? '#ff8ef0' : '#f2cc76'}
+                          lines={[
+                            `Base Drop Rate: ${fmtPct(baseChance)} (1 in ${Math.max(1, Math.round(1 / baseChance))})`,
+                            `Effective Rate: ${fmtPct(effChance)} (~1 in ${oddsN})`,
+                            item.isPinnacle
+                              ? 'Scales with Pinnacle Luck & Boss Attunement (hard-capped below 1%).'
+                              : 'Scales with Drop Rate, Bestiary mastery, and Unique Compass.',
+                          ]}
+                        >
+                          <span className="badge badge-gold tabular" style={{ fontSize: 10.5, cursor: 'help' }}>
+                            {Math.abs(effChance - baseChance) >= 0.0005
+                              ? `Drop: ${fmtPct(baseChance)} → ${fmtPct(effChance)} eff.`
+                              : `Drop: ${fmtPct(baseChance)} (1 in ${oddsN})`}
+                          </span>
+                        </Tooltip>
                       )}
                       <span className={`badge ${found ? 'badge-safe' : 'badge-unique'}`} style={{ fontSize: 11 }}>
                         {found ? 'Collected ✓' : 'Not Found'}
@@ -518,30 +557,6 @@ export const QuestsCodexView: React.FC<{ initialTab?: QuestsCodexTab }> = ({ ini
         </div>
       )}
 
-      {tab === 'codex' && (
-        <div className="grid-bank">
-          {ALL_ITEMS.map((item) => {
-            const found = state.discoveredItems.includes(item.id);
-            return (
-              <div
-                key={item.id}
-                className={`card ${found ? `rarity-${item.rarity}` : ''}`}
-                style={{ padding: 7, textAlign: 'center', opacity: found ? 1 : 0.45 }}
-                title={found ? `${item.name} — ${item.description}` : 'Undiscovered item'}
-              >
-                <Sprite
-                  spriteKey={item.spriteKey}
-                  filter={found ? item.spriteFilter : 'brightness(0.1) saturate(0)'}
-                  size={38}
-                />
-                <div style={{ fontSize: 11, color: found ? 'var(--text-dim)' : 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {found ? item.name : '???'}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
     </div>
   );
 };

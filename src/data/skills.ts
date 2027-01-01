@@ -2,7 +2,6 @@ import type { NonCombatSkillId, SkillDef, SkillId } from '../types/game';
 
 export const ALL_SKILL_IDS: SkillId[] = [
   'attack',
-  'strength',
   'defence',
   'ranged',
   'magic',
@@ -45,24 +44,15 @@ export const NON_COMBAT_SKILL_IDS: NonCombatSkillId[] = [
 ];
 
 export const SKILLS: Record<SkillId, SkillDef> = {
-  // COMBAT (8)
+  // COMBAT (7)
   attack: {
     id: 'attack',
     name: 'Attack',
     category: 'combat',
-    description: 'Precision with blades, axes, and spears. Unlocks higher-tier melee weapons.',
+    description: 'Mastery of blades, axes, and spears — drives both melee accuracy and maximum hit, unlocking higher-tier melee weapons.',
     accentColor: '#d9534f',
-    masterPerk: '+8% Accuracy across all combat styles.',
+    masterPerk: '+8% Accuracy, +8% Melee Damage & +5% Crit Damage.',
     skillcapeId: 'cape_attack',
-  },
-  strength: {
-    id: 'strength',
-    name: 'Strength',
-    category: 'combat',
-    description: 'Raw force behind melee blows, boosting maximum hit.',
-    accentColor: '#e07a3d',
-    masterPerk: '+8% Melee Damage & +5% Crit Damage.',
-    skillcapeId: 'cape_strength',
   },
   defence: {
     id: 'defence',

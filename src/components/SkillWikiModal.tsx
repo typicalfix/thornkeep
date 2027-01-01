@@ -163,7 +163,7 @@ export const SkillWikiModal: React.FC<SkillWikiModalProps> = ({ skillId, onClose
         {isArtisan && (
           <div className="card" style={{ padding: '8px 12px', borderColor: 'rgba(196,164,250,0.45)', background: 'rgba(149,100,237,0.08)', fontSize: 12.5 }}>
             <strong style={{ color: '#d8beff' }}>✨ Masterwork ({Math.round(MASTERWORK_CAP * 100)}% Cap) &amp; Artisan Doubling ({Math.round(ARTISAN_DOUBLING_CAP * 100)}% Cap):</strong>{' '}
-            Every craft consumes <strong>100%</strong> of its ingredients. Gear crafts never double — instead Masterwork rolls pre-refined <strong>+1–+3 Forge rank</strong>, better Emberforged odds, <strong>+50% XP</strong>, &amp; <strong>2.5× Frenzy charge</strong>. Non-gear outputs (bars, food, potions, Ember Dust recipes) can double up to {Math.round(ARTISAN_DOUBLING_CAP * 100)}% and grant +1 bonus bottle / +35% Bonfire time on Masterwork.
+            Every craft consumes <strong>100%</strong> of its ingredients. Gear crafts never double — instead Masterwork rolls pre-refined <strong>+1–+3 Forge rank</strong>, better Emberforged odds, <strong>+50% XP</strong>, &amp; <strong>2.5× Ember Surge charge</strong>. Non-gear outputs (bars, food, potions, Ember Dust recipes) can double up to {Math.round(ARTISAN_DOUBLING_CAP * 100)}% and grant +1 bonus bottle / +35% Bonfire time on Masterwork.
           </div>
         )}
 

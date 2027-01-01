@@ -6,7 +6,9 @@ import { ModalsAndToasts } from './components/Modals';
 import { NextGoalBar } from './components/NextGoalBar';
 import { PinnedBar } from './components/PinnedBar';
 import { RandomEventBanner } from './components/RandomEventBanner';
+import { RareDropBanner } from './components/RareDropBanner';
 import { Sidebar } from './components/Sidebar';
+import { SnowfallOverlay } from './components/SnowfallOverlay';
 import { TitleBar } from './components/TitleBar';
 import { isFeatureUnlocked } from './data/progressionUnlocks';
 import { useGameStore } from './engine/gameStore';
@@ -153,8 +155,10 @@ export const App: React.FC = () => {
   const oledBlack = useGameStore((s) => s.state.settings.oledBlack);
   const compactMode = useGameStore((s) => s.state.settings.compactMode);
   const highReadability = useGameStore((s) => s.state.settings.highReadability);
+  const calmVisuals = useGameStore((s) => Boolean(s.state.settings.calmVisuals));
   const uiScale = useGameStore((s) => s.state.settings.uiScale);
   const autoFitUi = useGameStore((s) => s.state.settings.autoFitUi !== false);
+  const sidebarCollapsed = useGameStore((s) => Boolean(s.state.settings.sidebarCollapsed));
   const inventoryCollapsed = useGameStore((s) => Boolean(s.state.settings.inventoryCollapsed));
   const lastDailyClaimDay = useGameStore((s) => s.state.lastDailyClaimDay);
   const setView = useGameStore((s) => s.setView);
@@ -196,6 +200,7 @@ export const App: React.FC = () => {
     document.documentElement.dataset.oled = oledBlack ? 'true' : 'false';
     document.documentElement.dataset.compact = compactMode ? 'true' : 'false';
     document.documentElement.dataset.readability = highReadability ? 'large' : 'normal';
+    document.documentElement.dataset.calmVisuals = calmVisuals ? 'true' : 'false';
     const scale = computeEffectiveUiScale(viewport.width, viewport.height, uiScale, autoFitUi);
     document.documentElement.style.setProperty('--ui-scale', String(scale));
     if (window.thornkeepNative?.setZoomFactor) {
@@ -204,7 +209,7 @@ export const App: React.FC = () => {
     } else {
       document.documentElement.style.zoom = String(scale);
     }
-  }, [theme, oledBlack, compactMode, highReadability, uiScale, autoFitUi, viewport.width, viewport.height]);
+  }, [theme, oledBlack, compactMode, highReadability, calmVisuals, uiScale, autoFitUi, viewport.width, viewport.height]);
 
   // Unlock Web Audio + start gentle ambient soundtrack on first user gesture; respect mute-when-minimized
   useEffect(() => {
@@ -325,7 +330,6 @@ export const App: React.FC = () => {
       case 'prayer': return <BlessingsView />;
       case 'salvaging': return <SalvagingView />;
       case 'attack':
-      case 'strength':
       case 'defence':
       case 'ranged':
       case 'magic':
@@ -345,7 +349,12 @@ export const App: React.FC = () => {
   return (
     <div className="app-shell" data-has-bottom-banner={hasBottomBanner ? 'true' : 'false'}>
       <TitleBar />
-      <div className="workspace" data-inv-collapsed={inventoryCollapsed ? 'true' : 'false'}>
+      <SnowfallOverlay />
+      <div
+        className="workspace"
+        data-sidebar-collapsed={sidebarCollapsed ? 'true' : 'false'}
+        data-inv-collapsed={inventoryCollapsed ? 'true' : 'false'}
+      >
         <Sidebar />
         <div className="content-col">
           <HeaderStatusBar />
@@ -363,6 +372,7 @@ export const App: React.FC = () => {
             </Suspense>
           </main>
           <RandomEventBanner />
+          <RareDropBanner />
         </div>
         <InventorySidebar />
       </div>

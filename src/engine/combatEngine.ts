@@ -15,6 +15,13 @@ import {
   hasStylePerk,
   rollEliteAffixes,
 } from '../data/endgameSystems';
+import { BOSS_TROPHY_BY_BOSS_ID } from '../data/bossCosmetics';
+import {
+  applyDungeonBoonSelection,
+  DUNGEON_BOON_COUNTDOWN_MS,
+  pickPreferredBoonFromOffer,
+  rollDungeonBoonOffer,
+} from '../data/dungeonBoons';
 import { recordTavernProgress } from '../data/tavernSystems';
 import { getUnlockedCollectionMilestones } from '../data/collectionMilestones';
 import { getEquipmentStyleTag, isPinnacleItemId, ITEMS } from '../data/items';
@@ -59,7 +66,7 @@ import {
 export { eatFood } from './skillEngine';
 
 export const COMBAT_XP_OPTIONS_BY_STYLE: Record<CombatStyle, readonly CombatXpSkill[]> = {
-  melee: ['attack', 'strength', 'defence'],
+  melee: ['attack', 'defence'],
   ranged: ['ranged', 'defence'],
   magic: ['magic', 'defence'],
 };
@@ -74,15 +81,17 @@ export function createDefaultCombatXpTargets(): CombatXpTargets {
 
 export function sanitizeCombatXpTargets(
   raw?: Partial<CombatXpTargets> | null,
-  legacyMeleeStance?: MeleeStance,
+  legacyMeleeStance?: MeleeStance | string,
 ): CombatXpTargets {
-  const validMelee: MeleeStance[] = ['attack', 'strength', 'defence'];
-  const fallbackMelee: MeleeStance =
-    legacyMeleeStance && validMelee.includes(legacyMeleeStance) ? legacyMeleeStance : 'attack';
+  const validMelee: MeleeStance[] = ['attack', 'defence'];
+  const mapLegacyMelee = (v: unknown): MeleeStance | null =>
+    v === 'strength' || v === 'attack' ? 'attack' : v === 'defence' ? 'defence' : null;
+  const fallbackMelee: MeleeStance = mapLegacyMelee(legacyMeleeStance) ?? 'attack';
 
-  const meleeFiltered = Array.isArray(raw?.melee)
-    ? validMelee.filter((s) => raw.melee!.includes(s))
+  const mappedRawMelee = Array.isArray(raw?.melee)
+    ? (raw.melee as unknown[]).map(mapLegacyMelee).filter((s): s is MeleeStance => s !== null)
     : [];
+  const meleeFiltered = validMelee.filter((s) => mappedRawMelee.includes(s));
   const rangedFiltered = Array.isArray(raw?.ranged)
     ? (['ranged', 'defence'] as Array<'ranged' | 'defence'>).filter((s) => raw.ranged!.includes(s))
     : [];
@@ -109,9 +118,29 @@ export function getActiveCombatXpSkills(
   }
   if (style === 'melee') {
     const ms = state.meleeStance;
-    return [ms === 'attack' || ms === 'strength' || ms === 'defence' ? ms : 'attack'];
+    return [ms === 'defence' ? 'defence' : 'attack'];
   }
   return [style];
+}
+
+export function getDefenceXpSplitPct(
+  state: Pick<GameState, 'combatDefenceSplitByStyle'>,
+  style: CombatStyle,
+): 25 | 50 {
+  return state.combatDefenceSplitByStyle?.[style] === 50 ? 50 : 25;
+}
+
+export function getCombatXpSharePct(
+  activeXpSkills: readonly CombatXpSkill[],
+  sid: CombatXpSkill,
+  defenceSplitPct: 25 | 50 = 25,
+): number {
+  if (!activeXpSkills.includes(sid)) return 0;
+  if (activeXpSkills.length === 1) return 100;
+  if (activeXpSkills.includes('defence')) {
+    return sid === 'defence' ? defenceSplitPct : 100 - defenceSplitPct;
+  }
+  return Math.round(100 / activeXpSkills.length);
 }
 
 export function grantCombatStyleXp(
@@ -123,6 +152,27 @@ export function grantCombatStyleXp(
   if (totalMainXp <= 0) return 0;
   const targets = getActiveCombatXpSkills(state, style);
   const n = targets.length;
+  if (n === 1) {
+    addSkillXp(state, targets[0], totalMainXp, ev);
+    return totalMainXp;
+  }
+  if (n === 2 && targets.includes('defence')) {
+    const offenseSkill = targets.find((s) => s !== 'defence')!;
+    const defPct = getDefenceXpSplitPct(state, style);
+    let defShare: number;
+    if (defPct === 50) {
+      const hitPhase = (state.activeCombat?.lastHitSeq ?? 0) % 2;
+      defShare = Math.floor(totalMainXp / 2) + (totalMainXp % 2 === 1 && hitPhase === 1 ? 1 : 0);
+    } else {
+      const rem = totalMainXp % 4;
+      const hitPhase = (state.activeCombat?.lastHitSeq ?? 0) % 4;
+      defShare = Math.floor(totalMainXp / 4) + (rem > 0 && hitPhase < rem ? 1 : 0);
+    }
+    const offShare = totalMainXp - defShare;
+    if (offShare > 0) addSkillXp(state, offenseSkill, offShare, ev);
+    if (defShare > 0) addSkillXp(state, 'defence', defShare, ev);
+    return totalMainXp;
+  }
   const base = Math.floor(totalMainXp / n);
   const rem = totalMainXp % n;
   const offset = n > 1 ? ((state.activeCombat?.lastHitSeq ?? 0) % n) : 0;
@@ -145,8 +195,7 @@ export const EQUIPMENT_SET_META: Array<{
   { idx: 0, label: 'Melee', shortLabel: 'Melee', fixedStyle: 'melee', color: '#f0746a' },
   { idx: 1, label: 'Ranged', shortLabel: 'Ranged', fixedStyle: 'ranged', color: '#58d68d' },
   { idx: 2, label: 'Magic', shortLabel: 'Magic', fixedStyle: 'magic', color: '#a882ff' },
-  { idx: 3, label: 'Flex (Any Style)', shortLabel: 'Flex', fixedStyle: null, color: '#f2cc76' },
-  { idx: 4, label: 'Skilling', shortLabel: 'Skilling', fixedStyle: null, isSkillingSet: true, color: '#5ce09d' },
+  { idx: 3, label: 'Skilling', shortLabel: 'Skilling', fixedStyle: null, isSkillingSet: true, color: '#5ce09d' },
 ];
 
 export function hasAutoSwitchLoadout(state: GameState): boolean {
@@ -155,9 +204,9 @@ export function hasAutoSwitchLoadout(state: GameState): boolean {
 
 export function isItemAllowedInSet(item: ItemDef | null | undefined, setIdx: EquipmentSetIndex): boolean {
   if (!item || !item.slot) return false;
-  if (item.isLuckyRelic) return true; // Lucky-Exclusive Relics work in all 5 sets!
-  // Set #5 (Skilling) accepts skilling outfits, tools, potions, capes, and utility accessories
-  if (setIdx === 4) {
+  if (item.isLuckyRelic) return true; // Lucky-Exclusive Relics work in all 4 sets!
+  // Set #4 (Skilling) accepts skilling outfits, tools, potions, capes, and utility accessories
+  if (setIdx === 3) {
     if (item.isSkillingGear || item.kind === 'tool' || item.kind === 'potion' || item.kind === 'cape') return true;
     if ((item.kind === 'accessory' || item.slot === 'ring' || item.slot === 'amulet') && !item.stats?.combatStyle) {
       return true;
@@ -165,8 +214,8 @@ export function isItemAllowedInSet(item: ItemDef | null | undefined, setIdx: Equ
     return false;
   }
   const fixed = EQUIPMENT_SET_META[setIdx]?.fixedStyle ?? null;
-  if (!fixed) return true; // Set #4 (Flex) accepts all items
-  if (item.isSkillingGear) return false; // Keep skilling outfits out of combat-locked Sets #1–#3
+  if (!fixed) return false;
+  if (item.isSkillingGear) return false; // Keep skilling outfits strictly inside Set #4 (Skilling)
   if (item.kind === 'tool' || item.kind === 'potion') return true;
   const tag = getEquipmentStyleTag(item);
   if (!tag || tag === 'hybrid') return true;
@@ -274,7 +323,7 @@ export function syncBountyHelmForCombat(
   for (const s of [0, 1, 2] as const) {
     if (s !== curIdx && restoreSetHelm(s)) restoredOther = true;
   }
-  // Never modify Set #4 (Flex) or Set #5 (Skilling)
+  // Never modify Set #4 (Skilling)
   if (curIdx !== 0 && curIdx !== 1 && curIdx !== 2) {
     return restoredOther;
   }
@@ -302,18 +351,13 @@ export function autoSwitchEquipmentSetForEnemy(
   ev?: TickEvents,
 ): boolean {
   const curIdx = state.activeEquipmentSet;
-  // Never override the player's 4th unrestricted Flex loadout!
-  if (curIdx === 3) {
-    state.combatStyle = getLoadoutCombatStyle(state.equipmentSets[3], 3);
-    return false;
-  }
   const desired = getCounterStyle(enemyStyle);
   const styleToSet: Record<CombatStyle, EquipmentSetIndex> = { melee: 0, ranged: 1, magic: 2 };
   const targetIdx = styleToSet[desired];
-  const unlockedCount = Math.min(4, 1 + (state.qolUpgrades.qol_equip_sets ?? 0));
+  const unlockedCount = Math.min(3, 1 + (state.qolUpgrades.qol_equip_sets ?? 0));
   if (!hasAutoSwitchLoadout(state) || state.autoSwitchLoadoutEnabled === false) {
-    // If entering combat while wearing Set #5 (Skilling), safely fall back to Set #1 (Melee)
-    if (curIdx === 4) {
+    // If entering combat while wearing Set #4 (Skilling), safely fall back to Set #1 (Melee)
+    if (curIdx === 3) {
       state.activeEquipmentSet = 0;
       state.combatStyle = getLoadoutCombatStyle(state.equipmentSets[0], 0);
       return true;
@@ -338,8 +382,8 @@ export function autoSwitchEquipmentSetForEnemy(
     });
     return true;
   }
-  // If desired combat set isn't unlocked yet and currently on Skilling Set #5, swap to Set #1 (Melee)
-  if (curIdx === 4) {
+  // If desired combat set isn't unlocked yet and currently on Skilling Set #4, swap to Set #1 (Melee)
+  if (curIdx === 3) {
     state.activeEquipmentSet = 0;
     state.combatStyle = getLoadoutCombatStyle(state.equipmentSets[0], 0);
     return true;
@@ -432,7 +476,7 @@ export function computePlayerMaxHit(state: GameState, mods: ComputedModifiers): 
   const style = state.combatStyle;
   let base = 10;
   if (style === 'melee') {
-    base = 11 + state.skills.strength.level * 0.9 + mods.strengthBonus * 0.34;
+    base = 11 + state.skills.attack.level * 0.9 + mods.strengthBonus * 0.34;
   } else if (style === 'ranged') {
     base = 10 + state.skills.ranged.level * 0.8 + mods.rangedStrength * 0.295;
   } else {
@@ -930,6 +974,10 @@ function handleEnemyDefeat(
 
   state.totalKills += 1;
   c.killsThisSession += 1;
+  if (mods.activeSetProcs?.has('void_kill_ward')) {
+    c.voidWardActive = true;
+    pushLog(state, '✦ Void Ward raised! (-25% next incoming hit)');
+  }
   state.killStreak = (state.killStreak ?? 0) + 1;
   if (state.killStreak > (state.bestKillStreak ?? 0)) state.bestKillStreak = state.killStreak;
   const recStreak = ensureRecords(state);
@@ -1364,6 +1412,20 @@ function handleEnemyDefeat(
     const nextFloor = clearedFloor + 1;
     const recFloor = ensureRecords(state);
     if (clearedFloor > recFloor.highestDungeonFloor) recFloor.highestDungeonFloor = clearedFloor;
+    if (clearedFloor % 10 === 0) {
+      if (c.pendingDungeonBoonOffer && c.pendingDungeonBoonOffer.length > 0) {
+        const prevFocus = state.settings.dungeonBoonFocus ?? 'offense';
+        const prevPick = applyDungeonBoonSelection(c, pickPreferredBoonFromOffer(c.pendingDungeonBoonOffer, prevFocus));
+        if (prevPick) {
+          pushLog(state, `✦ Auto-Picked Boon (${prevFocus.toUpperCase()}): ${prevPick.name} (${prevPick.effectLabel})`);
+        }
+      }
+      c.pendingDungeonBoonOffer = rollDungeonBoonOffer(c.dungeonRunBoons ?? {}, rng);
+      c.pendingDungeonBoonTimerMs = DUNGEON_BOON_COUNTDOWN_MS;
+      c.pendingDungeonBoonFloor = clearedFloor;
+      const focusLabel = (state.settings.dungeonBoonFocus ?? 'offense').toUpperCase();
+      pushLog(state, `✦ Floor ${clearedFloor} Guardian Boon ready! Pick 1 of 3 above arena (auto-picks ${focusLabel} in 10s).`);
+    }
     const nextEnemy = buildScaledDungeonEnemy(dg, nextFloor);
     const nextAffix = getDungeonFloorAffix(dg.id, nextFloor);
     const nextMods = nextAffix && nextAffix.shinyMonsterMult > 1
@@ -1510,6 +1572,15 @@ function handleEnemyDefeat(
         tone: 'gold',
         spriteKey: enemy.spriteKey,
       });
+      const bossTrophy = BOSS_TROPHY_BY_BOSS_ID[c.bossId];
+      if (bossTrophy) {
+        ev.notifications.push({
+          title: '🏆 Boss Cosmetic Unlocked!',
+          body: `${bossTrophy.kindLabel}: ${bossTrophy.label} — equip in Hero Appearance!`,
+          tone: 'gold',
+          spriteKey: enemy.spriteKey,
+        });
+      }
       checkCollectionMilestoneUnlock(state, prevMsBoss, ev);
     }
     if (boss) {
@@ -1636,10 +1707,10 @@ export function gainCombatSurge(
     const dmgB = 18 + odPow * 6;
     const critB = 10 + odPow * 2;
     const lsB = 3 + odPow * 1;
-    pushLog(state, `🔥 BATTLE OVERDRIVE! ${durSec}s: +${aspd}% ASPD, +${dmgB}% DMG, +${critB}% Crit & +${lsB}% Lifesteal!`);
-    ev?.sounds.push('chest');
+    pushLog(state, `🔥 BLOODLUST! ${durSec}s: +${aspd}% ASPD, +${dmgB}% DMG, +${critB}% Crit & +${lsB}% Lifesteal!`);
+    ev?.sounds.push('bloodlust_roar');
     ev?.notifications.push({
-      title: '🔥 BATTLE OVERDRIVE!',
+      title: '🔥 BLOODLUST!',
       body: `${durSec}s combat frenzy: +${aspd}% ASPD, +${dmgB}% DMG, +${critB}% Crit & +${lsB}% Lifesteal!`,
       tone: 'gold',
       spriteKey: 'skill_attack',
@@ -1709,6 +1780,18 @@ export function triggerCombatSpecial(
     c.lastHealAmount = heal;
     c.lastHealSeq += 1;
     label = `Astral Nova! (${dmg}, +${heal} HP & +${pray} Pray)`;
+  }
+
+  const didShatter = Boolean(isBossOrGuard && c.enemyTelegraph);
+  if (didShatter) {
+    dmg = Math.floor(dmg * 1.45);
+    c.enemyTelegraph = null;
+    c.enemyAttackProgressMs = 0;
+    c.nextEnemyChilled = true;
+    c.lastCounterSeq = (c.lastCounterSeq ?? 0) + 1;
+    c.lastCounterBanner = '💥 SHATTERED! +45% DMG';
+    ev.sounds.push('guard_clang');
+    label += ' · 💥 SHIELD SHATTERED (+45% DMG & -50% next hit)!';
   }
 
   c.enemyHp = Math.max(0, c.enemyHp - dmg);
@@ -1789,6 +1872,17 @@ export function tickCombat(
   }
   if ((c.guardCooldownMs ?? 0) > 0) {
     c.guardCooldownMs = Math.max(0, (c.guardCooldownMs ?? 0) - dtMs);
+  }
+  if (c.mode === 'dungeon' && c.pendingDungeonBoonOffer && c.pendingDungeonBoonOffer.length > 0) {
+    c.pendingDungeonBoonTimerMs = Math.max(0, (c.pendingDungeonBoonTimerMs ?? 0) - dtMs);
+    if (c.pendingDungeonBoonTimerMs <= 0) {
+      const focus = state.settings.dungeonBoonFocus ?? 'offense';
+      const autoId = pickPreferredBoonFromOffer(c.pendingDungeonBoonOffer, focus);
+      const picked = applyDungeonBoonSelection(c, autoId);
+      if (picked) {
+        pushLog(state, `✦ Auto-Picked Boon (${focus.toUpperCase()}): ${picked.name} (${picked.effectLabel})`);
+      }
+    }
   }
   if (state.autoSpecialEnabled !== false && (c.specialCooldownMs ?? 0) <= 0 && c.enemyHp > 0) {
     triggerCombatSpecial(state, mods, ev, rng);
@@ -1942,6 +2036,50 @@ export function tickCombat(
         }
       }
 
+      // ---- Endgame 4-Piece Armor Set Active Procs ----
+      if (mods.activeSetProcs && mods.activeSetProcs.size > 0) {
+        const sp = mods.activeSetProcs;
+        const bossMult = enemy.isBoss || enemy.isGuardian ? mods.bossDamageMult : 1;
+        c.setProcHitCount = (c.setProcHitCount ?? 0) + 1;
+        const fireSetProc = (label: string, bonusDmg: number, healPct = 0, extra?: () => void) => {
+          dmg += Math.max(1, Math.floor(bonusDmg));
+          if (healPct > 0) {
+            const pHeal = Math.max(1, Math.floor(mods.maxHp * healPct));
+            state.currentHp = Math.min(mods.maxHp, state.currentHp + pHeal);
+            c.lastHealAmount = pHeal;
+            c.lastHealSeq += 1;
+          }
+          if (extra) extra();
+          c.lastSetProcSeq = (c.lastSetProcSeq ?? 0) + 1;
+          c.lastSetProcLabel = label;
+          pushLog(state, `${label} (+${Math.max(1, Math.floor(bonusDmg))} bonus DMG)`);
+        };
+        if (sp.has('doomblade_reap') && rng() < 0.25) {
+          const effDr = Math.max(0, enemy.damageReduction - 30);
+          fireSetProc('⚔ BLOODFORGED REAP!', maxHit * 0.5 * bossMult * (1 - effDr / 100), 0.04);
+        } else if (sp.has('stormrend_tempest') && rng() < 0.25) {
+          fireSetProc('⚡ TEMPEST SALVO!', dmg * 0.5, 0, () => {
+            c.enemyChilledHits = 1;
+          });
+        } else if (sp.has('astral_supernova') && c.setProcHitCount % 3 === 0) {
+          fireSetProc('✦ ETERNAL SUPERNOVA!', maxHit * 0.65 * bossMult, 0.05);
+        } else if (sp.has('celestial_radiance') && c.setProcHitCount % 4 === 0) {
+          fireSetProc('☀ STARLIGHT RADIANCE!', dmg * 0.55, 0.04);
+        } else if (sp.has('arcane_echo') && rng() < 0.22) {
+          fireSetProc('✦ COSMIC ECHO!', dmg * 0.45, 0, () => {
+            state.prayerPoints = Math.min(mods.maxPrayer, state.prayerPoints + Math.ceil(mods.maxPrayer * 0.06));
+          });
+        } else if (sp.has('void_barrage') && rng() < 0.22) {
+          fireSetProc('🏹 PHASE BARRAGE!', dmg * 0.45, 0, () => {
+            gainCombatSurge(state, 15, ev, mods);
+          });
+        } else if (sp.has('void_kill_ward') && rng() < 0.2) {
+          fireSetProc('✦ VOID CLEAVE!', maxHit * 0.4 * bossMult, 0);
+        } else if (sp.has('obsidian_bastion') && rng() < 0.22) {
+          fireSetProc('🌋 MAGMA RETALIATION!', dmg * 0.35, 0.03);
+        }
+      }
+
       gainCombatSurge(state, isCrit ? 12 : 9, ev, mods);
 
       c.enemyHp = Math.max(0, c.enemyHp - dmg);
@@ -1958,7 +2096,8 @@ export function tickCombat(
         recHit.biggestHit = dmg;
         recHit.biggestHitTarget = enemy.name;
       }
-      ev.sounds.push(isCrit ? 'crit' : 'hit');
+      const hitSfx = state.combatStyle === 'ranged' ? 'hit_ranged' : state.combatStyle === 'magic' ? 'hit_magic' : 'hit_melee';
+      ev.sounds.push(isCrit ? 'crit' : hitSfx);
 
       if (mods.lifestealPct > 0) {
         const perHitCap = Math.max(1, Math.floor(mods.maxHp * (enemy.isBoss ? 0.02 : 0.04)));
@@ -2115,14 +2254,32 @@ export function tickCombat(
         (mods.trialEnemyHitMult ?? 1) *
         (activeAffixHit?.enemyHitMult ?? 1);
       if (isSpecial && fx.has('granite_shell')) raw *= 0.75;
+      const wasParried = Boolean(isSpecial && c.guardActive);
       if (isSpecial && c.guardActive) {
         c.guardActive = false;
         c.lastCounterSeq = (c.lastCounterSeq ?? 0) + 1;
         raw *= 0.5;
         c.specialCooldownMs = Math.max(0, (c.specialCooldownMs ?? 0) - 2_500);
         gainCombatSurge(state, 25, ev, mods);
-        ev.sounds.push('heal');
-        pushLog(state, `🛡 Countered ${enemy.special?.name ?? 'Special'}! (-50% DMG, +25 Surge & -2.5s Special CD)`);
+        const parryDr = Math.max(0, enemy.damageReduction - 25);
+        const counterDmg = Math.max(
+          1,
+          Math.floor(computePlayerMaxHit(state, mods) * tri.damageMult * 2.0 * (1 - parryDr / 100)),
+        );
+        c.enemyHp = Math.max(0, c.enemyHp - counterDmg);
+        c.enemyAttackProgressMs = Math.max(0, c.enemyAttackProgressMs - 1_500);
+        c.enemyChilledHits = 1;
+        c.lastCounterBanner = `🛡 PARRIED! ${counterDmg}`;
+        ev.sounds.push('guard_clang');
+        pushLog(state, `🛡 PARRIED ${enemy.special?.name ?? 'Special'}! (-50% DMG, ${counterDmg} counter-burst & Staggered!)`);
+        if (c.enemyHp <= 0) {
+          handleEnemyDefeat(state, enemy, mods, ev, rng);
+          return false;
+        }
+      }
+      if (c.voidWardActive) {
+        raw *= 0.75;
+        c.voidWardActive = false;
       }
       if (c.nextEnemyChilled) {
         raw *= 0.5;
@@ -2155,7 +2312,7 @@ export function tickCombat(
         c.enemyHp = Math.min(c.enemyMaxHp, c.enemyHp + Math.floor(dmg * 0.1));
       }
 
-      if (isSpecial && enemy.special?.healSelfPct) {
+      if (isSpecial && !wasParried && enemy.special?.healSelfPct) {
         c.enemyHp = Math.min(c.enemyMaxHp, c.enemyHp + Math.floor(c.enemyMaxHp * (enemy.special.healSelfPct / 100)));
       }
       if (activeAffixHit && activeAffixHit.enemyLifestealPct > 0) {
@@ -2287,6 +2444,10 @@ export function tickCombat(
             c.emberReviveUsed = false;
             c.nextEnemyChilled = false;
             c.aegisWardActive = false;
+            c.dungeonRunBoons = {};
+            c.pendingDungeonBoonOffer = null;
+            c.pendingDungeonBoonTimerMs = 0;
+            c.pendingDungeonBoonFloor = undefined;
             c.respawnTimerMs = 2000;
             autoSwitchEquipmentSetForEnemy(state, enemyNext.style, ev);
             pushLog(state, `Fallen! Hardcore Repeat restarted at Checkpoint F${cp}.`);
@@ -2306,4 +2467,26 @@ export function tickCombat(
   }
 
   return false;
+}
+
+export function getEffectiveUniqueDropChance(
+  state: GameState,
+  itemId: string,
+  baseChance: number,
+  mods: ComputedModifiers,
+  opts?: { bossId?: string; monsterId?: string },
+): number {
+  const item = ITEMS[itemId];
+  const isPin = Boolean(item?.isPinnacle || isPinnacleItemId(itemId));
+  if (isPin) {
+    const isAttunedBoss = Boolean(opts?.bossId && state.attunedBossId && state.attunedBossId === opts.bossId);
+    const pinLuck = mods.pinnacleLuckMult * (isAttunedBoss ? 1 : 0.85);
+    return Math.min(0.0095, baseChance * pinLuck);
+  }
+  const maxEff = getUniqueDropCap(item);
+  const uniqueCompassMult = 1 + (state.qolUpgrades.qol_unique_compass ?? 0) * 0.1;
+  const bestiaryMult = opts?.monsterId
+    ? getBestiaryBonuses(state, opts.monsterId, Boolean(opts.bossId), opts.bossId).dropMult
+    : 1;
+  return Math.min(maxEff, baseChance * mods.dropRateMult * bestiaryMult * uniqueCompassMult);
 }
