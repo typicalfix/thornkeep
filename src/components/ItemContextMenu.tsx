@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { ITEMS } from '../data/items';
 import { useGameStore } from '../engine/gameStore';
 import { isSalvageableItem } from '../engine/salvageEngine';
+import { getStorageBreakdown } from '../engine/wornStorage';
 import type { EquipmentSetIndex, EquipmentSlot, ItemDef } from '../types/game';
 
 export interface MaterialChipMeta {
@@ -100,8 +101,9 @@ export const ItemContextMenu: React.FC<ItemContextMenuProps> = ({ menu, onClose 
   const item = ITEMS[menu.itemId];
   if (!item) return null;
 
-  const inBank = state.bank[item.id] ?? 0;
-  const inInv = state.inventory?.[item.id] ?? 0;
+  const storage = getStorageBreakdown(state, item.id);
+  const inBank = storage.bankAvailable;
+  const inInv = storage.invAvailable;
   const qty = menu.source === 'inventory' ? inInv : menu.source === 'bank' ? inBank : inBank > 0 ? inBank : inInv;
   const locked = Boolean(state.lockedItems[item.id]);
   const salvageable = isSalvageableItem(item);

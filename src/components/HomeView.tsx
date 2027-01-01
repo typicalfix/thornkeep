@@ -27,7 +27,7 @@ import { canRebirth } from '../engine/rebirthEngine';
 import type { NonCombatSkillId, ViewId } from '../types/game';
 import { getGearOutfitStyle, resolveGearArmorTints } from '../data/paintedHero';
 import { useComposedHero } from '../engine/heroCompositor';
-import { EARLY_GAME_STEPS } from '../data/guideSteps';
+import { EARLY_GAME_STEPS, isGuideStepDone } from '../data/guideSteps';
 import { Sprite } from './Sprite';
 
 const QUICK_SKILLS: NonCombatSkillId[] = [
@@ -56,14 +56,14 @@ export const HomeView: React.FC = () => {
       updateSettings: s.updateSettings,
     })),
   );
-  const hideQuickGuide = Boolean(state.settings.hideOnboardingGuide);
+  const hideQuickGuide = Boolean(state.settings.hideOnboardingGuide) || (state.rebirthCount ?? 0) >= 1;
 
   const activeLoadout = state.equipmentSets[state.activeEquipmentSet];
   const gearStyle = getGearOutfitStyle(activeLoadout, state.combatStyle, ITEMS);
   const gearTints = resolveGearArmorTints(activeLoadout, ITEMS);
   const { portraitSrc: heroPortrait } = useComposedHero(state.characterAppearance, state.combatStyle, gearStyle, gearTints);
-  const guideDoneCount = EARLY_GAME_STEPS.filter((st) => st.done(state)).length;
-  const nextGuideStep = EARLY_GAME_STEPS.find((st) => !st.done(state)) ?? null;
+  const guideDoneCount = EARLY_GAME_STEPS.filter((st) => isGuideStepDone(st, state)).length;
+  const nextGuideStep = EARLY_GAME_STEPS.find((st) => !isGuideStepDone(st, state)) ?? null;
 
   const readyPlots = state.cultivatingPlots.filter((p) => p.unlocked && p.ready).length;
   const emptyPlots = state.cultivatingPlots.filter((p) => p.unlocked && !p.seedId).length;

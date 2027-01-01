@@ -1,6 +1,6 @@
 # Thornkeep: Age of Embers
 
-> **Beta Status (`v2.13.0-beta`):** *Thornkeep: Age of Embers* is currently in active **Beta**. Gameplay systems, tier balance, and drop rates are actively being tuned based on feedback, and existing saves remain compatible across updates.
+> **Beta Status (`v2.14.0-beta`):** *Thornkeep: Age of Embers* is currently in active **Beta**. Gameplay systems, tier balance, and drop rates are actively being tuned based on feedback, and existing saves remain compatible across updates.
 
 **Thornkeep: Age of Embers** is a **100% offline** dark-fantasy native Windows & Linux desktop idle RPG **inspired by RuneScape**, built with **Electron 35**, **Three.js (WebGL2)**, **React 18**, **Vite 6**, **Zustand 5**, and **TypeScript**.
 
@@ -44,17 +44,17 @@ When you download and run **`Thornkeep-Age-of-Embers-Portable.exe`**, Windows De
 ### Why this download is safe
 - **100% open source:** Every single line of game code, Electron shell logic, and packaging configuration is publicly auditable right here in this repository.
 - **Fully offline:** The game has **zero telemetry, zero ads, zero analytics, and zero external network requests**. All save data stays locally on your machine in `%APPDATA%\thornkeep-age-of-embers\saves\`.
-- **Verify the file hash (v2.13.0-beta):** Run this in PowerShell to confirm your download matches the official release asset:
+- **Verify the file hash (v2.14.0-beta):** Run this in PowerShell to confirm your download matches the official release asset:
   ```powershell
   Get-FileHash .\Thornkeep-Age-of-Embers-Portable.exe -Algorithm SHA256
   ```
   Expected SHA-256 (Windows `.exe`):
   ```text
-  49253c1d0f4cef14b8e571f82dca060431b4f0b86e353904bbb23df221c5a63e
+  8b153797e8d601e5ee33acafe59e20de7630544298008bbf6ae8fac572102c9f
   ```
   Expected SHA-256 (Linux `.AppImage`):
   ```text
-  0db4f8a30820f69c61e2d6bfde2e1f2f3c8e93b2bbd3684f95892758f03848de
+  Pending Linux CI build...
   ```
 - **Or build it yourself:** You can inspect the code and run directly from source using `npm install && npm start`, or build your own executable with `npm run package:portable`.
 - **Patch Notes:** See [CHANGELOG.md](CHANGELOG.md) or browse every version on the [GitHub Releases](https://github.com/typicalfix/thornkeep/releases) page.
@@ -84,7 +84,7 @@ When you download and run **`Thornkeep-Age-of-Embers-Portable.exe`**, Windows De
 | Character Stats & Caps Breakdown | Built-In Interactive Gameplay Guide (`G`) |
 | :---: | :---: |
 | ![Character Stats and Caps Breakdown](docs/screenshots/stats.png) | ![Adventurer's Gameplay Guide](docs/screenshots/guide.png) |
-| *Live combat DPS, weapon tempo & relative speed floor, Diminishing-Returns & Caps matrix, Active vs 30% Aura pets, and full Per-Source Modifier table.* | *10-step Starter Roadmap with live automatic checklist tracking plus deep tabs covering skilling loops, combat, bank tags, Forge, and Rebirth.* |
+| *Live combat DPS, weapon tempo & relative speed floor, Diminishing-Returns & Caps matrix, Active vs 30% Aura pets, and full Per-Source Modifier table.* | *16-step Starter Roadmap (Phase 1 & Phase 2) with live automatic checklist tracking plus deep tabs covering skilling loops, combat, bank tags, Forge, and Rebirth.* |
 
 ---
 
@@ -92,7 +92,7 @@ When you download and run **`Thornkeep-Age-of-Embers-Portable.exe`**, Windows De
 
 > **Read the full handbook:** **[Adventurer's Gameplay Guide (`docs/GAMEPLAY_GUIDE.md`)](docs/GAMEPLAY_GUIDE.md)** — also built right into the game via hotkey **`G`**.
 
-### First 15 Minutes (10-Step Roadmap)
+### First 15 Minutes (16-Step Roadmap — Phase 1 & Phase 2)
 1. **Chop Alder Logs** (*Logging*) → fuels **Bonfires** (+Global XP) and **Bowcraft**.
 2. **Mine Copper Ore** (*Mining*) → every bar in Thornkeep smelts cleanly from **1 ore → 1 bar**.
 3. **Smelt Copper Bars & Forge Gear** (*Smithing*) → craft starter weapons, armor & tools across tier tabs.

@@ -26,6 +26,7 @@ import {
   parseDisassembleActionId,
 } from '../engine/salvageEngine';
 import { getEffectiveActionStats, getOwnedQty } from '../engine/skillEngine';
+import { getAvailableBankMap, getAvailableInventoryMap, getStorageBreakdown } from '../engine/wornStorage';
 import type { Rarity } from '../types/game';
 const SkillWikiModal = lazy(() => import('./SkillWikiModal').then((m) => ({ default: m.SkillWikiModal })));
 import { Sprite } from './Sprite';
@@ -102,12 +103,12 @@ export const SalvagingView: React.FC = () => {
     const q = search.trim().toLowerCase();
     const qtyById = new Map<string, { bankQty: number; invQty: number }>();
 
-    for (const [id, bq] of Object.entries(state.bank)) {
+    for (const [id, bq] of Object.entries(getAvailableBankMap(state))) {
       if (bq <= 0) continue;
       qtyById.set(id, { bankQty: bq, invQty: 0 });
     }
     if (includeInventory) {
-      for (const [id, iq] of Object.entries(state.inventory ?? {})) {
+      for (const [id, iq] of Object.entries(getAvailableInventoryMap(state))) {
         if (iq <= 0) continue;
         const cur = qtyById.get(id) ?? { bankQty: 0, invQty: 0 };
         cur.invQty += iq;
@@ -357,7 +358,7 @@ export const SalvagingView: React.FC = () => {
               <Sprite spriteKey={curItem.spriteKey} filter={curItem.spriteFilter} size={42} />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontWeight: 800, color: 'var(--gold-bright)' }}>
-                  {isAutoSpareRunning ? 'Auto-Queue: ' : ''}Disassembling {curItem.name} <span className="tabular" style={{ color: 'var(--text-muted)', fontWeight: 600 }}>({getOwnedQty(state, activeDisassembleId)} left)</span>
+                  {isAutoSpareRunning ? 'Auto-Queue: ' : ''}Disassembling {curItem.name} <span className="tabular" style={{ color: 'var(--text-muted)', fontWeight: 600 }}>({getStorageBreakdown(state, activeDisassembleId).totalAvailable} left)</span>
                 </div>
                 <div className="bar-track" style={{ height: 7, marginTop: 4 }}>
                   <div className="bar-fill" style={{ width: `${pct}%`, background: 'linear-gradient(90deg, #e68a4c, #f2cc76)' }} />

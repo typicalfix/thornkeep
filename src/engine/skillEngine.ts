@@ -31,6 +31,7 @@ import {
   GLOBAL_XP_PACE,
 } from './modifiers';
 import { canWearItem, scoreItemPower } from './itemHelpers';
+import { getAvailableInventoryMap, getStorageBreakdown } from './wornStorage';
 import {
   BEAST_BAIT_BY_ACTION,
   BEAST_EXPEDITIONS_BY_ID,
@@ -166,7 +167,7 @@ export function addItemToInventory(
   if (rounded <= 0) return false;
   if (!state.inventory) state.inventory = {};
   const hasSlot = Boolean(state.inventory[itemId] && state.inventory[itemId] > 0);
-  const usedSlots = Object.keys(state.inventory).length;
+  const usedSlots = Object.keys(getAvailableInventoryMap(state)).length;
   if (hasSlot || usedSlots < MAX_INVENTORY_SLOTS) {
     state.inventory[itemId] = (state.inventory[itemId] ?? 0) + rounded;
     recordDiscoveredItem(state, itemId, ev);
@@ -381,7 +382,12 @@ export function salvageItemInState(
   if (state.lockedItems?.[itemId]) return { count: 0, items: {}, gold: 0, xpGained: 0, threadsGained: 0 };
 
   const bag = source === 'bank' ? state.bank : source === 'inventory' ? state.inventory : state.lootBox;
-  const have = bag?.[itemId] ?? 0;
+  const have =
+    source === 'bank'
+      ? getStorageBreakdown(state, itemId).bankAvailable
+      : source === 'inventory'
+        ? getStorageBreakdown(state, itemId).invAvailable
+        : (state.lootBox?.[itemId] ?? 0);
   const count = Math.min(have, Math.max(0, Math.floor(qty)));
   if (count <= 0) return { count: 0, items: {}, gold: 0, xpGained: 0, threadsGained: 0 };
 
@@ -1163,21 +1169,31 @@ export function autoEquipMatchingPet(
   return null;
 }
 
+export const MAX_EFFECTIVE_PET_CHANCE = 0.015; // 1.5% hard cap even with all pet-find bonuses stacked
+export const FARMING_PET_MIN_BASE_CHANCE = 0.0025; // 0.25%
+export const FARMING_PET_MAX_BASE_CHANCE = 0.0065; // 0.65%
+
+export function getExpeditionPetBaseChance(missionId: string): number {
+  if (missionId === 'exp_woods') return 0.0035;
+  if (missionId === 'exp_crypts') return 0.0045;
+  if (missionId === 'exp_citadel') return 0.0055;
+  return 0.0065;
+}
+
 export function getFarmingPetBaseChance(growTimeMs: number): number {
   const minMs = 45_000;
   const maxMs = 600_000;
   const t = Math.max(0, Math.min(1, (growTimeMs - minMs) / (maxMs - minMs)));
-  return 0.0072 + t * (0.036 - 0.0072);
+  return FARMING_PET_MIN_BASE_CHANCE + t * (FARMING_PET_MAX_BASE_CHANCE - FARMING_PET_MIN_BASE_CHANCE);
 }
 
 export function getEffectivePetChance(
   baseRate: number,
   petChanceMult: number,
   _dryCount = 0,
-  isBossPet = false,
+  _isBossPet = false,
 ): { baseEffective: number; pityMult: number; finalChance: number; expected: number } {
-  const cap = isBossPet ? 0.25 : 0.35;
-  const baseEffective = Math.min(cap, baseRate * petChanceMult);
+  const baseEffective = Math.min(MAX_EFFECTIVE_PET_CHANCE, baseRate * petChanceMult);
   const expected = Math.max(1, Math.round(1 / Math.max(0.0001, baseEffective)));
   return { baseEffective, pityMult: 1, finalChance: baseEffective, expected };
 }
@@ -1260,14 +1276,7 @@ export function claimBeastExpedition(
     grantPetBondXp(state, mission.bondXpForPet, ev, slot.petId, mods);
   }
   state.totalExpeditionsCompleted = (state.totalExpeditionsCompleted ?? 0) + 1;
-  const expPetBase =
-    mission.id === 'exp_woods'
-      ? 0.012
-      : mission.id === 'exp_crypts'
-        ? 0.016
-        : mission.id === 'exp_citadel'
-          ? 0.02
-          : 0.024;
+  const expPetBase = getExpeditionPetBaseChance(mission.id);
   rollPetDrop(state, 'skill', mods, ev, rng, {
     skillId: 'beastcraft',
     expeditionId: mission.id,
@@ -2154,7 +2163,7 @@ function tickSkillTaskBody(
     const pickTargetId = () => (isAutoSpare ? findNextSpareGearToDisassemble(state) : parseDisassembleActionId(task.actionId));
     let disItemId = pickTargetId();
     let disItem = disItemId ? ITEMS[disItemId] : null;
-    if (!disItemId || !disItem || !isSalvageableItem(disItem) || state.lockedItems?.[disItemId] || getOwnedQty(state, disItemId) <= 0) {
+    if (!disItemId || !disItem || !isSalvageableItem(disItem) || state.lockedItems?.[disItemId] || getStorageBreakdown(state, disItemId).totalAvailable <= 0) {
       const sessXp = task.xpGainedSession;
       const sessItems = task.itemsGainedSession;
       task.progressMs = 0;
@@ -2187,7 +2196,7 @@ function tickSkillTaskBody(
     while (true) {
       disItemId = pickTargetId();
       disItem = disItemId ? ITEMS[disItemId] : null;
-      if (!disItemId || !disItem || !isSalvageableItem(disItem) || state.lockedItems?.[disItemId] || getOwnedQty(state, disItemId) <= 0) {
+      if (!disItemId || !disItem || !isSalvageableItem(disItem) || state.lockedItems?.[disItemId] || getStorageBreakdown(state, disItemId).totalAvailable <= 0) {
         const sessXp = task.xpGainedSession;
         const sessItems = task.itemsGainedSession;
         task.progressMs = 0;
@@ -2213,13 +2222,16 @@ function tickSkillTaskBody(
       const interval = getActionIntervalMs('salvaging', preview.disassembleIntervalMs, mods);
       if (task.progressMs < interval) break;
       task.progressMs -= interval;
-      // Consume 1 unit strictly without preservation (prevents any gear duplication!)
-      if ((state.inventory?.[disItemId] ?? 0) > 0) {
+      // Consume 1 spare unit strictly without preservation (never destroys worn copies!)
+      const disStorage = getStorageBreakdown(state, disItemId);
+      if (disStorage.invAvailable > 0) {
         state.inventory[disItemId] -= 1;
         if (state.inventory[disItemId] <= 0) delete state.inventory[disItemId];
         ev.itemsConsumed[disItemId] = (ev.itemsConsumed[disItemId] ?? 0) + 1;
-      } else {
+      } else if (disStorage.bankAvailable > 0) {
         consumeItemFromBank(state, disItemId, 1, ev);
+      } else {
+        continue;
       }
       const remQty = getOwnedQty(state, disItemId);
       if (remQty <= 0) {

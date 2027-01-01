@@ -24,6 +24,7 @@ import { SKILLS } from '../data/skills';
 import { formatNumber } from '../data/xp';
 import { useGameStore } from '../engine/gameStore';
 import { buildChestPreviewLines, buildItemComparisonLines } from '../engine/itemHelpers';
+import { getAvailableInventoryMap, getWornReservedCount } from '../engine/wornStorage';
 import { getCachedUiModifiers } from '../engine/modifiers';
 import { formatSalvagePreviewLines, isSalvageableItem } from '../engine/salvageEngine';
 import type { SortMode } from '../types/game';
@@ -92,11 +93,12 @@ export const InventorySidebar: React.FC = React.memo(() => {
     }
   }, [latestFeedId, recentFeed.length, feedOpen, isFeedScrolledUp]);
 
-  const invEntries = Object.entries(state.inventory ?? {}).filter(([, qty]) => qty > 0);
+  const availableInv = getAvailableInventoryMap(state);
+  const invEntries = Object.entries(availableInv).filter(([, qty]) => qty > 0);
   const used = invEntries.length;
-  const activeSel = selectedId && (state.inventory?.[selectedId] ?? 0) > 0 ? selectedId : null;
+  const activeSel = selectedId && (availableInv[selectedId] ?? 0) > 0 ? selectedId : null;
   const selItem = activeSel ? ITEMS[activeSel] : null;
-  const selQty = activeSel ? state.inventory[activeSel] ?? 0 : 0;
+  const selQty = activeSel ? availableInv[activeSel] ?? 0 : 0;
   const eq = state.equipmentSets[state.activeEquipmentSet];
   const mods = getCachedUiModifiers(state);
 
@@ -396,6 +398,9 @@ export const InventorySidebar: React.FC = React.memo(() => {
             ...(isProtected
               ? [{ text: '🔒 Protected from Sell/Salvage (Alt+Click or Right-Click to unlock)', color: '#f2cc76' }]
               : []),
+            ...(getWornReservedCount(state, id) > 0
+              ? [{ text: 'Spare copy (equipped copy is protected & hidden)', color: '#7ceab0' }]
+              : []),
             ...(item.slot && item.kind !== 'potion' ? buildItemComparisonLines(id, state) : []),
             ...(item.kind === 'chest' ? buildChestPreviewLines(id, state, mods) : []),
           ];
@@ -595,7 +600,7 @@ export const InventorySidebar: React.FC = React.memo(() => {
                   type="button"
                   className="btn btn-sm btn-gold"
                   style={{ flex: 1, fontSize: 12, padding: '3px 6px' }}
-                  onClick={() => openChest(selItem.id, state.inventory?.[selItem.id] ?? 0, 'inventory')}
+                  onClick={() => openChest(selItem.id, availableInv[selItem.id] ?? 0, 'inventory')}
                 >
                   Open All
                 </button>

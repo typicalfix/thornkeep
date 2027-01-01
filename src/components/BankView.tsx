@@ -46,6 +46,7 @@ import { useGameStore } from '../engine/gameStore';
 import { buildChestPreviewLines, buildItemComparisonLines, getLoadoutUpgrades } from '../engine/itemHelpers';
 import { computeModifiers, getCachedUiModifiers } from '../engine/modifiers';
 import { formatSalvagePreviewLines, isSalvageableItem, ownsEternalVariant, ownsShinyOrEternalVariant } from '../engine/salvageEngine';
+import { getAvailableBankMap, getUniqueWornItemIds } from '../engine/wornStorage';
 import type { ArmorSetId, AutoFilterMode, BankTabRule, EquipmentSetIndex, EquipmentSlot, EquipmentTag, ItemDef, LoadoutStatPriority, SortMode } from '../types/game';
 import { getGearOutfitStyle, resolveGearArmorTints } from '../data/paintedHero';
 import { useComposedHero } from '../engine/heroCompositor';
@@ -291,11 +292,17 @@ export const BankView: React.FC = () => {
     (autoSellOwned && state.autoLootRules.autoSellEnabled) ||
     (autoSalvageOwned && state.autoLootRules.autoSalvageEnabled);
 
-  // Placeholder IDs whose qty is currently 0
+  // Reserve items currently worn in any Loadout Set (#1-#5) so only spare copies appear in Bank
+  const availableBank = useMemo(() => getAvailableBankMap(state), [state.bank, state.inventory, state.equipmentSets]);
+  const wornIds = useMemo(() => getUniqueWornItemIds(state), [state.equipmentSets]);
+  const wornSet = useMemo(() => new Set(wornIds), [wornIds]);
+
+  // Placeholder IDs whose qty is currently 0 (and not currently worn)
   const placeholderSet = useMemo(
-    () => new Set((state.bankPlaceholders ?? []).filter((id) => (state.bank[id] ?? 0) <= 0 && Boolean(ITEMS[id]))),
-    [state.bankPlaceholders, state.bank],
+    () => new Set((state.bankPlaceholders ?? []).filter((id) => (state.bank[id] ?? 0) <= 0 && !wornSet.has(id) && Boolean(ITEMS[id]))),
+    [state.bankPlaceholders, state.bank, wornSet],
   );
+  const filteredPlaceholders = useMemo(() => Array.from(placeholderSet), [placeholderSet]);
   const placeholderCount = placeholderSet.size;
 
   const effectiveTabId =
@@ -305,18 +312,18 @@ export const BankView: React.FC = () => {
   // Resolve ordered item IDs for Main and every custom tab (manual drag + auto-routed tags!)
   const tabItemIdsMap = useMemo(() => {
     const map: Record<string, string[]> = {
-      main: getOrderedBankTabItemIds(state.bank, state.bankPlaceholders, bankTabs, null),
+      main: getOrderedBankTabItemIds(availableBank, filteredPlaceholders, bankTabs, null),
     };
     for (const tab of bankTabs) {
-      map[tab.id] = getOrderedBankTabItemIds(state.bank, state.bankPlaceholders, bankTabs, tab.id);
+      map[tab.id] = getOrderedBankTabItemIds(availableBank, filteredPlaceholders, bankTabs, tab.id);
     }
     return map;
-  }, [state.bank, state.bankPlaceholders, bankTabs]);
+  }, [availableBank, filteredPlaceholders, bankTabs]);
 
   // Count how many bank items currently match each tag (for helpful counts inside the Tag Picker)
   const bankTagCounts = useMemo(() => {
     const counts: Partial<Record<BankTabRule, number>> = {};
-    for (const [id, qty] of Object.entries(state.bank)) {
+    for (const [id, qty] of Object.entries(availableBank)) {
       if (qty <= 0) continue;
       const it = ITEMS[id];
       if (!it) continue;
@@ -325,15 +332,15 @@ export const BankView: React.FC = () => {
       }
     }
     return counts;
-  }, [state.bank]);
+  }, [availableBank]);
 
   // Compute visible entries for current tab (or across ALL tabs while searching)
   const visibleEntries = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (q) {
-      // Search across entire bank + placeholders regardless of active tab
+      // Search across visible bank + placeholders regardless of active tab
       const allIds = new Set<string>([
-        ...Object.keys(state.bank).filter((id) => (state.bank[id] ?? 0) > 0),
+        ...Object.keys(availableBank).filter((id) => (availableBank[id] ?? 0) > 0),
         ...placeholderSet,
       ]);
       const out: Array<[string, number]> = [];
@@ -344,15 +351,15 @@ export const BankView: React.FC = () => {
           .map((t) => `${t} ${ITEM_TAG_META[t].label} ${ITEM_TAG_META[t].short} ${ITEM_TAG_META[t].searchAliases ?? ''}`)
           .join(' ');
         if (`${it.name} ${it.description} ${tagWords}`.toLowerCase().includes(q)) {
-          out.push([id, state.bank[id] ?? 0]);
+          out.push([id, availableBank[id] ?? 0]);
         }
       }
       return out;
     }
 
     const ids = tabItemIdsMap[effectiveTabId] ?? [];
-    return ids.map((id) => [id, state.bank[id] ?? 0] as [string, number]);
-  }, [state.bank, placeholderSet, tabItemIdsMap, effectiveTabId, query]);
+    return ids.map((id) => [id, availableBank[id] ?? 0] as [string, number]);
+  }, [availableBank, placeholderSet, tabItemIdsMap, effectiveTabId, query]);
 
   const mainTabCount = tabItemIdsMap.main?.length ?? 0;
 
@@ -458,9 +465,9 @@ export const BankView: React.FC = () => {
     return pickerCandidates.filter(([cid]) => getEquipmentStyleTag(ITEMS[cid]) === pickerStyleFilter);
   }, [pickerCandidates, pickerStyleFilter, editingMeta.fixedStyle]);
 
-  const totalItems = Object.values(state.bank).filter((q) => q > 0).length;
+  const totalItems = Object.keys(availableBank).length;
   const selectedItem = selectedId ? ITEMS[selectedId] : null;
-  const selectedQty = selectedId ? state.bank[selectedId] ?? 0 : 0;
+  const selectedQty = selectedId ? availableBank[selectedId] ?? 0 : 0;
   const selectedRef = selectedId ? state.itemRefinement[selectedId] ?? 0 : 0;
   const selectedLocked = selectedId ? Boolean(state.lockedItems[selectedId]) : false;
   const selectedSlotEquip = selectedItem?.slot ? loadout[selectedItem.slot] : null;
@@ -1182,6 +1189,29 @@ export const BankView: React.FC = () => {
             <h3 style={{ margin: 0, color: 'var(--gold-bright)', fontSize: 18 }}>
               Bank ({totalItems}/{state.maxBankSlots})
             </h3>
+            <Tooltip
+              title={`Equipped Gear (${wornIds.length} unique item${wornIds.length === 1 ? '' : 's'})`}
+              accent="var(--gold-bright)"
+              lines={[
+                'Items worn in Loadout Sets #1–#5 are hidden from Bank & Inventory while equipped and return automatically when unequipped.',
+                'If you own 2+ copies, only spare unequipped copies appear here.',
+                'Equipped copies are protected from Sell & Salvage, stay refinable in Forge, and remain shareable via the Slot Picker.',
+                ...(wornIds.length > 0
+                  ? [
+                      '—',
+                      ...wornIds.slice(0, 8).map((id) => `• ${ITEMS[id]?.name ?? id}`),
+                      ...(wornIds.length > 8 ? [`…and ${wornIds.length - 8} more`] : []),
+                    ]
+                  : []),
+              ]}
+            >
+              <span
+                className="badge badge-gold tabular"
+                style={{ fontSize: 11.5, cursor: 'help' }}
+              >
+                Worn ({wornIds.length})
+              </span>
+            </Tooltip>
             <button type="button" className="btn btn-sm" onClick={() => setView('forge')} title="Open Forge to refine gear up to +20 (+25 at R2, +30 at R10)">
               <Hammer size={12} /> Forge
             </button>

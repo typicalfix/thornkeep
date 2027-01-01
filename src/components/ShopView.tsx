@@ -7,7 +7,7 @@ import {
   SOVEREIGN_SCEPTER_THREAD_COST,
 } from '../data/luckyDropTable';
 import { ITEMS } from '../data/items';
-import { getTreasuryOfferCost, ROYAL_TREASURY_OFFERS, SHOP_UPGRADES, upgradeCost } from '../data/realmSystems';
+import { getTreasuryOfferCost, isShopUpgradeRebirthSafe, ROYAL_TREASURY_OFFERS, SHOP_UPGRADES, upgradeCost } from '../data/realmSystems';
 import { getShopUpgradeUnlockInfo } from '../data/progressionUnlocks';
 import { getMerchantDealPurchased, getMerchantDeals, getMerchantWindow } from '../data/tavernSystems';
 import { formatDuration, formatNumber } from '../data/xp';
@@ -169,7 +169,7 @@ export const ShopView: React.FC = () => {
           <div>
             <h1 className="page-title">Shop</h1>
             <p className="page-subtitle">
-              Permanent Gold QoL upgrades (carry over Rebirth), Hunting Trophy relics (reset on Rebirth), the Traveling Merchant Caravan, Royal Treasury, and Artisan Thread Exchange.
+              Permanent Auto-QoL & Capacity upgrades survive Rebirth; Gold power/economy upgrades and Hunting Trophy relics reset on Rebirth, alongside the Caravan, Treasury, and Thread Exchange.
             </p>
             <div style={{ display: 'flex', gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
               <span className="badge badge-gold tabular">Gold: {formatNumber(state.gold)}</span>
@@ -329,9 +329,38 @@ export const ShopView: React.FC = () => {
             </div>
           </div>
 
+          {(() => {
+            const keptQolOwned = qol.filter((u) => isShopUpgradeRebirthSafe(u.id) && (state.qolUpgrades[u.id] ?? 0) > 0).length;
+            const resetQolOwned = qol.filter((u) => !isShopUpgradeRebirthSafe(u.id) && (state.qolUpgrades[u.id] ?? 0) > 0).length;
+            const huntingOwned = hunting.filter((u) => (state.huntingUpgrades[u.id] ?? 0) > 0).length;
+            return (
+              <div
+                style={{
+                  display: 'flex',
+                  gap: 10,
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  marginBottom: 12,
+                  padding: '8px 12px',
+                  borderRadius: 8,
+                  border: '1px solid var(--border-subtle)',
+                  background: 'rgba(10, 14, 22, 0.45)',
+                  fontSize: 12,
+                }}
+              >
+                <span style={{ color: '#5ce09d' }}>
+                  <strong>✓ Keeps on Rebirth:</strong> Bank Slots, Loadouts, Slot Empowering &amp; Auto-QoL ({keptQolOwned} owned)
+                </span>
+                <span style={{ color: 'var(--text-muted)' }}>·</span>
+                <span style={{ color: '#f6d37f' }}>
+                  <strong>↺ Resets on Rebirth:</strong> Gold Power/Economy ({resetQolOwned} owned) &amp; Hunting Store ({huntingOwned} owned)
+                </span>
+              </div>
+            );
+          })()}
           <div className="grid-2">
             <div className="panel">
-              <h3 style={{ margin: '0 0 8px', color: 'var(--gold-bright)' }}>Quality-of-Life Upgrades (Gold)</h3>
+              <h3 style={{ margin: '0 0 8px', color: 'var(--gold-bright)' }}>Gold Shop Upgrades</h3>
               <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginBottom: 10 }}>
                 {([
                   ['all', 'All'],
@@ -400,6 +429,15 @@ export const ShopView: React.FC = () => {
                             {!unlockInfo.unlocked && unlockInfo.requirementLabel && (
                               <span className="badge badge-lethal" style={{ fontSize: 10 }}>
                                 🔒 {unlockInfo.requirementLabel}
+                              </span>
+                            )}
+                            {isShopUpgradeRebirthSafe(u.id) ? (
+                              <span className="badge badge-safe" style={{ fontSize: 9.5, padding: '1px 5px' }} title="Permanent — survives Rebirth">
+                                ✓ Keeps
+                              </span>
+                            ) : (
+                              <span className="badge badge-risky" style={{ fontSize: 9.5, padding: '1px 5px' }} title="Resets on Rebirth">
+                                ↺ Resets
                               </span>
                             )}
                             {maxed && <span className="badge badge-safe" style={{ fontSize: 10 }}>✓ OWNED</span>}

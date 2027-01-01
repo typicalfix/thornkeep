@@ -1,10 +1,13 @@
 import React from 'react';
 import { CheckCircle2, Flame, ShieldAlert, Sparkles } from 'lucide-react';
 import { EMBER_ECHOES, getUnlockedEchoSlots, REBIRTH_TRIALS } from '../data/rebirthMechanics';
-import { REBIRTH_MILESTONES, REBIRTH_TALENTS, rebirthTalentCost } from '../data/realmSystems';
+import { getQuestProgress, REBIRTH_MILESTONES, REBIRTH_TALENTS, rebirthTalentCost } from '../data/realmSystems';
+import { SKILLS } from '../data/skills';
+import { formatNumber } from '../data/xp';
 import { calculateRebirthShards, canRebirth, countOwnedEternalItems } from '../engine/rebirthEngine';
 import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../engine/gameStore';
+import type { ViewId } from '../types/game';
 import { Sprite } from './Sprite';
 
 const BRANCHES = [
@@ -66,7 +69,7 @@ export const RebirthView: React.FC = () => {
             className="btn btn-violet"
             disabled={!check.ready}
             onClick={() => {
-              if (window.confirm(`Perform Rebirth #${state.rebirthCount + 1}? Skills, Gold, Hunting Store, and regular Bank items reset (with a rich Rebirth care package!), while ∞ Eternal Gear (${ownedEternals} owned + Forge ranks), Pets, Appearance, House Rep, QoL Shop, Bank Tabs, Achievements & Talents are KEPT.`)) {
+              if (window.confirm(`Perform Rebirth #${state.rebirthCount + 1}? Skills, Gold, regular Bank items, Gold Shop power/economy upgrades, Hunting Store & Trophies, and Bounty Marks/Shop reset (with a rich Rebirth care package!), while ∞ Eternal Gear (${ownedEternals} owned + Forge ranks), Pets, Appearance, House Rep, Core Auto-QoL/Capacity, Sovereign Vault, Bank Tabs, Achievements & Talents are KEPT.`)) {
                 performRebirth();
               }
             }}
@@ -96,6 +99,33 @@ export const RebirthView: React.FC = () => {
               }}
             />
           </div>
+          {check.missingSkillIds.length > 0 && (
+            <div style={{ marginTop: 8 }}>
+              <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginBottom: 5 }}>
+                Unmaxed Skills ({check.missingSkillIds.length}):
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, maxHeight: 150, overflowY: 'auto' }}>
+                {check.missingSkillIds.map((sid) => {
+                  const skDef = SKILLS[sid];
+                  const lv = state.skills[sid]?.level ?? 1;
+                  return (
+                    <button
+                      key={sid}
+                      type="button"
+                      className="btn btn-sm"
+                      style={{ fontSize: 11, padding: '2px 7px', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                      onClick={() => setView(skDef.category === 'combat' ? 'combat' : (sid as ViewId))}
+                      title={`Go to ${skDef.name}`}
+                    >
+                      <Sprite spriteKey={`skill_${sid}`} size={13} />
+                      <span>{skDef.name}</span>
+                      <span className="tabular" style={{ color: 'var(--gold-bright)' }}>Lv {lv}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="panel" style={{ borderColor: check.questsDone >= check.questsTotal ? 'var(--emerald)' : 'var(--border-subtle)' }}>
@@ -115,6 +145,61 @@ export const RebirthView: React.FC = () => {
               }}
             />
           </div>
+          {check.remainingQuests.length > 0 && (
+            <div style={{ marginTop: 8 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 5, gap: 8 }}>
+                <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                  Remaining ({check.remainingQuests.length})
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-violet"
+                  style={{ fontSize: 11, padding: '2px 8px' }}
+                  onClick={() => setView('quests')}
+                >
+                  Go to Quests →
+                </button>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, maxHeight: 150, overflowY: 'auto' }}>
+                {[...check.remainingQuests]
+                  .sort((a, b) => {
+                    const aReady = getQuestProgress(state, a) >= a.target;
+                    const bReady = getQuestProgress(state, b) >= b.target;
+                    return Number(bReady) - Number(aReady);
+                  })
+                  .map((q) => {
+                    const prog = getQuestProgress(state, q);
+                    const ready = prog >= q.target;
+                    return (
+                      <div
+                        key={q.id}
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: 8,
+                          fontSize: 11.5,
+                          padding: '3px 7px',
+                          borderRadius: 6,
+                          background: ready ? 'rgba(52,194,125,0.12)' : 'rgba(255,255,255,0.03)',
+                          border: `1px solid ${ready ? 'rgba(52,194,125,0.35)' : 'var(--border-subtle)'}`,
+                        }}
+                      >
+                        <span style={{ color: ready ? '#5ce09d' : 'var(--text-main)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {q.title}
+                        </span>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0 }} className="tabular">
+                          {ready && <span className="badge badge-safe" style={{ fontSize: 9.5, padding: '1px 5px' }}>Ready!</span>}
+                          <span style={{ color: ready ? '#5ce09d' : 'var(--text-muted)' }}>
+                            {formatNumber(Math.min(prog, q.target))} / {formatNumber(q.target)}
+                          </span>
+                        </span>
+                      </div>
+                    );
+                  })}
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -124,7 +209,7 @@ export const RebirthView: React.FC = () => {
           <div style={{ fontWeight: 700, fontSize: 12.5, color: '#5ce09d', marginBottom: 4 }}>✓ Kept Forever</div>
           <div style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.55 }}>
             <strong>∞ Eternal &amp; ❖ Pinnacle Gear</strong> (+ Forge ranks), <strong>Slot Empowering</strong>, <strong>Pets, Bond, Incubator &amp; Awakened Pets</strong>,{' '}
-            <strong>Hero Titles &amp; Records</strong>, <strong>Combat Style Perks</strong>, <strong>Factions &amp; Rep</strong>, <strong>Shop (Gold QoL Upgrades)</strong>,{' '}
+            <strong>Hero Titles &amp; Records</strong>, <strong>Combat Style Perks</strong>, <strong>Factions &amp; Rep</strong>, <strong>Core Auto-QoL, Bank Slots &amp; Loadouts</strong>,{' '}
             <strong>Sovereign Seals &amp; Vault</strong>, <strong>Artisan Threads</strong>, <strong>Bank Tabs</strong>, <strong>Achievements, Challenges &amp; Collection Log</strong>,{' '}
             <strong>Appearance</strong>, <strong>Dungeon Checkpoints</strong>, <strong>Rebirth Talents</strong> &amp; <strong>Shards</strong>.
           </div>
@@ -132,7 +217,7 @@ export const RebirthView: React.FC = () => {
         <div className="panel" style={{ padding: '12px 14px', borderColor: 'rgba(242,124,139,0.4)' }}>
           <div style={{ fontWeight: 700, fontSize: 12.5, color: '#f28b97', marginBottom: 4 }}>↺ Resets (with Care Package)</div>
           <div style={{ fontSize: 13, color: 'var(--text-dim)', lineHeight: 1.55 }}>
-            All 23 skill levels (back to Lv 1, or R5–R20 headstart levels), regular Gold &amp; Bank items, <strong>Hunting Store &amp; Trophies</strong>, and active Bounty/Combat tasks. You restart with{' '}
+            All 23 skill levels (back to Lv 1, or R5–R20 headstart levels), regular Gold &amp; Bank items, <strong>Gold Shop power/economy upgrades</strong>, <strong>Hunting Store &amp; Trophies</strong>, <strong>Bounty Marks &amp; Bounty Shop</strong>, and active Bounty/Combat tasks. You restart with{' '}
             <strong>{(5000 * (state.rebirthCount + 1)).toLocaleString()}g</strong>, Salmon food, Ashen Chests &amp; Refinement Stones.
           </div>
         </div>

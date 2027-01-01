@@ -1,4 +1,5 @@
 import { ITEMS, toEternalId, toShinyId } from '../data/items';
+import { getAvailableBankMap, getAvailableInventoryMap } from './wornStorage';
 import type {
   AutoFilterMode,
   AutoLootRules,
@@ -48,8 +49,8 @@ export const ONE_TIME_BOUNTY_GEAR_IDS: ReadonlySet<string> = new Set([
   'miasma_amulet',
 ]);
 
-function isEligibleAutoSpare(state: GameState, worn: Set<string>, itemId: string): boolean {
-  if (state.lockedItems?.[itemId] || worn.has(itemId)) return false;
+function isEligibleAutoSpare(state: GameState, itemId: string): boolean {
+  if (state.lockedItems?.[itemId]) return false;
   const item = ITEMS[itemId];
   if (!isSalvageableItem(item)) return false;
   if (
@@ -70,15 +71,12 @@ function isEligibleAutoSpare(state: GameState, worn: Set<string>, itemId: string
 }
 
 export function findNextSpareGearToDisassemble(state: GameState): string | null {
-  const worn = new Set(
-    state.equipmentSets.flatMap((eq) => Object.values(eq).filter(Boolean) as string[]),
-  );
   const candidates = new Set<string>();
-  for (const [id, q] of Object.entries(state.inventory ?? {})) {
-    if (q > 0 && isEligibleAutoSpare(state, worn, id)) candidates.add(id);
+  for (const [id, q] of Object.entries(getAvailableInventoryMap(state))) {
+    if (q > 0 && isEligibleAutoSpare(state, id)) candidates.add(id);
   }
-  for (const [id, q] of Object.entries(state.bank)) {
-    if (q > 0 && isEligibleAutoSpare(state, worn, id)) candidates.add(id);
+  for (const [id, q] of Object.entries(getAvailableBankMap(state))) {
+    if (q > 0 && isEligibleAutoSpare(state, id)) candidates.add(id);
   }
   if (candidates.size === 0) return null;
   const sorted = Array.from(candidates).sort((a, b) => {
@@ -94,15 +92,12 @@ export function findNextSpareGearToDisassemble(state: GameState): string | null 
 }
 
 export function countSpareGearToDisassemble(state: GameState): number {
-  const worn = new Set(
-    state.equipmentSets.flatMap((eq) => Object.values(eq).filter(Boolean) as string[]),
-  );
   let total = 0;
-  for (const [id, q] of Object.entries(state.inventory ?? {})) {
-    if (q > 0 && isEligibleAutoSpare(state, worn, id)) total += q;
+  for (const [id, q] of Object.entries(getAvailableInventoryMap(state))) {
+    if (q > 0 && isEligibleAutoSpare(state, id)) total += q;
   }
-  for (const [id, q] of Object.entries(state.bank)) {
-    if (q > 0 && isEligibleAutoSpare(state, worn, id)) total += q;
+  for (const [id, q] of Object.entries(getAvailableBankMap(state))) {
+    if (q > 0 && isEligibleAutoSpare(state, id)) total += q;
   }
   return total;
 }
@@ -595,15 +590,12 @@ export function previewAutoRulesOnBank(state: GameState): {
   toSalvage: Array<[string, number]>;
   totalSellGold: number;
 } {
-  const worn = new Set(
-    state.equipmentSets.flatMap((eq) => Object.values(eq).filter(Boolean) as string[]),
-  );
   const toSell: Array<[string, number]> = [];
   const toSalvage: Array<[string, number]> = [];
   let totalSellGold = 0;
 
-  for (const [id, qty] of Object.entries(state.bank)) {
-    if (qty <= 0 || worn.has(id) || state.lockedItems?.[id]) continue;
+  for (const [id, qty] of Object.entries(getAvailableBankMap(state))) {
+    if (qty <= 0 || state.lockedItems?.[id]) continue;
     const item = ITEMS[id];
     if (!item || item.isEternal || item.stats?.isSkillcape || item.stats?.isMaxCape) continue;
     const action = resolveAutoLootAction(state, id, { ignoreDiscoveryGuard: true });

@@ -3,6 +3,7 @@ import { ALL_MONSTERS, COMBAT_ZONES, getWorldTierDef, WORLD_BOSSES } from '../da
 import { ALL_ITEMS, ARMOR_SETS, getEquippedSetCounts, getEquipmentStyleTag, ITEMS, SKILLING_SET_BY_SKILL } from '../data/items';
 import { getChestLuckyTriggerChance, LUCKY_DROP_TABLE } from '../data/luckyDropTable';
 import { SKILLS } from '../data/skills';
+import { EMPOWERABLE_SLOTS, getMaxSlotEmpowerRank, getMaxTotalSlotEmpowerRanks } from '../data/slotEmpower';
 import { computeModifiers } from './modifiers';
 import { calculateCombatSafety, computePlayerMaxHit, EQUIPMENT_SET_META, getCombatTriangle, getLoadoutCombatStyle, isItemAllowedInSet } from './combatEngine';
 import type {
@@ -38,21 +39,7 @@ export const COMBAT_EQUIP_SLOTS: EquipmentSlot[] = [
   'cape',
 ];
 
-export const EMPOWERABLE_SLOTS: Array<{ slot: EquipmentSlot; label: string }> = [
-  { slot: 'weapon', label: 'Weapon' },
-  { slot: 'offhand', label: 'Offhand / Shield' },
-  { slot: 'helm', label: 'Helm / Headgear' },
-  { slot: 'body', label: 'Body Armor' },
-  { slot: 'legs', label: 'Legs' },
-  { slot: 'ring', label: 'Ring 1' },
-  { slot: 'ring2', label: 'Ring 2' },
-  { slot: 'amulet', label: 'Amulet' },
-  { slot: 'cape', label: 'Cape' },
-];
-
-export function getMaxSlotEmpowerRank(rebirthCount: number): number {
-  return Math.min(10, 3 + Math.max(0, rebirthCount) * 2);
-}
+export { EMPOWERABLE_SLOTS, getMaxSlotEmpowerRank, getMaxTotalSlotEmpowerRanks };
 
 export function getSlotEmpowerCost(currentRank: number): { gold: number; stones: number; crystals: number } {
   const step = Math.max(0, currentRank) + 1;

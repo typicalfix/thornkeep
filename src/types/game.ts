@@ -1074,6 +1074,7 @@ export interface ActiveCombatState {
   lastHitSeq: number;
   lastSpecialSeq?: number;
   lastHitCrit: boolean;
+  lastHitSpecial?: boolean;
   lastPlayerHitSeq: number;
   lastHealSeq: number;
   lastHealAmount: number;
@@ -1260,6 +1261,7 @@ export interface GameSettings {
   farmPreferredSeeds?: Partial<Record<'allotment' | 'herb' | 'spirit', string>>;
   inventoryCollapsed?: boolean;
   compactInventory?: boolean;
+  lastSeenChangelogVersion?: string;
 }
 
 export interface EquipmentLoadout {
@@ -1443,6 +1445,8 @@ export interface GameState {
   autoEatEnabled: boolean;
   autoSpecialEnabled?: boolean;
   autoSwitchLoadoutEnabled?: boolean;
+  autoEquipBountyHelmEnabled?: boolean;
+  bountyHelmSavedBySet?: Partial<Record<EquipmentSetIndex, string | null>>;
   activePrayers: string[];
   blessingPresets?: Partial<Record<BlessingPresetKey, string[]>>;
   autoSwitchBlessingsEnabled?: boolean;
@@ -1659,6 +1663,9 @@ export interface ComputedModifiers {
     dropEffectiveMult: number;
     drRawPct: number;
     drEffectivePct: number;
+    gearAndActiveDrPct?: number;
+    passiveDrRawPct?: number;
+    passiveDrEffectivePct?: number;
     lifestealRawPct: number;
     lifestealEffectivePct: number;
   };

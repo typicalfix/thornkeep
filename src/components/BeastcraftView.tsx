@@ -26,7 +26,7 @@ import { SKILLS } from '../data/skills';
 import { formatDuration, formatNumber, skillProgressPct, xpForLevel } from '../data/xp';
 import { useGameStore } from '../engine/gameStore';
 import { getCachedUiModifiers } from '../engine/modifiers';
-import { getOwnedQty } from '../engine/skillEngine';
+import { getEffectivePetChance, getExpeditionPetBaseChance, getOwnedQty } from '../engine/skillEngine';
 import type { BeastExpeditionId } from '../types/game';
 import { SkillWikiModal } from './SkillWikiModal';
 import { Sprite } from './Sprite';
@@ -47,6 +47,7 @@ export const BeastcraftView: React.FC = () => {
     craftPetTreat,
     feedPetTreat,
     assembleEggFromShards,
+    assembleAllEggShards,
   } = useGameStore(
     useShallow((s) => ({
       state: s.state,
@@ -61,6 +62,7 @@ export const BeastcraftView: React.FC = () => {
       craftPetTreat: s.craftPetTreat,
       feedPetTreat: s.feedPetTreat,
       assembleEggFromShards: s.assembleEggFromShards,
+      assembleAllEggShards: s.assembleAllEggShards,
     })),
   );
 
@@ -103,6 +105,10 @@ export const BeastcraftView: React.FC = () => {
       : createDefaultBeastExpeditions();
   const unlockedExpSlots = getUnlockedBeastExpeditionSlots(state);
   const readyExpCount = expeditions.filter((sl) => sl.missionId && sl.ready).length;
+  const totalAssembleableEggs = EGG_SHARD_RECIPES.reduce(
+    (sum, rec) => sum + Math.floor(getOwnedQty(state, rec.shardId) / rec.cost),
+    0,
+  );
   const autoDispatchOwned = (state.qolUpgrades.qol_beast_auto_dispatch ?? 0) >= 1;
   const expSpeedPct = Math.round((getExpeditionSpeedMult(state) - 1) * 100);
   const busyPetIds = new Set(expeditions.filter((sl) => sl.missionId && sl.petId).map((sl) => sl.petId as string));
@@ -203,6 +209,11 @@ export const BeastcraftView: React.FC = () => {
           onClick={() => setTab('treats')}
         >
           <Cookie size={14} /> Treats &amp; Egg Shards
+          {totalAssembleableEggs > 0 && (
+            <span className="badge badge-gold tabular" style={{ fontSize: 10, padding: '1px 6px', marginLeft: 2 }}>
+              {totalAssembleableEggs} READY
+            </span>
+          )}
         </button>
       </div>
 
@@ -292,7 +303,7 @@ export const BeastcraftView: React.FC = () => {
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
                         {tierPets.map((tp) => {
                           const owned = state.ownedPets.includes(tp.id);
-                          const pct = Math.min(35, tp.dropChance * mods.petChanceMult * 100);
+                          const pct = getEffectivePetChance(tp.dropChance, mods.petChanceMult, 0, false).finalChance * 100;
                           return (
                             <span
                               key={tp.id}
@@ -440,9 +451,8 @@ export const BeastcraftView: React.FC = () => {
                       {(() => {
                         const expPets = PETS.filter((p) => p.sourceExpeditionId === pickId);
                         if (expPets.length === 0) return null;
-                        const expBase =
-                          pickId === 'exp_woods' ? 0.012 : pickId === 'exp_crypts' ? 0.016 : pickId === 'exp_citadel' ? 0.02 : 0.024;
-                        const pct = Math.min(35, expBase * mods.petChanceMult * 100);
+                        const expBase = getExpeditionPetBaseChance(pickId);
+                        const pct = getEffectivePetChance(expBase, mods.petChanceMult, 0, false).finalChance * 100;
                         return (
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
                             {expPets.map((ep) => {
@@ -526,13 +536,26 @@ export const BeastcraftView: React.FC = () => {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {/* Egg Shard Assembly */}
           <div className="panel">
-            <h3 style={{ margin: '0 0 8px', color: 'var(--gold-bright)' }}>Mystery Egg Shard Assembly</h3>
-            <p style={{ margin: '0 0 10px', fontSize: 12.5, color: 'var(--text-dim)' }}>
-              Combine <strong>{EGG_SHARDS_PER_EGG} shards</strong> into a guaranteed Mystery Egg (self-found &amp; Ironman-friendly).
-            </p>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 10, marginBottom: 10 }}>
+              <div>
+                <h3 style={{ margin: '0 0 4px', color: 'var(--gold-bright)' }}>Mystery Egg Shard Assembly</h3>
+                <p style={{ margin: 0, fontSize: 12.5, color: 'var(--text-dim)' }}>
+                  Combine <strong>{EGG_SHARDS_PER_EGG} shards</strong> into a guaranteed Mystery Egg (self-found &amp; Ironman-friendly).
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-sm btn-gold"
+                disabled={totalAssembleableEggs <= 0}
+                onClick={assembleAllEggShards}
+              >
+                Assemble All Shards (×{totalAssembleableEggs})
+              </button>
+            </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 10 }}>
               {EGG_SHARD_RECIPES.map((rec) => {
                 const have = getOwnedQty(state, rec.shardId);
+                const canCraft = Math.floor(have / rec.cost);
                 return (
                   <div key={rec.shardId} className="card" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -544,14 +567,26 @@ export const BeastcraftView: React.FC = () => {
                         </div>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-emerald"
-                      disabled={have < rec.cost}
-                      onClick={() => assembleEggFromShards(rec.shardId)}
-                    >
-                      Assemble Egg ({rec.cost} Shards)
-                    </button>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-emerald"
+                        style={{ flex: 1 }}
+                        disabled={canCraft < 1}
+                        onClick={() => assembleEggFromShards(rec.shardId, 1)}
+                      >
+                        Assemble ×1 ({rec.cost})
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-gold"
+                        style={{ flex: 1 }}
+                        disabled={canCraft < 1}
+                        onClick={() => assembleEggFromShards(rec.shardId, canCraft)}
+                      >
+                        Assemble All (×{canCraft})
+                      </button>
+                    </div>
                   </div>
                 );
               })}

@@ -6,6 +6,7 @@ import { getEquippedTitle, getUnlockedPublicTitles, PUBLIC_HERO_TITLES } from '.
 import { getActiveWorldEvent, WORLD_EVENTS } from '../data/realmSystems';
 import { THEMES, THEMES_BY_ID } from '../data/themes';
 import { APP_VERSION } from '../data/version';
+import { hasUnseenChangelog } from '../data/changelog';
 import { formatDuration } from '../data/xp';
 import { useGameStore } from '../engine/gameStore';
 import { computeEffectiveUiScale, readUnzoomedViewportSize } from '../engine/uiScale';
@@ -60,9 +61,11 @@ export const TitleBar: React.FC = React.memo(() => {
   const updateSettings = useGameStore((s) => s.updateSettings);
   const setShowSaveModal = useGameStore((s) => s.setShowSaveModal);
   const setShowCreditsModal = useGameStore((s) => s.setShowCreditsModal);
+  const setShowChangelogModal = useGameStore((s) => s.setShowChangelogModal);
   const showTitlesModal = useGameStore((s) => s.showTitlesModal);
   const setShowTitlesModal = useGameStore((s) => s.setShowTitlesModal);
   const gameState = useGameStore((s) => s.state);
+  const unseenChangelog = hasUnseenChangelog(gameState, APP_VERSION);
   const unseenTitlesCount = (gameState.unseenTitleIds?.length ?? 0) + (gameState.unseenBadgeIds?.length ?? 0);
   const pinnedBadges = useMemo(() => getPinnedBadges(gameState), [gameState]);
   const [showMusicPicker, setShowMusicPicker] = useState(false);
@@ -160,22 +163,48 @@ export const TitleBar: React.FC = React.memo(() => {
         <div className="titlebar-brand">
           <Sprite spriteKey="app_icon" size={26} alt="Thornkeep" />
           <span>THORNKEEP: Age of Embers</span>
-          <span
+          <button
+            type="button"
+            onClick={() => setShowChangelogModal(true)}
+            title={`View What's New & Patch Notes (v${APP_VERSION})`}
             style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 5,
               fontSize: 10.5,
               fontWeight: 700,
               letterSpacing: 0.4,
-              padding: '2px 7px',
+              padding: '2px 8px',
               borderRadius: 999,
-              border: '1px solid rgba(242, 204, 118, 0.55)',
-              background: 'rgba(212, 168, 79, 0.14)',
+              border: unseenChangelog
+                ? '1px solid rgba(255, 219, 128, 0.9)'
+                : '1px solid rgba(242, 204, 118, 0.55)',
+              background: unseenChangelog
+                ? 'rgba(212, 168, 79, 0.26)'
+                : 'rgba(212, 168, 79, 0.14)',
               color: '#f2cc76',
               lineHeight: 1.2,
               whiteSpace: 'nowrap',
+              cursor: 'pointer',
             }}
           >
-            v{APP_VERSION}
-          </span>
+            <span>v{APP_VERSION}</span>
+            {unseenChangelog && (
+              <>
+                <span
+                  aria-hidden="true"
+                  style={{
+                    width: 6,
+                    height: 6,
+                    borderRadius: '50%',
+                    background: '#ffd966',
+                    display: 'inline-block',
+                  }}
+                />
+                <span style={{ fontSize: 9, color: '#fff3c4', letterSpacing: 0.5 }}>NEW</span>
+              </>
+            )}
+          </button>
         </div>
         <Tooltip
           title={`World Event: ${event.name}`}

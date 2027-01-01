@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { EXCLUSIVE_PACKS, matchExclusiveCode, sha256Hex } from '../src/data/exclusiveCodes';
+import { getAvailableBankMap, getAvailableInventoryMap, getStorageBreakdown, getUniqueWornItemIds, getWornReservedCount, relocateWornCopiesFromInventoryToBank } from '../src/engine/wornStorage';
 import {
   detectNewBadgeUnlocks,
   getNextSkillMilestoneProgress,
@@ -60,11 +61,11 @@ import {
   MERCHANT_VISIT_MS,
   recordTavernProgress,
 } from '../src/data/tavernSystems';
-import { EARLY_GAME_STEPS } from '../src/data/guideSteps';
+import { EARLY_GAME_STEPS, isGuideStepDone } from '../src/data/guideSteps';
 import { canAwakenPet, MYSTERY_EGGS, rollEggHatch } from '../src/data/petSystems';
 import { GAME_MODES, getGameModeBadge } from '../src/data/gameModes';
 import { detectNewTitleUnlocks, getEquippedTitle, getUnlockedTitleMilestones, getUnlockedTitles, getVisibleHeroTitles, HERO_TITLES, PUBLIC_HERO_TITLES, TITLE_COLLECTION_MILESTONES } from '../src/data/titles';
-import { autoEquipBestTools, getEffectivePetChance, getFarmingPetBaseChance, harvestPlotInternal, rollPetDrop, tickIncubatorSlots } from '../src/engine/skillEngine';
+import { autoEquipBestTools, FARMING_PET_MAX_BASE_CHANCE, FARMING_PET_MIN_BASE_CHANCE, getEffectivePetChance, getExpeditionPetBaseChance, getFarmingPetBaseChance, harvestPlotInternal, MAX_EFFECTIVE_PET_CHANCE, rollPetDrop, tickIncubatorSlots } from '../src/engine/skillEngine';
 import { COMPANION_SKILL_INFO, formatCompanionSkillEffect, getBestiaryBonuses, getCompanionSkillPower, getDungeonFloorAffix, getPetBondInfo } from '../src/data/progressionSystems';
 import { HERO_PORTRAITS, resolveCombatHeroSprite, resolveHeroPortraitSrc } from '../src/components/CharacterCreator';
 import {
@@ -80,6 +81,8 @@ import {
 } from '../src/data/paintedHero';
 import { getArtisanThreadCost, getChestLuckyTriggerChance, getMonsterLuckyTriggerChance, LUCKY_DROP_TABLE, LUCKY_RELIC_IDS, rollLuckyDropTable, SKILLING_PIECE_IDS, SOVEREIGN_SCEPTER_THREAD_COST } from '../src/data/luckyDropTable';
 import { APP_VERSION } from '../src/data/version';
+import { CHANGELOG_RELEASES, hasUnseenChangelog, LATEST_CHANGELOG } from '../src/data/changelog';
+import { getMaxTotalSlotEmpowerRanks } from '../src/data/slotEmpower';
 import { ALL_MONSTERS, buildScaledDungeonEnemy, COMBAT_ZONES, DUNGEONS, DUNGEONS_BY_ID, getWorldTierDef, MONSTERS, WORLD_BOSSES, WORLD_TIERS } from '../src/data/combat';
 import { COLLECTION_MILESTONES, getCollectionLogScore, getUnlockedCollectionMilestones } from '../src/data/collectionMilestones';
 import { ALL_ITEMS, ARMOR_SETS, getEquippedSetCounts, getEquipmentStyleTag, getItemTags, getItemTierKey, getPrimaryItemTag, isEternalItemId, isPinnacleItemId, isRebirthKeptItemId, ITEM_TAG_META, ITEMS, MAX_INVENTORY_SLOTS, MAX_LOOT_BOX_SLOTS, PINNACLE_ITEMS, toEternalId, toShinyId, UNIQUE_DROP_ITEMS } from '../src/data/items';
@@ -92,7 +95,7 @@ import { rollRandomEvent } from '../src/data/randomEvents';
 import * as creditsModule from '../src/data/credits';
 import { CREATOR_INFO, SPECIAL_THANKS, TECH_CREDITS } from '../src/data/credits';
 import { SKILL_WIKI_GUIDES } from '../src/data/skillWikiData';
-import { ensureFactionOrders, FACTION_MILESTONES, FACTION_SHUFFLE_GOLD_COST, factionRankFromRep, getFactionCounterValue, getMaxHuntingUpgradeRank, getQuestProgress, getTreasuryOfferCost, grantSwornFactionRep, isQuestAvailableForRebirth, MAX_FACTION_RANK, PETS, QUESTS, REBIRTH_MILESTONES, REBIRTH_TALENTS, rebirthTalentCost, ROYAL_TREASURY_OFFERS, SHOP_UPGRADES, SHOP_UPGRADES_BY_ID, upgradeCost } from '../src/data/realmSystems';
+import { ensureFactionOrders, FACTION_MILESTONES, FACTION_SHUFFLE_GOLD_COST, factionRankFromRep, getFactionCounterValue, getMaxHuntingUpgradeRank, getQuestProgress, getTreasuryOfferCost, grantSwornFactionRep, isQuestAvailableForRebirth, isShopUpgradeRebirthSafe, MAX_FACTION_RANK, PETS, QUESTS, REBIRTH_MILESTONES, REBIRTH_SAFE_QOL_UPGRADE_IDS, REBIRTH_TALENTS, rebirthTalentCost, ROYAL_TREASURY_OFFERS, SHOP_UPGRADES, SHOP_UPGRADES_BY_ID, upgradeCost } from '../src/data/realmSystems';
 import { getMaxActivePrayers, PRAYERS, SLAYER_SHOP, SLAYER_TIERS, SOVEREIGN_SHOP } from '../src/data/supportSystems';
 import { THEMES } from '../src/data/themes';
 import { getActiveWorldEvent, WORLD_EVENTS } from '../src/data/realmSystems';
@@ -124,6 +127,7 @@ import {
   computePlayerMaxHit,
   eatFood,
   EQUIPMENT_SET_META,
+  findBestOwnedBountyHelm,
   gainCombatSurge,
   getCombatTriangle,
   getLoadoutCombatStyle,
@@ -132,6 +136,7 @@ import {
   hasAutoSwitchLoadout,
   isItemAllowedInSet,
   rollMonsterVariant,
+  syncBountyHelmForCombat,
   tickCombat,
   triggerCombatSpecial,
 } from '../src/engine/combatEngine';
@@ -159,6 +164,7 @@ import {
   getFrenzyTargetRechargeMs,
   MAX_OFFLINE_EFFICIENCY,
   NON_BOSS_CHEST_CAP,
+  PASSIVE_DR_CAP_PCT,
   SKILLING_CHEST_CAP,
 } from '../src/engine/modifiers';
 import { resolveQuestDestination } from '../src/components/QuestsCodexView';
@@ -356,7 +362,7 @@ describe('Skilling, Agility & Parallel Cultivating', () => {
   it('balances pet drop rates across skill, farming, zone, and boss pets', () => {
     const nonBoss = PETS.filter((p) => p.sourceType !== 'boss');
     for (const p of nonBoss) {
-      if (p.id === 'pet_frost_owl') expect(p.dropChance).toBeCloseTo(0.0072, 5);
+      if (p.id === 'pet_frost_owl') expect(p.dropChance).toBeCloseTo(0.0025, 5);
       else expect(p.dropChance).toBeLessThan(0.0025);
     }
   });
@@ -985,7 +991,7 @@ describe('Rebirth Retention, Offline Simulation & Save Serialization', () => {
     const sampleUpg = SHOP_UPGRADES[0];
     expect(upgradeCost(sampleUpg, 0)).toBe(sampleUpg.baseCost * 2);
     const sampleTalent = REBIRTH_TALENTS[0];
-    expect(rebirthTalentCost(sampleTalent, 0)).toBe(sampleTalent.costPerRank * 2);
+    expect(rebirthTalentCost(sampleTalent, 0)).toBe(sampleTalent.costPerRank * 4);
 
     // Auto-Slayer jumps activeCombat directly to the next task target
     const state = createInitialState(1, 'SlayerTest');
@@ -1688,9 +1694,9 @@ describe('Rebirth Retention, Offline Simulation & Save Serialization', () => {
     expect(GLOBAL_XP_PACE).toBeLessThan(0.6);
 
     const rbBase = createInitialState(1, 'ShardsA');
-    rbBase.claimedQuests = Array.from({ length: 30 }, (_, i) => `q_${i}`);
+    rbBase.claimedQuests = Array.from({ length: 60 }, (_, i) => `q_${i}`);
     const rbCol = createInitialState(1, 'ShardsB');
-    rbCol.claimedQuests = Array.from({ length: 30 }, (_, i) => `q_${i}`);
+    rbCol.claimedQuests = Array.from({ length: 60 }, (_, i) => `q_${i}`);
     rbCol.discoveredItems = Array.from({ length: 160 }, (_, i) => `fake_${i}`);
     expect(calculateRebirthShards(rbCol)).toBeGreaterThan(calculateRebirthShards(rbBase));
   });
@@ -1757,11 +1763,11 @@ describe('Salvage System & Auto-Sell / Auto-Salvage', () => {
     expect(state.bank.bar_iron ?? 0).toBe(0);
     expect(state.skills.salvaging.xp).toBeGreaterThan(0);
 
-    // Inventory salvage
-    state.inventory.bronze_sword = 1;
-    const invRes = salvageItemInState(state, 'bronze_sword', 1, 'inventory', fixedRng(0.01));
+    // Inventory salvage (unequipped spare copy — starter bronze_sword is worn so test with iron_sword)
+    state.inventory.iron_sword = 1;
+    const invRes = salvageItemInState(state, 'iron_sword', 1, 'inventory', fixedRng(0.01));
     expect(invRes.count).toBe(1);
-    expect(state.inventory.bronze_sword ?? 0).toBe(0);
+    expect(state.inventory.iron_sword ?? 0).toBe(0);
     expect(state.totalItemsSalvaged).toBe(3);
   });
 
@@ -1872,7 +1878,7 @@ describe('Salvage System & Auto-Sell / Auto-Salvage', () => {
     executeRebirth(state);
     expect(state.qolUpgrades.qol_auto_sell).toBe(1);
     expect(state.qolUpgrades.qol_auto_salvage).toBe(1);
-    expect(state.qolUpgrades.qol_salvage_mastery).toBe(2);
+    expect(state.qolUpgrades.qol_salvage_mastery).toBeUndefined();
     expect(state.autoLootRules.autoSalvageEnabled).toBe(true);
     expect(state.autoLootRules.itemOverrides.iron_body).toBe('salvage');
   });
@@ -2207,8 +2213,21 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
       }
     }
 
-    expect(EARLY_GAME_STEPS).toHaveLength(10);
+    expect(EARLY_GAME_STEPS).toHaveLength(16);
     expect(EARLY_GAME_STEPS[0].tip).not.toContain('Bonfires Bonfires');
+    expect(EARLY_GAME_STEPS.filter((s) => s.phase === 1)).toHaveLength(8);
+    expect(EARLY_GAME_STEPS.filter((s) => s.phase === 2)).toHaveLength(8);
+    expect(new Set(EARLY_GAME_STEPS.map((s) => s.id)).size).toBe(16);
+    const fishStep = EARLY_GAME_STEPS.find((s) => s.id === 'step_fish')!;
+    const cookStep = EARLY_GAME_STEPS.find((s) => s.id === 'step_cook')!;
+    expect(fishStep.targetView).toBe('fishing');
+    expect(cookStep.targetView).toBe('cooking');
+    const fishOnly = createInitialState(1, 'FishOnly');
+    fishOnly.skills.fishing.level = 2;
+    expect(fishStep.done(fishOnly)).toBe(true);
+    expect(cookStep.done(fishOnly)).toBe(false);
+    fishOnly.skills.cooking.level = 2;
+    expect(cookStep.done(fishOnly)).toBe(true);
 
     // saveGameState must not mutate input state.lastSavedAt
     const st = createInitialState(1);
@@ -2455,9 +2474,9 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     expect(affix20!.name.length).toBeGreaterThan(0);
   });
 
-  it('keeps APP_VERSION in sync with package.json (2.13.0-beta)', () => {
+  it('keeps APP_VERSION in sync with package.json (2.14.0-beta)', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8')) as { version: string };
-    expect(APP_VERSION).toBe('2.13.0-beta');
+    expect(APP_VERSION).toBe('2.14.0-beta');
     expect(pkg.version).toBe(APP_VERSION);
   });
 
@@ -2681,8 +2700,8 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     expect(useGameStore.getState().state.bank.mat_refine_stone).toBe(15);
 
     // Progressive World Boss HP buffs verified
-    expect(MONSTERS.boss_kaelith.maxHp).toBe(4140);
-    expect(MONSTERS.boss_thalor.maxHp).toBe(237820);
+    expect(MONSTERS.boss_kaelith.maxHp).toBe(6458);
+    expect(MONSTERS.boss_thalor.maxHp).toBe(399538);
   });
 
   it('implements R1–R20 milestones and all 5 tiered Rebirth mechanics (Auto-Tool, Overforge, 2nd Pet, Attunement, Infusion & Headstart)', () => {
@@ -3044,11 +3063,13 @@ describe('v1.3 Progression, Loadouts, Tool Requirements & Rebirth Mechanics', ()
     st.slayerUpgrades.slayerSpeed = 40;
     const mods = computeModifiers(st);
 
-    expect(mods.damageReduction).toBeLessThanOrEqual(70);
+    expect(mods.damageReduction).toBeLessThanOrEqual(PASSIVE_DR_CAP_PCT);
     expect(mods.lifestealPct).toBeLessThanOrEqual(12);
     expect(mods.attackIntervalMs).toBeGreaterThanOrEqual(1100);
     expect(mods.rawStatSummary.drRawPct).toBeGreaterThan(70);
-    expect(mods.rawStatSummary.drEffectivePct).toBe(70);
+    expect(mods.rawStatSummary.passiveDrRawPct).toBeGreaterThan(PASSIVE_DR_CAP_PCT);
+    expect(mods.rawStatSummary.passiveDrEffectivePct).toBe(PASSIVE_DR_CAP_PCT);
+    expect(mods.rawStatSummary.drEffectivePct).toBe(PASSIVE_DR_CAP_PCT);
     expect(mods.rawStatSummary.lifestealRawPct).toBeGreaterThan(12);
     expect(mods.rawStatSummary.lifestealEffectivePct).toBe(12);
     expect(mods.rawStatSummary.xpRawPct).toBeGreaterThan(150);
@@ -4454,14 +4475,22 @@ describe('Audit Wave 1-3 Regression Suite', () => {
       useGameStore.setState({ state: prevState });
     }
 
-    // Salvaging 1 of 2 copies of a dual-equipped ring unequips ring2 cleanly
+    // Dual-equipped ring protects both worn copies from salvage; spare 3rd copy can still be salvaged
     const dual = createInitialState(1, 'DualRing');
     dual.bank = { ring_copper_band: 2 };
     dual.equipmentSets[0].ring = 'ring_copper_band';
     dual.equipmentSets[0].ring2 = 'ring_copper_band';
-    salvageItemInState(dual, 'ring_copper_band', 1, 'bank', fixedRng(0.5), createEmptyTickEvents(), computeModifiers(dual, 0));
+    const blockedDual = salvageItemInState(dual, 'ring_copper_band', 1, 'bank', fixedRng(0.5), createEmptyTickEvents(), computeModifiers(dual, 0));
+    expect(blockedDual.count).toBe(0);
+    expect(dual.bank.ring_copper_band).toBe(2);
     expect(dual.equipmentSets[0].ring).toBe('ring_copper_band');
-    expect(dual.equipmentSets[0].ring2).toBeNull();
+    expect(dual.equipmentSets[0].ring2).toBe('ring_copper_band');
+    dual.bank.ring_copper_band = 3;
+    const spareDual = salvageItemInState(dual, 'ring_copper_band', 2, 'bank', fixedRng(0.5), createEmptyTickEvents(), computeModifiers(dual, 0));
+    expect(spareDual.count).toBe(1);
+    expect(dual.bank.ring_copper_band).toBe(2);
+    expect(dual.equipmentSets[0].ring).toBe('ring_copper_band');
+    expect(dual.equipmentSets[0].ring2).toBe('ring_copper_band');
   });
 
   it('4. clears activeCombat when starting a secondary woodcutting tree', () => {
@@ -4853,16 +4882,16 @@ describe('Audit Wave 1-3 Regression Suite', () => {
 
   it('fixes Frost Owl farming harvest roll, scales by crop time, trims pet rates 40%, and removes dry-streak pity', () => {
     // Base chance scaling for Farming pet (-40%)
-    expect(getFarmingPetBaseChance(45_000)).toBeCloseTo(0.0072, 5);
-    expect(getFarmingPetBaseChance(600_000)).toBeCloseTo(0.036, 5);
-    expect(getFarmingPetBaseChance(1_200_000)).toBeCloseTo(0.036, 5);
-    expect(getFarmingPetBaseChance(322_500)).toBeCloseTo(0.0216, 4);
+    expect(getFarmingPetBaseChance(45_000)).toBeCloseTo(FARMING_PET_MIN_BASE_CHANCE, 5);
+    expect(getFarmingPetBaseChance(600_000)).toBeCloseTo(FARMING_PET_MAX_BASE_CHANCE, 5);
+    expect(getFarmingPetBaseChance(1_200_000)).toBeCloseTo(FARMING_PET_MAX_BASE_CHANCE, 5);
+    expect(getFarmingPetBaseChance(322_500)).toBeCloseTo(0.0045, 4);
 
-    // Trimmed base rates verified (-40%)
-    expect(PETS.find((p) => p.id === 'pet_moss_stag')!.dropChance).toBeCloseTo(0.0012, 5);
-    expect(PETS.find((p) => p.id === 'pet_ember_fox')!.dropChance).toBeCloseTo(0.00135, 5);
-    expect(PETS.find((p) => p.id === 'pet_bone_pup')!.dropChance).toBeCloseTo(0.00186, 5);
-    expect(PETS.find((p) => p.id === 'pet_frost_owl')!.dropChance).toBeCloseTo(0.0072, 5);
+    // Sub-1% base rates verified across skilling, farming & combat pets
+    expect(PETS.find((p) => p.id === 'pet_moss_stag')!.dropChance).toBeCloseTo(0.0008, 5);
+    expect(PETS.find((p) => p.id === 'pet_ember_fox')!.dropChance).toBeCloseTo(0.0009, 5);
+    expect(PETS.find((p) => p.id === 'pet_bone_pup')!.dropChance).toBeCloseTo(0.0012, 5);
+    expect(PETS.find((p) => p.id === 'pet_frost_owl')!.dropChance).toBeCloseTo(0.0025, 5);
 
     // harvestPlotInternal actually rolls Frost Owl with zero pity dry counts
     const st = createInitialState(1);
@@ -5029,11 +5058,11 @@ describe('Audit Wave 1-3 Regression Suite', () => {
 
   it('tightens boss pet rates & pity cap, strips legacy log pin, and handles empty-slot cancel cleanly', async () => {
     // All boss pets trimmed 40% (<=1.5%, Pinnacle 0.6%, Mini Phoenix 0.9%)
-    expect(PETS.find((p) => p.id === 'pet_mini_phoenix')!.dropChance).toBeCloseTo(0.009, 5);
-    expect(PETS.find((p) => p.id === 'pet_kaelith')!.dropChance).toBeCloseTo(0.015, 5);
-    expect(PETS.find((p) => p.id === 'pet_malakor')!.dropChance).toBeCloseTo(0.006, 5);
-    expect(PETS.find((p) => p.id === 'pet_nyxara')!.dropChance).toBeCloseTo(0.006, 5);
-    expect(PETS.find((p) => p.id === 'pet_aurelion')!.dropChance).toBeCloseTo(0.006, 5);
+    expect(PETS.find((p) => p.id === 'pet_mini_phoenix')!.dropChance).toBeCloseTo(0.0042, 5);
+    expect(PETS.find((p) => p.id === 'pet_kaelith')!.dropChance).toBeCloseTo(0.0065, 5);
+    expect(PETS.find((p) => p.id === 'pet_malakor')!.dropChance).toBeCloseTo(0.0035, 5);
+    expect(PETS.find((p) => p.id === 'pet_nyxara')!.dropChance).toBeCloseTo(0.0035, 5);
+    expect(PETS.find((p) => p.id === 'pet_aurelion')!.dropChance).toBeCloseTo(0.0035, 5);
 
     // Pity multiplier removed (always 1.0)
     expect(getEffectivePetChance(0.01, 1, 1000, true).pityMult).toBe(1);
@@ -7408,7 +7437,7 @@ describe('Audit Wave 1-3 Regression Suite', () => {
     const wolf = MONSTERS.dire_wolf;
     expect(wolf.critChance).toBeGreaterThanOrEqual(0.05);
     expect(wolf.critChance).toBeLessThanOrEqual(0.1);
-    expect(wolf.critMult).toBe(1.4);
+    expect(wolf.critMult).toBe(1.55);
     expect(MONSTERS.boss_kaelith.critChance).toBeGreaterThanOrEqual(0.08);
     expect(MONSTERS.boss_kaelith.critChance).toBeLessThanOrEqual(0.12);
 
@@ -7419,7 +7448,7 @@ describe('Audit Wave 1-3 Regression Suite', () => {
     const safety = calculateCombatSafety(combatSt, wolf, mods);
     expect(safety.enemyHitChancePct).toBeGreaterThan(0);
     expect(safety.enemyCritChancePct).toBeCloseTo((wolf.critChance ?? 0) * 100, 1);
-    expect(safety.enemyCritMult).toBe(1.4);
+    expect(safety.enemyCritMult).toBe(1.55);
     expect(safety.playerHitChancePct).toBeGreaterThan(0);
 
     combatSt.activeCombat = {
@@ -7996,6 +8025,457 @@ describe('Audit Wave 1-3 Regression Suite', () => {
     const cssSrc = fs.readFileSync(path.resolve('src/styles/theme.css'), 'utf8');
     expect(cssSrc).toContain('.eternal-frame[class*="tier-"]');
     expect(cssSrc).toContain('.av-tooltip.is-pinned');
+  });
+
+  it('unblocks Living Armory Rebirth soft-lock, guards empowering caps, and reports missing checklist', () => {
+    const livingArmory = QUESTS.find((q) => q.id === 'q_empower_60')!;
+    const runeforgedMaster = QUESTS.find((q) => q.id === 'q_empower_25')!;
+    expect(livingArmory).toBeDefined();
+    expect(runeforgedMaster).toBeDefined();
+
+    // R0 max = 27 (25 ok, 60 hidden); R1 max = 45 (60 hidden); R2 max = 63 (60 available)
+    expect(isQuestAvailableForRebirth(runeforgedMaster, 0)).toBe(true);
+    expect(isQuestAvailableForRebirth(livingArmory, 0)).toBe(false);
+    expect(isQuestAvailableForRebirth(livingArmory, 1)).toBe(false);
+    expect(isQuestAvailableForRebirth(livingArmory, 2)).toBe(true);
+
+    // Structural cap guard holds for all Rebirth tiers 0..5 and rejects impossible targets
+    for (let r = 0; r <= 5; r++) {
+      const cap = getMaxTotalSlotEmpowerRanks(r);
+      for (const q of QUESTS) {
+        if (q.kind === 'slot_empower_total' && isQuestAvailableForRebirth(q, r)) {
+          expect(q.target).toBeLessThanOrEqual(cap);
+        }
+      }
+    }
+    const impossibleQuest = { ...livingArmory, id: 'q_empower_999', rebirthReq: 0, target: 999 };
+    expect(isQuestAvailableForRebirth(impossibleQuest, 0)).toBe(false);
+    expect(isQuestAvailableForRebirth(impossibleQuest, 5)).toBe(false);
+
+    // Complete R0 save (excluding q_empower_60) is ready to Rebirth with empty missing lists
+    const r0 = createInitialState(1, 'R0Hero');
+    for (const sid of ALL_SKILL_IDS) {
+      r0.skills[sid] = { level: MAX_SKILL_LEVEL, xp: xpForLevel(MAX_SKILL_LEVEL) };
+    }
+    r0.claimedQuests = QUESTS.filter((q) => isQuestAvailableForRebirth(q, 0)).map((q) => q.id);
+    const readyCheck = canRebirth(r0);
+    expect(readyCheck.ready).toBe(true);
+    expect(readyCheck.missingSkillIds).toEqual([]);
+    expect(readyCheck.remainingQuests).toEqual([]);
+
+    // Incomplete save reports exact missing skills and remaining quests
+    r0.skills.mining = { level: 50, xp: xpForLevel(50) };
+    r0.claimedQuests = r0.claimedQuests.filter((id) => id !== 'q_empower_25');
+    const incCheck = canRebirth(r0);
+    expect(incCheck.ready).toBe(false);
+    expect(incCheck.missingSkillIds).toEqual(['mining']);
+    expect(incCheck.remainingQuests.map((q) => q.id)).toEqual(['q_empower_25']);
+  });
+
+  it('parses CHANGELOG.md cleanly and persists lastSeenChangelogVersion across migration and Rebirth', () => {
+    expect(CHANGELOG_RELEASES.length).toBeGreaterThanOrEqual(3);
+    expect(LATEST_CHANGELOG?.version).toBe(APP_VERSION);
+    expect(LATEST_CHANGELOG?.sections.length).toBeGreaterThan(0);
+    expect(LATEST_CHANGELOG?.sections.every((s) => s.items.length > 0)).toBe(true);
+    for (const rel of CHANGELOG_RELEASES) {
+      expect(rel.sections.some((s) => /^verification$/i.test(s.title))).toBe(false);
+    }
+
+    // New characters default to current version (no popup interruption)
+    const fresh = createInitialState(1, 'FreshHero');
+    fresh.characterCreated = true;
+    expect(fresh.settings.lastSeenChangelogVersion).toBe(APP_VERSION);
+    expect(hasUnseenChangelog(fresh, APP_VERSION)).toBe(false);
+
+    // Older save missing lastSeenChangelogVersion triggers What's New once after update
+    const legacy = createInitialState(1, 'LegacyHero');
+    legacy.characterCreated = true;
+    delete legacy.settings.lastSeenChangelogVersion;
+    const legacyB64 = exportSaveString(legacy);
+    const hydrated = importSaveString(legacyB64, 2);
+    expect(hydrated.settings.lastSeenChangelogVersion).toBeUndefined();
+    expect(hasUnseenChangelog(hydrated, APP_VERSION)).toBe(true);
+
+    // Seen version survives export/import round-trip AND Rebirth
+    hydrated.settings.lastSeenChangelogVersion = APP_VERSION;
+    const roundTripped = importSaveString(exportSaveString(hydrated), 2);
+    expect(roundTripped.settings.lastSeenChangelogVersion).toBe(APP_VERSION);
+    expect(hasUnseenChangelog(roundTripped, APP_VERSION)).toBe(false);
+    executeRebirth(roundTripped);
+    expect(roundTripped.settings.lastSeenChangelogVersion).toBe(APP_VERSION);
+  });
+
+  it('supports batch egg shard assembly per type and Assemble All Egg Shards', () => {
+    const prev = useGameStore.getState().state;
+    try {
+      const st = createInitialState(1, 'ShardHero');
+      st.bank.shard_verdant = 45;
+      st.bank.shard_ember = 0;
+      st.bank.shard_astral = 0;
+      useGameStore.setState({ state: st });
+
+      // Per-card batch assembly (×2 Verdant = 40 shards consumed, 5 remaining)
+      useGameStore.getState().assembleEggFromShards('shard_verdant', 2);
+      const afterSingleBatch = useGameStore.getState().state;
+      expect(afterSingleBatch.bank.shard_verdant).toBe(5);
+      expect(afterSingleBatch.bank.egg_verdant).toBe(2);
+      expect(afterSingleBatch.skills.beastcraft.xp).toBeGreaterThan(0);
+
+      // Assemble All across all 3 shard types
+      const stAll = createInitialState(1, 'ShardAllHero');
+      stAll.bank.shard_verdant = 25; // 1 egg, 5 left
+      stAll.bank.shard_ember = 40;   // 2 eggs, 0 left
+      stAll.bank.shard_astral = 60;  // 3 eggs, 0 left
+      useGameStore.setState({ state: stAll });
+
+      useGameStore.getState().assembleAllEggShards();
+      const afterAll = useGameStore.getState().state;
+      expect(afterAll.bank.shard_verdant).toBe(5);
+      expect(afterAll.bank.shard_ember ?? 0).toBe(0);
+      expect(afterAll.bank.shard_astral ?? 0).toBe(0);
+      expect(afterAll.bank.egg_verdant).toBe(1);
+      expect(afterAll.bank.egg_ember).toBe(2);
+      expect(afterAll.bank.egg_astral).toBe(3);
+      expect(afterAll.skills.beastcraft.xp).toBeGreaterThan(0);
+    } finally {
+      useGameStore.setState({ state: prev });
+    }
+  });
+
+  it('Batch 1: Zone 2+ & boss buffs, 25% non-gear DR cap, 60% crit cap, SPECIAL! popup & Bounty Mask auto-equip', () => {
+    expect(MONSTERS.dire_wolf.maxHp).toBeGreaterThan(0);
+    expect(MONSTERS.skeleton_warrior.maxHit).toBeGreaterThanOrEqual(Math.round(40 * 1.15 * 1.35));
+    expect(MONSTERS.cinder_hound.maxHit).toBeGreaterThanOrEqual(Math.round(80 * 1.15 * 1.55));
+    expect(MONSTERS.boss_kaelith.maxHp).toBe(6458);
+    expect(MONSTERS.boss_kaelith.special?.bypassDrPct).toBe(5);
+    expect(MONSTERS.boss_morvane.special?.bypassDrPct).toBe(25);
+    expect(MONSTERS.boss_vorgath.maxHp).toBeGreaterThan(MONSTERS.boss_kaelith.maxHp * 3);
+    expect(MONSTERS.dire_wolf.critMult).toBe(1.55);
+
+    const lv1 = createInitialState(1, 'FreshCheck');
+    lv1.equippedFoodId = 'food_trout';
+    lv1.bank.food_trout = 20;
+    lv1.autoEatEnabled = true;
+    const lv1Safety = calculateCombatSafety(lv1, MONSTERS.dire_wolf, computeModifiers(lv1));
+    expect(lv1Safety.status).toBe('SAFE');
+    expect(lv1Safety.enemyMaxHitAfterDr).toBeLessThanOrEqual(20);
+
+    const naked = createInitialState(1, 'NakedDR');
+    naked.rebirthCount = 10;
+    naked.swornFaction = 'ignis';
+    naked.factionRep.ignis = 50_000;
+    naked.slayerUpgrades.slayerWard = 30;
+    naked.slayerUpgrades.slayerSpeed = 50;
+    const nakedMods = computeModifiers(naked);
+    expect(nakedMods.damageReduction).toBe(PASSIVE_DR_CAP_PCT);
+    expect(nakedMods.rawStatSummary.passiveDrEffectivePct).toBe(PASSIVE_DR_CAP_PCT);
+    expect(nakedMods.critChance).toBe(0.6);
+
+    const geared = structuredClone(naked);
+    geared.equipmentSets[0].body = 'eternal_void_body';
+    geared.equipmentSets[0].legs = 'eternal_void_legs';
+    geared.equipmentSets[0].helm = 'eternal_void_helm';
+    geared.equipmentSets[0].offhand = 'eternal_void_shield';
+    const gearedMods = computeModifiers(geared);
+    expect(gearedMods.damageReduction).toBeGreaterThan(PASSIVE_DR_CAP_PCT + 15);
+    expect(gearedMods.damageReduction).toBeLessThanOrEqual(70);
+
+    const sp = createInitialState(1, 'SpecHero');
+    sp.skills.attack = { level: 40, xp: xpForLevel(40) };
+    sp.skills.strength = { level: 40, xp: xpForLevel(40) };
+    sp.skills.hitpoints = { level: 40, xp: xpForLevel(40) };
+    sp.activeCombat = {
+      mode: 'zone',
+      zoneId: 'zone_woods',
+      monsterId: 'dire_wolf',
+      enemyVariant: 'normal',
+      enemyHp: 500,
+      enemyMaxHp: 500,
+      enemyPhase: 1,
+      enemyAttackProgressMs: 0,
+      enemyAttackCount: 0,
+      enemyTelegraph: null,
+      playerAttackProgressMs: 0,
+      petCooldownProgressMs: 0,
+      respawnTimerMs: 0,
+      killsThisSession: 0,
+      goldThisSession: 0,
+      xpThisSession: 0,
+      lastDamageDealt: 0,
+      lastDamageTaken: 0,
+      lastHitSeq: 0,
+      lastHitCrit: false,
+      lastPlayerHitSeq: 0,
+      lastHealSeq: 0,
+      lastHealAmount: 0,
+      lastPetEvent: null,
+      lastPetEventSeq: 0,
+      recentLogs: [],
+    };
+    const didSpec = triggerCombatSpecial(sp, computeModifiers(sp), createEmptyTickEvents(), () => 0.5);
+    expect(didSpec).toBe(true);
+    expect(sp.activeCombat.lastHitSpecial).toBe(true);
+    expect(sp.activeCombat.lastHitCrit).toBe(false);
+
+    const bm = createInitialState(1, 'BountyHero');
+    bm.bank.iron_helm = 1;
+    bm.bank.bounty_helm = 1;
+    bm.bank.bounty_helm_imbued = 1;
+    bm.equipmentSets[0].helm = 'iron_helm';
+    bm.equipmentSets[3].helm = 'iron_helm';
+    bm.activeEquipmentSet = 0;
+    bm.slayerTask = { tier: 'easy', monsterId: 'dire_wolf', required: 5, progress: 0, rewardCoins: 50 };
+    expect(findBestOwnedBountyHelm(bm)).toBe('bounty_helm_imbued');
+    expect(syncBountyHelmForCombat(bm, 'dire_wolf')).toBe(true);
+    expect(bm.equipmentSets[0].helm).toBe('bounty_helm_imbued');
+    expect(bm.bountyHelmSavedBySet?.[0]).toBe('iron_helm');
+
+    bm.activeEquipmentSet = 3;
+    expect(syncBountyHelmForCombat(bm, 'dire_wolf')).toBe(true);
+    expect(bm.equipmentSets[3].helm).toBe('iron_helm');
+    expect(bm.equipmentSets[0].helm).toBe('iron_helm');
+
+    bm.activeEquipmentSet = 0;
+    syncBountyHelmForCombat(bm, 'dire_wolf');
+    expect(bm.equipmentSets[0].helm).toBe('bounty_helm_imbued');
+    bm.autoEquipBountyHelmEnabled = false;
+    syncBountyHelmForCombat(bm, 'dire_wolf');
+    expect(bm.equipmentSets[0].helm).toBe('iron_helm');
+
+    bm.autoEquipBountyHelmEnabled = true;
+    syncBountyHelmForCombat(bm, 'dire_wolf');
+    const rt = importSaveString(exportSaveString(bm), 2);
+    expect(rt.bountyHelmSavedBySet?.[0]).toBe('iron_helm');
+    executeRebirth(rt);
+    expect(rt.bountyHelmSavedBySet).toEqual({});
+    expect(rt.autoEquipBountyHelmEnabled).toBe(true);
+  });
+
+  it('Batch 2: 2x Ascension Talents, trimmed Shards, Shop/Bounty Rebirth resets, no post-Rebirth guide, sub-1% pets (1.5% cap) & Fishing-paced Cooking', () => {
+    // 1. Ascension Talent Tree costs doubled & Shard payouts trimmed with 350 bossPart cap
+    let totalTalentCost = 0;
+    for (const t of REBIRTH_TALENTS) {
+      for (let r = 0; r < t.maxRank; r++) totalTalentCost += rebirthTalentCost(t, r);
+    }
+    expect(totalTalentCost).toBeGreaterThanOrEqual(25_000);
+
+    const shardHero = createInitialState(1, 'ShardCapHero');
+    for (const sid of ALL_SKILL_IDS) {
+      shardHero.skills[sid] = { level: MAX_SKILL_LEVEL, xp: xpForLevel(MAX_SKILL_LEVEL) };
+    }
+    shardHero.claimedQuests = QUESTS.filter((q) => isQuestAvailableForRebirth(q, 0)).map((q) => q.id);
+    shardHero.bossKills.wb_morvane = 5000;
+    const r0Shards = calculateRebirthShards(shardHero);
+    expect(r0Shards).toBeGreaterThanOrEqual(400);
+    expect(r0Shards).toBeLessThanOrEqual(750);
+
+    // 2. Gold Shop power/economy & Bounty Marks/Shop reset on Rebirth while Auto-QoL/Capacity & Sovereign Vault persist
+    const rb = createInitialState(1, 'ResetHero');
+    rb.qolUpgrades = {
+      qol_bank_slots: 5,
+      qol_equip_sets: 4,
+      qol_slot_empower: 1,
+      qol_auto_loot: 2,
+      qol_auto_sell: 1,
+      qol_auto_salvage: 1,
+      qol_autoeat: 3,
+      qol_multi_craft: 3,
+      qol_phoenix_ward: 2,
+      qol_beast_sanctuary: 2,
+    };
+    rb.slayerCoins = 25_000;
+    rb.slayerUpgrades = { sl_auto: 1, autoSlayer: 1, sl_bounty_helm: 1, slayerDamage: 5 };
+    rb.sovereignSeals = 42;
+    rb.sovereignUpgrades = { sovAttune: 1, sovBossResilience: 2 };
+    rb.huntingTrophies = 500;
+    rb.huntingUpgrades = { hunt_whistle: 3 };
+    rb.settings.hideOnboardingGuide = false;
+
+    expect(isShopUpgradeRebirthSafe('qol_bank_slots')).toBe(true);
+    expect(isShopUpgradeRebirthSafe('qol_autoeat')).toBe(false);
+    expect(REBIRTH_SAFE_QOL_UPGRADE_IDS.size).toBeGreaterThan(15);
+
+    executeRebirth(rb);
+    // Kept
+    expect(rb.qolUpgrades.qol_bank_slots).toBe(5);
+    expect(rb.qolUpgrades.qol_equip_sets).toBe(4);
+    expect(rb.qolUpgrades.qol_slot_empower).toBe(1);
+    expect(rb.qolUpgrades.qol_auto_loot).toBe(2);
+    expect(rb.qolUpgrades.qol_auto_sell).toBe(1);
+    expect(rb.sovereignSeals).toBe(42);
+    expect(rb.sovereignUpgrades).toEqual({ sovAttune: 1, sovBossResilience: 2 });
+    // Reset
+    expect(rb.qolUpgrades.qol_autoeat).toBeUndefined();
+    expect(rb.qolUpgrades.qol_multi_craft).toBeUndefined();
+    expect(rb.qolUpgrades.qol_phoenix_ward).toBeUndefined();
+    expect(rb.qolUpgrades.qol_beast_sanctuary).toBeUndefined();
+    expect(rb.slayerCoins).toBe(0);
+    expect(rb.slayerUpgrades).toEqual({});
+    expect(rb.huntingTrophies).toBe(0);
+    expect(rb.huntingUpgrades).toEqual({});
+
+    // 3. Guide does not repeat after Rebirth
+    expect(rb.settings.hideOnboardingGuide).toBe(true);
+    for (const step of EARLY_GAME_STEPS) {
+      expect(isGuideStepDone(step, rb)).toBe(true);
+    }
+
+    // 4. Every pet base chance is strictly < 1%, Farming/Expeditions < 1%, effective cap is 1.5%
+    for (const pet of PETS) {
+      expect(pet.dropChance).toBeLessThan(0.01);
+    }
+    expect(getFarmingPetBaseChance(600_000)).toBeCloseTo(0.0065, 6);
+    expect(getExpeditionPetBaseChance('exp_woods')).toBeLessThan(0.01);
+    expect(getExpeditionPetBaseChance('exp_astral')).toBeLessThan(0.01);
+    expect(getEffectivePetChance(0.0065, 10, 0, true).finalChance).toBe(MAX_EFFECTIVE_PET_CHANCE);
+    expect(MAX_EFFECTIVE_PET_CHANCE).toBe(0.015);
+
+    // 5. Cooking action times match Fishing 1:1 and remain strictly increasing in [1, 100]
+    const fishActs = getActionsForSkill('fishing');
+    const cookActs = getActionsForSkill('cooking');
+    expect(cookActs.length).toBe(fishActs.length);
+    for (let i = 0; i < cookActs.length; i++) {
+      expect(cookActs[i].baseIntervalMs).toBe(fishActs[i].baseIntervalMs);
+      expect(cookActs[i].levelReq).toBeGreaterThanOrEqual(1);
+      expect(cookActs[i].levelReq).toBeLessThanOrEqual(100);
+      if (i > 0) expect(cookActs[i].levelReq).toBeGreaterThan(cookActs[i - 1].levelReq);
+    }
+  });
+
+  it('hides worn items from Bank & Inventory, frees Inventory slots, shares across sets, and protects worn copies from sell/salvage', () => {
+    const st = createInitialState(1);
+    st.skills.attack.level = 10;
+    st.skills.strength.level = 10;
+    st.skills.defence.level = 10;
+    st.qolUpgrades.qol_equip_sets = 4; // Unlock all 5 sets
+
+    // Clear starter gear into clean test fixtures
+    st.bank = { bronze_sword: 1, eternity_ring: 2, pot_xp_1: 3 };
+    st.inventory = {};    st.activeEquipmentSet = 0;
+
+    // 1. Equip 1-copy sword from Bank -> hidden from Bank, returns on unequip
+    useGameStore.setState({ state: st });
+    useGameStore.getState().equipItem('bronze_sword', 'weapon', 0);
+    let cur = useGameStore.getState().state;
+    expect(getWornReservedCount(cur, 'bronze_sword')).toBe(1);
+    expect(getAvailableBankMap(cur).bronze_sword).toBeUndefined();
+    expect(cur.bank.bronze_sword).toBe(1);
+    expect(getUniqueWornItemIds(cur)).toContain('bronze_sword');
+
+    useGameStore.getState().unequipSlot('weapon', 0);
+    cur = useGameStore.getState().state;
+    expect(getWornReservedCount(cur, 'bronze_sword')).toBe(0);
+    expect(getAvailableBankMap(cur).bronze_sword).toBe(1);
+
+    // 2. Equip 1-copy sword directly from Inventory -> hides from both Inv & Bank, relocates backing count to Bank, frees Inv slot
+    const invSt = createInitialState(1);
+    invSt.skills.attack.level = 10;
+    invSt.bank = {};
+    invSt.inventory = { bronze_sword: 1 };    invSt.activeEquipmentSet = 0;
+    useGameStore.setState({ state: invSt });
+    useGameStore.getState().equipItem('bronze_sword', 'weapon', 0);
+    cur = useGameStore.getState().state;
+    expect(cur.inventory.bronze_sword).toBeUndefined();
+    expect(cur.bank.bronze_sword).toBe(1);
+    expect(getAvailableInventoryMap(cur).bronze_sword).toBeUndefined();
+    expect(getAvailableBankMap(cur).bronze_sword).toBeUndefined();
+    // Unequipping returns it cleanly to Bank (zero duplication / zero loss)
+    useGameStore.getState().unequipSlot('weapon', 0);
+    cur = useGameStore.getState().state;
+    expect(getAvailableBankMap(cur).bronze_sword).toBe(1);
+    expect((cur.inventory.bronze_sword ?? 0) + (cur.bank.bronze_sword ?? 0)).toBe(1);
+
+    // 3. Owning 2 copies with 1 worn shows spare qty = 1; dual-wearing same ring reserves 2
+    const ringSt = createInitialState(1);
+    ringSt.bank = { eternity_ring: 2 };
+    ringSt.inventory = {};    ringSt.equipmentSets[0].ring = 'eternity_ring';
+    expect(getWornReservedCount(ringSt, 'eternity_ring')).toBe(1);
+    expect(getAvailableBankMap(ringSt).eternity_ring).toBe(1);
+    ringSt.equipmentSets[0].ring2 = 'eternity_ring';
+    expect(getWornReservedCount(ringSt, 'eternity_ring')).toBe(2);
+    expect(getAvailableBankMap(ringSt).eternity_ring).toBeUndefined();
+    ringSt.bank.eternity_ring = 3;
+    expect(getAvailableBankMap(ringSt).eternity_ring).toBe(1);
+
+    // 4. Sharing 1 copy across Sets #1, #2, and #4 only reserves 1 (not 3)
+    const shareSt = createInitialState(1);
+    shareSt.qolUpgrades.qol_equip_sets = 4;
+    shareSt.bank = { bronze_sword: 1 };
+    shareSt.inventory = {};    shareSt.equipmentSets[0].weapon = 'bronze_sword';
+    shareSt.equipmentSets[1].weapon = 'bronze_sword';
+    shareSt.equipmentSets[3].weapon = 'bronze_sword';
+    expect(getWornReservedCount(shareSt, 'bronze_sword')).toBe(1);
+    expect(getAvailableBankMap(shareSt).bronze_sword).toBeUndefined();
+    shareSt.equipmentSets[0].weapon = null;
+    // Still worn in sets #2 and #4 -> stays hidden
+    expect(getWornReservedCount(shareSt, 'bronze_sword')).toBe(1);
+    expect(getAvailableBankMap(shareSt).bronze_sword).toBeUndefined();
+    shareSt.equipmentSets[1].weapon = null;
+    shareSt.equipmentSets[3].weapon = null;
+    expect(getAvailableBankMap(shareSt).bronze_sword).toBe(1);
+
+    // 5. Potions are NOT hidden when slotted
+    const potSt = createInitialState(1);
+    potSt.bank = { pot_xp_1: 3 };    potSt.equipmentSets[0].potion = 'pot_xp_1';
+    expect(getWornReservedCount(potSt, 'pot_xp_1')).toBe(0);
+    expect(getAvailableBankMap(potSt).pot_xp_1).toBe(3);
+
+    // 6. Sell / Sell All / Salvage / Salvage Spare / Auto-Rules refuse worn copies and only consume spares
+    const guardSt = createInitialState(1);
+    guardSt.skills.attack.level = 10;
+    guardSt.bank = { bronze_sword: 2 };
+    guardSt.inventory = {};
+    guardSt.lockedItems = {};    guardSt.equipmentSets[0].weapon = 'bronze_sword';
+    guardSt.autoLootRules.autoSellEnabled = true;
+    guardSt.autoLootRules.gearByRarity.common = 'sell';
+    guardSt.qolUpgrades.qol_auto_sell = 1;
+    // Preview Auto-Rules should only target the 1 spare copy, NOT the worn copy
+    const autoPrev = previewAutoRulesOnBank(guardSt);
+    expect(autoPrev.toSell).toEqual([['bronze_sword', 1]]);
+    expect(countSpareGearToDisassemble(guardSt)).toBe(1);
+
+    // Single sell attempting qty 5 only sells 1 spare; selling again refuses
+    useGameStore.setState({ state: guardSt });
+    useGameStore.getState().sellItem('bronze_sword', 5);
+    cur = useGameStore.getState().state;
+    expect(cur.bank.bronze_sword).toBe(1);
+    expect(cur.equipmentSets[0].weapon).toBe('bronze_sword');
+    const goldAfterFirst = cur.gold;
+    useGameStore.getState().sellItem('bronze_sword', 1);
+    cur = useGameStore.getState().state;
+    expect(cur.bank.bronze_sword).toBe(1);
+    expect(cur.gold).toBe(goldAfterFirst);
+
+    // Inventory sell & relocate protection
+    cur.inventory = { bronze_sword: 1 };
+    cur.bank = {};
+    expect(getStorageBreakdown(cur, 'bronze_sword').invAvailable).toBe(0);
+    useGameStore.setState({ state: cur });
+    useGameStore.getState().sellInventoryItem('bronze_sword', 1);
+    expect(useGameStore.getState().state.inventory.bronze_sword).toBe(1);
+    expect(salvageItemInState(useGameStore.getState().state, 'bronze_sword', 5, 'inventory').count).toBe(0);
+    relocateWornCopiesFromInventoryToBank(cur, 'bronze_sword');
+    expect(cur.inventory.bronze_sword).toBeUndefined();
+    expect(cur.bank.bronze_sword).toBe(1);
+
+    // Sell All Trash & Salvage All Spare only consume spare copy, leaving worn copy equipped
+    const bulkSellSt = createInitialState(1);
+    bulkSellSt.bank = { bronze_sword: 2 };
+    bulkSellSt.inventory = {};
+    bulkSellSt.lockedItems = {};    bulkSellSt.equipmentSets[0].weapon = 'bronze_sword';
+    useGameStore.setState({ state: bulkSellSt });
+    useGameStore.getState().sellAllUnlockedTrash();
+    expect(useGameStore.getState().state.bank.bronze_sword).toBe(1);
+    expect(useGameStore.getState().state.equipmentSets[0].weapon).toBe('bronze_sword');
+
+    const bulkSalvSt = createInitialState(1);
+    bulkSalvSt.bank = { bronze_sword: 2 };
+    bulkSalvSt.inventory = {};
+    bulkSalvSt.lockedItems = {};    bulkSalvSt.equipmentSets[0].weapon = 'bronze_sword';
+    useGameStore.setState({ state: bulkSalvSt });
+    useGameStore.getState().salvageAllUnlockedSpareGear();
+    expect(useGameStore.getState().state.bank.bronze_sword).toBe(1);
+    expect(useGameStore.getState().state.equipmentSets[0].weapon).toBe('bronze_sword');
   });
 });
 

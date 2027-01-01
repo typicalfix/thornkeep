@@ -200,6 +200,102 @@ export function getCounterStyle(enemyStyle: CombatStyle): CombatStyle {
   return 'ranged';
 }
 
+const BOUNTY_HELM_PRIORITY = [
+  'eternal_bounty_helm_imbued',
+  'shiny_bounty_helm_imbued',
+  'bounty_helm_imbued',
+  'eternal_bounty_helm',
+  'shiny_bounty_helm',
+  'bounty_helm',
+] as const;
+
+export function isBountyHelmId(itemId: string | null | undefined): boolean {
+  if (!itemId) return false;
+  return (
+    itemId === 'bounty_helm' ||
+    itemId === 'bounty_helm_imbued' ||
+    itemId.endsWith('_bounty_helm') ||
+    itemId.endsWith('_bounty_helm_imbued')
+  );
+}
+
+export function findBestOwnedBountyHelm(state: GameState): string | null {
+  const curHelm = state.equipmentSets[state.activeEquipmentSet]?.helm;
+  for (const id of BOUNTY_HELM_PRIORITY) {
+    if (!ITEMS[id]) continue;
+    if (getOwnedQty(state, id) > 0 || curHelm === id) return id;
+  }
+  return null;
+}
+
+export function syncBountyHelmForCombat(
+  state: GameState,
+  targetMonsterId: string | null,
+  ev?: TickEvents,
+): boolean {
+  const restoreSetHelm = (setIdx: 0 | 1 | 2): boolean => {
+    const savedMap = state.bountyHelmSavedBySet;
+    if (!savedMap || savedMap[setIdx] === undefined) return false;
+    const saved = savedMap[setIdx];
+    delete savedMap[setIdx];
+    if (isBountyHelmId(state.equipmentSets[setIdx]?.helm)) {
+      state.equipmentSets[setIdx].helm = saved && getOwnedQty(state, saved) > 0 ? saved : null;
+      return true;
+    }
+    return false;
+  };
+  const restoreAllSaved = (): boolean => {
+    let changed = false;
+    for (const s of [0, 1, 2] as const) {
+      if (restoreSetHelm(s)) changed = true;
+    }
+    return changed;
+  };
+
+  if (state.settings.autoEquipExcludedSlots?.includes('helm')) {
+    return restoreAllSaved();
+  }
+  if (state.autoEquipBountyHelmEnabled === false) {
+    return restoreAllSaved();
+  }
+  const isActiveBountyTarget = Boolean(
+    targetMonsterId && state.slayerTask && state.slayerTask.monsterId === targetMonsterId,
+  );
+  if (!isActiveBountyTarget) {
+    return restoreAllSaved();
+  }
+  const bestHelm = findBestOwnedBountyHelm(state);
+  if (!bestHelm) {
+    return restoreAllSaved();
+  }
+
+  const curIdx = state.activeEquipmentSet;
+  let restoredOther = false;
+  for (const s of [0, 1, 2] as const) {
+    if (s !== curIdx && restoreSetHelm(s)) restoredOther = true;
+  }
+  // Never modify Set #4 (Flex) or Set #5 (Skilling)
+  if (curIdx !== 0 && curIdx !== 1 && curIdx !== 2) {
+    return restoredOther;
+  }
+  const eq = state.equipmentSets[curIdx];
+  if (eq.helm === bestHelm) return restoredOther;
+
+  if (!state.bountyHelmSavedBySet) state.bountyHelmSavedBySet = {};
+  if (state.bountyHelmSavedBySet[curIdx] === undefined && !isBountyHelmId(eq.helm)) {
+    state.bountyHelmSavedBySet[curIdx] = eq.helm ?? null;
+  }
+  eq.helm = bestHelm;
+  ev?.logEntries.push({
+    category: 'combat',
+    title: `Auto-Equipped ${ITEMS[bestHelm]?.name ?? bestHelm}`,
+    body: 'Active Bounty Contract target engaged.',
+    tone: 'info',
+    spriteKey: 'skill_slayer',
+  });
+  return true;
+}
+
 export function autoSwitchEquipmentSetForEnemy(
   state: GameState,
   enemyStyle: CombatStyle,
@@ -409,7 +505,7 @@ export function calculateCombatSafety(state: GameState, enemy: MonsterDef, mods:
       ? getDungeonFloorAffix(state.activeCombat.dungeonId, state.activeCombat.dungeonFloor)
       : null;
   const enemyCritChance = enemy.critChance ?? 0.05;
-  const enemyCritMult = enemy.critMult ?? 1.4;
+  const enemyCritMult = enemy.critMult ?? 1.55;
   const worstHitMult = Math.max(specMult, enemyCritMult);
   const baseHitMult =
     enrageMult *
@@ -729,6 +825,7 @@ function grantSlayerProgress(
           state.activeCombat.nextEnemyChilled = false;
           state.activeCombat.aegisWardActive = false;
           autoSwitchEquipmentSetForEnemy(state, nextMon.style, ev);
+          syncBountyHelmForCombat(state, nextMon.id, ev);
           pushLog(state, `⚔ Auto-Slayer engaged ${vStats.label ? `${vStats.label} ` : ''}${nextMon.name} (${nextTask.required} kills)!`);
           ev.notifications.push({
             title: `Auto-Bounty: ${nextMon.name}`,
@@ -736,8 +833,14 @@ function grantSlayerProgress(
             tone: 'violet',
             spriteKey: nextMon.spriteKey,
           });
+        } else {
+          syncBountyHelmForCombat(state, null, ev);
         }
+      } else {
+        syncBountyHelmForCombat(state, null, ev);
       }
+    } else {
+      syncBountyHelmForCombat(state, null, ev);
     }
   }
 }
@@ -1254,6 +1357,7 @@ function handleEnemyDefeat(
       pushLog(state, `Auto-exited ${dg.name} after clearing Floor ${clearedFloor}.`);
       ev.combatClearedCleanly = true;
       state.activeCombat = null;
+      syncBountyHelmForCombat(state, null, ev);
       return;
     }
 
@@ -1353,6 +1457,7 @@ function handleEnemyDefeat(
       });
       ev.combatClearedCleanly = true;
       state.activeCombat = null;
+      syncBountyHelmForCombat(state, null, ev);
       return;
     }
 
@@ -1361,6 +1466,7 @@ function handleEnemyDefeat(
     const nextMon = nextBoss ? MONSTERS[nextBoss.monsterId] : null;
     if (!nextMon) {
       state.activeCombat = null;
+      syncBountyHelmForCombat(state, null, ev);
       return;
     }
     c.bossRushIndex = nextIdx;
@@ -1607,7 +1713,8 @@ export function triggerCombatSpecial(
 
   c.enemyHp = Math.max(0, c.enemyHp - dmg);
   c.lastDamageDealt = dmg;
-  c.lastHitCrit = true;
+  c.lastHitCrit = false;
+  c.lastHitSpecial = true;
   c.lastHitSeq += 1;
   c.lastSpecialSeq = (c.lastSpecialSeq ?? 0) + 1;
   ev.sounds.push('crit');
@@ -1650,6 +1757,7 @@ export function tickCombat(
   const enemy = getActiveMonsterDef(state);
   if (!enemy) {
     state.activeCombat = null;
+    syncBountyHelmForCombat(state, null, ev);
     return false;
   }
 
@@ -1710,7 +1818,7 @@ export function tickCombat(
       const bountyDmgMult = isBountyHit ? 1 + (mods.bountyTaskDamagePct ?? 0) / 100 : 1;
       const maxHit = Math.floor(computePlayerMaxHit(state, mods) * tri.damageMult * bountyDmgMult);
       const eclipseProc = fx.has('eclipse_ascendant') && (c.lastHitSeq + 1) % 3 === 0;
-      const effCritChance = Math.min(0.85, mods.critChance + (enemy.isBoss ? (mods.bossCritPct ?? 0) / 100 : 0));
+      const effCritChance = Math.min(0.65, mods.critChance + (enemy.isBoss ? (mods.bossCritPct ?? 0) / 100 : 0));
       const isCrit =
         (fx.has('first_strike') && isOpeningHit) || eclipseProc || rng() < effCritChance;
 
@@ -1843,6 +1951,7 @@ export function tickCombat(
       }
       c.lastDamageDealt = dmg;
       c.lastHitCrit = isCrit;
+      c.lastHitSpecial = false;
       c.lastHitSeq += 1;
       const recHit = ensureRecords(state);
       if (dmg > recHit.biggestHit) {
@@ -1892,6 +2001,7 @@ export function tickCombat(
     } else {
       c.lastDamageDealt = 0;
       c.lastHitCrit = false;
+      c.lastHitSpecial = false;
       c.lastHitSeq += 1;
     }
   }
@@ -2031,7 +2141,7 @@ export function tickCombat(
         }
       }
       const enemyCritChance = enemy.critChance ?? 0.05;
-      const enemyCritMult = enemy.critMult ?? 1.4;
+      const enemyCritMult = enemy.critMult ?? 1.55;
       const isEnemyCrit = !isSpecial && rng() < enemyCritChance;
       if (isEnemyCrit) raw *= enemyCritMult;
       let dmg = Math.max(1, Math.floor(raw * (1 - drAfterBypass / 100)));
@@ -2184,6 +2294,7 @@ export function tickCombat(
           }
         }
         state.activeCombat = null;
+        syncBountyHelmForCombat(state, null, ev);
         ev.notifications.push({
           title: 'Defeated in Battle',
           body: `You retreated safely from ${enemy.name}. No gear was lost.`,

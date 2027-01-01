@@ -1,21 +1,12 @@
 import { isRebirthKeptItemId, ITEMS } from '../data/items';
 import { createDefaultBeastExpeditions } from '../data/beastcraft';
 import { getRebirthHeadstartLevel, REBIRTH_TRIALS_BY_ID } from '../data/rebirthMechanics';
-import { isQuestAvailableForRebirth, QUESTS } from '../data/realmSystems';
+import { isShopUpgradeRebirthSafe, isQuestAvailableForRebirth, QUESTS } from '../data/realmSystems';
 import { ALL_SKILL_IDS } from '../data/skills';
 import { MAX_SKILL_LEVEL, xpForLevel } from '../data/xp';
-import type { GameState } from '../types/game';
+import type { GameState, QuestDef, SkillId } from '../types/game';
 import { computeModifiers } from './modifiers';
 import { refreshMetaLevels } from './skillEngine';
-
-const ONE_TIME_SLAYER_GEAR_KEYS = [
-  'sl_bounty_helm',
-  'sl_bounty_helm_imbued',
-  'sl_bounty_cloak',
-  'sl_bounty_signet',
-  'sl_ward_shield',
-  'sl_miasma_amulet',
-] as const;
 
 export function canRebirth(state: GameState): {
   ready: boolean;
@@ -26,12 +17,16 @@ export function canRebirth(state: GameState): {
   questsDone: number;
   questsTotal: number;
   morvaneCleared: boolean;
+  missingSkillIds: SkillId[];
+  remainingQuests: QuestDef[];
 } {
   const totalLevel = ALL_SKILL_IDS.reduce((s, sid) => s + (state.skills[sid]?.level ?? 1), 0);
-  const maxSkillsCount = ALL_SKILL_IDS.filter((sid) => (state.skills[sid]?.level ?? 1) >= MAX_SKILL_LEVEL).length;
+  const missingSkillIds = ALL_SKILL_IDS.filter((sid) => (state.skills[sid]?.level ?? 1) < MAX_SKILL_LEVEL);
+  const maxSkillsCount = ALL_SKILL_IDS.length - missingSkillIds.length;
   const totalSkillsCount = ALL_SKILL_IDS.length;
   const eligibleQuests = QUESTS.filter((q) => isQuestAvailableForRebirth(q, state.rebirthCount));
-  const questsDone = eligibleQuests.filter((q) => state.claimedQuests.includes(q.id)).length;
+  const remainingQuests = eligibleQuests.filter((q) => !state.claimedQuests.includes(q.id));
+  const questsDone = eligibleQuests.length - remainingQuests.length;
   const questsTotal = eligibleQuests.length;
   const morvaneCleared = Boolean(state.bossFirstCleared.wb_morvane);
 
@@ -57,33 +52,36 @@ export function canRebirth(state: GameState): {
     questsDone,
     questsTotal,
     morvaneCleared,
+    missingSkillIds,
+    remainingQuests,
   };
 }
 
 export function calculateRebirthShards(state: GameState): number {
   const totalLevel = ALL_SKILL_IDS.reduce((s, sid) => s + (state.skills[sid]?.level ?? 1), 0);
-  const levelPart = Math.floor(totalLevel / 15);
-  const questPart = state.claimedQuests.length * 2;
+  const levelPart = Math.floor(totalLevel / 25);
+  const questPart = Math.floor(state.claimedQuests.length * 1.2);
   const rawBossPart =
-    (state.bossKills.wb_kaelith ?? 0) * 10 +
-    (state.bossKills.wb_vorgath ?? 0) * 20 +
-    (state.bossKills.wb_morvane ?? 0) * 25 +
-    (state.bossKills.wb_serath ?? 0) * 45 +
-    (state.bossKills.wb_azhurak ?? 0) * 85 +
-    (state.bossKills.wb_solarys ?? 0) * 120 +
-    (state.bossKills.wb_kaelor ?? 0) * 150 +
-    (state.bossKills.wb_veyla ?? 0) * 150 +
-    (state.bossKills.wb_thalor ?? 0) * 165 +
-    (state.bossKills.wb_malakor ?? 0) * 210 +
-    (state.bossKills.wb_nyxara ?? 0) * 240 +
-    (state.bossKills.wb_aurelion ?? 0) * 280;
-  const bossPart = Math.min(1800, rawBossPart);
-  const dgPart = Math.floor(
-    Object.values(state.dungeonBestFloors).reduce((s, f) => s + f, 0) / 5,
+    (state.bossKills.wb_kaelith ?? 0) * 6 +
+    (state.bossKills.wb_vorgath ?? 0) * 12 +
+    (state.bossKills.wb_morvane ?? 0) * 16 +
+    (state.bossKills.wb_serath ?? 0) * 26 +
+    (state.bossKills.wb_azhurak ?? 0) * 45 +
+    (state.bossKills.wb_solarys ?? 0) * 60 +
+    (state.bossKills.wb_kaelor ?? 0) * 75 +
+    (state.bossKills.wb_veyla ?? 0) * 75 +
+    (state.bossKills.wb_thalor ?? 0) * 85 +
+    (state.bossKills.wb_malakor ?? 0) * 110 +
+    (state.bossKills.wb_nyxara ?? 0) * 125 +
+    (state.bossKills.wb_aurelion ?? 0) * 145;
+  const bossPart = Math.min(350, rawBossPart);
+  const dgPart = Math.min(
+    120,
+    Math.floor(Object.values(state.dungeonBestFloors).reduce((s, f) => s + f, 0) / 12),
   );
-  const killPart = Math.min(120, Math.floor((state.totalKills ?? 0) / 25));
-  const collectionPart = Math.floor((state.discoveredItems?.length ?? 0) / 8);
-  const raw = 200 + levelPart + questPart + bossPart + dgPart + killPart + collectionPart;
+  const killPart = Math.min(60, Math.floor((state.totalKills ?? 0) / 50));
+  const collectionPart = Math.min(80, Math.floor((state.discoveredItems?.length ?? 0) / 16));
+  const raw = 100 + levelPart + questPart + bossPart + dgPart + killPart + collectionPart;
   let trialBonusPct = 0;
   if (state.rebirthCount >= 1 && Array.isArray(state.activeRebirthTrials)) {
     for (const tid of state.activeRebirthTrials) {
@@ -91,7 +89,7 @@ export function calculateRebirthShards(state: GameState): number {
     }
   }
   const r20Mult = state.rebirthCount >= 20 ? 2 : 1;
-  return Math.max(250, Math.floor(raw * (1 + state.rebirthCount * 0.35) * (1 + trialBonusPct / 100) * r20Mult));
+  return Math.max(150, Math.floor(raw * (1 + state.rebirthCount * 0.25) * (1 + trialBonusPct / 100) * r20Mult));
 }
 
 export function countOwnedEternalItems(state: GameState): number {
@@ -166,12 +164,23 @@ export function executeRebirth(state: GameState): {
   }
 
   state.gold = 5000 * state.rebirthCount;
+  // Preserve permanent capacity, structural unlock, and core Auto-QoL upgrades; reset Gold power/economy upgrades
+  const keptQolUpgrades: Record<string, number> = {};
+  for (const [id, rank] of Object.entries(state.qolUpgrades ?? {})) {
+    if (rank > 0 && isShopUpgradeRebirthSafe(id)) {
+      keptQolUpgrades[id] = rank;
+    }
+  }
+  state.qolUpgrades = keptQolUpgrades;
   state.huntingUpgrades = {};
   state.huntingTrophies = 0;
+  state.slayerCoins = 0;
+  state.slayerUpgrades = {};
   state.activeTask = null;
   state.activeCombat = null;
   state.slayerTask = null;
   state.slayerTasksByTier = {};
+  state.bountyHelmSavedBySet = {};
   state.lastSaleUndo = null;
   state.activePrayers = [];
   state.activeBlessing = null;
@@ -189,12 +198,7 @@ export function executeRebirth(state: GameState): {
     ready: false,
     compostApplied: false,
   }));
-  // Reset one-time Bounty Shop gear purchase flags so players are never soft-locked after Rebirth wipes non-Eternal items
-  if (state.slayerUpgrades) {
-    for (const key of ONE_TIME_SLAYER_GEAR_KEYS) {
-      delete state.slayerUpgrades[key];
-    }
-  }
+  state.settings = { ...state.settings, hideOnboardingGuide: true };
   state.bonfireRemainingMs = 0;
   state.bonfireBonusPct = 0;
   state.frenzyRemainingMs = 0;
@@ -204,10 +208,10 @@ export function executeRebirth(state: GameState): {
   state.treasuryFrenzyBuysThisRebirth = 0;
 
   // Preserve: characterCreated, characterAppearance, ownedPets, activePetId,
-  // factionRep, swornFaction, qolUpgrades,
+  // factionRep, swornFaction, Rebirth-safe QoL upgrades, Sovereign Seals & Vault,
   // maxBankSlots, dungeonCheckpoints, dungeonBestFloors, unlockedAchievements,
   // rebirthTalents, bossFirstCleared, bankTabs, settings, AND ∞ Eternal gear (+ its Forge refinement)!
-  // (Hunting Store upgrades & unspent Trophies intentionally reset each Rebirth run.)
+  // (Gold power/economy Shop upgrades, Hunting Store, Trophies, Bounty Marks & Bounty Shop reset each Rebirth run.)
 
   state.inventory = {};
   state.lootBox = {};

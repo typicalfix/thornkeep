@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Award, Compass, Copy, Download, ExternalLink, FolderOpen, Heart, HelpCircle, Keyboard, KeyRound, Music, Search, ShieldCheck, SkipForward, User, UserCog, Volume2, X } from 'lucide-react';
+import { Award, ChevronDown, ChevronRight, Compass, Copy, Download, ExternalLink, FolderOpen, Heart, HelpCircle, Keyboard, KeyRound, Music, Search, ShieldCheck, SkipForward, Sparkles, User, UserCog, Volume2, X } from 'lucide-react';
+import { CHANGELOG_RELEASES, hasUnseenChangelog, LATEST_CHANGELOG, type ChangelogRelease } from '../data/changelog';
 import { CREATOR_INFO, GITHUB_REPO_URL, SPECIAL_THANKS, SPECIAL_THANKS_NOTE, TECH_CREDITS } from '../data/credits';
 import { EARLY_GAME_STEPS } from '../data/guideSteps';
 import { getGameModeBadge } from '../data/gameModes';
@@ -113,9 +114,190 @@ function DialogShell({ open, onClose, children }: { open: boolean; onClose: () =
   );
 }
 
+function renderInlineMarkdown(text: string): React.ReactNode {
+  const parts: React.ReactNode[] = [];
+  const tokenRegex = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  let k = 0;
+  while ((match = tokenRegex.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      parts.push(text.slice(lastIndex, match.index));
+    }
+    const tok = match[0];
+    if (tok.startsWith('**') && tok.endsWith('**')) {
+      parts.push(<strong key={k++} style={{ color: 'var(--text-main)' }}>{tok.slice(2, -2)}</strong>);
+    } else if (tok.startsWith('`') && tok.endsWith('`')) {
+      parts.push(
+        <code
+          key={k++}
+          style={{
+            fontSize: '0.92em',
+            padding: '0 4px',
+            borderRadius: 4,
+            background: 'rgba(255,255,255,0.08)',
+            color: 'var(--gold-bright)',
+          }}
+        >
+          {tok.slice(1, -1)}
+        </code>,
+      );
+    } else if (tok.startsWith('*') && tok.endsWith('*')) {
+      parts.push(<em key={k++}>{tok.slice(1, -1)}</em>);
+    } else {
+      parts.push(tok);
+    }
+    lastIndex = match.index + tok.length;
+  }
+  if (lastIndex < text.length) {
+    parts.push(text.slice(lastIndex));
+  }
+  return parts;
+}
+
+const SECTION_ACCENT: Record<string, string> = {
+  Highlights: '#f2cc76',
+  Balance: '#68d5ff',
+  'Balance & Economy': '#68d5ff',
+  'UI & QoL': '#5ce09d',
+  'UI, Polish & Fixes': '#5ce09d',
+  Fixes: '#ff9d8a',
+};
+
+const ChangelogReleaseCard: React.FC<{
+  release: ChangelogRelease;
+  defaultExpanded?: boolean;
+  compact?: boolean;
+}> = ({ release, defaultExpanded = false, compact = false }) => {
+  const [expanded, setExpanded] = useState(defaultExpanded);
+
+  return (
+    <div
+      style={{
+        border: '1px solid var(--border-subtle)',
+        borderRadius: 8,
+        background: 'rgba(0,0,0,0.22)',
+        overflow: 'hidden',
+      }}
+    >
+      <button
+        type="button"
+        onClick={() => setExpanded((v) => !v)}
+        style={{
+          width: '100%',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 8,
+          padding: compact ? '7px 10px' : '9px 12px',
+          background: expanded ? 'rgba(212,168,79,0.1)' : 'transparent',
+          border: 'none',
+          color: 'var(--text-main)',
+          cursor: 'pointer',
+          textAlign: 'left',
+        }}
+      >
+        <span style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+          {expanded ? <ChevronDown size={14} color="var(--gold-bright)" /> : <ChevronRight size={14} color="var(--text-muted)" />}
+          <strong style={{ color: 'var(--gold-bright)', fontSize: compact ? 12.5 : 13.5 }}>v{release.version}</strong>
+          <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{release.date}</span>
+        </span>
+        {release.summaryLead && !expanded && (
+          <span style={{ fontSize: 11, color: 'var(--text-dim)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '52%' }}>
+            {release.summaryLead}
+          </span>
+        )}
+      </button>
+      {expanded && (
+        <div style={{ padding: compact ? '6px 12px 10px' : '10px 14px 12px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {(release.summaryLead || release.summaryText) && (
+            <div style={{ fontSize: 12, color: 'var(--text-dim)', lineHeight: 1.45, borderLeft: '2px solid rgba(212,168,79,0.5)', paddingLeft: 9 }}>
+              {release.summaryLead && <strong style={{ color: 'var(--gold-bright)' }}>{release.summaryLead}: </strong>}
+              {release.summaryText && renderInlineMarkdown(release.summaryText)}
+            </div>
+          )}
+          {release.sections.map((sec) => {
+            const accent = SECTION_ACCENT[sec.title] ?? '#c4a4fa';
+            return (
+              <div key={sec.title}>
+                <div style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.6, color: accent, marginBottom: 4 }}>
+                  {sec.title}
+                </div>
+                <ul style={{ margin: 0, paddingLeft: 16, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  {sec.items.map((item, idx) => (
+                    <li key={idx} style={{ fontSize: compact ? 11.5 : 12.2, color: 'var(--text-dim)', lineHeight: 1.42 }}>
+                      {item.lead && <strong style={{ color: 'var(--text-main)' }}>{item.lead}: </strong>}
+                      {renderInlineMarkdown(item.text)}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
+
+const ChangelogDialog: React.FC = React.memo(() => {
+  const showChangelogModal = useGameStore((s) => s.showChangelogModal);
+  const setShowChangelogModal = useGameStore((s) => s.setShowChangelogModal);
+
+  return (
+    <DialogShell open={showChangelogModal} onClose={() => setShowChangelogModal(false)}>
+      <div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <Sparkles size={18} color="var(--gold-bright)" />
+            <h2 style={{ margin: 0, fontFamily: 'var(--font-display)', color: 'var(--gold-bright)' }}>
+              What&apos;s New in Thornkeep
+            </h2>
+            <span className="badge badge-gold tabular" style={{ fontSize: 11 }}>v{APP_VERSION}</span>
+          </div>
+          <button type="button" className="btn btn-sm" onClick={() => setShowChangelogModal(false)}><X size={14} /></button>
+        </div>
+
+        <div style={{ maxHeight: '62vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 10, paddingRight: 4, marginBottom: 14 }}>
+          {CHANGELOG_RELEASES.length > 0 ? (
+            <>
+              <ChangelogReleaseCard key={CHANGELOG_RELEASES[0].version} release={CHANGELOG_RELEASES[0]} defaultExpanded />
+              {CHANGELOG_RELEASES.length > 1 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}>
+                  <div style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.6, color: 'var(--text-muted)' }}>
+                    Previous Releases
+                  </div>
+                  {CHANGELOG_RELEASES.slice(1, 6).map((rel) => (
+                    <ChangelogReleaseCard key={rel.version} release={rel} defaultExpanded={false} compact />
+                  ))}
+                </div>
+              )}
+            </>
+          ) : (
+            <div style={{ fontSize: 12.5, color: 'var(--text-dim)' }}>No patch notes found.</div>
+          )}
+        </div>
+
+        <button type="button" className="btn btn-gold" style={{ width: '100%' }} onClick={() => setShowChangelogModal(false)}>
+          Got It
+        </button>
+      </div>
+    </DialogShell>
+  );
+});
+
 const OfflineReportDialog: React.FC = React.memo(() => {
   const offlineReport = useGameStore((s) => s.offlineReport);
   const dismissOfflineReport = useGameStore((s) => s.dismissOfflineReport);
+  const setShowChangelogModal = useGameStore((s) => s.setShowChangelogModal);
+  const unseenChangelog = useGameStore((s) => hasUnseenChangelog(s.state, APP_VERSION));
+  const [whatsNewOpen, setWhatsNewOpen] = useState(false);
+
+  useEffect(() => {
+    if (offlineReport) {
+      setWhatsNewOpen(unseenChangelog);
+    }
+  }, [offlineReport, unseenChangelog]);
 
   return (
     <DialogShell open={Boolean(offlineReport)} onClose={dismissOfflineReport}>
@@ -210,6 +392,93 @@ const OfflineReportDialog: React.FC = React.memo(() => {
                     );
                   })}
                 </div>
+              </div>
+            )}
+            {LATEST_CHANGELOG && (
+              <div
+                style={{
+                  marginBottom: 14,
+                  border: `1px solid ${unseenChangelog ? 'rgba(242, 204, 118, 0.55)' : 'var(--border-subtle)'}`,
+                  borderRadius: 8,
+                  background: 'rgba(0,0,0,0.2)',
+                  overflow: 'hidden',
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    padding: '7px 10px',
+                    background: unseenChangelog ? 'rgba(212, 168, 79, 0.12)' : 'transparent',
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setWhatsNewOpen((v) => !v)}
+                    style={{
+                      flex: 1,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      background: 'transparent',
+                      border: 'none',
+                      padding: 0,
+                      color: 'var(--gold-bright)',
+                      fontSize: 12.5,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                    }}
+                  >
+                    {whatsNewOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                    <Sparkles size={13} />
+                    <span>What&apos;s New in v{LATEST_CHANGELOG.version}</span>
+                    {unseenChangelog && (
+                      <span className="badge badge-gold" style={{ fontSize: 9.5, padding: '1px 6px' }}>NEW</span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    style={{ fontSize: 11, padding: '2px 8px', flexShrink: 0 }}
+                    onClick={() => {
+                      dismissOfflineReport();
+                      setShowChangelogModal(true);
+                    }}
+                  >
+                    Full Patch History →
+                  </button>
+                </div>
+                {whatsNewOpen && (
+                  <div style={{ maxHeight: 220, overflowY: 'auto', padding: '0 10px 10px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    {(LATEST_CHANGELOG.summaryLead || LATEST_CHANGELOG.summaryText) && (
+                      <div style={{ fontSize: 11.5, color: 'var(--text-dim)', lineHeight: 1.4, borderLeft: '2px solid rgba(212,168,79,0.5)', paddingLeft: 8 }}>
+                        {LATEST_CHANGELOG.summaryLead && <strong style={{ color: 'var(--gold-bright)' }}>{LATEST_CHANGELOG.summaryLead}: </strong>}
+                        {LATEST_CHANGELOG.summaryText && renderInlineMarkdown(LATEST_CHANGELOG.summaryText)}
+                      </div>
+                    )}
+                    {LATEST_CHANGELOG.sections.map((sec) => {
+                      const accent = SECTION_ACCENT[sec.title] ?? '#c4a4fa';
+                      return (
+                        <div key={sec.title}>
+                          <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.6, color: accent, marginBottom: 3 }}>
+                            {sec.title}
+                          </div>
+                          <ul style={{ margin: 0, paddingLeft: 15, display: 'flex', flexDirection: 'column', gap: 3 }}>
+                            {sec.items.map((item, idx) => (
+                              <li key={idx} style={{ fontSize: 11.5, color: 'var(--text-dim)', lineHeight: 1.38 }}>
+                                {item.lead && <strong style={{ color: 'var(--text-main)' }}>{item.lead}: </strong>}
+                                {renderInlineMarkdown(item.text)}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
             <button type="button" className="btn btn-gold" style={{ width: '100%' }} onClick={dismissOfflineReport}>
@@ -2679,6 +2948,7 @@ const ActivityStoppedDialog: React.FC = React.memo(() => {
 export const ModalsAndToasts: React.FC = React.memo(() => (
   <>
     <OfflineReportDialog />
+    <ChangelogDialog />
     <ChestResultDialog />
     <EggHatchDialog />
     <ActivityStoppedDialog />

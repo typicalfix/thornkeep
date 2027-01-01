@@ -3,6 +3,8 @@ import {
   ArrowRight,
   BookOpen,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Circle,
   Compass,
   Flame,
@@ -13,7 +15,7 @@ import {
   Swords,
   Trophy,
 } from 'lucide-react';
-import { EARLY_GAME_STEPS } from '../data/guideSteps';
+import { EARLY_GAME_STEPS, isGuideStepDone } from '../data/guideSteps';
 import { ITEMS } from '../data/items';
 import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../engine/gameStore';
@@ -31,7 +33,14 @@ export const GuideView: React.FC = () => {
   );
   const [tab, setTab] = useState<GuideTab>('checklist');
 
-  const completedCount = EARLY_GAME_STEPS.filter((st) => st.done(state)).length;
+  const phase1Steps = EARLY_GAME_STEPS.filter((st) => st.phase === 1);
+  const phase2Steps = EARLY_GAME_STEPS.filter((st) => st.phase === 2);
+  const phase1Done = phase1Steps.filter((st) => isGuideStepDone(st, state)).length;
+  const phase2Done = phase2Steps.filter((st) => isGuideStepDone(st, state)).length;
+  const [phase1Open, setPhase1Open] = useState(() => phase1Done < phase1Steps.length || phase2Done === phase2Steps.length);
+  const [phase2Open, setPhase2Open] = useState(true);
+
+  const completedCount = phase1Done + phase2Done;
   const pct = Math.round((completedCount / EARLY_GAME_STEPS.length) * 100);
   const ownedChestCount =
     Object.entries(state.bank).reduce((sum, [id, q]) => (q > 0 && ITEMS[id]?.kind === 'chest' ? sum + q : sum), 0) +
@@ -101,48 +110,86 @@ export const GuideView: React.FC = () => {
       </div>
 
       {tab === 'checklist' && (
-        <div className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <div style={{ fontSize: 12.5, color: 'var(--text-dim)', marginBottom: 4 }}>
-            Follow these 10 early-game steps at your own pace. Every step automatically checks off as you play!
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-dim)', padding: '0 2px' }}>
+            Follow these {EARLY_GAME_STEPS.length} progression steps across Phase 1 (First Steps) and Phase 2 (Growing Stronger) — every step checks off automatically as you play (and stays completed after Rebirth)!
           </div>
-          {EARLY_GAME_STEPS.map((step) => {
-            const isDone = step.done(state);
-            return (
-              <div
-                key={step.id}
-                className="card"
+          {([
+            { key: 'p1', title: 'Phase 1 — First Steps', subtitle: 'Gathering, Cooking, Gear & Your First Fight', steps: phase1Steps, doneCount: phase1Done, open: phase1Open, toggle: () => setPhase1Open((v) => !v) },
+            { key: 'p2', title: 'Phase 2 — Growing Stronger', subtitle: 'Farming, Shop, Blessings, Houses, Forge, Bosses & Pets', steps: phase2Steps, doneCount: phase2Done, open: phase2Open, toggle: () => setPhase2Open((v) => !v) },
+          ]).map((grp) => (
+            <div key={grp.key} className="panel" style={{ padding: 0, overflow: 'hidden' }}>
+              <button
+                type="button"
+                onClick={grp.toggle}
                 style={{
+                  width: '100%',
                   display: 'flex',
                   alignItems: 'center',
-                  gap: 12,
-                  padding: '10px 12px',
-                  borderColor: isDone ? 'rgba(52,194,125,0.52)' : undefined,
-                  background: isDone ? 'rgba(52,194,125,0.06)' : undefined,
+                  justifyContent: 'space-between',
+                  gap: 10,
+                  padding: '10px 14px',
+                  background: grp.open ? 'rgba(212,168,79,0.08)' : 'transparent',
+                  border: 'none',
+                  borderBottom: grp.open ? '1px solid var(--border-subtle)' : 'none',
+                  color: 'var(--text-main)',
+                  cursor: 'pointer',
+                  textAlign: 'left',
                 }}
               >
-                {isDone ? (
-                  <CheckCircle2 size={20} color="#5ce09d" style={{ flexShrink: 0 }} />
-                ) : (
-                  <Circle size={20} color="var(--text-muted)" style={{ flexShrink: 0 }} />
-                )}
-                <Sprite spriteKey={step.sprite} size={34} />
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 700, fontSize: 13.5, color: isDone ? '#8cf0be' : 'var(--gold-bright)' }}>
-                    {step.title}
-                  </div>
-                  <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 2 }}>{step.tip}</div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  {grp.open ? <ChevronDown size={15} color="var(--gold-bright)" /> : <ChevronRight size={15} color="var(--text-muted)" />}
+                  <strong style={{ color: 'var(--gold-bright)', fontSize: 14 }}>{grp.title}</strong>
+                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{grp.subtitle}</span>
                 </div>
-                <button
-                  type="button"
-                  className={`btn btn-sm ${isDone ? '' : 'btn-gold'}`}
-                  style={{ flexShrink: 0 }}
-                  onClick={() => setView(step.targetView)}
-                >
-                  {step.actionLabel} <ArrowRight size={12} />
-                </button>
-              </div>
-            );
-          })}
+                <span className={`badge tabular ${grp.doneCount === grp.steps.length ? 'badge-safe' : 'badge-gold'}`} style={{ fontSize: 11 }}>
+                  {grp.doneCount}/{grp.steps.length}
+                </span>
+              </button>
+              {grp.open && (
+                <div style={{ padding: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {grp.steps.map((step) => {
+                    const isDone = isGuideStepDone(step, state);
+                    return (
+                      <div
+                        key={step.id}
+                        className="card"
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 12,
+                          padding: '10px 12px',
+                          borderColor: isDone ? 'rgba(52,194,125,0.52)' : undefined,
+                          background: isDone ? 'rgba(52,194,125,0.06)' : undefined,
+                        }}
+                      >
+                        {isDone ? (
+                          <CheckCircle2 size={20} color="#5ce09d" style={{ flexShrink: 0 }} />
+                        ) : (
+                          <Circle size={20} color="var(--text-muted)" style={{ flexShrink: 0 }} />
+                        )}
+                        <Sprite spriteKey={step.sprite} size={34} />
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ fontWeight: 700, fontSize: 13.5, color: isDone ? '#8cf0be' : 'var(--gold-bright)' }}>
+                            {step.title}
+                          </div>
+                          <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 2 }}>{step.tip}</div>
+                        </div>
+                        <button
+                          type="button"
+                          className={`btn btn-sm ${isDone ? '' : 'btn-gold'}`}
+                          style={{ flexShrink: 0 }}
+                          onClick={() => setView(step.targetView)}
+                        >
+                          {step.actionLabel} <ArrowRight size={12} />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          ))}
         </div>
       )}
 
@@ -155,7 +202,8 @@ export const GuideView: React.FC = () => {
             <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.65 }}>
               <li><strong>Mining → Smithing:</strong> Smelting only needs <strong>1 ore per bar</strong> (Copper, Iron, Silverite, Cobalt, Malachite, Emerald, Aetherite, Crimsonite, Obsidian, Voidstone, Celestial). Craft melee gear &amp; tools across tier tabs!</li>
               <li><strong>Logging → Bonfires &amp; Bowcraft:</strong> Burn logs in Bonfires for a live <strong>Bonfire Global XP buff</strong>, or carve bows in Bowcraft for Ranged combat.</li>
-              <li><strong>Fishing → Cooking:</strong> Catch raw fish and cook them into healing food for combat safety.</li>
+              <li><strong>Fishing → Cooking:</strong> Catch raw fish and cook them (matched 1:1 with Fishing pace) into Auto-Heal food for safe Combat, Heisting, and Acrobatics idling.</li>
+              <li><strong>Beastcraft &amp; Pets:</strong> Tame beasts with optional bait (+50% XP/Bond &amp; 2× Shards/Treats), run real-time Beast Expeditions, feed Pet Treats for Bond XP, and combine 20 Egg Shards into Mystery Eggs.</li>
               <li><strong>Hunting &amp; Crafting:</strong> Gather hides &amp; gems to craft full Ranged armor, Magic robes, and rings/amulets with special passives.</li>
               <li><strong>Heisting &amp; Acrobatics:</strong> Heisting generates fast early Gold &amp; chests; leveling <strong>Acrobatics</strong> permanently boosts Evasion, Action Speed, Attack Speed, Gold, and Heisting stealth! Both support <strong>Auto-Heal</strong> &amp; live safety checks for risk-free idling.</li>
             </ul>
@@ -241,7 +289,7 @@ export const GuideView: React.FC = () => {
               <Trophy size={16} /> Best Early Upgrades to Prioritize
             </h3>
             <ol style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.7 }}>
-              <li><strong>Auto-Heal Tier 1</strong> (Shop) — enables safe idle combat immediately.</li>
+              <li><strong>Auto-Heal Mastery</strong> (Shop) — Tier 1 (20% HP) is <strong>built-in free</strong>; Shop ranks raise your trigger to 30% / 40% / 50%!</li>
               <li><strong>Extra Equipment Sets</strong> (Shop) — build Melee, Ranged, and Magic presets.</li>
               <li><strong>Auto-Loot Magnet</strong> (Shop) — routes monster drops cleanly into Inventory/Bank.</li>
               <li><strong>Skeleton Key &amp; Bonekeeper&apos;s Urn</strong> (Shop) — auto-opens chests and auto-buries bones for infinite Blessings!</li>
@@ -257,7 +305,7 @@ export const GuideView: React.FC = () => {
               <li><strong>Collection Log Milestones:</strong> Discovering items, monsters, bosses, and pets unlocks <strong>10 permanent stacking buffs</strong> (XP, Gold, Drop Rate, Damage, Speed, Crit &amp; Double Loot).</li>
               <li><strong>Great Houses &amp; Pets:</strong> Swear an oath to a Great House for active buffs and earn permanent Rank passives. Pets grant passive bonuses just by owning them — and fight beside you!</li>
               <li><strong>Endless Dungeons &amp; World Bosses:</strong> Push repeatable zone gauntlets for milestones &amp; checkpoints, and defeat 2-phase World Bosses for mythic sets.</li>
-              <li><strong>Altar of Rebirth (Top Bar):</strong> Once all 23 skills hit Lv 100 and all quests are claimed, ascend for huge permanent multipliers, a 16-node Talent Tree — and keep your Pets, Houses, Achievements, Gold QoL upgrades, Bank Tabs, and <strong>∞ Eternal Gear!</strong> (Hunting Store &amp; Trophies reset each run.)</li>
+              <li><strong>Altar of Rebirth (Top Bar):</strong> Once all 23 skills hit Lv 100 and all quests are claimed, ascend for permanent multipliers &amp; a 16-node Talent Tree — keeping <strong>Core Auto-QoL, Bank Slots, Loadouts, Slot Empowering, Sovereign Vault, Pets, Houses, Achievements, Bank Tabs &amp; ∞ Eternal / ❖ Pinnacle Gear!</strong> (Gold Shop power/economy upgrades, Hunting Store &amp; Trophies, and Bounty Marks &amp; Bounty Shop reset each run.)</li>
             </ul>
           </div>
         </div>

@@ -16,6 +16,7 @@ export const GATHERING_DOUBLING_CAP = 1.5;    // 150% max doubling for Gathering
 export const ARTISAN_DOUBLING_CAP = 0.45;     // 45% max doubling for non-gear Artisan outputs (consumables/bars/essences)
 export const ACTION_MIN_INTERVAL_MS = 350;
 export const BONFIRE_MAX_DURATION_MS = 4 * 3600_000; // 4h max bonfire stack
+export const PASSIVE_DR_CAP_PCT = 25;
 
 // Chest drop dampening: 35% of bonus Drop Rate scales chests, capped at 16% on non-boss monsters & 3.5% on skilling
 export const CHEST_DROP_RATE_DAMPENING = 0.35;
@@ -381,6 +382,9 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     }
   }
 
+  // Snapshot gear/potion/set-bonus DR before non-gear passive systems accumulate
+  const gearModDr = acc.damageReductionPct;
+
   // Unique Effect: Gale Volley (+15% Attack Speed while above 70% HP)
   const preMaxHp = Math.max(100, Math.floor((100 + (state.skills.hitpoints.level - 1) * 8 + maxHpItem + acc.maxHpFlat) * (1 + acc.maxHpPct / 100)));
   if (uniqueEffects.has('gale_volley') && state.currentHp >= preMaxHp * 0.7) {
@@ -604,6 +608,7 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
   }
 
   // 9. Active Prayers / Blessings (Combat + Skilling vows, clamped to slot cap!)
+  const prePrayerDr = acc.damageReductionPct;
   if (state.prayerPoints > 0) {
     const maxPrayers = getMaxActivePrayers(state);
     for (const pid of state.activePrayers.slice(0, maxPrayers)) {
@@ -617,6 +622,7 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
       }
     }
   }
+  const prayerModDr = Math.max(0, acc.damageReductionPct - prePrayerDr);
 
   // 10. QoL Store, Hunting Store & Expanded Slayer Shop Upgrades
   for (const [uid, rank] of Object.entries(state.qolUpgrades)) {
@@ -773,8 +779,11 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
   const combatXpMult = globalXpMult * (1 + Math.min(120, acc.combatXpPct) / 100);
   const goldMult = softCapGold(acc.goldPct);
   const dropRateMult = softCapDrop(acc.dropRatePct) * turboLuckMult;
-  const drRawPct = Math.round((damageReduction + acc.damageReductionPct) * 10) / 10;
-  const totalDr = Math.max(0, Math.min(70, drRawPct));
+  const gearAndActiveDrPct = Math.round((damageReduction + gearModDr + prayerModDr) * 10) / 10;
+  const passiveDrRawPct = Math.max(0, Math.round((acc.damageReductionPct - gearModDr - prayerModDr) * 10) / 10);
+  const passiveDrEffectivePct = Math.min(PASSIVE_DR_CAP_PCT, passiveDrRawPct);
+  const drRawPct = Math.round((gearAndActiveDrPct + passiveDrRawPct) * 10) / 10;
+  const totalDr = Math.max(0, Math.min(70, Math.round((gearAndActiveDrPct + passiveDrEffectivePct) * 10) / 10));
   const lifestealRawPct = Math.max(0, Math.round(acc.lifestealPct * 10) / 10);
   const lifestealEffPct = Math.max(0, Math.min(12, lifestealRawPct));
   const bossMaxHpBonusPct = state.activeCombat?.mode === 'boss' ? (sov.sovBossResilience ?? 0) * 4 : 0;
@@ -872,7 +881,7 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
       const baseInterval = Math.floor(weaponIntervalMs / (1 + Math.max(-0.5, effAspdPct / 100)));
       return Math.max(relFloorMs, Math.floor(baseInterval / turboSpeedDiv));
     })(),
-    critChance: Math.max(0.02, Math.min(0.75, 0.05 + acc.critChancePct / 100)),
+    critChance: Math.max(0.02, Math.min(0.60, 0.05 + acc.critChancePct / 100)),
     critDamageMult: 1.4 + Math.min(0.85, acc.critDamagePct / 140),
     lifestealPct: lifestealEffPct,
     prayerCostMult: Math.max(0.25, 1 - acc.prayerCostReductionPct / 100),
@@ -944,6 +953,9 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
       dropEffectiveMult: Number(dropRateMult.toFixed(2)),
       drRawPct: drRawPct,
       drEffectivePct: totalDr,
+      gearAndActiveDrPct,
+      passiveDrRawPct,
+      passiveDrEffectivePct,
       lifestealRawPct,
       lifestealEffectivePct: lifestealEffPct,
     },

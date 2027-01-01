@@ -1,6 +1,6 @@
 import React from 'react';
 import { ArrowRight, Compass, X } from 'lucide-react';
-import { EARLY_GAME_STEPS } from '../data/guideSteps';
+import { EARLY_GAME_STEPS, isGuideStepDone } from '../data/guideSteps';
 import { useGameStore } from '../engine/gameStore';
 import { Sprite } from './Sprite';
 
@@ -9,10 +9,10 @@ export const NextGoalBar: React.FC = React.memo(() => {
   const setView = useGameStore((s) => s.setView);
   const updateSettings = useGameStore((s) => s.updateSettings);
 
-  if (!state.characterCreated || state.settings.hideOnboardingGuide) return null;
+  if (!state.characterCreated || state.settings.hideOnboardingGuide || (state.rebirthCount ?? 0) >= 1) return null;
 
-  const doneCount = EARLY_GAME_STEPS.filter((st) => st.done(state)).length;
-  const nextStep = EARLY_GAME_STEPS.find((st) => !st.done(state));
+  const doneCount = EARLY_GAME_STEPS.filter((st) => isGuideStepDone(st, state)).length;
+  const nextStep = EARLY_GAME_STEPS.find((st) => !isGuideStepDone(st, state));
   if (!nextStep) return null;
 
   return (

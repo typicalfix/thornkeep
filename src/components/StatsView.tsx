@@ -318,7 +318,7 @@ export const StatsView: React.FC = () => {
             {estDps} DPS
           </div>
           <div className="tabular" style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>
-            Max Hit: {maxHit} · Acc: {acc} · Crit: {(mods.critChance * 100).toFixed(0)}% ({mods.critDamageMult.toFixed(2)}×)
+            Max Hit: {maxHit} · Acc: {acc} · Crit: {(mods.critChance * 100).toFixed(1)}% ({mods.critDamageMult.toFixed(2)}×)
           </div>
         </div>
         <div className="card">

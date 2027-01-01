@@ -21,7 +21,7 @@ import { PETS } from '../data/realmSystems';
 import { formatDuration, formatNumber } from '../data/xp';
 import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../engine/gameStore';
-import { getEffectivePetChance } from '../engine/skillEngine';
+import { FARMING_PET_MAX_BASE_CHANCE, getEffectivePetChance } from '../engine/skillEngine';
 import { getCachedUiModifiers } from '../engine/modifiers';
 import { Sprite } from './Sprite';
 import { Tooltip } from './Tooltip';
@@ -466,7 +466,7 @@ export const PetsView: React.FC = () => {
                     const eff = getEffectivePetChance(pet.dropChance, petMods.petChanceMult, dry, isBossPet);
                     const isFarm = pet.id === 'pet_frost_owl';
                     const pctStr = isFarm
-                      ? `${(eff.finalChance * 100).toFixed(2)}%–${(Math.min(0.35, getEffectivePetChance(0.036, petMods.petChanceMult, 0, false).finalChance) * 100).toFixed(1)}%`
+                      ? `${(eff.finalChance * 100).toFixed(2)}%–${(getEffectivePetChance(FARMING_PET_MAX_BASE_CHANCE, petMods.petChanceMult, 0, false).finalChance * 100).toFixed(2)}%`
                       : `${(eff.finalChance * 100).toFixed(eff.finalChance >= 0.01 ? 2 : 3)}%`;
                     return (
                       <div style={{ fontSize: 11.5, color: '#7cc2f5', marginTop: 2 }}>

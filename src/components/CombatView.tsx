@@ -42,6 +42,7 @@ import {
   computePlayerAccuracy,
   computePlayerMaxHit,
   EQUIPMENT_SET_META,
+  findBestOwnedBountyHelm,
   getActiveCombatXpSkills,
   getActiveMonsterDef,
   getLoadoutCombatStyle,
@@ -109,6 +110,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
     toggleAutoEat,
     toggleAutoSpecial,
     toggleAutoSwitchLoadout,
+    toggleAutoEquipBountyHelm,
     toggleAutoRestockPotion,
     triggerSpecialAttack,
     triggerCombatGuard,
@@ -148,6 +150,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
       toggleAutoEat: s.toggleAutoEat,
       toggleAutoSpecial: s.toggleAutoSpecial,
       toggleAutoSwitchLoadout: s.toggleAutoSwitchLoadout,
+      toggleAutoEquipBountyHelm: s.toggleAutoEquipBountyHelm,
       toggleAutoRestockPotion: s.toggleAutoRestockPotion,
       triggerSpecialAttack: s.triggerSpecialAttack,
       triggerCombatGuard: s.triggerCombatGuard,
@@ -449,10 +452,31 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
               <div className="battle-3d-float-anchor" style={{ left: 'var(--enemy-x, 70%)', top: '24%' }}>
                 <div
                   key={`e3d-${c.lastHitSeq}`}
-                  className={c.lastHitCrit && c.lastDamageDealt > 0 ? 'float-dmg float-dmg-crit' : 'float-dmg'}
-                  style={{ color: c.lastHitCrit && c.lastDamageDealt > 0 ? '#ffe066' : c.lastDamageDealt === 0 ? '#9ba5b8' : '#fff' }}
+                  className={
+                    c.lastHitSpecial && c.lastDamageDealt > 0
+                      ? 'float-dmg float-dmg-special'
+                      : c.lastHitCrit && c.lastDamageDealt > 0
+                        ? 'float-dmg float-dmg-crit'
+                        : 'float-dmg'
+                  }
+                  style={{
+                    color:
+                      c.lastHitSpecial && c.lastDamageDealt > 0
+                        ? '#d8b4ff'
+                        : c.lastHitCrit && c.lastDamageDealt > 0
+                          ? '#ffe066'
+                          : c.lastDamageDealt === 0
+                            ? '#9ba5b8'
+                            : '#fff',
+                  }}
                 >
-                  {c.lastDamageDealt === 0 ? 'MISS' : c.lastHitCrit ? `CRIT! ${c.lastDamageDealt}` : c.lastDamageDealt}
+                  {c.lastDamageDealt === 0
+                    ? 'MISS'
+                    : c.lastHitSpecial
+                      ? `SPECIAL! ${c.lastDamageDealt}`
+                      : c.lastHitCrit
+                        ? `CRIT! ${c.lastDamageDealt}`
+                        : c.lastDamageDealt}
                 </div>
               </div>
             )}
@@ -487,7 +511,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                   </span>
                 </Tooltip>
                 <span className="tabular" style={{ fontSize: 12, color: 'var(--text-main)' }}>
-                  Enemy Max: {safety.enemyMaxHitAfterDr} · Hit {safety.enemyHitChancePct}% · Crit {safety.enemyCritChancePct}%
+                  Enemy Max: {safety.enemyMaxHitAfterDr} · Enemy Hit {safety.enemyHitChancePct}% · Enemy Crit {safety.enemyCritChancePct}%
                 </span>
                 <span style={{ fontSize: 12, color: safety.triangleLabel === 'Advantage' ? 'var(--emerald)' : safety.triangleLabel === 'Disadvantage' ? 'var(--crimson)' : 'var(--text-dim)', fontWeight: 700 }}>
                   {safety.triangleLabel}
@@ -550,7 +574,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
               <div className="bar-track" style={{ height: 4, marginTop: 4 }}>
                 <div className="bar-fill" style={{ width: `${c ? Math.min(100, (c.playerAttackProgressMs / mods.attackIntervalMs) * 100) : 0}%`, background: 'var(--gold-bright)' }} />
               </div>
-              <div className="tabular" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, color: 'var(--text-dim)', marginTop: 4 }}>
+              <div className="tabular" style={{ display: 'flex', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap', fontSize: 11.2, color: 'var(--text-dim)', marginTop: 4 }}>
                 <Tooltip
                   title="Damage Scaling (Diminishing Returns)"
                   accent="#f2cc76"
@@ -564,10 +588,23 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                 </Tooltip>
                 <span>Acc: {computePlayerAccuracy(state, mods)}</span>
                 <Tooltip
+                  title="Player Crit & Accuracy"
+                  accent="#ffe066"
+                  lines={[
+                    `Player Crit Chance: ${(mods.critChance * 100).toFixed(1)}% (60% cap; 65% vs Bosses)`,
+                    `Crit Multiplier: ${mods.critDamageMult.toFixed(2)}× damage`,
+                    `Style Special Attacks display as SPECIAL! (separate from Crits)`,
+                    ...(safety ? [`Player Hit Chance vs Target: ${safety.playerHitChancePct}%`] : []),
+                  ]}
+                >
+                  <span style={{ cursor: 'help', borderBottom: '1px dotted var(--border-subtle)', color: '#ffe066' }}>Crit: {(mods.critChance * 100).toFixed(1)}%</span>
+                </Tooltip>
+                <Tooltip
                   title="Defense & Sustain Caps"
                   accent="#6fa8dc"
                   lines={[
                     `DR: ${mods.rawStatSummary.drRawPct}% raw → ${mods.rawStatSummary.drEffectivePct}% effective (70% cap; up to 74% vs Bosses)`,
+                    `Gear & Prayers DR: ${mods.rawStatSummary.gearAndActiveDrPct ?? 0}% · Passive DR: ${mods.rawStatSummary.passiveDrRawPct ?? 0}% → ${mods.rawStatSummary.passiveDrEffectivePct ?? 0}% (25% non-gear cap)`,
                     `Lifesteal: ${mods.rawStatSummary.lifestealRawPct}% raw → ${mods.rawStatSummary.lifestealEffectivePct}% effective (12% cap · 4% HP/hit, 2% vs Bosses)`,
                   ]}
                 >
@@ -844,7 +881,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
             <div className="bar-track" style={{ height: 5, marginTop: 4 }}>
               <div className="bar-fill" style={{ width: `${c ? Math.min(100, (c.playerAttackProgressMs / mods.attackIntervalMs) * 100) : 0}%`, background: 'var(--gold-bright)' }} />
             </div>
-            <div className="tabular" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>
+            <div className="tabular" style={{ display: 'flex', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap', fontSize: 11.5, color: 'var(--text-dim)', marginTop: 4 }}>
               <Tooltip
                 title="Damage Scaling (Diminishing Returns)"
                 accent="#f2cc76"
@@ -854,14 +891,27 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                   `Attack Interval: ${(mods.attackIntervalMs / 1000).toFixed(2)}s (relative floor per weapon · ASPD soft-cap >80%)`,
                 ]}
               >
-                <span style={{ cursor: 'help', borderBottom: '1px dotted var(--border-subtle)' }}>Max Hit: {computePlayerMaxHit(state, mods)}</span>
+                <span style={{ cursor: 'help', borderBottom: '1px dotted var(--border-subtle)' }}>Max: {computePlayerMaxHit(state, mods)}</span>
               </Tooltip>
               <span>Acc: {computePlayerAccuracy(state, mods)}</span>
+              <Tooltip
+                title="Player Crit & Accuracy"
+                accent="#ffe066"
+                lines={[
+                  `Player Crit Chance: ${(mods.critChance * 100).toFixed(1)}% (60% cap; 65% vs Bosses)`,
+                  `Crit Multiplier: ${mods.critDamageMult.toFixed(2)}× damage`,
+                  `Style Special Attacks display as SPECIAL! (separate from Crits)`,
+                  ...(safety ? [`Player Hit Chance vs Target: ${safety.playerHitChancePct}%`] : []),
+                ]}
+              >
+                <span style={{ cursor: 'help', borderBottom: '1px dotted var(--border-subtle)', color: '#ffe066' }}>Crit: {(mods.critChance * 100).toFixed(1)}%</span>
+              </Tooltip>
               <Tooltip
                 title="Defense & Sustain Caps"
                 accent="#6fa8dc"
                 lines={[
                   `DR: ${mods.rawStatSummary.drRawPct}% raw → ${mods.rawStatSummary.drEffectivePct}% effective (70% cap; up to 74% vs Bosses)`,
+                  `Gear & Prayers DR: ${mods.rawStatSummary.gearAndActiveDrPct ?? 0}% · Passive DR: ${mods.rawStatSummary.passiveDrRawPct ?? 0}% → ${mods.rawStatSummary.passiveDrEffectivePct ?? 0}% (25% non-gear cap)`,
                   `Lifesteal: ${mods.rawStatSummary.lifestealRawPct}% raw → ${mods.rawStatSummary.lifestealEffectivePct}% effective (12% cap · 4% HP/hit, 2% vs Bosses)`,
                 ]}
               >
@@ -896,7 +946,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                 </span>
               </Tooltip>
               <span className="tabular" style={{ fontSize: 12, color: 'var(--text-main)' }}>
-                Enemy Max: {safety.enemyMaxHitAfterDr} · Hit {safety.enemyHitChancePct}% · Crit {safety.enemyCritChancePct}%
+                Enemy Max: {safety.enemyMaxHitAfterDr} · Enemy Hit {safety.enemyHitChancePct}% · Enemy Crit {safety.enemyCritChancePct}%
               </span>
               <span style={{ fontSize: 12, color: safety.triangleLabel === 'Advantage' ? 'var(--emerald)' : safety.triangleLabel === 'Disadvantage' ? 'var(--crimson)' : 'var(--text-dim)', fontWeight: 700 }}>
                 {safety.triangleLabel}
@@ -952,10 +1002,32 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                 {c.lastHitSeq > 0 && (
                   <div
                     key={`e-${c.lastHitSeq}`}
-                    className={c.lastHitCrit && c.lastDamageDealt > 0 ? 'float-dmg float-dmg-crit' : 'float-dmg'}
-                    style={{ left: c.lastHitCrit && c.lastDamageDealt > 0 ? '20%' : '42%', color: c.lastHitCrit && c.lastDamageDealt > 0 ? '#ffe066' : c.lastDamageDealt === 0 ? '#9ba5b8' : '#fff' }}
+                    className={
+                      c.lastHitSpecial && c.lastDamageDealt > 0
+                        ? 'float-dmg float-dmg-special'
+                        : c.lastHitCrit && c.lastDamageDealt > 0
+                          ? 'float-dmg float-dmg-crit'
+                          : 'float-dmg'
+                    }
+                    style={{
+                      left: (c.lastHitSpecial || c.lastHitCrit) && c.lastDamageDealt > 0 ? '20%' : '42%',
+                      color:
+                        c.lastHitSpecial && c.lastDamageDealt > 0
+                          ? '#d8b4ff'
+                          : c.lastHitCrit && c.lastDamageDealt > 0
+                            ? '#ffe066'
+                            : c.lastDamageDealt === 0
+                              ? '#9ba5b8'
+                              : '#fff',
+                    }}
                   >
-                    {c.lastDamageDealt === 0 ? 'MISS' : c.lastHitCrit ? `CRIT! ${c.lastDamageDealt}` : c.lastDamageDealt}
+                    {c.lastDamageDealt === 0
+                      ? 'MISS'
+                      : c.lastHitSpecial
+                        ? `SPECIAL! ${c.lastDamageDealt}`
+                        : c.lastHitCrit
+                          ? `CRIT! ${c.lastDamageDealt}`
+                          : c.lastDamageDealt}
                   </div>
                 )}
               </div>
@@ -1447,6 +1519,24 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
             >
               <Repeat size={12} /> Auto-Switch: {state.autoSwitchLoadoutEnabled !== false ? 'ON' : 'OFF'}
             </button>
+          )}
+          {Boolean(findBestOwnedBountyHelm(state)) && (
+            <Tooltip
+              title="Auto-Equip Bounty Mask"
+              accent="#f2cc76"
+              lines={[
+                'Automatically wears your strongest owned Bounty Helm (Imbued > Mask, Eternal > Emberforged > Normal) when fighting your active Bounty Contract target on Sets #1–#3.',
+                'Restores your previous helm when leaving combat, fighting a non-bounty foe, or completing the contract. Never touches Set #4 (Flex) or Set #5 (Skilling).',
+              ]}
+            >
+              <button
+                type="button"
+                className={`btn btn-sm ${state.autoEquipBountyHelmEnabled !== false ? 'btn-gold' : ''}`}
+                onClick={toggleAutoEquipBountyHelm}
+              >
+                <Shield size={12} /> Bounty Mask: {state.autoEquipBountyHelmEnabled !== false ? 'ON' : 'OFF'}
+              </button>
+            </Tooltip>
           )}
           {mods.activeTrials.size > 0 && Array.from(mods.activeTrials).map((tid) => (
             <span key={tid} className="badge badge-lethal" style={{ fontSize: 12 }} title={REBIRTH_TRIALS_BY_ID[tid].description}>
@@ -2436,6 +2526,9 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
               <h3 style={{ margin: 0, color: 'var(--gold-bright)' }}>Bounty Shop ({SLAYER_SHOP.length})</h3>
               <span className="badge badge-gold tabular">{formatNumber(state.slayerCoins)} BM</span>
+            </div>
+            <div style={{ fontSize: 11.5, color: '#f6d37f', background: 'rgba(246,211,127,0.08)', border: '1px solid rgba(246,211,127,0.28)', borderRadius: 6, padding: '5px 8px', marginBottom: 8 }}>
+              ↺ <strong>Resets on Rebirth:</strong> Unspent Bounty Marks &amp; all Bounty Shop upgrades reset each run. (👑 Sovereign Seals &amp; Sovereign Vault below stay Rebirth-Safe.)
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 540, overflowY: 'auto', paddingRight: 4 }}>
               {SLAYER_SHOP.map((it) => {

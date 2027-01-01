@@ -73,12 +73,15 @@ import {
   BEASTCRAFT_SUPPORT_PET_LEVEL,
   createDefaultBeastExpeditions,
   EGG_SHARD_RECIPES,
+  EGG_SHARDS_PER_EGG,
   getExpeditionDurationMs,
   getHighestUnlockedExpeditionId,
   getUnlockedBeastExpeditionSlots,
   PET_TREATS_BY_ID,
   pickLowestBondAvailablePet,
 } from '../data/beastcraft';
+import { hasUnseenChangelog, setLastSeenChangelogInStorage } from '../data/changelog';
+import { APP_VERSION } from '../data/version';
 import { getArtisanThreadCost } from '../data/luckyDropTable';
 import { ITEMS, MAX_INVENTORY_SLOTS, toShinyId } from '../data/items';
 import { matchExclusiveCode } from '../data/exclusiveCodes';
@@ -148,6 +151,7 @@ import {
   isItemAllowedInSet,
   rollMonsterVariant,
   sanitizeCombatXpTargets,
+  syncBountyHelmForCombat,
   tickCombat,
   triggerCombatSpecial,
 } from './combatEngine';
@@ -220,6 +224,13 @@ import {
   syncMusicMood,
 } from './storeHelpers';
 import { soundEngine } from './soundEngine';
+import {
+  getAvailableBankMap,
+  getAvailableInventoryMap,
+  getStorageBreakdown,
+  getWornReservedCount,
+  relocateWornCopiesFromInventoryToBank,
+} from './wornStorage';
 
 export { autoEquipMatchingPet } from './skillEngine';
 export { autoSwitchMatchingFaction } from './storeHelpers';
@@ -323,6 +334,7 @@ function runAllAutoEquips(state: GameState): string[] {
   if ((state.qolUpgrades.qol_auto_equip_best ?? 0) >= 1 && state.autoEquipBestGearEnabled !== false) {
     results.push(...runAutoEquipBestSweep(state));
   }
+  relocateWornCopiesFromInventoryToBank(state);
   return results;
 }
 
@@ -355,6 +367,7 @@ export interface GameStore {
   showCharacterEditor: boolean;
   showAutoLootModal: boolean;
   showCreditsModal: boolean;
+  showChangelogModal: boolean;
   showWelcomeGuideModal: boolean;
   showTitlesModal: boolean;
   titlesModalTab: 'titles' | 'badges';
@@ -368,6 +381,8 @@ export interface GameStore {
   setShowCharacterEditor: (open: boolean) => void;
   setShowAutoLootModal: (open: boolean) => void;
   setShowCreditsModal: (open: boolean) => void;
+  setShowChangelogModal: (open: boolean) => void;
+  markChangelogSeen: () => void;
   setShowWelcomeGuideModal: (open: boolean) => void;
   setShowTitlesModal: (open: boolean, tab?: 'titles' | 'badges') => void;
   setTitlesModalTab: (tab: 'titles' | 'badges') => void;
@@ -455,6 +470,7 @@ export interface GameStore {
   setWorldTier: (tier: WorldTier) => void;
   toggleAutoSlayer: () => void;
   toggleAutoSwitchLoadout: () => void;
+  toggleAutoEquipBountyHelm: () => void;
 
   // Bank, Equipment & Forge
   equipItem: (itemId: string, targetSlot?: EquipmentSlot, setIdx?: EquipmentSetIndex) => void;
@@ -538,7 +554,8 @@ export interface GameStore {
   claimAllReadyExpeditions: () => void;
   craftPetTreat: (treatId: string, qty?: number) => void;
   feedPetTreat: (petId: string, treatId: string, qty?: number) => void;
-  assembleEggFromShards: (shardId: string) => void;
+  assembleEggFromShards: (shardId: string, qty?: number) => void;
+  assembleAllEggShards: () => void;
   placeEggInIncubator: (slotIndex: number, eggId: EggTierId) => void;
   warmIncubatorSlot: (slotIndex: number) => void;
   hatchIncubatorSlot: (slotIndex: number) => void;
@@ -622,6 +639,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   showCharacterEditor: false,
   showAutoLootModal: false,
   showCreditsModal: false,
+  showChangelogModal: false,
   showWelcomeGuideModal: false,
   showTitlesModal: false,
   titlesModalTab: 'titles',
@@ -668,6 +686,26 @@ export const useGameStore = create<GameStore>((set, get) => ({
   setShowCharacterEditor: (open) => set({ showCharacterEditor: open }),
   setShowAutoLootModal: (open) => set({ showAutoLootModal: open }),
   setShowCreditsModal: (open) => set({ showCreditsModal: open }),
+  markChangelogSeen: () => {
+    setLastSeenChangelogInStorage(APP_VERSION);
+    const cur = get().state;
+    if (cur.settings.lastSeenChangelogVersion !== APP_VERSION) {
+      const state: GameState = {
+        ...cur,
+        settings: { ...cur.settings, lastSeenChangelogVersion: APP_VERSION },
+      };
+      set({ state });
+      if (state.characterCreated) {
+        void saveGameState(state);
+      }
+    }
+  },
+  setShowChangelogModal: (open) => {
+    set({ showChangelogModal: open });
+    if (get().state.characterCreated) {
+      get().markChangelogSeen();
+    }
+  },
   setShowWelcomeGuideModal: (open) => set({ showWelcomeGuideModal: open }),
   setTitlesModalTab: (tab) => set({ titlesModalTab: tab }),
   setShowTitlesModal: (open, tab) => {
@@ -775,7 +813,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
       packName: pack.label,
     };
   },
-  dismissOfflineReport: () => set({ offlineReport: null }),
+  dismissOfflineReport: () => {
+    if (hasUnseenChangelog(get().state, APP_VERSION)) {
+      get().markChangelogSeen();
+    }
+    set({ offlineReport: null });
+  },
   dismissChestResult: () => set({ chestResult: null }),
   dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
   pushToast: (title, body, tone = 'info', spriteKey) => {
@@ -964,7 +1007,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       refreshMetaLevels(state);
     }
 
-    set({ state, hydrated: true, offlineReport, saveSlots: slots, lastSavedAtUi: Date.now(), showEmptySlotLanding: false });
+    const shouldOpenChangelog = Boolean(loaded && loaded.characterCreated && !offlineReport && hasUnseenChangelog(state, APP_VERSION));
+    set({ state, hydrated: true, offlineReport, showChangelogModal: shouldOpenChangelog, saveSlots: slots, lastSavedAtUi: Date.now(), showEmptySlotLanding: false });
     get().startLoop();
 
     if (window.thornkeepNative) {
@@ -1468,9 +1512,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
       runAllAutoEquips(state);
     }
     const slots = await listSaveSlots();
+    const shouldOpenChangelog = Boolean(loaded && loaded.characterCreated && !offlineReport && hasUnseenChangelog(state, APP_VERSION));
     set({
       state,
       offlineReport,
+      showChangelogModal: shouldOpenChangelog,
       saveSlots: slots,
       showSaveModal: false,
       previousSaveSlot: prevSlot,
@@ -1686,6 +1732,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       return;
     }
     state.activeCombat = null;
+    syncBountyHelmForCombat(state, null);
     state.activeTask = {
       skillId,
       actionId,
@@ -1798,6 +1845,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const state = structuredClone(get().state);
     state.activeTask = null;
     state.activeCombat = null;
+    syncBountyHelmForCombat(state, null);
     syncMusicMood(state);
     set({ state });
   },
@@ -1916,6 +1964,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
     const mods = computeModifiers(state);
     autoSwitchEquipmentSetForEnemy(state, mon.style);
+    syncBountyHelmForCombat(state, monsterId);
     if (state.autoSwitchBlessingsEnabled !== false) {
       applyBlessingPresetToState(state, state.combatStyle);
     }
@@ -2000,6 +2049,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const enemy = buildScaledDungeonEnemy(dg, floor);
     const mods = computeModifiers(state);
     autoSwitchEquipmentSetForEnemy(state, enemy.style);
+    syncBountyHelmForCombat(state, null);
     if (state.autoSwitchBlessingsEnabled !== false) {
       applyBlessingPresetToState(state, state.combatStyle);
     }
@@ -2062,6 +2112,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const mon = MONSTERS[wb.monsterId];
     const mods = computeModifiers(state);
     autoSwitchEquipmentSetForEnemy(state, mon.style);
+    syncBountyHelmForCombat(state, wb.monsterId);
     if (state.autoSwitchBlessingsEnabled !== false) {
       applyBlessingPresetToState(state, state.combatStyle);
     }
@@ -2125,6 +2176,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const foodQty = state.equippedFoodId ? getOwnedQty(state, state.equippedFoodId) : 0;
     const mods = computeModifiers(state);
     autoSwitchEquipmentSetForEnemy(state, mon.style);
+    syncBountyHelmForCombat(state, null);
     if (state.autoSwitchBlessingsEnabled !== false) {
       applyBlessingPresetToState(state, state.combatStyle);
     }
@@ -2727,6 +2779,14 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set({ state });
   },
 
+  toggleAutoEquipBountyHelm: () => {
+    const state = structuredClone(get().state);
+    state.autoEquipBountyHelmEnabled = state.autoEquipBountyHelmEnabled === false ? true : false;
+    syncBountyHelmForCombat(state, state.activeCombat?.monsterId ?? null);
+    set({ state });
+    void saveGameState(state);
+  },
+
   // ============ BANK, GEAR & FORGE ============
   equipItem: (itemId, targetSlot, setIdx) => {
     const state = structuredClone(get().state);
@@ -2798,9 +2858,15 @@ export const useGameStore = create<GameStore>((set, get) => ({
       }
     }
     eq[slot] = itemId;
+    if (slot === 'helm' && state.bountyHelmSavedBySet?.[targetSetIdx] !== undefined) {
+      delete state.bountyHelmSavedBySet[targetSetIdx];
+    }
     const isToolSlot = slot === 'toolPickaxe' || slot === 'toolHatchet' || slot === 'toolRod';
     if (isToolSlot && state.settings.syncToolsAcrossLoadouts !== false) {
       for (const s of state.equipmentSets) s[slot] = itemId;
+    }
+    if (item.kind !== 'potion') {
+      relocateWornCopiesFromInventoryToBank(state, itemId);
     }
     if (targetSetIdx === state.activeEquipmentSet) {
       state.combatStyle = getLoadoutCombatStyle(eq, targetSetIdx);
@@ -2813,6 +2879,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const state = structuredClone(get().state);
     const targetSetIdx = setIdx ?? state.activeEquipmentSet;
     state.equipmentSets[targetSetIdx][slot] = null;
+    if (slot === 'helm' && state.bountyHelmSavedBySet?.[targetSetIdx] !== undefined) {
+      delete state.bountyHelmSavedBySet[targetSetIdx];
+    }
     const isToolSlot = slot === 'toolPickaxe' || slot === 'toolHatchet' || slot === 'toolRod';
     if (isToolSlot && state.settings.syncToolsAcrossLoadouts !== false) {
       for (const s of state.equipmentSets) s[slot] = null;
@@ -2852,9 +2921,14 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (state.lockedItems[itemId]) return;
     const item = ITEMS[itemId];
     if (!item) return;
-    const have = state.bank[itemId] ?? 0;
-    const count = Math.min(have, Math.max(0, Math.floor(qty)));
-    if (count <= 0) return;
+    const { bankAvailable, wornReserved } = getStorageBreakdown(state, itemId);
+    const count = Math.min(bankAvailable, Math.max(0, Math.floor(qty)));
+    if (count <= 0) {
+      if (wornReserved > 0) {
+        get().pushToast('Item Equipped', 'Unequip this item before selling it.', 'crimson');
+      }
+      return;
+    }
     consumeItemFromBank(state, itemId, count);
     const remainingQty = getOwnedQty(state, itemId);
     if (remainingQty <= 0) {
@@ -2888,9 +2962,14 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (state.lockedItems[itemId]) return;
     const item = ITEMS[itemId];
     if (!item) return;
-    const have = state.inventory?.[itemId] ?? 0;
-    const count = Math.min(have, Math.max(0, Math.floor(qty)));
-    if (count <= 0) return;
+    const { invAvailable, wornReserved } = getStorageBreakdown(state, itemId);
+    const count = Math.min(invAvailable, Math.max(0, Math.floor(qty)));
+    if (count <= 0) {
+      if (wornReserved > 0) {
+        get().pushToast('Item Equipped', 'Unequip this item before selling it.', 'crimson');
+      }
+      return;
+    }
     state.inventory[itemId] -= count;
     if (state.inventory[itemId] <= 0) delete state.inventory[itemId];
     const remainingQty = getOwnedQty(state, itemId);
@@ -2962,7 +3041,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const ev = createEmptyTickEvents();
     const mods = computeModifiers(state);
     const res = salvageItemInState(state, itemId, qty, source, Math.random, ev, mods);
-    if (res.count <= 0) return;
+    if (res.count <= 0) {
+      if (getWornReservedCount(state, itemId) > 0) {
+        get().pushToast('Item Equipped', 'Unequip this item before salvaging it.', 'crimson');
+      }
+      return;
+    }
     soundEngine.play('chest');
     const summary = Object.entries(res.items)
       .slice(0, 5)
@@ -2985,16 +3069,13 @@ export const useGameStore = create<GameStore>((set, get) => ({
   salvageAllUnlockedSpareGear: () => {
     const state = structuredClone(get().state);
     const mods = computeModifiers(state);
-    const worn = new Set(
-      state.equipmentSets.flatMap((eq) => Object.values(eq).filter(Boolean) as string[]),
-    );
     const ev = createEmptyTickEvents();
     let totalCount = 0;
     let totalGold = 0;
     let totalXp = 0;
     const totalOut: Record<string, number> = {};
-    for (const [id, qty] of Object.entries({ ...state.bank })) {
-      if (qty <= 0 || state.lockedItems[id] || worn.has(id)) continue;
+    for (const [id, qty] of Object.entries(getAvailableBankMap(state))) {
+      if (qty <= 0 || state.lockedItems[id]) continue;
       const item = ITEMS[id];
       if (
         !isSalvageableItem(item) ||
@@ -3174,12 +3255,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   sellAllUnlockedTrash: () => {
     const state = structuredClone(get().state);
-    const worn = new Set(
-      state.equipmentSets.flatMap((eq) => Object.values(eq).filter(Boolean) as string[]),
-    );
     let gained = 0;
-    for (const [id, qty] of Object.entries({ ...state.bank })) {
-      if (state.lockedItems[id] || worn.has(id)) continue;
+    for (const [id, qty] of Object.entries(getAvailableBankMap(state))) {
+      if (state.lockedItems[id]) continue;
       const item = ITEMS[id];
       if (
         !item ||
@@ -3350,6 +3428,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       get().pushToast('Loadout Already Optimal', `Set #${idx + 1} has no stronger wearable upgrades owned.`, 'info');
       return;
     }
+    relocateWornCopiesFromInventoryToBank(state);
     soundEngine.play('chest');
     get().pushToast(`Equipped ${applied.length} Upgrade${applied.length === 1 ? '' : 's'}!`, `Updated Set #${idx + 1}.`, 'emerald');
     set({ state });
@@ -3663,6 +3742,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const state = structuredClone(get().state);
     const keys = Object.keys(state.inventory ?? {});
     if (keys.length === 0) return;
+    const visibleStackCount = Object.keys(getAvailableInventoryMap(state)).length;
     let moved = 0;
     for (const id of keys) {
       const qty = state.inventory[id] ?? 0;
@@ -3672,16 +3752,16 @@ export const useGameStore = create<GameStore>((set, get) => ({
       }
       delete state.inventory[id];
     }
-    if (moved > 0) {
+    if (moved > 0 && visibleStackCount > 0) {
       soundEngine.play('loot');
-      get().pushToast('Deposited to Bank', `Stored ${keys.length} stack(s) safely.`, 'emerald');
+      get().pushToast('Deposited to Bank', `Stored ${visibleStackCount} stack(s) safely.`, 'emerald');
     }
     set({ state });
   },
 
   moveInventoryToBank: (itemId, qty) => {
     const state = structuredClone(get().state);
-    const have = state.inventory?.[itemId] ?? 0;
+    const have = getStorageBreakdown(state, itemId).invAvailable;
     const count = qty === undefined ? have : Math.min(have, Math.max(0, Math.floor(qty)));
     if (count <= 0) return;
     state.inventory[itemId] -= count;
@@ -3693,11 +3773,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   moveBankToInventory: (itemId, qty) => {
     const state = structuredClone(get().state);
-    const have = state.bank[itemId] ?? 0;
+    const have = getStorageBreakdown(state, itemId).bankAvailable;
     const count = qty === undefined ? have : Math.min(have, Math.max(0, Math.floor(qty)));
     if (count <= 0) return;
-    const alreadyInInv = Boolean(state.inventory?.[itemId] && state.inventory[itemId] > 0);
-    if (!alreadyInInv && Object.keys(state.inventory ?? {}).length >= MAX_INVENTORY_SLOTS) {
+    const availableInv = getAvailableInventoryMap(state);
+    const alreadyInInv = Boolean(availableInv[itemId] && availableInv[itemId] > 0);
+    if (!alreadyInInv && Object.keys(availableInv).length >= MAX_INVENTORY_SLOTS) {
       get().pushToast('Inventory Full (32/32)', 'Deposit items to Bank first.', 'crimson');
       return;
     }
@@ -4624,23 +4705,61 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set({ state });
   },
 
-  assembleEggFromShards: (shardId) => {
+  assembleEggFromShards: (shardId, qty = 1) => {
     const state = structuredClone(get().state);
     const rec = EGG_SHARD_RECIPES.find((r) => r.shardId === shardId);
     if (!rec) return;
     const have = getOwnedQty(state, rec.shardId);
-    if (have < rec.cost) {
+    const maxCraftable = Math.floor(have / rec.cost);
+    if (maxCraftable <= 0) {
       get().pushToast('Need More Shards', `Requires ${rec.cost} shards (you have ${have}).`, 'crimson');
       return;
     }
+    const count = qty === Infinity ? maxCraftable : Math.max(1, Math.min(maxCraftable, Math.floor(qty || 1)));
     const ev = createEmptyTickEvents();
-    consumeOwnedItem(state, rec.shardId, rec.cost, ev);
-    addItemToBank(state, rec.eggId, 1, ev);
+    consumeOwnedItem(state, rec.shardId, rec.cost * count, ev);
+    addItemToBank(state, rec.eggId, count, ev);
     const mods = computeModifiers(state);
-    const xp = Math.max(1, Math.floor(250 * mods.skillXpMult('beastcraft')));
+    const xp = Math.max(1, Math.floor(250 * count * mods.skillXpMult('beastcraft')));
     addSkillXp(state, 'beastcraft', xp, ev);
     soundEngine.play('chest');
-    get().pushToast('Egg Assembled!', `Combined ${rec.cost} shards into 1× ${rec.label} (+${xp} BC XP)!`, 'gold', rec.eggSpriteKey);
+    get().pushToast(
+      count === 1 ? 'Egg Assembled!' : `Assembled ${count}× Eggs!`,
+      `Combined ${rec.cost * count} shards into ${count}× ${rec.label} (+${xp.toLocaleString()} BC XP)!`,
+      'gold',
+      rec.eggSpriteKey,
+    );
+    set({ state });
+    void saveGameState(state);
+  },
+
+  assembleAllEggShards: () => {
+    const state = structuredClone(get().state);
+    const ev = createEmptyTickEvents();
+    let totalEggs = 0;
+    const summaryParts: string[] = [];
+    for (const rec of EGG_SHARD_RECIPES) {
+      const have = getOwnedQty(state, rec.shardId);
+      const count = Math.floor(have / rec.cost);
+      if (count <= 0) continue;
+      consumeOwnedItem(state, rec.shardId, rec.cost * count, ev);
+      addItemToBank(state, rec.eggId, count, ev);
+      totalEggs += count;
+      summaryParts.push(`${count}× ${rec.label}`);
+    }
+    if (totalEggs <= 0) {
+      get().pushToast('Need More Shards', `Requires ${EGG_SHARDS_PER_EGG} matching shards per egg.`, 'crimson');
+      return;
+    }
+    const mods = computeModifiers(state);
+    const xp = Math.max(1, Math.floor(250 * totalEggs * mods.skillXpMult('beastcraft')));
+    addSkillXp(state, 'beastcraft', xp, ev);
+    soundEngine.play('chest');
+    get().pushToast(
+      `Assembled ${totalEggs} Egg${totalEggs === 1 ? '' : 's'}!`,
+      `${summaryParts.join(' · ')} (+${xp.toLocaleString()} BC XP)`,
+      'gold',
+    );
     set({ state });
     void saveGameState(state);
   },

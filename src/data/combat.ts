@@ -789,19 +789,55 @@ for (const mon of MONSTER_LIST) {
   }
 }
 
-// Global Batch 2 Monster Buff (+15% HP/ATK, +5% Acc) & Enemy Crit Stats
-const BUFFED_MONSTER_LIST: MonsterDef[] = MONSTER_LIST.map((m) => ({
-  ...m,
-  maxHp: Math.max(1, Math.round(m.maxHp * 1.15)),
-  maxHit: Math.max(1, Math.round(m.maxHit * 1.15)),
-  accuracy: Math.max(1, Math.round(m.accuracy * 1.05)),
-  critChance:
-    m.critChance ??
-    (m.isBoss
-      ? Math.min(0.12, Math.round((0.08 + Math.max(0, m.combatLevel - 35) / 2500) * 1000) / 1000)
-      : Math.min(0.1, Math.round((0.05 + m.combatLevel / 1800) * 1000) / 1000)),
-  critMult: m.critMult ?? 1.4,
-}));
+// Global Batch 2 Monster Buff (+15% HP/ATK, +5% Acc) + Zone 1-8 & World Boss Heavy Escalation + 1.55x Enemy Crits + Reward Bump
+const ZONE_COMBAT_SCALING: Record<string, { hp: number; hit: number; acc: number; reward: number }> = {
+  zone_woods: { hp: 1.15, hit: 1.2, acc: 1.15, reward: 1.0 },
+  zone_crypts: { hp: 1.56, hit: 2.1, acc: 1.44, reward: 1.15 },
+  zone_citadel: { hp: 1.74, hit: 2.4, acc: 1.56, reward: 1.15 },
+  zone_drake_ridge: { hp: 1.92, hit: 2.63, acc: 1.69, reward: 1.2 },
+  zone_void: { hp: 1.98, hit: 2.78, acc: 1.75, reward: 1.2 },
+  zone_sanctum: { hp: 2.04, hit: 2.85, acc: 1.81, reward: 1.2 },
+  zone_sundered_throne: { hp: 2.04, hit: 2.93, acc: 1.81, reward: 1.25 },
+  zone_abyssal_crucible: { hp: 2.1, hit: 3.0, acc: 1.88, reward: 1.25 },
+};
+
+const BOSS_COMBAT_SCALING: Record<string, { hp: number; hit: number; acc: number; reward: number }> = {
+  boss_kaelith: { hp: 1.56, hit: 2.18, acc: 1.56, reward: 1.2 },
+  boss_vorgath: { hp: 1.62, hit: 2.33, acc: 1.63, reward: 1.2 },
+  boss_morvane: { hp: 1.62, hit: 2.4, acc: 1.69, reward: 1.25 },
+};
+
+const DEFAULT_BOSS_SCALING = { hp: 1.68, hit: 2.48, acc: 1.69, reward: 1.25 };
+
+const BUFFED_MONSTER_LIST: MonsterDef[] = MONSTER_LIST.map((m) => {
+  const tier =
+    !m.isBoss && m.id === 'dire_wolf'
+      ? { hp: 1.1, hit: 1.15, acc: 1.1, reward: 1.0 }
+      : !m.isBoss && m.zoneId === 'zone_woods' && m.combatLevel > 10
+        ? { hp: 1.2, hit: 1.35, acc: 1.2, reward: 1.05 }
+        : m.isBoss
+          ? (BOSS_COMBAT_SCALING[m.id] ?? DEFAULT_BOSS_SCALING)
+          : (ZONE_COMBAT_SCALING[m.zoneId] ?? { hp: 1.0, hit: 1.0, acc: 1.0, reward: 1.0 });
+  return {
+    ...m,
+    maxHp: Math.max(1, Math.round(m.maxHp * 1.15 * tier.hp)),
+    maxHit: Math.max(1, Math.round(m.maxHit * 1.15 * tier.hit)),
+    accuracy: Math.max(1, Math.round(m.accuracy * 1.05 * tier.acc)),
+    goldMin: Math.max(1, Math.round(m.goldMin * tier.reward)),
+    goldMax: Math.max(1, Math.round(m.goldMax * tier.reward)),
+    xpReward: Math.max(1, Math.round(m.xpReward * tier.reward)),
+    critChance:
+      m.critChance ??
+      (m.isBoss
+        ? Math.min(0.12, Math.round((0.08 + Math.max(0, m.combatLevel - 35) / 2500) * 1000) / 1000)
+        : Math.min(0.1, Math.round((0.05 + m.combatLevel / 1800) * 1000) / 1000)),
+    critMult: m.critMult ?? 1.55,
+    special:
+      m.isBoss && m.special
+        ? { ...m.special, bypassDrPct: Math.min(45, (m.special.bypassDrPct ?? 0) + 5) }
+        : m.special,
+  };
+});
 
 export const MONSTERS: Record<string, MonsterDef> = Object.fromEntries(BUFFED_MONSTER_LIST.map((m) => [m.id, m]));
 export const ALL_MONSTERS: MonsterDef[] = BUFFED_MONSTER_LIST;
@@ -1156,7 +1192,7 @@ export function buildScaledDungeonEnemy(dungeon: DungeonDef, floor: number): Mon
     defence: Math.floor(base.defence * (1 + (floor - 1) * 0.05)),
     damageReduction: Math.min(55, Math.floor(base.damageReduction + floor * 0.4 + (isGuardian ? 6 : 0))),
     critChance: Math.min(0.15, Math.round(((base.critChance ?? 0.05) + Math.min(0.04, floor * 0.0008)) * 1000) / 1000),
-    critMult: base.critMult ?? 1.4,
+    critMult: base.critMult ?? 1.55,
     goldMin: Math.floor((dungeon.baseGoldPerFloor + base.goldMin) * (1 + floor * 0.12) * (isGuardian ? 3 : 1)),
     goldMax: Math.floor((dungeon.baseGoldPerFloor + base.goldMax) * (1 + floor * 0.14) * (isGuardian ? 3.5 : 1)),
     xpReward: Math.floor(base.xpReward * (1 + floor * 0.11) * (isGuardian ? 3 : 1)),

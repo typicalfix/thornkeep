@@ -8,6 +8,7 @@ import { getAlreadyUnlockedProgressionIds } from '../data/progressionUnlocks';
 import { DEFAULT_PAINTED_HERO_CONFIG } from '../data/paintedHero';
 import { ALL_SKILL_IDS } from '../data/skills';
 import { getMaxActivePrayers } from '../data/supportSystems';
+import { APP_VERSION } from '../data/version';
 import { createDefaultCombatXpTargets, sanitizeCombatXpTargets } from './combatEngine';
 import { BONFIRE_MAX_DURATION_MS } from './modifiers';
 import { createDefaultAutoLootRules } from './salvageEngine';
@@ -236,6 +237,8 @@ export function createInitialState(slot = 1, characterName = 'Wanderer', gameMod
     autoEatEnabled: true,
     autoSpecialEnabled: true,
     autoSwitchLoadoutEnabled: true,
+    autoEquipBountyHelmEnabled: true,
+    bountyHelmSavedBySet: {},
     activePrayers: [],
     blessingPresets: {},
     autoSwitchBlessingsEnabled: true,
@@ -384,6 +387,7 @@ export function createInitialState(slot = 1, characterName = 'Wanderer', gameMod
       highReadability: true,
       inventoryCollapsed: false,
       compactInventory: false,
+      lastSeenChangelogVersion: APP_VERSION,
       pickerHideSupersededNormal: true,
       pickerHideSupersededShiny: false,
       pickerHideUnusable: false,
@@ -528,6 +532,11 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
     adventureLog: Array.isArray(parsed.adventureLog) ? parsed.adventureLog.slice(-400) : [],
     autoSpecialEnabled: parsed.autoSpecialEnabled ?? true,
     autoSwitchLoadoutEnabled: parsed.autoSwitchLoadoutEnabled ?? true,
+    autoEquipBountyHelmEnabled: parsed.autoEquipBountyHelmEnabled ?? true,
+    bountyHelmSavedBySet:
+      parsed.bountyHelmSavedBySet && typeof parsed.bountyHelmSavedBySet === 'object'
+        ? { ...parsed.bountyHelmSavedBySet }
+        : {},
     randomEventsClaimed: parsed.randomEventsClaimed ?? 0,
     loginStreak: parsed.loginStreak ?? 0,
     lastDailyClaimDay: parsed.lastDailyClaimDay ?? null,
@@ -663,6 +672,10 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
       inventoryCollapsed: Boolean(parsed.settings?.inventoryCollapsed),
       compactInventory: Boolean(parsed.settings?.compactInventory),
       itemTooltipMode: parsed.settings?.itemTooltipMode === 'tile' ? 'tile' : 'icon',
+      lastSeenChangelogVersion:
+        typeof parsed.settings?.lastSeenChangelogVersion === 'string'
+          ? parsed.settings.lastSeenChangelogVersion
+          : undefined,
     },
     autoPlantEmptyEnabled: parsed.autoPlantEmptyEnabled ?? true,
     autoCompostEnabled: parsed.autoCompostEnabled ?? false,

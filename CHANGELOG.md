@@ -4,6 +4,42 @@ All notable changes to **Thornkeep: Age of Embers** are documented here. Release
 
 ---
 
+## [2.14.0-beta] — 2027-01-01
+
+> **Worn Gear Hiding, What's New Changelog, 16-Step Gameplay Guide, Egg Shard Batch Assembly, Bounty Mask Auto-Equip & Major Balance Pass:** Hides equipped gear from Bank and Inventory while protecting worn copies from Sell/Salvage, adds in-game What's New patch notes, expands the Starter Roadmap to 16 steps across two phases, strengthens Zones 2–8 and World Bosses, tunes Rebirth pacing and pet odds, and fixes the Living Armory Rebirth soft-lock.
+
+### Highlights
+- **What's New Changelog & Welcome-Back Panel:** Automatically highlights the latest patch notes inside your Welcome Back dialog after an update, plus a clickable version badge in the top bar (with a `NEW` dot) to browse recent updates anytime.
+- **Equipped Items Hidden from Bank & Inventory:** Gear worn in any Loadout Set (`#1–#5`) now disappears from Bank and Inventory when you own 1 copy and returns automatically when unequipped, while spare duplicates (`2+` owned) remain visible and Inventory slots free up immediately.
+- **Worn Gear Counter & Sell/Salvage Protection:** Added a **`Worn (N)`** header badge in Bank with a hover summary, and protected all equipped copies from Sell, Sell All, Sell Trash, Salvage, Salvage All, Salvage Spare, Auto-Rules, and Active Disassembly while keeping worn gear refinable in The Forge and shareable in the Slot Picker.
+- **Expanded 16-Step Gameplay Guide:** Added Cooking as its own dedicated early step and expanded the Starter Roadmap from 10 to **16 steps**, grouped into collapsible **Phase 1 (First Steps, 1–8)** and **Phase 2 (Growing Stronger, 9–16)**.
+- **Assemble All Egg Shards:** Added batch Egg Shard assembly per egg tier plus a one-click **Assemble All Ready** button and ready counter in Beastcraft.
+- **Bounty Hunter's Mask Auto-Equip:** Added an **Auto-Mask** toggle in Combat that automatically equips your best owned Bounty Hunter's Mask (or Imbued Mask) against your active Bounty target and restores your previous helm afterward.
+
+### Balance
+- **Zones 2–8 & World Boss Combat Rebalance:** Strengthened monsters across Zones 2–8 and all 12 World Bosses (higher HP, Max Hit, Accuracy, `1.55×` enemy Crits, and stronger Boss Special piercing) while raising Zone 2–8 and Boss Gold & XP rewards by **+15%–25%**.
+- **25% Passive Damage Reduction Cap & House Ignis Tune:** Capped non-gear passive DR at **25%** (keeping gear, set, potion, and blessing DR separate) and tuned House Ignis Oath and Rank DR so armor upgrades stay meaningful.
+- **Player Crit Cap & Style Special Popups:** Trimmed Player Crit Cap from `75%` to **`60%`** (`65%` vs Bosses) and gave Style Specials their own violet **`SPECIAL!`** popup so critical hits (`CRIT!`) stay visually distinct.
+- **Ascension Talent Tree & Shard Pacing:** Doubled Ascension Talent costs and trimmed Rebirth Shard payouts (~55%) for a steadier multi-Rebirth progression curve.
+- **Gold Shop & Bounty Rebirth Resets:** Gold power/economy upgrades, Hunting Store upgrades & Trophies, and Bounty Marks & Bounty Shop upgrades now reset on Rebirth, while permanent structural, capacity, Auto-QoL, and Sovereign Vault upgrades remain Rebirth-safe.
+- **Rarer Sub-1% Pets & 1.5% Cap:** Lowered all non-egg base pet drop odds below **1%** (Skilling, Farming, Beast Expeditions, Combat, and World Bosses) with a **1.5%** effective chance cap.
+- **Cooking Action Pace:** Matched all 7 Cooking action durations to Fishing (`1.65s → 3.80s`) for smoother gather-and-cook pacing.
+
+### UI & QoL
+- **Rebirth Reset Preview & Badges:** Added a **Rebirth Reset Preview** banner and clear `✓ Keeps` / `↺ Resets` badges in the Shop plus a Bounty Shop reset note.
+- **Live Hero Crit & DR Tooltips:** Added your live **Crit%** and **Gear + Passive DR** breakdown to 3D and 2D Hero Combat HUD cards, and clearly labeled the center combat strip as **Enemy Hit%** and **Enemy Crit%**.
+- **Rebirth Missing-Requirements Checklist:** The Rebirth screen now lists exact missing Skills and Quests whenever Rebirth is still locked.
+- **Refreshed Guide Reference Text:** Updated Guide tabs to match current skill counts, caps, Rebirth retention rules, and Bounty Mask automation.
+
+### Fixes
+- **Living Armory Rebirth Soft-Lock Fixed:** Moved the *Living Armory* (60 total Slot Empower ranks) quest to **Rebirth 2+** and added a structural cap guard so first-run and R1 Rebirths are never blocked.
+- **Onboarding Guide Skips After Rebirth:** Starter Guide steps and the Next-Goal bar stay dismissed once you have Reborn (`R1+`).
+
+### Verification
+- `162/162` unit & regression tests passing, `0` TypeScript errors, clean Vite + Electron build, and Windows Portable `.exe` + Linux `x86_64 AppImage` releases.
+
+---
+
 ## [2.13.0-beta] — 2026-12-31
 
 > **Zone 8: *The Abyssal Crucible*, 20 New Post-Rebirth Challenges, Eternal Gear Glow, Pet Bond & Expedition QoL, Combat Safety Overhaul & Bug-Fix Pass:** Introduces the R3+ endgame volcanic-void zone with 7 hand-painted titans and Dungeon 8, adds 20 new R1–R20 post-Rebirth challenges (55 total), brings vivid pulsing Eternal gear frames, Pet Bond sorting/bulk feeding, lowest-Bond Beast Expeditions, an upgraded Danger Tag & Crit popup experience, and fixes over a dozen audit bugs.
