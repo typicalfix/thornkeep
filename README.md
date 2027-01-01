@@ -54,7 +54,7 @@ When you download and run **`Thornkeep-Age-of-Embers-Portable.exe`**, Windows De
   ```
   Expected SHA-256 (Linux `.AppImage`):
   ```text
-  Pending Linux x86_64 AppImage CI build for v2.15.0-beta
+  38e06d41eafa7d9a9d627d3cb4be28b32cd3e0ac82340f92c3caa88797bfc135
   ```
 - **Or build it yourself:** You can inspect the code and run directly from source using `npm install && npm start`, or build your own executable with `npm run package:portable`.
 - **Patch Notes:** See [CHANGELOG.md](CHANGELOG.md) or browse every version on the [GitHub Releases](https://github.com/typicalfix/thornkeep/releases) page.

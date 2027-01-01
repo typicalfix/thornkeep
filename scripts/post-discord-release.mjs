@@ -5,6 +5,20 @@ const ICON_URL =
 const EMBED_COLOR_EMBER = 0xe8a849;
 const MAX_EMBED_DESC = 3800; // safely under Discord's 4096-character limit
 const MAX_EMBEDS_PER_MESSAGE = 10;
+const MAX_MESSAGE_EMBED_CHARS = 5400; // safely under Discord's 6000 total-embed-chars-per-message limit
+
+function measureEmbedChars(embed) {
+  const fieldsLen = Array.isArray(embed.fields)
+    ? embed.fields.reduce((sum, f) => sum + (f.name?.length || 0) + (f.value?.length || 0), 0)
+    : 0;
+  return (
+    (embed.title?.length || 0) +
+    (embed.description?.length || 0) +
+    (embed.footer?.text?.length || 0) +
+    (embed.author?.name?.length || 0) +
+    fieldsLen
+  );
+}
 
 function parseArgs(argv) {
   const args = {
@@ -146,10 +160,10 @@ async function fetchRelease(repo, tag) {
   return res.json();
 }
 
-function buildWebhookPayload(release) {
+function buildWebhookPayloads(release) {
   const title = release.name || `Thornkeep: Age of Embers ${release.tag_name || ''}`.trim();
   const formatted = formatMarkdownForDiscord(release.body);
-  const chunks = chunkText(formatted, MAX_EMBED_DESC).slice(0, MAX_EMBEDS_PER_MESSAGE);
+  const chunks = chunkText(formatted, MAX_EMBED_DESC);
 
   const embeds = chunks.map((desc, idx) => {
     const embed = {
@@ -172,12 +186,31 @@ function buildWebhookPayload(release) {
   last.footer = { text: 'Thornkeep: Age of Embers · 100% Offline Desktop RPG' };
   last.timestamp = release.published_at || new Date().toISOString();
 
-  return {
+  const batches = [];
+  let currentBatch = [];
+  let currentChars = 0;
+
+  for (const embed of embeds) {
+    const embedChars = measureEmbedChars(embed);
+    if (
+      currentBatch.length > 0 &&
+      (currentBatch.length >= MAX_EMBEDS_PER_MESSAGE || currentChars + embedChars > MAX_MESSAGE_EMBED_CHARS)
+    ) {
+      batches.push(currentBatch);
+      currentBatch = [];
+      currentChars = 0;
+    }
+    currentBatch.push(embed);
+    currentChars += embedChars;
+  }
+  if (currentBatch.length > 0) batches.push(currentBatch);
+
+  return batches.map((batch) => ({
     username: 'Thornkeep Herald',
     avatar_url: ICON_URL,
     allowed_mentions: { parse: [] },
-    embeds,
-  };
+    embeds: batch,
+  }));
 }
 
 async function main() {
@@ -203,24 +236,37 @@ async function main() {
     release = await fetchRelease(args.repo, args.tag);
   }
 
-  const payload = buildWebhookPayload(release);
+  const payloads = buildWebhookPayloads(release);
 
   if (args.dryRun) {
-    console.log(JSON.stringify(payload, null, 2));
+    console.log(JSON.stringify(payloads.length === 1 ? payloads[0] : payloads, null, 2));
     return;
   }
 
-  const res = await fetch(webhookUrl, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
+  let totalEmbeds = 0;
+  for (let i = 0; i < payloads.length; i++) {
+    if (i > 0) {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+    const payload = payloads[i];
+    totalEmbeds += payload.embeds.length;
+    const res = await fetch(webhookUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
 
-  if (!res.ok) {
-    throw new Error(`Discord webhook POST failed with HTTP ${res.status} ${res.statusText}`);
+    if (!res.ok) {
+      const errBody = (await res.text().catch(() => '')).slice(0, 500);
+      throw new Error(
+        `Discord webhook POST failed with HTTP ${res.status} ${res.statusText} (message ${i + 1}/${payloads.length})${errBody ? `: ${errBody}` : ''}`
+      );
+    }
   }
 
-  console.log(`[discord] Posted release notes for ${release.tag_name || args.tag || 'latest'} (${payload.embeds.length} embed${payload.embeds.length > 1 ? 's' : ''}).`);
+  console.log(
+    `[discord] Posted release notes for ${release.tag_name || args.tag || 'latest'} (${payloads.length} message${payloads.length > 1 ? 's' : ''}, ${totalEmbeds} embed${totalEmbeds > 1 ? 's' : ''}).`
+  );
 }
 
 main().catch((err) => {
