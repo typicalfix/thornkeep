@@ -55,6 +55,14 @@ export const SPRITE_PATHS: Record<string, string> = {
   boss_malakor: './assets/sprites/bosses/boss_malakor.webp',
   boss_nyxara: './assets/sprites/bosses/boss_nyxara.webp',
   boss_aurelion: './assets/sprites/bosses/boss_aurelion.webp',
+  zb_thornmaw: './assets/sprites/bosses/zb_thornmaw.webp',
+  zb_ossian: './assets/sprites/bosses/zb_ossian.webp',
+  zb_ignis_warden: './assets/sprites/bosses/zb_ignis_warden.webp',
+  zb_glacius: './assets/sprites/bosses/zb_glacius.webp',
+  zb_nullarch: './assets/sprites/bosses/zb_nullarch.webp',
+  zb_seraphiel: './assets/sprites/bosses/zb_seraphiel.webp',
+  zb_eclipse_regent: './assets/sprites/bosses/zb_eclipse_regent.webp',
+  zb_crucible_tyrant: './assets/sprites/bosses/zb_crucible_tyrant.webp',
 
   // Monsters (43 bespoke monsters â€” 1-to-1 with every zone enemy!)
   mon_dire_wolf: './assets/sprites/monsters/mon_dire_wolf.webp',
@@ -363,4 +371,44 @@ export const RIGHT_FACING_ENEMY_SPRITES: ReadonlySet<string> = new Set([
 
 export function shouldFlipEnemySprite(spriteKey: string): boolean {
   return RIGHT_FACING_ENEMY_SPRITES.has(spriteKey);
+}
+
+/**
+ * Pet sprites drawn facing LEFT. Pets stand on the left side beside the hero
+ * and face RIGHT toward the enemy, so Combat renders mirror these horizontally.
+ */
+export const LEFT_FACING_PET_SPRITES: ReadonlySet<string> = new Set([
+  'pet_cinder_drake',
+  'pet_bone_pup',
+  'pet_obsidian_crownling',
+  'pet_venom_spider',
+  'pet_storm_hawk',
+  'pet_dewdrop_frog',
+  'pet_briar_badger',
+  'pet_cinder_lynx',
+  'pet_magma_hermit',
+  'pet_brimstone_ram',
+  'pet_scorch_kestrel',
+  'pet_comet_wolfpup',
+  'pet_rift_nautilus',
+  'pet_thorn_griffin',
+  'pet_timber_cub',
+  'pet_moss_antler',
+  'pet_cinder_boar',
+  'pet_storm_gryphon',
+  'pet_rift_hound',
+  'pet_serath',
+  'pet_ash_hound',
+  'pet_sly_raccoon',
+  'pet_brook_otter',
+  'pet_pyre_beetle',
+  'pet_starlight_fox',
+  'pet_nebula_wyrm',
+  'pet_kaelor',
+  'pet_veyla',
+  'pet_malakor',
+]);
+
+export function shouldFlipPetSprite(spriteKey: string | undefined | null): boolean {
+  return Boolean(spriteKey && LEFT_FACING_PET_SPRITES.has(spriteKey));
 }

@@ -4,6 +4,50 @@ All notable changes to **Thornkeep: Age of Embers** are documented here. Release
 
 ---
 
+## [2.16.0-beta] — 2027-01-01
+
+> **Playable Races, 8 Zone Bosses, 36 Unified Full-Body Fighters, 39 New Racial Portraits & Headgear, 4-Step Character Creator, Unique Drop Overhaul & Economy Tuning:** Adds 6 permanent playable races with bespoke art, 8 Zone Bosses with permanent mastery, replaces paper-doll hero stitching with 36 unified full-body fighters so heads never misalign again, curates uniques from 122 down to 48 impactful drops, rebalances Emberforged odds and the gold economy, renames Turbo → Blaze and Attack → Melee, and fixes the top-bar Updates button on Windows.
+
+### Highlights
+- **6 Permanent Playable Races:** Choose between *Valenborn Human*, *Ironkin Dwarf*, *Sylvanborn Elf*, *Cinderkin Ashenborn*, *Umbral Voidtouched*, and *Wildblood Beastkin* — *gives every hero distinct long-term identity and Rebirth-safe passive bonuses.* Existing saves get a one-time free race picker.
+- **8 Zone Bosses & Permanent Zone Mastery:** Each combat zone now has a dedicated Zone Boss unlocked after 25 zone kills with bespoke left-facing painted art and permanent first-clear bonuses — *adds rewarding mid-zone goals before jumping into World Bosses.*
+- **36 Unified Full-Body Combat Fighters:** Replaced detached head-on-body stitching with 36 single-canvas painted heroes (`6 races × 2 builds × 3 combat styles`) — *permanently eliminates head alignment drift and gives every race true proportions, skin tones, and furred/clawed hands.*
+- **39 New Racial Faces & Headgear:** Added 19 racial faces and 20 racial hoods, wizard hats, shadow masks, and warhelms across all non-Human races — *so headgear matches your chosen race's horns, ears, beards, and animal features instead of showing a human face.*
+- **4-Step Character Creator Wizard:** Rebuilt new-hero setup into 4 focused steps (*Name & Mode → Race & Build → Look & Style → Review*) — *streamlines first-time setup and lets you preview race proportions clearly before entering the keep.*
+- **Crown of Concord Echo (R3+):** Added a new Ember Echo reducing armor set requirements by 1 piece (minimum 2 worn) — *opens up flexible endgame gearing and unique mix-and-match builds.*
+
+### Balance
+- **Unique Drop Overhaul (122 → 48 Iconic Uniques):** Retired low-impact trash-mob uniques, added 8 Ranged/Magic Zone Boss uniques so Ranged has coverage in every slot, and rebalanced drop rates and caps by kill time — *reduces collection bloat and makes every unique drop feel meaningful.*
+- **Duplicate Unique Salvaging Bonus:** Salvaging duplicate uniques now yields 2× Essence and boosted Upgrade Stones — *makes repeat unique drops exciting instead of disappointing.*
+- **Emberforged Rarity Rebalance:** Lowered base Emberforged odds (`0.8%` monster/craft, `1.2%` boss, `1.25%` chest, `6%` hard cap) while preserving Eternal odds — *keeps Emberforged rolls rare and rewarding rather than flooding inventories.*
+- **Gold Economy & Sell-Value Tuning:** Trimmed excess gold income, reduced gear sell value to 50%, and added stronger Forge, Shop, and Caravan sinks — *curbs runaway mid-game gold inflation so choices matter.*
+- **Forged Tools Give Relevant Skilling Stats:** Refining gathering tools now scales skilling speed and yield instead of combat stats — *makes upgrading tools genuinely useful for skilling progression.*
+- **Skilling Gear Drop Gating:** Skilling gear now drops only once you meet its level requirement — *prevents unusable drops from cluttering early inventories.*
+- **3× Longer Egg Incubation:** Slowed egg incubation pacing — *adds better rhythm between earning eggs and hatching companions.*
+- **Faster Ember Surge Recharge:** Sped up Ember Surge recharge by ~14% — *rewards active play slightly more often without overloading passive rates.*
+- **Longer Weekly Tavern Contracts & Reset Timers:** Extended weekly contracts 4× and added visible reset countdowns — *gives weekly objectives more substance and clarity.*
+- **Rescaled Unique Quests & Challenges:** Adjusted unique milestones to `3 / 10 / 24` (quests) and `20 / 40` (challenges) — *matches the tighter curated 48-unique roster.*
+
+### UI & QoL
+- **Blaze Mode & Melee Skill Renames:** Renamed *Turbo* mode to **Blaze** and the *Attack* skill to **Melee** (internal save IDs unchanged) — *fits the Age of Embers theme and aligns the Combat Triangle clearly (Melee / Ranged / Magic).*
+- **Top-Bar Updates Button & Popover:** Added an opt-in **Updates** button beside the version pill showing live check status, SHA-256 verification badge, and one-click portable auto-update — *makes checking for new releases effortless without leaving the game.*
+- **Streamlined Combat Style & Race Head Filtering:** Narrowed selectable fighter styles to *Melee Plate*, *Ranged Leather*, and *Arcane Robes* (removing non-combat outfits and commonfolk presets from selection while preserving legacy saves), and locked human-faced headgear strictly to Humans — *keeps the studio clean and lore-consistent.*
+- **Race-Aware Auto-Outfit & Hide Helm Option:** Combat Auto-Outfit now selects your race's matching hood, wizard hat, shadow mask, or warhelm automatically, with an option to hide helms and keep your chosen portrait face — *lets racial identity shine even in late-game gear.*
+- **Expanded Preset Names (80 Total):** Added more fantasy names and cycling chips in Character Creation — *helps players jump in faster.*
+- **Uniform Status Chips & Forge/Crafting Polish:** Sized top status icons to match Gold, hid maxed items in The Forge by default, added `Emberforged` / `∞ Eternal` ownership pills when crafting, persisted skilling sort/filter choices, and tagged Kaelor, Veyla, and Thalor as **Mythic Set Bosses** — *cuts repetitive UI clicks and makes progression tracking much easier.*
+
+### Fixes
+- **Top-Bar Updates & Version Pill Clickable on Windows:** Disabled window-drag interception on the version badge, Updates pill, and update popover, and replaced string comparison with proper semver comparison — *previously Windows treated clicks there as window drags, and newer dev builds could falsely report an older release as an update.*
+- **Head-on-Body Alignment Permanently Fixed:** Unified combat fighters and direct high-res portrait busts eliminate floating, drifting, and collar-gap issues across all races and builds — *replaces fragile bounding-box head stitching.*
+- **Pet Facing Directions Fixed:** Corrected mirrored pet sprites so companions face properly toward the action.
+- **Paladin Plate Specular Hole Restored:** Repaired an interior cutout on the male Paladin chestplate and tightened sprite slicing rules to protect bright steel and pale skin highlights.
+- **Lossless Retired-Unique Save Migration:** Generalized retired unique migration across all 9 equipment slots with safe bank refunds on slot mismatches — *protects older saves cleanly after the unique roster overhaul.*
+
+### Verification
+- `188/188` unit & regression tests passing, `0` TypeScript errors, clean Vite + Electron build, and Windows Portable `.exe` + Linux `x86_64 AppImage` releases.
+
+---
+
 ## [2.15.0-beta] — 2027-01-01
 
 > **22-Skill Attack/Strength Merge, Winterkeep Theme & Snowfall, Endless Dungeon Boons, Boss Trophy Cosmetics, 4 Streamlined Loadouts & UI Overhaul:** Merges Attack and Strength into a clean 22-skill roster, adds the frost-lit Winterkeep theme with live snowfall, brings 1-of-3 Run Boons to Endless Dungeons, adds 4-piece armor set procs, World Boss Guard-Parry and Shield-Shatter, 12 Boss Trophy cosmetics, a 3-Era Roadmap, upgraded top/left/right UI panels, Defense 25%/50% XP split cycling, and fixes 20 monster facing directions.

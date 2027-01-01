@@ -483,7 +483,7 @@ export const CollectionLogView: React.FC = () => {
           <div className="panel" style={{ marginBottom: 14, display: 'flex', alignItems: 'center', gap: 12 }}>
             <Sparkles size={20} color="#f6d37f" />
             <div style={{ fontSize: 12.5, color: 'var(--text-dim)' }}>
-              Emberforged gear rolls with <strong style={{ color: 'var(--gold-bright)' }}>+20% stats</strong>, 2.5× gold value, and full set bonus compatibility! Found when crafting (2.2% scaled by Masterwork), from monsters (2.2%), World Bosses (3.2%), and chests (4.0%).
+              Emberforged gear rolls with <strong style={{ color: 'var(--gold-bright)' }}>+20% stats</strong>, 2.5× gold value, and full set bonus compatibility! Found when crafting (0.8% scaled by Masterwork), from monsters (0.8%), World Bosses (1.2%), and chests (1.25%).
               Total shiny items obtained: <strong className="tabular" style={{ color: '#f6d37f' }}>{formatNumber(state.shinyFound ?? 0)}</strong>.
             </div>
           </div>
@@ -516,7 +516,7 @@ export const CollectionLogView: React.FC = () => {
           <div className="panel" style={{ marginBottom: 14, display: 'flex', alignItems: 'center', gap: 12, borderColor: 'rgba(124,246,255,0.5)' }}>
             <Sparkles size={20} color="#7cf6ff" />
             <div style={{ fontSize: 12.5, color: 'var(--text-dim)' }}>
-              <strong style={{ color: '#7cf6ff' }}>∞ Eternal Artifacts</strong> unlock automatically at <strong style={{ color: 'var(--gold-bright)' }}>Rebirth 1+</strong> (no purchase needed) and roll from any gear drop, craft, or chest (~5% of an Emberforged roll, +10% per extra Rebirth up to R6). They boast <strong style={{ color: '#b8fbff' }}>+40% stats, faster weapons, 6× value</strong>, full set-bonus compatibility, and <strong style={{ color: 'var(--gold-bright)' }}>permanently carry over Rebirth along with their Forge refinement!</strong>
+              <strong style={{ color: '#7cf6ff' }}>∞ Eternal Artifacts</strong> unlock automatically at <strong style={{ color: 'var(--gold-bright)' }}>Rebirth 1+</strong> (no purchase needed) and roll from any gear drop, craft, or chest (~12.5% of an Emberforged roll, +10% per extra Rebirth up to R6). They boast <strong style={{ color: '#b8fbff' }}>+40% stats, faster weapons, 6× value</strong>, full set-bonus compatibility, and <strong style={{ color: 'var(--gold-bright)' }}>permanently carry over Rebirth along with their Forge refinement!</strong>
               {' '}Total Eternal items found: <strong className="tabular" style={{ color: '#7cf6ff' }}>{formatNumber(state.eternalFound ?? 0)}</strong>.
             </div>
           </div>
@@ -764,7 +764,7 @@ export const CollectionLogView: React.FC = () => {
             <div className="panel">
               <h3 style={{ margin: '0 0 10px', color: '#5ce09d' }}>Lucky Drop Table Odds (When Activated)</h3>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', gap: 7 }}>
-                {oddsRows.map(({ entry, effectivePct, biased, owned }) => {
+                {oddsRows.map(({ entry, effectivePct, biased, owned, locked, reqLabel }) => {
                   const it = entry.itemId ? ITEMS[entry.itemId] : null;
                   const catLabel =
                     entry.category === 'jackpot'
@@ -784,20 +784,21 @@ export const CollectionLogView: React.FC = () => {
                         alignItems: 'center',
                         gap: 8,
                         padding: '7px 9px',
+                        opacity: locked ? 0.58 : 1,
                         borderColor: entry.category === 'jackpot' ? 'rgba(124,246,255,0.5)' : entry.category === 'relic' ? 'rgba(242,204,118,0.45)' : undefined,
                       }}
                     >
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                        <Sprite spriteKey={it?.spriteKey ?? 'sys_chest'} filter={it?.spriteFilter} size={26} />
+                        <Sprite spriteKey={it?.spriteKey ?? 'sys_chest'} filter={locked ? 'brightness(0.45) saturate(0.25)' : it?.spriteFilter} size={26} />
                         <div style={{ minWidth: 0 }}>
                           <div style={{ fontSize: 12.5, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                            {owned ? '✓ ' : ''}{entry.label}
+                            {owned ? '✓ ' : locked ? '🔒 ' : ''}{entry.label}
                           </div>
                           <div style={{ display: 'flex', gap: 4, alignItems: 'center', marginTop: 2, flexWrap: 'wrap' }}>
                             <span style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
                               {catLabel}{entry.max > 1 ? ` (${entry.min}–${entry.max}×)` : ''}
                             </span>
-                            {biased && (
+                            {!locked && biased && (
                               <span className="badge badge-safe" style={{ fontSize: 9.5, padding: '0 4px' }}>
                                 2× Bias
                               </span>
@@ -805,9 +806,15 @@ export const CollectionLogView: React.FC = () => {
                           </div>
                         </div>
                       </div>
-                      <span className="badge badge-gold tabular" style={{ fontSize: 11, flexShrink: 0 }}>
-                        {effectivePct.toFixed(2)}%
-                      </span>
+                      {locked ? (
+                        <span className="badge badge-lethal" style={{ fontSize: 10, padding: '1px 5px', flexShrink: 0 }}>
+                          🔒 Req {reqLabel ?? 'Level'}
+                        </span>
+                      ) : (
+                        <span className="badge badge-gold tabular" style={{ fontSize: 11, flexShrink: 0 }}>
+                          {effectivePct.toFixed(2)}%
+                        </span>
+                      )}
                     </div>
                   );
                 })}

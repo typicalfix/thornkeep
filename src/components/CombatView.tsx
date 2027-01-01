@@ -17,7 +17,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { COMBAT_ZONES, DUNGEONS, DUNGEONS_BY_ID, getWorldTierDef, MONSTERS, WORLD_BOSSES, WORLD_BOSSES_BY_ID, WORLD_TIERS } from '../data/combat';
+import { COMBAT_ZONES, DUNGEONS, DUNGEONS_BY_ID, getWorldTierDef, getZoneKillCount, MONSTERS, WORLD_BOSSES, WORLD_BOSSES_BY_ID, WORLD_TIERS, ZONE_BOSSES_BY_ZONE_ID } from '../data/combat';
 import { BOSS_TROPHY_BY_BOSS_ID, isBossCosmeticUnlocked } from '../data/bossCosmetics';
 import { DUNGEON_BOON_COUNTDOWN_MS, DUNGEON_BOON_FOCUS_META, DUNGEON_BOONS_BY_ID } from '../data/dungeonBoons';
 import {
@@ -33,6 +33,7 @@ import { getEquippedTitle } from '../data/titles';
 import { COMPANION_SKILL_INFO, formatCompanionSkillEffect, getBestiaryBonuses, getCompanionSkillPower, getDungeonFloorAffix } from '../data/progressionSystems';
 import { EQUIPMENT_TAG_META, ITEMS } from '../data/items';
 import { PETS, PETS_BY_ID } from '../data/realmSystems';
+import { shouldFlipPetSprite } from '../data/spriteMap';
 import { getEffectivePetChance } from '../engine/skillEngine';
 import { getSkillPassiveSummary } from '../data/skillPassives';
 import { SKILLS, SKILLS_BY_CATEGORY } from '../data/skills';
@@ -300,12 +301,13 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
 
   const activeLoadout = state.equipmentSets[state.activeEquipmentSet];
   const gearStyle = getGearOutfitStyle(activeLoadout, state.combatStyle, ITEMS);
-  const gearTints = resolveGearArmorTints(activeLoadout, ITEMS);
+  const gearTints = resolveGearArmorTints(activeLoadout, ITEMS, state.raceId);
   const { portraitSrc: heroPortraitSrc, fighterSrc: heroFighterSrc } = useComposedHero(
     state.characterAppearance,
     state.combatStyle,
     gearStyle,
     gearTints,
+    state.raceId,
   );
 
   const backdrop = (() => {
@@ -947,7 +949,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                       ]}
                     >
                       <div style={{ textAlign: 'center', cursor: 'help' }}>
-                        <Sprite spriteKey={activePet.spriteKey} filter={activePet.spriteFilter} size={50} style={{ filter: activePet.spriteFilter ? `${activePet.spriteFilter} drop-shadow(0 4px 12px ${pAwk ? 'rgba(255,214,112,0.85)' : 'rgba(149,100,237,0.75)'})` : `drop-shadow(0 4px 12px ${pAwk ? 'rgba(255,214,112,0.85)' : 'rgba(149,100,237,0.75)'})` }} />
+                        <Sprite spriteKey={activePet.spriteKey} filter={activePet.spriteFilter} flipX={shouldFlipPetSprite(activePet.spriteKey)} size={50} style={{ filter: activePet.spriteFilter ? `${activePet.spriteFilter} drop-shadow(0 4px 12px ${pAwk ? 'rgba(255,214,112,0.85)' : 'rgba(149,100,237,0.75)'})` : `drop-shadow(0 4px 12px ${pAwk ? 'rgba(255,214,112,0.85)' : 'rgba(149,100,237,0.75)'})` }} />
                         <div style={{ fontSize: 11, color: pAwk ? '#ffd670' : '#c4a4fa', fontWeight: 700, maxWidth: 74, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{pAwk ? '✦ ' : ''}{activePet.name}</div>
                       </div>
                     </Tooltip>
@@ -969,7 +971,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                       ]}
                     >
                       <div style={{ textAlign: 'center', cursor: 'help' }}>
-                        <Sprite spriteKey={secondaryPet.spriteKey} filter={secondaryPet.spriteFilter} size={42} style={{ filter: secondaryPet.spriteFilter ? `${secondaryPet.spriteFilter} drop-shadow(0 4px 10px rgba(124,246,255,0.65))` : 'drop-shadow(0 4px 10px rgba(124,246,255,0.65))' }} />
+                        <Sprite spriteKey={secondaryPet.spriteKey} filter={secondaryPet.spriteFilter} flipX={shouldFlipPetSprite(secondaryPet.spriteKey)} size={42} style={{ filter: secondaryPet.spriteFilter ? `${secondaryPet.spriteFilter} drop-shadow(0 4px 10px rgba(124,246,255,0.65))` : 'drop-shadow(0 4px 10px rgba(124,246,255,0.65))' }} />
                         <div style={{ fontSize: 10.5, color: '#7cf6ff', fontWeight: 700, maxWidth: 74, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{secondaryPet.name}</div>
                       </div>
                     </Tooltip>
@@ -1767,7 +1769,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                       perk.description,
                       owned
                         ? 'Active (Rebirth-safe permanent unlock)'
-                        : `Requires ${perk.levelSkill === 'attack' ? 'Attack' : perk.levelSkill === 'ranged' ? 'Ranged' : 'Magic'} Lv ${perk.levelReq} · ${formatNumber(perk.goldCost)}g + ${perk.emberDustCost} Ember Dust`,
+                        : `Requires ${perk.levelSkill === 'attack' ? 'Melee' : perk.levelSkill === 'ranged' ? 'Ranged' : 'Magic'} Lv ${perk.levelReq} · ${formatNumber(perk.goldCost)}g + ${perk.emberDustCost} Ember Dust`,
                       ...(!owned && check.reason ? [`Status: ${check.reason}`] : []),
                     ]}
                   >
@@ -2290,6 +2292,100 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                     );
                   })}
                 </div>
+
+                {(() => {
+                  const zb = ZONE_BOSSES_BY_ZONE_ID[zone.id];
+                  if (!zb) return null;
+                  const reqKills = zone.zoneBossKillReq ?? 25;
+                  const zoneKills = getZoneKillCount(state, zone.id);
+                  const unlocked = zoneKills >= reqKills && (!zone.rebirthReq || state.rebirthCount >= zone.rebirthReq) && (!zone.slayerReq || state.skills.slayer.level >= zone.slayerReq);
+                  const mastered = Boolean(state.defeatedZoneBossIds?.includes(zb.id));
+                  const pct = Math.min(100, Math.round((zoneKills / Math.max(1, reqKills)) * 100));
+                  const zbRisk = estimateCombatSuccess(state, zb, true, mods);
+                  const uniqueDrop = zb.drops.map((d) => ITEMS[d.itemId]).find((it) => it?.uniqueDropFrom);
+                  const isActiveZb = state.activeCombat?.mode === 'zone' && state.activeCombat.monsterId === zb.id;
+                  return (
+                    <div
+                      className="panel"
+                      style={{
+                        marginTop: 14,
+                        borderColor: mastered ? 'rgba(92,224,157,0.65)' : unlocked ? 'rgba(242,204,118,0.75)' : 'rgba(155,165,184,0.35)',
+                        background: mastered
+                          ? 'linear-gradient(135deg, rgba(52,194,125,0.10), rgba(20,24,34,0.85))'
+                          : unlocked
+                            ? 'linear-gradient(135deg, rgba(212,168,79,0.14), rgba(145,42,58,0.12))'
+                            : 'rgba(18,21,30,0.78)',
+                        display: 'flex',
+                        gap: 14,
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <Sprite
+                        spriteKey={zb.spriteKey}
+                        size={96}
+                        style={{ filter: unlocked ? undefined : 'grayscale(0.75) brightness(0.7)' }}
+                      />
+                      <div style={{ flex: '1 1 260px', minWidth: 220, display: 'flex', flexDirection: 'column', gap: 5 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                          <span className="badge badge-gold" style={{ fontSize: 10.5 }}>👑 ZONE BOSS</span>
+                          <strong style={{ fontSize: 15.5, color: mastered ? '#7ef0b5' : '#f6d37f' }}>
+                            {zb.name}
+                          </strong>
+                          <span className="badge tabular" style={{ fontSize: 10.5 }}>Lv {zb.combatLevel} · {zb.style.toUpperCase()}</span>
+                          {mastered && <span className="badge badge-safe" style={{ fontSize: 10.5 }}>✓ Mastered</span>}
+                          <span className="badge" style={{ fontSize: 10.5, color: zbRisk.color, background: zbRisk.bg, borderColor: zbRisk.color }}>{zbRisk.label}</span>
+                        </div>
+                        <div className="tabular" style={{ fontSize: 12, color: 'var(--text-dim)', display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                          <span>HP: <strong style={{ color: '#f28b97' }}>{formatNumber(zb.maxHp)}</strong></span>
+                          <span>Max Hit: <strong style={{ color: '#f5b85c' }}>{zb.maxHit}</strong></span>
+                          <span>XP: <strong style={{ color: '#8cc9f5' }}>{formatNumber(zb.xpReward)}</strong></span>
+                          {uniqueDrop && (
+                            <span>Unique: <strong style={{ color: '#f6d37f' }}>★ {uniqueDrop.name}</strong></span>
+                          )}
+                        </div>
+                        <div style={{ fontSize: 11.5, color: mastered ? '#7ef0b5' : 'var(--gold-bright)' }}>
+                          First-Clear Permanent Mastery: <strong>{zb.zoneMasteryLabel}</strong>
+                        </div>
+                        {zoneKills < reqKills && (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 3, maxWidth: 340 }}>
+                            <div className="tabular" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                              Unlock Progress: {zoneKills} / {reqKills} kills in {zone.name}
+                            </div>
+                            <div className="bar-track" style={{ height: 6 }}>
+                              <div className="bar-fill" style={{ width: `${pct}%`, background: 'linear-gradient(90deg, #d4a84f, #f2cc76)' }} />
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className={`btn ${isActiveZb ? 'btn-crimson' : 'btn-gold'}`}
+                          disabled={!unlocked}
+                          onClick={() => startZoneCombat(zone.id, zb.id)}
+                          title={
+                            !unlocked
+                              ? `Defeat ${Math.max(0, reqKills - zoneKills)} more monsters in ${zone.name} to unlock.`
+                              : `Challenge ${zb.name}`
+                          }
+                        >
+                          <Swords size={13} />{' '}
+                          {isActiveZb
+                            ? 'Fighting...'
+                            : !unlocked
+                              ? `Locked (${zoneKills}/${reqKills})`
+                              : mastered
+                                ? 'Refight Zone Boss'
+                                : 'Challenge Zone Boss'}
+                        </button>
+                        <button type="button" className="btn" onClick={() => setDropModalMonster(zb)}>
+                          <Gift size={13} /> Drops
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
             );
           })()}
@@ -2539,7 +2635,7 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                   </div>
                 </div>
                 <p style={{ fontSize: 13, color: 'var(--text-dim)', margin: '10px 0 8px' }}>{wb.description}</p>
-                {uniqDrop && (
+                {uniqDrop ? (
                   <div className="unique-banner" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
                     <span style={{ color: uniqDrop.isPinnacle ? '#ff9de8' : undefined }}>
                       {uniqDrop.isPinnacle ? '❖ ' : '★ '}{uniqDrop.name}
@@ -2548,6 +2644,26 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                       {uniqDrop.isPinnacle && <span className="badge-pinnacle" style={{ fontSize: 10 }}>PINNACLE &lt;1%</span>}
                       {uniqFound && <span style={{ color: '#5ce09d' }}>Collected ✓</span>}
                     </div>
+                  </div>
+                ) : (
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 6,
+                      fontSize: 12,
+                      padding: '4px 8px',
+                      borderRadius: 7,
+                      marginBottom: 8,
+                      color: '#f2cc76',
+                      background: 'rgba(212,168,79,0.1)',
+                      border: '1px solid rgba(212,168,79,0.42)',
+                      fontWeight: 700,
+                    }}
+                  >
+                    <span>⚔ Mythic Set Boss</span>
+                    <span style={{ fontSize: 11, color: 'var(--text-dim)', fontWeight: 500 }}>Drops Mythic 4-pc Armor Set</span>
                   </div>
                 )}
                 {bossPet && bossPetEff && (
@@ -2955,6 +3071,14 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                   <div className="tabular" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 2 }}>
                     Lv {dropModalMonster.combatLevel} · Gold: {formatNumber(Math.floor(dropModalMonster.goldMin * mods.goldMult))}–{formatNumber(Math.floor(dropModalMonster.goldMax * mods.goldMult))}g · {formatNumber(dropModalMonster.xpReward)} XP
                   </div>
+                  {dropModalMonster.isBoss && !dropModalMonster.drops.some((d) => ITEMS[d.itemId]?.uniqueDropFrom || ITEMS[d.itemId]?.isPinnacle) && (
+                    <span
+                      className="badge badge-gold"
+                      style={{ marginTop: 4, fontSize: 10.5 }}
+                    >
+                      ⚔ Mythic Set Boss — Drops Mythic 4-pc Armor Set
+                    </span>
+                  )}
                 </div>
               </div>
               <button type="button" className="btn btn-sm" onClick={() => setDropModalMonster(null)} aria-label="Close">
@@ -2981,7 +3105,13 @@ export const CombatView: React.FC<{ initialTab?: 'zones' | 'dungeons' | 'bosses'
                     : isChest
                       ? getEffectiveChestDropChance(d.chance, mods.dropRateMult, { isBoss: isBossModal }) * 100
                       : isUnique
-                        ? Math.min(getUniqueDropCap(item) * 100, d.chance * mods.dropRateMult * uniqueCompassMult * 100)
+                        ? Math.min(
+                            getUniqueDropCap(item, {
+                              isBoss: Boolean(dropModalMonster.isBoss),
+                              isZoneBoss: Boolean(dropModalMonster.isZoneBoss),
+                            }) * 100,
+                            d.chance * mods.dropRateMult * uniqueCompassMult * 100,
+                          )
                         : Math.min(100, d.chance * mods.dropRateMult * 100);
                   const owned = (state.bank[d.itemId] ?? 0) + (state.inventory?.[d.itemId] ?? 0);
                   const found = state.discoveredItems.includes(d.itemId);

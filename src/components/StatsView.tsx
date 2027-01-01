@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Award, BarChart3, Shield, Sparkles, Swords, Trophy, Zap } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { getWorldTierDef, WORLD_BOSSES } from '../data/combat';
+import { RACES_BY_ID } from '../data/races';
 import { getGameModeBadge } from '../data/gameModes';
 import { getPinnedBadges, HERO_BADGES, isBadgeUnlocked } from '../data/badges';
 import { getEquippedTitle, getUnlockedPublicTitles, PUBLIC_HERO_TITLES } from '../data/titles';
@@ -101,6 +102,18 @@ export const StatsView: React.FC = () => {
             </p>
             <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
               <span className="badge badge-gold tabular">World Tier {wt.roman}: {wt.name}</span>
+              {state.raceId && RACES_BY_ID[state.raceId] && (() => {
+                const r = RACES_BY_ID[state.raceId!];
+                return (
+                  <span
+                    className="badge"
+                    title={r.bonusLabel}
+                    style={{ color: r.accent, borderColor: r.accent, background: `${r.accent}18` }}
+                  >
+                    {r.icon} {r.name}
+                  </span>
+                );
+              })()}
               <span className="badge badge-safe tabular">
                 Active Pets: {breakdown.activePetCount} (100%)
               </span>
@@ -365,7 +378,7 @@ export const StatsView: React.FC = () => {
             { label: 'Damage Reduction (DR)', raw: `${mods.rawStatSummary.drRawPct}%`, eff: `${mods.rawStatSummary.drEffectivePct}%`, note: 'Hard cap 70% (74% vs Boss)', pct: Math.min(100, (mods.rawStatSummary.drEffectivePct / 70) * 100), color: '#6fa8dc' },
             { label: 'Lifesteal', raw: `${mods.rawStatSummary.lifestealRawPct}%`, eff: `${mods.rawStatSummary.lifestealEffectivePct}%`, note: 'Cap 12% · 4% HP/hit (2% Boss)', pct: Math.min(100, (mods.rawStatSummary.lifestealEffectivePct / 12) * 100), color: '#ff7c8a' },
             { label: 'Global XP Multiplier', raw: `+${mods.rawStatSummary.xpRawPct}%`, eff: `${mods.rawStatSummary.xpEffectiveMult}×`, note: 'Sqrt soft-cap > +150%', pct: Math.min(100, (mods.rawStatSummary.xpEffectiveMult / 5) * 100), color: '#7cc2f5' },
-            { label: 'Gold Multiplier', raw: `+${mods.rawStatSummary.goldRawPct}%`, eff: `${mods.rawStatSummary.goldEffectiveMult}×`, note: 'Sqrt soft-cap > +150%', pct: Math.min(100, (mods.rawStatSummary.goldEffectiveMult / 5) * 100), color: '#f2cc76' },
+            { label: 'Gold Multiplier', raw: `+${mods.rawStatSummary.goldRawPct}%`, eff: `${mods.rawStatSummary.goldEffectiveMult}×`, note: 'Sqrt soft-cap > +100%', pct: Math.min(100, (mods.rawStatSummary.goldEffectiveMult / 4) * 100), color: '#f2cc76' },
             { label: 'Drop Rate Multiplier', raw: `+${mods.rawStatSummary.dropRawPct}%`, eff: `${mods.rawStatSummary.dropEffectiveMult}×`, note: 'Sqrt soft-cap > +100%', pct: Math.min(100, (mods.rawStatSummary.dropEffectiveMult / 3.5) * 100), color: '#c4a4fa' },
             { label: 'Double / Triple Loot (Gathering)', raw: `${doublePct}%`, eff: doublePct > 100 ? `2× + ${doublePct - 100}% 3×` : `${doublePct}% 2×`, note: `Overflow >100% rolls 3× (cap ${gatherCapPct}%)`, pct: Math.min(100, (doublePct / gatherCapPct) * 100), color: '#5ce09d' },
             { label: 'Double Yield (Artisan)', raw: `${artisanDoublePct}%`, eff: `${artisanDoublePct}% 2×`, note: `Hard cap ${artisanCapPct}% (consumables/bars only)`, pct: Math.min(100, (artisanDoublePct / artisanCapPct) * 100), color: '#5ce09d' },

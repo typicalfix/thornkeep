@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Award, BarChart3, BookOpen, Compass, HelpCircle, Minus, Music, Palette, Plus, Save, Settings, SkipForward, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import { Award, BarChart3, BookOpen, Compass, Download, ExternalLink, HelpCircle, Minus, Music, Palette, Plus, RefreshCw, Save, Settings, ShieldCheck, SkipForward, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import { ALL_ITEMS, ITEMS } from '../data/items';
 import { getPinnedBadges } from '../data/badges';
 import { getEquippedTitle, getUnlockedPublicTitles, PUBLIC_HERO_TITLES } from '../data/titles';
@@ -63,6 +63,10 @@ export const TitleBar: React.FC = React.memo(() => {
   const setShowSaveModal = useGameStore((s) => s.setShowSaveModal);
   const setShowCreditsModal = useGameStore((s) => s.setShowCreditsModal);
   const setShowChangelogModal = useGameStore((s) => s.setShowChangelogModal);
+  const updateStatus = useGameStore((s) => s.updateStatus);
+  const updateDownloadProgress = useGameStore((s) => s.updateDownloadProgress);
+  const checkForUpdates = useGameStore((s) => s.checkForUpdates);
+  const downloadAndApplyUpdate = useGameStore((s) => s.downloadAndApplyUpdate);
   const showTitlesModal = useGameStore((s) => s.showTitlesModal);
   const setShowTitlesModal = useGameStore((s) => s.setShowTitlesModal);
   const gameState = useGameStore((s) => s.state);
@@ -70,7 +74,27 @@ export const TitleBar: React.FC = React.memo(() => {
   const unseenTitlesCount = (gameState.unseenTitleIds?.length ?? 0) + (gameState.unseenBadgeIds?.length ?? 0);
   const pinnedBadges = useMemo(() => getPinnedBadges(gameState), [gameState]);
   const [showMusicPicker, setShowMusicPicker] = useState(false);
+  const [showUpdatePopover, setShowUpdatePopover] = useState(false);
   const musicPickerRef = useRef<HTMLDivElement | null>(null);
+  const updatePopoverRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!showUpdatePopover) return;
+    const onDown = (e: MouseEvent) => {
+      if (updatePopoverRef.current && !updatePopoverRef.current.contains(e.target as Node)) {
+        setShowUpdatePopover(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowUpdatePopover(false);
+    };
+    window.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [showUpdatePopover]);
 
   useEffect(() => {
     if (!showMusicPicker) return;
@@ -221,6 +245,157 @@ export const TitleBar: React.FC = React.memo(() => {
               </>
             )}
           </button>
+          <div ref={updatePopoverRef} className="titlebar-update-wrap" style={{ position: 'relative', display: 'inline-flex' }}>
+            <button
+              type="button"
+              onClick={() => {
+                const nextOpen = !showUpdatePopover;
+                setShowUpdatePopover(nextOpen);
+                if (nextOpen && !updateStatus && !updateDownloadProgress?.active) {
+                  void checkForUpdates();
+                }
+              }}
+              title="Check for Updates (opt-in GitHub Releases check)"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+                fontSize: 10.5,
+                fontWeight: 700,
+                letterSpacing: 0.3,
+                padding: '2px 8px',
+                borderRadius: 999,
+                border: updateStatus?.isNewer
+                  ? '1px solid rgba(92, 224, 157, 0.9)'
+                  : '1px solid rgba(155, 165, 184, 0.45)',
+                background: updateStatus?.isNewer
+                  ? 'rgba(52, 194, 125, 0.22)'
+                  : 'rgba(20, 24, 34, 0.72)',
+                color: updateStatus?.isNewer ? '#7ef0b5' : 'var(--text-dim)',
+                lineHeight: 1.2,
+                whiteSpace: 'nowrap',
+                cursor: 'pointer',
+              }}
+            >
+              <RefreshCw
+                size={11}
+                style={{
+                  animation: updateStatus?.checking ? 'spin 1s linear infinite' : undefined,
+                }}
+              />
+              <span>{updateStatus?.isNewer ? 'Update!' : 'Updates'}</span>
+              {updateStatus?.isNewer && (
+                <span
+                  aria-hidden="true"
+                  style={{
+                    width: 6,
+                    height: 6,
+                    borderRadius: '50%',
+                    background: '#5ce09d',
+                    display: 'inline-block',
+                  }}
+                />
+              )}
+            </button>
+            {showUpdatePopover && (
+              <div
+                style={{
+                  position: 'absolute',
+                  top: 'calc(100% + 8px)',
+                  left: 0,
+                  width: 300,
+                  zIndex: 950,
+                  background: 'var(--bg-panel, #141822)',
+                  border: '1px solid var(--border-gold)',
+                  borderRadius: 10,
+                  padding: 12,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                  boxShadow: '0 14px 38px rgba(0,0,0,0.72)',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                  <strong style={{ fontSize: 12, color: 'var(--gold-bright)' }}>
+                    Updates · v{APP_VERSION}
+                  </strong>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    style={{ fontSize: 10.5, padding: '2px 6px' }}
+                    onClick={() => setShowUpdatePopover(false)}
+                  >
+                    ✕
+                  </button>
+                </div>
+                <div
+                  style={{
+                    fontSize: 11.5,
+                    lineHeight: 1.45,
+                    color: updateStatus?.isNewer ? '#7ef0b5' : 'var(--text-dim)',
+                    fontWeight: 500,
+                  }}
+                >
+                  {updateStatus?.message ?? 'Click Check Again to query GitHub Releases (offline by default).'}
+                  {updateStatus?.isNewer && updateStatus.expectedSha256 && (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, marginLeft: 6, color: 'var(--text-muted)', fontSize: 10.5 }}>
+                      <ShieldCheck size={11} /> SHA-256
+                    </span>
+                  )}
+                </div>
+                {updateDownloadProgress && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <div style={{ fontSize: 11, color: updateDownloadProgress.error ? '#ff7c8a' : '#7cf6ff' }}>
+                      {updateDownloadProgress.message}
+                    </div>
+                    {!updateDownloadProgress.error && (
+                      <div className="bar-track" style={{ height: 6 }}>
+                        <div
+                          className="bar-fill"
+                          style={{
+                            width: `${updateDownloadProgress.pct}%`,
+                            background: 'linear-gradient(90deg, #34c27d, #7cf6ff)',
+                          }}
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={Boolean(updateStatus?.checking || updateDownloadProgress?.active)}
+                    onClick={() => void checkForUpdates()}
+                  >
+                    <RefreshCw size={11} /> {updateStatus?.checking ? 'Checking...' : 'Check Again'}
+                  </button>
+                  {updateStatus?.isNewer && updateStatus.downloadUrl && updateStatus.assetName && window.thornkeepNative?.downloadAndApplyUpdate && (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-emerald"
+                      disabled={Boolean(updateDownloadProgress?.active)}
+                      onClick={() => void downloadAndApplyUpdate()}
+                    >
+                      <Download size={11} /> {updateStatus.canAutoReplace ? 'Download & Auto-Update' : 'Download Update'}
+                    </button>
+                  )}
+                  {updateStatus?.isNewer && updateStatus.url && (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => {
+                        if (window.thornkeepNative?.openExternal) void window.thornkeepNative.openExternal(updateStatus.url!);
+                        else window.open(updateStatus.url!, '_blank', 'noopener');
+                      }}
+                    >
+                      <ExternalLink size={11} /> Release Page
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
         </div>
         <Tooltip
           title={`World Event: ${event.name}`}

@@ -126,7 +126,7 @@ const CharacterCreatorHost: React.FC = React.memo(() => {
           hasOtherSaves={hasOtherSaves}
           onOpenSaves={() => setShowSaveModal(true)}
           onCancel={() => void cancelCharacterCreation()}
-          onConfirm={(name, appearance, gameMode) => completeCharacterCreation(name, appearance, true, gameMode)}
+          onConfirm={(name, appearance, gameMode, raceId) => completeCharacterCreation(name, appearance, true, gameMode, raceId)}
         />
       </Suspense>
     );

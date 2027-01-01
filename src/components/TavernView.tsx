@@ -46,6 +46,8 @@ export const TavernView: React.FC<{ embedded?: boolean }> = ({ embedded = false 
 
   const win = getMerchantWindow(now);
   const claimableCount = countClaimableTavernBounties(state);
+  const dailyResetMs = getMsUntilNextUtcDay(now);
+  const weeklyResetMs = getMsUntilNextUtcWeek(now);
 
   const weeklyAllClaimed = boardSnapshot.weeklies.length > 0 && boardSnapshot.weeklies.every((w) => w.claimed);
   const weeklyBonusReady = weeklyAllClaimed && !boardSnapshot.weeklyBonusClaimed;
@@ -129,6 +131,12 @@ export const TavernView: React.FC<{ embedded?: boolean }> = ({ embedded = false 
                 ? `Caravan In Town · ${formatDuration(win.msRemaining)} left`
                 : `Next Caravan in ${formatDuration(win.msUntilNext)}`}
             </span>
+            <span className="badge badge-gold tabular">
+              <Clock size={11} /> Daily reset: {formatDuration(dailyResetMs)}
+            </span>
+            <span className="badge badge-violet tabular">
+              <Clock size={11} /> Weekly reset: {formatDuration(weeklyResetMs)}
+            </span>
             {claimableCount > 0 && (
               <span className="badge badge-gold">✓ {claimableCount} Bounty Reward{claimableCount === 1 ? '' : 's'} Ready</span>
             )}
@@ -177,6 +185,12 @@ export const TavernView: React.FC<{ embedded?: boolean }> = ({ embedded = false 
                   ? `Caravan In Town · ${formatDuration(win.msRemaining)} left`
                   : `Next Caravan in ${formatDuration(win.msUntilNext)}`}
               </span>
+              <span className="badge badge-gold tabular">
+                <Clock size={11} /> Daily reset: {formatDuration(dailyResetMs)}
+              </span>
+              <span className="badge badge-violet tabular">
+                <Clock size={11} /> Weekly reset: {formatDuration(weeklyResetMs)}
+              </span>
               {claimableCount > 0 && (
                 <span className="badge badge-gold">✓ {claimableCount} Bounty Reward{claimableCount === 1 ? '' : 's'} Ready</span>
               )}
@@ -209,16 +223,18 @@ export const TavernView: React.FC<{ embedded?: boolean }> = ({ embedded = false 
             <ScrollText size={18} color="#7cf6ff" />
             <h2 style={{ margin: 0, fontSize: 16, color: '#7cf6ff' }}>Tavern Notice Board</h2>
           </div>
-          <div className="tabular" style={{ fontSize: 12, color: 'var(--text-dim)', display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-            <span>Dailies reset in <strong>{formatDuration(getMsUntilNextUtcDay(now))}</strong></span>
-            <span>Weeklies reset in <strong>{formatDuration(getMsUntilNextUtcWeek(now))}</strong></span>
-          </div>
+          <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>UTC reset clock · progress continues offline</span>
         </div>
 
         {/* Daily Bounties */}
         <div style={{ marginBottom: 16 }}>
-          <div style={{ fontSize: 12.5, fontWeight: 800, color: 'var(--gold-bright)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
-            <Sparkles size={13} /> Daily Bounties (3)
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+            <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--gold-bright)', display: 'flex', alignItems: 'center', gap: 6 }}>
+              <Sparkles size={14} /> Daily Bounties (3)
+            </div>
+            <span className="badge badge-gold tabular" style={{ fontSize: 11.5, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              <Clock size={12} /> Resets in {formatDuration(dailyResetMs)}
+            </span>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 10 }}>
             {boardSnapshot.dailies.map(renderBountyCard)}
@@ -227,8 +243,13 @@ export const TavernView: React.FC<{ embedded?: boolean }> = ({ embedded = false 
 
         {/* Weekly Bounties + Bonus Chest */}
         <div>
-          <div style={{ fontSize: 12.5, fontWeight: 800, color: '#c4a4fa', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
-            <Award size={13} /> Weekly Contracts (2)
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+            <div style={{ fontSize: 13, fontWeight: 800, color: '#c4a4fa', display: 'flex', alignItems: 'center', gap: 6 }}>
+              <Award size={14} /> Weekly Contracts (2)
+            </div>
+            <span className="badge badge-violet tabular" style={{ fontSize: 11.5, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              <Clock size={12} /> Resets in {formatDuration(weeklyResetMs)}
+            </span>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 10, marginBottom: 12 }}>
             {boardSnapshot.weeklies.map(renderBountyCard)}

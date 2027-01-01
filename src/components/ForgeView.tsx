@@ -5,6 +5,7 @@ import {
   getEquipmentStyleTag,
   getItemTags,
   getItemTierKey,
+  getRefinedToolStats,
   ITEM_TAG_META,
   ITEMS,
 } from '../data/items';
@@ -34,7 +35,8 @@ export const ForgeView: React.FC = () => {
   );
   const [forgeTab, setForgeTab] = useState<'refine' | 'empower'>('refine');
   const [filter, setFilter] = useState<ForgeFilter>('all');
-  const [variantFilter, setVariantFilter] = useState<'all' | 'shiny_plus' | 'eternal' | 'unmaxed'>('all');
+  const [variantFilter, setVariantFilter] = useState<'all' | 'shiny_plus' | 'eternal'>('all');
+  const [showMaxed, setShowMaxed] = useState(false);
   const [sortBy, setSortBy] = useState<'default' | 'eternal_first' | 'rarity' | 'level' | 'power' | 'name'>('default');
   const [styleFilter, setStyleFilter] = useState<'all' | EquipmentTag>('all');
   const [query, setQuery] = useState('');
@@ -56,7 +58,7 @@ export const ForgeView: React.FC = () => {
     [activeLoadout],
   );
 
-  const refinableIds = useMemo(() => {
+  const { refinableIds, hiddenMaxedCount } = useMemo(() => {
     const ids = new Set<string>();
     for (const [id, q] of Object.entries(state.bank)) {
       if (q > 0) ids.add(id);
@@ -67,7 +69,8 @@ export const ForgeView: React.FC = () => {
     for (const id of equippedSet) ids.add(id);
 
     const q = query.trim().toLowerCase();
-    return Array.from(ids)
+    let hiddenMax = 0;
+    const list = Array.from(ids)
       .filter((id) => {
         const it = ITEMS[id];
         if (!it || !it.slot || it.kind === 'potion') return false;
@@ -78,9 +81,14 @@ export const ForgeView: React.FC = () => {
         if (filter === 'tool' && it.kind !== 'tool') return false;
         if (variantFilter === 'shiny_plus' && !it.isShiny && !it.isEternal) return false;
         if (variantFilter === 'eternal' && !it.isEternal) return false;
-        if (variantFilter === 'unmaxed' && (state.itemRefinement[id] ?? 0) >= maxRef) return false;
         if (styleFilter !== 'all' && getEquipmentStyleTag(it) !== styleFilter) return false;
         if (q && !`${it.name} ${it.description}`.toLowerCase().includes(q)) return false;
+        const isMaxed = (state.itemRefinement[id] ?? 0) >= maxRef;
+        const canInfuseItem = state.rebirthCount >= 5 && !it.isShiny && !it.isEternal && Boolean(ITEMS[`shiny_${id}`]);
+        if (!showMaxed && isMaxed && !canInfuseItem) {
+          hiddenMax += 1;
+          return false;
+        }
         return true;
       })
       .sort((a, b) => {
@@ -128,7 +136,8 @@ export const ForgeView: React.FC = () => {
         if (refDiff !== 0) return refDiff;
         return (ib?.levelReq ?? 0) - (ia?.levelReq ?? 0);
       });
-  }, [state.bank, state.inventory, state.itemRefinement, equippedSet, activeEquippedSet, filter, variantFilter, sortBy, maxRef, styleFilter, query]);
+    return { refinableIds: list, hiddenMaxedCount: hiddenMax };
+  }, [state.bank, state.inventory, state.itemRefinement, state.rebirthCount, equippedSet, activeEquippedSet, filter, variantFilter, showMaxed, sortBy, maxRef, styleFilter, query]);
 
   const rebirthBonus = Math.min(10, state.rebirthCount * 2);
 
@@ -379,7 +388,6 @@ export const ForgeView: React.FC = () => {
               ['all', 'All Tiers'],
               ['shiny_plus', '✨ Emberforged+'],
               ['eternal', '∞ Eternal'],
-              ['unmaxed', `Unmaxed (<+${maxRef})`],
             ] as const).map(([vk, vlabel]) => (
               <button
                 key={vk}
@@ -391,6 +399,15 @@ export const ForgeView: React.FC = () => {
                 {vlabel}
               </button>
             ))}
+            <button
+              type="button"
+              className={`btn btn-sm ${showMaxed ? 'btn-gold' : ''}`}
+              style={{ fontSize: 11.5, padding: '3px 7px' }}
+              onClick={() => setShowMaxed((v) => !v)}
+              title="Toggle maxed gear in the Refine list (R5+ Infusable items stay visible automatically)"
+            >
+              Show Maxed{hiddenMaxedCount > 0 && !showMaxed ? ` (${hiddenMaxedCount})` : ''}
+            </button>
           </div>
           <select
             value={sortBy}
@@ -429,7 +446,9 @@ export const ForgeView: React.FC = () => {
       {/* Refinable Gear Grid */}
       {refinableIds.length === 0 ? (
         <div className="panel" style={{ textAlign: 'center', color: 'var(--text-dim)', padding: 40 }}>
-          No matching refinable equipment found in your Bank, Inventory, or Equipment Sets.
+          {hiddenMaxedCount > 0 && !showMaxed
+            ? `All matching gear is maxed (+${maxRef})! Toggle "Show Maxed" to view them.`
+            : 'No matching refinable equipment found in your Bank, Inventory, or Equipment Sets.'}
         </div>
       ) : (
         <div className="grid-3">
@@ -526,19 +545,26 @@ export const ForgeView: React.FC = () => {
                 {!maxed && (() => {
                   const st = item.stats;
                   if (!st) return null;
-                  const off0 = 1 + ref * 0.025;
-                  const off1 = 1 + (ref + 1) * 0.025;
-                  const def0 = 1 + ref * 0.04;
-                  const def1 = 1 + (ref + 1) * 0.04;
                   const diffs: string[] = [];
-                  if (st.attackBonus) diffs.push(`ATK ${Math.floor(st.attackBonus * off0)}→${Math.floor(st.attackBonus * off1)}`);
-                  if (st.strengthBonus) diffs.push(`STR ${Math.floor(st.strengthBonus * off0)}→${Math.floor(st.strengthBonus * off1)}`);
-                  if (st.rangedAttack) diffs.push(`R.ATK ${Math.floor(st.rangedAttack * off0)}→${Math.floor(st.rangedAttack * off1)}`);
-                  if (st.rangedStrength) diffs.push(`R.STR ${Math.floor(st.rangedStrength * off0)}→${Math.floor(st.rangedStrength * off1)}`);
-                  if (st.magicAttack) diffs.push(`M.ATK ${Math.floor(st.magicAttack * off0)}→${Math.floor(st.magicAttack * off1)}`);
-                  if (st.defenceBonus) diffs.push(`DEF ${Math.floor(st.defenceBonus * def0)}→${Math.floor(st.defenceBonus * def1)}`);
-                  if (st.maxHpBonus) diffs.push(`HP ${Math.floor(st.maxHpBonus * def0)}→${Math.floor(st.maxHpBonus * def1)}`);
-                  if (st.damageReduction) diffs.push(`DR ${(st.damageReduction + ref * 0.12).toFixed(2)}%→${(st.damageReduction + (ref + 1) * 0.12).toFixed(2)}%`);
+                  if (item.kind === 'tool' && st.toolSkill) {
+                    const t0 = getRefinedToolStats(item, ref);
+                    const t1 = getRefinedToolStats(item, ref + 1);
+                    if (st.toolSpeedPct) diffs.push(`Spd ${t0.speedPct}%→${t1.speedPct}%`);
+                    if (st.toolYieldPct) diffs.push(`Yield ${t0.yieldPct}%→${t1.yieldPct}%`);
+                  } else {
+                    const off0 = 1 + ref * 0.025;
+                    const off1 = 1 + (ref + 1) * 0.025;
+                    const def0 = 1 + ref * 0.04;
+                    const def1 = 1 + (ref + 1) * 0.04;
+                    if (st.attackBonus) diffs.push(`ATK ${Math.floor(st.attackBonus * off0)}→${Math.floor(st.attackBonus * off1)}`);
+                    if (st.strengthBonus) diffs.push(`STR ${Math.floor(st.strengthBonus * off0)}→${Math.floor(st.strengthBonus * off1)}`);
+                    if (st.rangedAttack) diffs.push(`R.ATK ${Math.floor(st.rangedAttack * off0)}→${Math.floor(st.rangedAttack * off1)}`);
+                    if (st.rangedStrength) diffs.push(`R.STR ${Math.floor(st.rangedStrength * off0)}→${Math.floor(st.rangedStrength * off1)}`);
+                    if (st.magicAttack) diffs.push(`M.ATK ${Math.floor(st.magicAttack * off0)}→${Math.floor(st.magicAttack * off1)}`);
+                    if (st.defenceBonus) diffs.push(`DEF ${Math.floor(st.defenceBonus * def0)}→${Math.floor(st.defenceBonus * def1)}`);
+                    if (st.maxHpBonus) diffs.push(`HP ${Math.floor(st.maxHpBonus * def0)}→${Math.floor(st.maxHpBonus * def1)}`);
+                    if (st.damageReduction) diffs.push(`DR ${(st.damageReduction + ref * 0.12).toFixed(2)}%→${(st.damageReduction + (ref + 1) * 0.12).toFixed(2)}%`);
+                  }
                   if (diffs.length === 0) return null;
                   return (
                     <div className="tabular" style={{ display: 'flex', flexWrap: 'wrap', gap: 4, fontSize: 11, color: '#6ef0b4' }}>
@@ -555,13 +581,24 @@ export const ForgeView: React.FC = () => {
                 <div style={{ marginTop: 'auto', paddingTop: 6, borderTop: '1px solid var(--border-muted)' }}>
                   {maxed ? (
                     <div style={{ fontSize: 13, color: 'var(--emerald)', fontWeight: 700, textAlign: 'center', padding: '4px 0' }}>
-                      ★ Masterfully Forged (+{(maxRef * 2.5).toFixed(1)}% Off / +{maxRef * 4}% Def &amp; HP)
+                      {item.kind === 'tool'
+                        ? `★ Masterfully Forged (+${maxRef * 2}% Tool Speed & Double Yield)`
+                        : item.isSkillingGear
+                          ? `★ Masterfully Forged (+${maxRef * 2}% Skilling Modifiers)`
+                          : `★ Masterfully Forged (+${(maxRef * 2.5).toFixed(1)}% Off / +${maxRef * 4}% Def & HP)`}
                     </div>
                   ) : (
                     <>
                       <div className="tabular" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: 'var(--text-dim)', marginBottom: 6 }}>
                         <span>
-                          Next (+{ref + 1}): <strong style={{ color: 'var(--emerald)' }}>+{((ref + 1) * 2.5).toFixed(1)}% Off / +{(ref + 1) * 4}% Def</strong>
+                          Next (+{ref + 1}):{' '}
+                          <strong style={{ color: 'var(--emerald)' }}>
+                            {item.kind === 'tool'
+                              ? `+${(ref + 1) * 2}% Tool Speed & Yield`
+                              : item.isSkillingGear
+                                ? `+${(ref + 1) * 2}% Skilling Modifiers`
+                                : `+${((ref + 1) * 2.5).toFixed(1)}% Off / +${(ref + 1) * 4}% Def`}
+                          </strong>
                         </span>
                         <span>
                           <strong style={{ color: stones >= stonesCost ? 'var(--gold-bright)' : '#ff7c8a' }}>{stonesCost} Stone{stonesCost > 1 ? 's' : ''}</strong>

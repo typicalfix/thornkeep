@@ -64,8 +64,8 @@ export const GAME_MODES: GameModeDef[] = [
   },
   {
     id: 'turbo',
-    name: 'Turbo',
-    shortLabel: 'Turbo',
+    name: 'Blaze',
+    shortLabel: 'Blaze',
     tagline: 'Embers Accelerated',
     description: 'Fast-paced runs with 2× XP, 1.5× speed across all actions & combat, and +50% Drop & Pet chances.',
     color: '#6ad2f5',

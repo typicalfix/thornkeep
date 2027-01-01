@@ -1,5 +1,6 @@
 import type { ComputedModifiers, GameState } from '../types/game';
 import { ITEMS, toEternalId, toShinyId } from './items';
+import { SKILLS } from './skills';
 
 export type LuckyDropCategory = 'skilling' | 'relic' | 'cache' | 'jackpot';
 
@@ -149,11 +150,30 @@ function isSkillingPieceMissing(state: GameState, itemId: string): boolean {
   return true;
 }
 
-function effectiveEntryWeight(state: GameState, entry: LuckyDropEntry): { weight: number; biased: boolean } {
-  if (entry.category === 'skilling' && entry.itemId && isSkillingPieceMissing(state, entry.itemId)) {
-    return { weight: entry.weight * 2.0, biased: true };
+export function canDropSkillingItemForState(
+  state: Pick<GameState, 'skills'>,
+  itemId: string | undefined | null,
+): boolean {
+  if (!itemId) return true;
+  const item = ITEMS[itemId];
+  if (!item || !item.isSkillingGear) return true;
+  if (item.levelReq && item.skillReq) {
+    return (state.skills?.[item.skillReq]?.level ?? 1) >= item.levelReq;
   }
-  return { weight: entry.weight, biased: false };
+  return true;
+}
+
+function effectiveEntryWeight(
+  state: GameState,
+  entry: LuckyDropEntry,
+): { weight: number; biased: boolean; locked: boolean } {
+  if (entry.itemId && !canDropSkillingItemForState(state, entry.itemId)) {
+    return { weight: 0, biased: false, locked: true };
+  }
+  if (entry.category === 'skilling' && entry.itemId && isSkillingPieceMissing(state, entry.itemId)) {
+    return { weight: entry.weight * 2.0, biased: true, locked: false };
+  }
+  return { weight: entry.weight, biased: false, locked: false };
 }
 
 export interface LuckyDropRollResult {
@@ -172,7 +192,7 @@ export function rollLuckyDropTable(
   const weighted = LUCKY_DROP_TABLE.map((entry) => ({
     entry,
     ...effectiveEntryWeight(state, entry),
-  }));
+  })).filter((w) => w.weight > 0);
   const totalW = weighted.reduce((sum, e) => sum + e.weight, 0);
   let roll = rng() * totalW;
   let picked = weighted[0].entry;
@@ -185,7 +205,10 @@ export function rollLuckyDropTable(
   }
 
   if (picked.isJackpot) {
-    const pool = [...SKILLING_PIECE_IDS, ...LUCKY_RELIC_IDS];
+    const pool = [
+      ...SKILLING_PIECE_IDS.filter((id) => canDropSkillingItemForState(state, id)),
+      ...LUCKY_RELIC_IDS,
+    ];
     // Mild bias toward unowned skilling pieces on jackpot too
     const jWeights = pool.map((id) =>
       ITEMS[id]?.isSkillingGear && isSkillingPieceMissing(state, id) ? 2 : 1,
@@ -227,20 +250,32 @@ export interface LuckyTableOddsRow {
   effectivePct: number;
   biased: boolean;
   owned: boolean;
+  locked: boolean;
+  reqLabel?: string;
 }
 
 export function getLuckyTableOddsDisplay(state: GameState): LuckyTableOddsRow[] {
   const baseTotal = LUCKY_DROP_TABLE.reduce((s, e) => s + e.weight, 0);
   const effRows = LUCKY_DROP_TABLE.map((entry) => ({ entry, ...effectiveEntryWeight(state, entry) }));
   const effTotal = effRows.reduce((s, r) => s + r.weight, 0);
-  return effRows.map(({ entry, weight, biased }) => ({
-    entry,
-    basePct: (entry.weight / baseTotal) * 100,
-    effectivePct: (weight / effTotal) * 100,
-    biased,
-    owned: entry.itemId ? !isSkillingPieceMissing(state, entry.itemId) && entry.category === 'skilling'
-      ? true
-      : ownsItemAnywhere(state, entry.itemId) || (state.discoveredItems?.includes(entry.itemId) ?? false)
-      : false,
-  }));
+  return effRows.map(({ entry, weight, biased, locked }) => {
+    const it = entry.itemId ? ITEMS[entry.itemId] : null;
+    const reqLabel =
+      locked && it?.skillReq && it?.levelReq
+        ? `${SKILLS[it.skillReq]?.name ?? it.skillReq} Lv ${it.levelReq}`
+        : undefined;
+    return {
+      entry,
+      basePct: (entry.weight / baseTotal) * 100,
+      effectivePct: locked || effTotal <= 0 ? 0 : (weight / effTotal) * 100,
+      biased,
+      owned: entry.itemId
+        ? !isSkillingPieceMissing(state, entry.itemId) && entry.category === 'skilling'
+          ? true
+          : ownsItemAnywhere(state, entry.itemId) || (state.discoveredItems?.includes(entry.itemId) ?? false)
+        : false,
+      locked,
+      reqLabel,
+    };
+  });
 }

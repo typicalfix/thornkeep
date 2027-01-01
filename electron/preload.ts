@@ -17,6 +17,7 @@ export interface SaveSlotSummary {
   activeTitleId?: string | null;
   pinnedBadgeIds?: string[];
   characterAppearance?: unknown;
+  raceId?: string | null;
 }
 
 const thornkeepNative = {

@@ -1,7 +1,7 @@
 import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Award, BookOpen, Flame, Heart, TreePine, Zap } from 'lucide-react';
 import { findSourceSkillForItem, getActionsForSkill } from '../data/actions';
-import { ALL_ITEMS, canBeShiny, getPrimaryItemTag, ITEM_TAG_META, ITEMS } from '../data/items';
+import { ALL_ITEMS, canBeShiny, getPrimaryItemTag, getRefinedToolStats, ITEM_TAG_META, ITEMS, toEternalId, toShinyId } from '../data/items';
 import { getSkillPassiveSummary } from '../data/skillPassives';
 import { SKILLS } from '../data/skills';
 import { getMaxActivePrayers, PRAYERS } from '../data/supportSystems';
@@ -57,6 +57,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
     toggleAutoSwitchBlessings,
     focusCombatEnemy,
     toggleAutoEquipSkillingGear,
+    updateSettings,
   } = useGameStore(
     useShallow((s) => ({
       state: s.state,
@@ -74,13 +75,14 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
       toggleAutoSwitchBlessings: s.toggleAutoSwitchBlessings,
       focusCombatEnemy: s.focusCombatEnemy,
       toggleAutoEquipSkillingGear: s.toggleAutoEquipSkillingGear,
+      updateSettings: s.updateSettings,
     })),
   );
   const [category, setCategory] = useState<string>('All');
-  const [sortMode, setSortMode] = useState<'level' | 'xp_hr' | 'xp_action' | 'fastest'>('level');
-  const [craftableOnly, setCraftableOnly] = useState(false);
+  const sortMode = state.settings.skillSortMode ?? 'level';
+  const craftableOnly = Boolean(state.settings.skillCraftableOnly);
+  const hideLocked = Boolean(state.settings.skillHideLocked);
   const [upgradesOnly, setUpgradesOnly] = useState(false);
-  const [hideLocked, setHideLocked] = useState(false);
   const [showWiki, setShowWiki] = useState(false);
   const [showToolSwap, setShowToolSwap] = useState(false);
 
@@ -305,20 +307,30 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
                 const tId = eq[toolSlot];
                 const tItem = tId ? ITEMS[tId] : null;
                 const reqOk = tItem && (!tItem.levelReq || s.level >= tItem.levelReq);
+                const tRef = tId ? state.itemRefinement[tId] ?? 0 : 0;
+                const tStats = tItem ? getRefinedToolStats(tItem, tRef) : { speedPct: 0, yieldPct: 0 };
                 const ownedTools = ALL_ITEMS.filter(
                   (it) => it.kind === 'tool' && it.stats?.toolSkill === skillId && getOwnedQty(state, it.id) > 0,
-                ).sort((a, b) => (b.stats?.toolSpeedPct ?? 0) - (a.stats?.toolSpeedPct ?? 0));
-                const curSpeed = tItem && reqOk ? tItem.stats?.toolSpeedPct ?? 0 : 0;
-                const bestUsable = ownedTools.find((it) => (!it.levelReq || s.level >= it.levelReq) && (it.stats?.toolSpeedPct ?? 0) > curSpeed);
+                ).sort((a, b) => {
+                  const sa = getRefinedToolStats(a, state.itemRefinement[a.id] ?? 0);
+                  const sb = getRefinedToolStats(b, state.itemRefinement[b.id] ?? 0);
+                  return sb.speedPct - sa.speedPct || sb.yieldPct - sa.yieldPct;
+                });
+                const curSpeed = tItem && reqOk ? tStats.speedPct : 0;
+                const bestUsable = ownedTools.find(
+                  (it) =>
+                    (!it.levelReq || s.level >= it.levelReq) &&
+                    getRefinedToolStats(it, state.itemRefinement[it.id] ?? 0).speedPct > curSpeed,
+                );
                 return (
                   <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                     <Tooltip
-                      title={tItem ? tItem.name : 'No Gathering Tool Equipped'}
+                      title={tItem ? `${tItem.name}${tRef > 0 ? ` +${tRef}` : ''}` : 'No Gathering Tool Equipped'}
                       lines={
                         tItem
                           ? [
                               reqOk
-                                ? `+${tItem.stats?.toolSpeedPct ?? 0}% Speed · +${tItem.stats?.toolYieldPct ?? 0}% Double Yield`
+                                ? `+${tStats.speedPct}% Speed · +${tStats.yieldPct}% Double Yield`
                                 : `Requires ${def.name} Lv ${tItem.levelReq} to activate bonuses!`,
                               bestUsable ? `▲ Better tool owned: ${bestUsable.name}!` : 'Click to swap owned tools.',
                             ]
@@ -335,7 +347,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
                         {tItem && <Sprite spriteKey={tItem.spriteKey} filter={tItem.spriteFilter} size={14} />}
                         <span>
                           {tItem
-                            ? `${tItem.name}${reqOk ? ` (+${tItem.stats?.toolSpeedPct ?? 0}% spd)` : ' (Req Lv)'}`
+                            ? `${tItem.name}${tRef > 0 ? ` +${tRef}` : ''}${reqOk ? ` (+${tStats.speedPct}% spd)` : ' (Req Lv)'}`
                             : 'No Tool — Swap'}
                         </span>
                         {bestUsable && <span className="upgrade-arrow-badge">▲</span>}
@@ -356,6 +368,8 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
                           ownedTools.map((ot) => {
                             const ok = !ot.levelReq || s.level >= ot.levelReq;
                             const isEq = ot.id === tId;
+                            const oRef = state.itemRefinement[ot.id] ?? 0;
+                            const oStats = getRefinedToolStats(ot, oRef);
                             return (
                               <button
                                 key={ot.id}
@@ -367,9 +381,9 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
                                   setShowToolSwap(false);
                                 }}
                               >
-                                <span>{isEq ? '✓ ' : ''}{ot.name}</span>
+                                <span>{isEq ? '✓ ' : ''}{ot.name}{oRef > 0 ? ` +${oRef}` : ''}</span>
                                 <span style={{ fontSize: 10.5, color: ok ? 'var(--text-dim)' : '#ff7c8a' }}>
-                                  {ok ? `+${ot.stats?.toolSpeedPct ?? 0}%` : `Lv ${ot.levelReq}`}
+                                  {ok ? `+${oStats.speedPct}%` : `Lv ${ot.levelReq}`}
                                 </span>
                               </button>
                             );
@@ -611,7 +625,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
           <button
             type="button"
             className={`btn btn-sm ${sortMode === 'xp_hr' ? 'btn-gold' : ''}`}
-            onClick={() => setSortMode((m) => (m === 'xp_hr' ? 'level' : 'xp_hr'))}
+            onClick={() => updateSettings({ skillSortMode: sortMode === 'xp_hr' ? 'level' : 'xp_hr' })}
             title="Sort actions by highest XP per hour"
           >
             ⚡ Best XP/hr {sortMode === 'xp_hr' ? '✓' : ''}
@@ -619,7 +633,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
           <select
             aria-label="Sort actions"
             value={sortMode}
-            onChange={(e) => setSortMode(e.target.value as 'level' | 'xp_hr' | 'xp_action' | 'fastest')}
+            onChange={(e) => updateSettings({ skillSortMode: e.target.value as 'level' | 'xp_hr' | 'xp_action' | 'fastest' })}
             style={{
               background: 'var(--bg-card)',
               color: 'var(--text-main)',
@@ -648,7 +662,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
             <button
               type="button"
               className={`btn btn-sm ${craftableOnly ? 'btn-emerald' : ''}`}
-              onClick={() => setCraftableOnly((v) => !v)}
+              onClick={() => updateSettings({ skillCraftableOnly: !craftableOnly })}
             >
               Craftable Only {craftableOnly ? '✓' : ''}
             </button>
@@ -656,7 +670,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
           <button
             type="button"
             className={`btn btn-sm ${hideLocked ? 'btn-gold' : ''}`}
-            onClick={() => setHideLocked((v) => !v)}
+            onClick={() => updateSettings({ skillHideLocked: !hideLocked })}
           >
             Hide Locked {hideLocked ? '✓' : ''}
           </button>
@@ -902,20 +916,60 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
                               GEAR REQ: {SKILLS[outItem.skillReq!].name.slice(0, 3).toUpperCase()} {outItem.levelReq}
                             </span>
                           )}
-                          {(skillId === 'smithing' || skillId === 'crafting' || skillId === 'fletching') && canBeShiny(outItem) && (
-                            <span
-                              className="badge tabular"
-                              style={{ fontSize: 10.5, padding: '1px 5px', background: 'rgba(255,228,132,0.12)', borderColor: 'rgba(255,228,132,0.4)', color: '#ffe484' }}
-                              title={
-                                rareOdds.catalystBonusPct > 0
-                                  ? `Craft roll odds — Emberforged Catalyst +${rareOdds.catalystBonusPct.toFixed(2)}%`
-                                  : 'Live Emberforged / Eternal craft roll odds'
-                              }
-                            >
-                              ✨ {rareOdds.craft.shinyPct.toFixed(2)}%
-                              {rareOdds.eternalUnlocked ? ` / ∞ ${rareOdds.craft.eternalPct.toFixed(2)}%` : ''}
-                            </span>
-                          )}
+                          {(skillId === 'smithing' || skillId === 'crafting' || skillId === 'fletching') && canBeShiny(outItem) && (() => {
+                            const ownsAnyVariant = (vid: string) =>
+                              getOwnedQty(state, vid) > 0 ||
+                              state.equipmentSets.some((eqSet) => Object.values(eqSet).includes(vid));
+                            const hasShiny = ownsAnyVariant(toShinyId(outItem.id));
+                            const hasEternal = ownsAnyVariant(toEternalId(outItem.id));
+                            const showEternalPill = state.rebirthCount >= 1 || hasEternal;
+                            return (
+                              <>
+                                <span
+                                  className="badge tabular"
+                                  style={{ fontSize: 10.5, padding: '1px 5px', background: 'rgba(255,228,132,0.12)', borderColor: 'rgba(255,228,132,0.4)', color: '#ffe484' }}
+                                  title={
+                                    rareOdds.catalystBonusPct > 0
+                                      ? `Craft roll odds — Emberforged Catalyst +${rareOdds.catalystBonusPct.toFixed(2)}%`
+                                      : 'Live Emberforged / Eternal craft roll odds'
+                                  }
+                                >
+                                  ✨ {rareOdds.craft.shinyPct.toFixed(2)}%
+                                  {rareOdds.eternalUnlocked ? ` / ∞ ${rareOdds.craft.eternalPct.toFixed(2)}%` : ''}
+                                </span>
+                                <span
+                                  className="badge"
+                                  style={{
+                                    fontSize: 10,
+                                    padding: '1px 5px',
+                                    color: hasShiny ? '#ffe484' : 'var(--text-muted)',
+                                    background: hasShiny ? 'rgba(255,228,132,0.18)' : 'transparent',
+                                    border: hasShiny ? '1px solid rgba(255,228,132,0.65)' : '1px dashed rgba(255,228,132,0.28)',
+                                    opacity: hasShiny ? 1 : 0.65,
+                                  }}
+                                  title={hasShiny ? `✨ Emberforged ${outItem.name} owned (Bank, Inventory, or Worn)` : `✨ Emberforged ${outItem.name} not yet owned`}
+                                >
+                                  ✨ Emberforged{hasShiny ? ' ✓' : ''}
+                                </span>
+                                {showEternalPill && (
+                                  <span
+                                    className="badge"
+                                    style={{
+                                      fontSize: 10,
+                                      padding: '1px 5px',
+                                      color: hasEternal ? '#7cf6ff' : 'var(--text-muted)',
+                                      background: hasEternal ? 'rgba(124,246,255,0.16)' : 'transparent',
+                                      border: hasEternal ? '1px solid rgba(124,246,255,0.65)' : '1px dashed rgba(124,246,255,0.28)',
+                                      opacity: hasEternal ? 1 : 0.65,
+                                    }}
+                                    title={hasEternal ? `∞ Eternal ${outItem.name} owned (Bank, Inventory, or Worn)` : `∞ Eternal ${outItem.name} not yet owned`}
+                                  >
+                                    ∞ Eternal{hasEternal ? ' ✓' : ''}
+                                  </span>
+                                )}
+                              </>
+                            );
+                          })()}
                         </div>
                       );
                     })()}

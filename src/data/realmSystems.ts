@@ -1,6 +1,7 @@
 import { isBeastcraftUnlocked } from './beastcraft';
 import { WORLD_BOSSES_BY_ID } from './combat';
 import { ITEMS } from './items';
+import { RACES_BY_ID } from './races';
 import { getMaxTotalSlotEmpowerRanks } from './slotEmpower';
 import type {
   AchievementDef,
@@ -142,8 +143,21 @@ export const EYE_COLORS: Array<{ name: string; hex: string }> = [
 ];
 
 export const RANDOM_HERO_NAMES = [
+  // Original 16
   'Kaelen', 'Veyra', 'Tharok', 'Lyssara', 'Dorian', 'Seren', 'Maelor', 'Nyxia',
   'Garrick', 'Isolde', 'Rowan', 'Caelum', 'Morrigan', 'Alistair', 'Sylva', 'Oryn',
+  // Masculine (22)
+  'Aldric', 'Bramwell', 'Corvus', 'Draven', 'Edric', 'Fenris', 'Gideon', 'Haldor',
+  'Kieran', 'Leoric', 'Malrik', 'Orin', 'Ronan', 'Stellan', 'Torin', 'Ulric',
+  'Vance', 'Warden', 'Cassian', 'Soren', 'Lucian', 'Vaelen',
+  // Feminine (22)
+  'Aurelia', 'Brynn', 'Celeste', 'Elara', 'Freya', 'Gwendolyn', 'Hesper', 'Ivara',
+  'Jorah', 'Kestrel', 'Liora', 'Mireille', 'Nadia', 'Ophelia', 'Petra', 'Ravenna',
+  'Sabine', 'Talia', 'Valeria', 'Ysolde', 'Zara', 'Evelyn',
+  // Gender-Neutral / Dark-Fantasy (20)
+  'Asher', 'Bryn', 'Cinder', 'Dusk', 'Ember', 'Fable', 'Gale', 'Haven',
+  'Indigo', 'Jinx', 'Lark', 'Moss', 'Nyx', 'Onyx', 'Quinn', 'Reign',
+  'Sable', 'Thorn', 'Vale', 'Wren',
 ];
 
 // ============ 4 GREAT HOUSES (Switchable Oath, No Lockout) ============
@@ -240,7 +254,9 @@ export const FACTION_SHUFFLE_GOLD_COST = 5000;
 export function grantSwornFactionRep(state: GameState, amount: number): void {
   if (!state.swornFaction || amount <= 0) return;
   if (!state.factionRep) state.factionRep = { valen: 0, thorne: 0, ignis: 0, nyx: 0 };
-  state.factionRep[state.swornFaction] = (state.factionRep[state.swornFaction] ?? 0) + amount;
+  const raceBonusPct = state.raceId ? RACES_BY_ID[state.raceId]?.factionRepBonusPct ?? 0 : 0;
+  const scaledAmount = raceBonusPct > 0 ? Math.round(amount * (1 + raceBonusPct / 100)) : amount;
+  state.factionRep[state.swornFaction] = (state.factionRep[state.swornFaction] ?? 0) + scaledAmount;
 }
 
 export function getFactionCounterValue(
@@ -588,7 +604,7 @@ export const SHOP_UPGRADES: ShopUpgradeDef[] = [
   { id: 'qol_auto_faction', store: 'qol', name: "Envoy's Signet", description: 'Automatically swears oath to the best matching Great House when starting a skill or combat activity.', baseCost: 8500, costScale: 1, maxLevel: 1, currency: 'gold', effectLabel: 'Auto-Switch Houses' },
   { id: 'qol_frenzy_charge', store: 'qol', name: 'Kinetic Catalyst', description: 'Charges your Ember Surge meter faster from every action and kill.', baseCost: 14500, costScale: 3.7, maxLevel: 3, currency: 'gold', effectLabel: '+20% Ember Surge Charge / lv' },
   { id: 'qol_lucky_charm', store: 'qol', name: "Gambler's Die", description: 'Boosts Lucky Find procs during skilling and global Gold gain.', baseCost: 16000, costScale: 3.5, maxLevel: 3, currency: 'gold', modifiersPerLevel: { goldPct: 10 }, effectLabel: '+0.6% Lucky Find & +10% Gold / lv' },
-  { id: 'qol_shiny_lens', store: 'qol', name: 'Emberglass Loupe', description: 'Sharpens your eye for blazing Emberforged & ultra-rare ∞ Eternal gear (unlocks at Rebirth 1; +0.4% bonus chance per rank).', baseCost: 24000, costScale: 3.8, maxLevel: 3, currency: 'gold', effectLabel: '+0.4% Emberforged & Eternal Chance / lv' },
+  { id: 'qol_shiny_lens', store: 'qol', name: 'Emberglass Loupe', description: 'Sharpens your eye for blazing Emberforged & ultra-rare ∞ Eternal gear (unlocks at Rebirth 1; +0.15% bonus chance per rank).', baseCost: 24000, costScale: 3.8, maxLevel: 3, currency: 'gold', effectLabel: '+0.15% Emberforged & Eternal Chance / lv' },
   { id: 'qol_chest_luck', store: 'qol', name: 'Master Lockpick', description: 'Pries extra gold and treasure out of every opened chest and reliquary.', baseCost: 12500, costScale: 3.1, maxLevel: 3, currency: 'gold', modifiersPerLevel: { chestLuckPct: 10 }, effectLabel: '+10% Chest Luck / lv' },
   { id: 'qol_auto_sell', store: 'qol', name: "Merchant's Ledger", description: 'Automatically sells newly looted gear or chosen items for Gold using your custom Auto-Sell rules (never sells locked, equipped, or ∞ Eternal items).', baseCost: 4200, costScale: 1, maxLevel: 1, currency: 'gold', effectLabel: 'Unlocks Configurable Auto-Sell' },
   { id: 'qol_auto_salvage', store: 'qol', name: "Runesmith's Crucible", description: 'Automatically salvages newly looted spare gear into universal Ember Dust, Refinement Stones/Void Crystals, small Gold, and 40% Salvaging XP using your custom rules (never salvages locked, equipped, or ∞ Eternal items).', baseCost: 5800, costScale: 1, maxLevel: 1, currency: 'gold', effectLabel: 'Unlocks Configurable Auto-Salvage' },
@@ -605,7 +621,7 @@ export const SHOP_UPGRADES: ShopUpgradeDef[] = [
   { id: 'qol_phoenix_ward', store: 'qol', name: 'Phoenix Ward', description: 'Cheats death! Survives a lethal combat hit at 40% Max HP (Rank 1: 180s cooldown · Rank 2: 90s cooldown).', baseCost: 23000, costScale: 3.5, maxLevel: 2, currency: 'gold', effectLabel: 'Survive Lethal Hit (180s / 90s CD)' },
   { id: 'qol_auto_potion', store: 'qol', name: "Alchemist's Bandolier", description: 'Automatically restocks the same equipped potion from Bank or Inventory when its charges hit 0, and grants +25% bonus charges per bottle.', baseCost: 9000, costScale: 1, maxLevel: 1, currency: 'gold', effectLabel: 'Auto-Restock Potion · +25% Charges' },
   { id: 'qol_blessing_eff', store: 'qol', name: 'Sanctified Incense', description: 'Reduces Blessing Point drain across both Combat and Skilling vows.', baseCost: 12000, costScale: 2.9, maxLevel: 3, currency: 'gold', modifiersPerLevel: { prayerCostReductionPct: 15 }, effectLabel: '-15% Blessing Drain / lv' },
-  { id: 'qol_ember_pity', store: 'qol', name: 'Emberforged Catalyst', description: 'Adds a flat +0.5% base chance per rank for looted, chest, and crafted gear to roll as ✨ Emberforged (+20% stats). Stacks with Emberglass Loupe!', baseCost: 30000, costScale: 3.3, maxLevel: 3, currency: 'gold', effectLabel: '+0.5% Emberforged Chance / lv' },
+  { id: 'qol_ember_pity', store: 'qol', name: 'Emberforged Catalyst', description: 'Adds a flat +0.2% base chance per rank for looted, chest, and crafted gear to roll as ✨ Emberforged (+20% stats). Stacks with Emberglass Loupe!', baseCost: 30000, costScale: 3.3, maxLevel: 3, currency: 'gold', effectLabel: '+0.2% Emberforged Chance / lv' },
   { id: 'qol_chest_bonus_roll', store: 'qol', name: 'Gilded Lockpick', description: 'Grants extra chance for an additional loot roll on every opened chest and reliquary.', baseCost: 15500, costScale: 3.1, maxLevel: 3, currency: 'gold', effectLabel: '+10% Bonus Chest Roll / lv' },
   { id: 'qol_blessing_slot', store: 'qol', name: 'Sanctified Altar', description: 'Expands your simultaneous Active Blessings cap by +1 (stacks with Rebirth 1 and Blessings Lv 100 / R5 up to 4 active).', baseCost: 14000, costScale: 1, maxLevel: 1, currency: 'gold', effectLabel: '+1 Active Blessing Slot' },
   { id: 'qol_unique_compass', store: 'qol', name: "Relic Seeker's Lens", description: 'Boosts non-Pinnacle ★ Unique relic drop odds (tiered cap: 3.2% early/mid, 2.2% Ridge, 1.25% endgame; Pinnacle <1%).', baseCost: 27000, costScale: 3.4, maxLevel: 3, currency: 'gold', effectLabel: '+10% Relative ★ Unique Odds / lv' },
@@ -768,8 +784,8 @@ export const QUESTS: QuestDef[] = [
   { id: 'q_empower_60', title: 'Living Armory', description: 'Reach 60 total ranks in Equipment Slot Empowering.', kind: 'slot_empower_total', rebirthReq: 2, target: 60, rewardGold: 140000, rewardItems: [{ itemId: 'mat_void_crystal', qty: 10 }, { itemId: 'chest_void', qty: 4 }] },
   { id: 'q_outfit_4', title: 'Tailor of Fate', description: 'Discover 4 Skilling Outfit pieces from Lucky Drops or Chests.', kind: 'skilling_pieces_count', target: 4, rewardGold: 8500, rewardItems: [{ itemId: 'chest_crypt', qty: 2 }] },
   { id: 'q_outfit_12', title: 'Guild Regalia', description: 'Discover 12 Skilling Outfit pieces.', kind: 'skilling_pieces_count', target: 12, rewardGold: 34000, rewardItems: [{ itemId: 'chest_ashen', qty: 3 }] },
-  { id: 'q_uniques_15', title: 'Curator of Oddities', description: 'Discover 15 monster-exclusive ★ Unique relics.', kind: 'unique_count', target: 15, rewardGold: 22000, rewardItems: [{ itemId: 'chest_ashen', qty: 3 }, { itemId: 'mat_refine_stone', qty: 6 }] },
-  { id: 'q_uniques_40', title: 'Trophy Vault', description: 'Discover 40 monster-exclusive ★ Unique relics.', kind: 'unique_count', target: 40, rewardGold: 68000, rewardItems: [{ itemId: 'chest_void', qty: 3 }, { itemId: 'mat_void_crystal', qty: 5 }] },
+  { id: 'q_uniques_15', title: 'Curator of Oddities', description: 'Discover 10 monster-exclusive ★ Unique relics.', kind: 'unique_count', target: 10, rewardGold: 22000, rewardItems: [{ itemId: 'chest_ashen', qty: 3 }, { itemId: 'mat_refine_stone', qty: 6 }] },
+  { id: 'q_uniques_40', title: 'Trophy Vault', description: 'Discover 24 monster-exclusive ★ Unique relics.', kind: 'unique_count', target: 24, rewardGold: 68000, rewardItems: [{ itemId: 'chest_void', qty: 3 }, { itemId: 'mat_void_crystal', qty: 5 }] },
   { id: 'q_kills_1500', title: 'Bane of the Realm', description: 'Slay 1,500 monsters across Thornkeep.', kind: 'kills', target: 1500, rewardGold: 38000, rewardItems: [{ itemId: 'chest_ashen', qty: 4 }], rewardSlayerCoins: 750 },
   { id: 'q_farm_45', title: 'Bountiful Steward', description: 'Harvest 45 Farming plots.', kind: 'farm_harvests', target: 45, rewardGold: 11000, rewardItems: [{ itemId: 'seed_frostbloom', qty: 8 }, { itemId: 'seed_voidshade', qty: 5 }] },
   { id: 'q_farm_120', title: 'Harvest Sovereign', description: 'Harvest 120 Farming plots.', kind: 'farm_harvests', target: 120, rewardGold: 36000, rewardItems: [{ itemId: 'seed_spirit', qty: 10 }, { itemId: 'chest_ashen', qty: 2 }] },
@@ -935,11 +951,15 @@ export const ROYAL_TREASURY_OFFERS: RoyalTreasuryOfferDef[] = [
   { id: 'treasury_void_cache', name: 'Void Sovereign Cache (×1)', description: 'Mythic reliquary chest filled with endgame gear, crystals, and skilling outfit luck.', baseGoldCost: 450_000, kind: 'item', itemId: 'chest_void', itemQty: 1, allowBulk: true },
   { id: 'treasury_frenzy_spark', name: 'Ember Surge Spark', description: 'Ignites an instant Ember Surge (full duration, 2× speed, +50% Double Loot, +35% XP). Cost scales ×1.35 per buy and resets on Rebirth.', baseGoldCost: 120_000, costScale: 1.35, kind: 'frenzy', allowBulk: false },
   { id: 'treasury_shard_tithe', name: 'Imperial Shard Tribute (+5 Shards · R1+)', description: 'Converts massive Gold reserves into +5 Rebirth Shards. Cost scales ×2.2 each purchase and resets on Rebirth.', baseGoldCost: 500_000, costScale: 2.2, rebirthReq: 1, kind: 'shard_tithe', shardsGranted: 5, allowBulk: false },
+  { id: 'treasury_pet_treats', name: 'Royal Pet Feast Crate (×10)', description: "10× Hunter's Feast Treats (+220 Bond XP each) deposited into Bank. Cost scales ×1.30 per buy and resets on Rebirth.", baseGoldCost: 90_000, costScale: 1.3, kind: 'item', itemId: 'treat_feast', itemQty: 10, allowBulk: false },
+  { id: 'treasury_egg_shards', name: 'Ember Egg Shard Vault (×5)', description: '5× Ember Egg Shards for Beastcraft egg assembly. Cost scales ×1.35 per buy and resets on Rebirth.', baseGoldCost: 160_000, costScale: 1.35, kind: 'item', itemId: 'shard_ember', itemQty: 5, allowBulk: false },
+  { id: 'treasury_bone_crate', name: 'Sanctified Dragon Bone Crate (×25)', description: '25× Dragon Bones to fuel Blessings XP & vows. Cost scales ×1.25 per buy and resets on Rebirth.', baseGoldCost: 110_000, costScale: 1.25, kind: 'item', itemId: 'mat_dragon_bones', itemQty: 25, allowBulk: false },
+  { id: 'treasury_boss_keystones', name: 'Awakened Boss Keystone Pack (+2 · R1+)', description: 'Grants +2 Awakened Boss charges for extra loot & Sovereign Seals. Cost scales ×1.65 per buy and resets on Rebirth.', baseGoldCost: 350_000, costScale: 1.65, rebirthReq: 1, kind: 'awakened_keystone', chargesGranted: 2, allowBulk: false },
 ];
 
-export function getTreasuryOfferCost(offer: RoyalTreasuryOfferDef, tithesThisRebirth = 0): number {
-  if ((offer.kind === 'shard_tithe' || offer.kind === 'frenzy') && offer.costScale) {
-    return Math.floor(offer.baseGoldCost * Math.pow(offer.costScale, Math.max(0, tithesThisRebirth)));
+export function getTreasuryOfferCost(offer: RoyalTreasuryOfferDef, buysThisRebirth = 0): number {
+  if (offer.costScale) {
+    return Math.floor(offer.baseGoldCost * Math.pow(offer.costScale, Math.max(0, buysThisRebirth)));
   }
   return offer.baseGoldCost;
 }

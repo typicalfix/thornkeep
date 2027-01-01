@@ -26,6 +26,8 @@ import { useGameStore } from '../engine/gameStore';
 import { canRebirth } from '../engine/rebirthEngine';
 import type { NonCombatSkillId, ViewId } from '../types/game';
 import { getGearOutfitStyle, resolveGearArmorTints } from '../data/paintedHero';
+import { RACE_LIST, RACES_BY_ID } from '../data/races';
+import type { RaceId } from '../types/game';
 import { useComposedHero } from '../engine/heroCompositor';
 import { EARLY_GAME_STEPS, isGuideStepDone } from '../data/guideSteps';
 import { Sprite } from './Sprite';
@@ -42,7 +44,7 @@ const QUICK_SKILLS: NonCombatSkillId[] = [
 ];
 
 export const HomeView: React.FC = () => {
-  const { state, setView, setShowCharacterEditor, setShowTitlesModal, stopActivity, harvestAllPlots, startZoneCombat, startWorldBoss, collectAllReady, updateSettings } = useGameStore(
+  const { state, setView, setShowCharacterEditor, setShowTitlesModal, stopActivity, harvestAllPlots, startZoneCombat, startWorldBoss, collectAllReady, updateSettings, chooseRaceOnce } = useGameStore(
     useShallow((s) => ({
       state: s.state,
       setView: s.setView,
@@ -54,14 +56,17 @@ export const HomeView: React.FC = () => {
       startWorldBoss: s.startWorldBoss,
       collectAllReady: s.collectAllReady,
       updateSettings: s.updateSettings,
+      chooseRaceOnce: s.chooseRaceOnce,
     })),
   );
   const hideQuickGuide = Boolean(state.settings.hideOnboardingGuide) || (state.rebirthCount ?? 0) >= 1;
+  const [pendingRaceId, setPendingRaceId] = React.useState<RaceId>('human');
+  const [applyRacialFace, setApplyRacialFace] = React.useState(true);
 
   const activeLoadout = state.equipmentSets[state.activeEquipmentSet];
   const gearStyle = getGearOutfitStyle(activeLoadout, state.combatStyle, ITEMS);
-  const gearTints = resolveGearArmorTints(activeLoadout, ITEMS);
-  const { portraitSrc: heroPortrait } = useComposedHero(state.characterAppearance, state.combatStyle, gearStyle, gearTints);
+  const gearTints = resolveGearArmorTints(activeLoadout, ITEMS, state.raceId);
+  const { portraitSrc: heroPortrait } = useComposedHero(state.characterAppearance, state.combatStyle, gearStyle, gearTints, state.raceId);
   const guideDoneCount = EARLY_GAME_STEPS.filter((st) => isGuideStepDone(st, state)).length;
   const nextGuideStep = EARLY_GAME_STEPS.find((st) => !isGuideStepDone(st, state)) ?? null;
 
@@ -120,6 +125,75 @@ export const HomeView: React.FC = () => {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {/* Hero & Active Task Banner */}
+      {state.characterCreated && !state.raceId && (
+        <div
+          className="panel"
+          style={{
+            borderColor: 'var(--border-gold)',
+            background: 'linear-gradient(135deg, rgba(212,168,79,0.12), rgba(149,100,237,0.10))',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 10,
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <div>
+              <h3 style={{ margin: 0, color: 'var(--gold-bright)' }}>
+                ✦ Choose Your Permanent Hero Race
+              </h3>
+              <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>
+                Legacy save bonus: pick your hero&apos;s heritage once. Bonuses are permanent and carry over every Rebirth!
+              </div>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11.5, color: 'var(--text-dim)', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={applyRacialFace}
+                  onChange={(e) => setApplyRacialFace(e.target.checked)}
+                />
+                <span>Switch portrait to a matching {RACES_BY_ID[pendingRaceId].name} face</span>
+              </label>
+              <button type="button" className="btn btn-gold" onClick={() => chooseRaceOnce(pendingRaceId, applyRacialFace)}>
+                Lock In {RACES_BY_ID[pendingRaceId].icon} {RACES_BY_ID[pendingRaceId].name}
+              </button>
+            </div>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 8 }}>
+            {RACE_LIST.map((r) => {
+              const active = pendingRaceId === r.id;
+              return (
+                <button
+                  key={r.id}
+                  type="button"
+                  className={`card ${active ? 'active-card' : ''}`}
+                  onClick={() => setPendingRaceId(r.id)}
+                  style={{
+                    textAlign: 'left',
+                    cursor: 'pointer',
+                    padding: '9px 11px',
+                    borderColor: active ? r.accent : undefined,
+                    borderWidth: active ? 2 : 1,
+                    background: active ? `${r.accent}18` : undefined,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 3,
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
+                    <strong style={{ fontSize: 12.5, color: active ? r.accent : 'var(--text-main)' }}>
+                      {r.icon} {r.name}
+                    </strong>
+                    {active && <span className="badge" style={{ fontSize: 9.5, color: r.accent, borderColor: r.accent }}>Selected</span>}
+                  </div>
+                  <div style={{ fontSize: 11, color: r.accent, fontWeight: 600 }}>{r.bonusLabel}</div>
+                  <div style={{ fontSize: 10.5, color: 'var(--text-dim)', lineHeight: 1.25 }}>{r.lore}</div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
       <div className="page-header" style={{ alignItems: 'stretch', flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 14, flex: '1 1 280px' }}>
           <button
@@ -146,6 +220,18 @@ export const HomeView: React.FC = () => {
               <span style={{ fontSize: 13, color: 'var(--gold)', textTransform: 'uppercase', letterSpacing: '0.08em', fontWeight: 700 }}>
                 Thornkeep Overview
               </span>
+              {state.raceId && RACES_BY_ID[state.raceId] && (() => {
+                const r = RACES_BY_ID[state.raceId!];
+                return (
+                  <span
+                    className="badge"
+                    title={`${r.name} — ${r.bonusLabel}`}
+                    style={{ fontSize: 10.5, padding: '1px 7px', color: r.accent, borderColor: r.accent, background: `${r.accent}18` }}
+                  >
+                    {r.icon} {r.name}
+                  </span>
+                );
+              })()}
               {(() => {
                 const modeBadge = getGameModeBadge(state.gameMode, state.hardcoreFallen);
                 if (state.gameMode === 'standard' && !state.hardcoreFallen) return null;

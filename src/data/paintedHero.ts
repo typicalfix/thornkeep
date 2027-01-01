@@ -12,6 +12,7 @@ import type {
   PortraitAuraId,
   PortraitBackdropStyle,
   PortraitFrameId,
+  RaceId,
 } from '../types/game';
 
 export interface PaintedHeadDef {
@@ -19,10 +20,38 @@ export interface PaintedHeadDef {
   label: string;
   category: 'helms' | 'faces';
   recommendedBuild: 'masculine' | 'feminine';
+  /** Races allowed to pick this head. Omitted = universal (all helms/hoods/hats). */
+  races?: RaceId[];
   src: string;
   offsetX: number;
   offsetY: number;
   scale: number;
+}
+
+export interface RaceBodyProportions {
+  scaleX: number;
+  scaleY: number;
+  headScaleMult: number;
+  defaultOutfit: PaintedOutfitId;
+  buildNote: string;
+}
+
+export const RACE_BODY_PROPORTIONS: Record<RaceId, RaceBodyProportions> = {
+  human: { scaleX: 1.0, scaleY: 1.0, headScaleMult: 1.0, defaultOutfit: 'plate', buildNote: 'Balanced build' },
+  dwarf: { scaleX: 1.1, scaleY: 0.78, headScaleMult: 1.05, defaultOutfit: 'plate', buildNote: 'Stout & broad' },
+  elf: { scaleX: 0.92, scaleY: 1.04, headScaleMult: 0.97, defaultOutfit: 'leather', buildNote: 'Tall & lithe' },
+  ashenborn: { scaleX: 1.06, scaleY: 1.03, headScaleMult: 1.0, defaultOutfit: 'plate', buildNote: 'Broad & imposing' },
+  voidtouched: { scaleX: 0.95, scaleY: 1.01, headScaleMult: 0.99, defaultOutfit: 'robes', buildNote: 'Slender & poised' },
+  beastkin: { scaleX: 1.05, scaleY: 1.02, headScaleMult: 1.02, defaultOutfit: 'leather', buildNote: 'Athletic & fierce' },
+};
+
+export function getRaceBodyProportions(raceId?: RaceId | null): RaceBodyProportions {
+  if (raceId && raceId in RACE_BODY_PROPORTIONS) return RACE_BODY_PROPORTIONS[raceId];
+  return RACE_BODY_PROPORTIONS.human;
+}
+
+export function getDefaultOutfitForRace(raceId: RaceId): PaintedOutfitId {
+  return getRaceBodyProportions(raceId).defaultOutfit;
 }
 
 export interface PaintedBodyDef {
@@ -52,65 +81,149 @@ export interface ArmorTintDef {
 }
 
 export const PAINTED_HEADS: PaintedHeadDef[] = [
-  // Helms, Hoods & Hats (12)
-  { id: 'greathelm', label: 'Iron Greathelm', category: 'helms', recommendedBuild: 'masculine', src: './assets/sprites/hero_parts/head_greathelm.png', offsetX: 1, offsetY: 6, scale: 1.0 },
-  { id: 'horned', label: 'Horned Helm', category: 'helms', recommendedBuild: 'masculine', src: './assets/sprites/hero_parts/head_horned.png', offsetX: 1, offsetY: 6, scale: 1.18 },
-  { id: 'ranger_hood', label: 'Ranger Hood', category: 'helms', recommendedBuild: 'masculine', src: './assets/sprites/hero_parts/head_ranger_hood.png', offsetX: 1, offsetY: 8, scale: 1.06 },
-  { id: 'necro_cowl', label: 'Grave Cowl', category: 'helms', recommendedBuild: 'masculine', src: './assets/sprites/hero_parts/head_necro_cowl.png', offsetX: 1, offsetY: 8, scale: 1.06 },
-  { id: 'wizard_hat', label: 'Wizard Hat', category: 'helms', recommendedBuild: 'masculine', src: './assets/sprites/hero_parts/head_wizard_hat.png', offsetX: 1, offsetY: 8, scale: 1.18 },
-  { id: 'coif', label: 'Chain Coif', category: 'helms', recommendedBuild: 'masculine', src: './assets/sprites/hero_parts/head_coif.png', offsetX: 1, offsetY: 6, scale: 1.0 },
-  { id: 'tricorne', label: 'Captain Tricorne', category: 'helms', recommendedBuild: 'masculine', src: './assets/sprites/hero_parts/head_tricorne.png', offsetX: 1, offsetY: 6, scale: 1.16 },
-  { id: 'bandana', label: 'Rogue Bandana', category: 'helms', recommendedBuild: 'masculine', src: './assets/sprites/hero_parts/head_bandana.png', offsetX: 1, offsetY: 6, scale: 0.98 },
-  { id: 'valkyrie', label: 'Valkyrie Helm', category: 'helms', recommendedBuild: 'feminine', src: './assets/sprites/hero_parts/head_valkyrie.png', offsetX: 1, offsetY: 6, scale: 1.14 },
-  { id: 'crown', label: 'Sovereign Crown', category: 'helms', recommendedBuild: 'masculine', src: './assets/sprites/hero_parts/head_crown.png', offsetX: 2, offsetY: 8, scale: 1.08 },
-  { id: 'plague_mask', label: 'Plague Mask', category: 'helms', recommendedBuild: 'masculine', src: './assets/sprites/hero_parts/head_plague_mask.png', offsetX: 2, offsetY: 8, scale: 1.06 },
-  { id: 'assassin_mask', label: 'Shadow Mask', category: 'helms', recommendedBuild: 'masculine', src: './assets/sprites/hero_parts/head_assassin_mask.png', offsetX: 2, offsetY: 8, scale: 1.04 },
+  // Universal Faceless Helms (3) — completely hide the wearer's face, available to all races
+  { id: 'greathelm', label: 'Iron Greathelm', category: 'helms', recommendedBuild: 'masculine', src: './assets/sprites/hero_parts/head_greathelm.png', offsetX: -1, offsetY: 13, scale: 1.0 },
+  { id: 'valkyrie', label: 'Valkyrie Helm', category: 'helms', recommendedBuild: 'feminine', src: './assets/sprites/hero_parts/head_valkyrie.png', offsetX: -1, offsetY: 13, scale: 1.12 },
+  { id: 'plague_mask', label: 'Plague Mask', category: 'helms', recommendedBuild: 'masculine', src: './assets/sprites/hero_parts/head_plague_mask.png', offsetX: -1, offsetY: 13, scale: 1.04 },
 
-  // Unhelmeted Faces (12)
-  { id: 'm_veteran', label: 'Veteran Warrior', category: 'faces', recommendedBuild: 'masculine', src: './assets/sprites/hero_parts/head_m_veteran.png', offsetX: 4, offsetY: 11, scale: 0.96 },
-  { id: 'm_paladin', label: 'Dawn Templar', category: 'faces', recommendedBuild: 'masculine', src: './assets/sprites/hero_parts/head_m_paladin.png', offsetX: 4, offsetY: 11, scale: 0.98 },
-  { id: 'm_smith', label: 'Forge Smith', category: 'faces', recommendedBuild: 'masculine', src: './assets/sprites/hero_parts/head_m_smith.png', offsetX: 4, offsetY: 11, scale: 0.98 },
-  { id: 'm_elder', label: 'Elder Scholar', category: 'faces', recommendedBuild: 'masculine', src: './assets/sprites/hero_parts/head_m_elder.png', offsetX: 4, offsetY: 11, scale: 0.98 },
-  { id: 'm_berserker', label: 'Scarred Berserker', category: 'faces', recommendedBuild: 'masculine', src: './assets/sprites/hero_parts/head_m_berserker.png', offsetX: 4, offsetY: 11, scale: 0.98 },
-  { id: 'm_nomad', label: 'Desert Nomad', category: 'faces', recommendedBuild: 'masculine', src: './assets/sprites/hero_parts/head_m_nomad.png', offsetX: 3, offsetY: 10, scale: 1.0 },
-  { id: 'm_dwarf_elder', label: 'Runeforge Elder', category: 'faces', recommendedBuild: 'masculine', src: './assets/sprites/hero_parts/head_m_dwarf_elder.png', offsetX: 4, offsetY: 11, scale: 1.0 },
-  { id: 'f_maiden', label: 'Shieldmaiden', category: 'faces', recommendedBuild: 'feminine', src: './assets/sprites/hero_parts/head_f_maiden.png', offsetX: 4, offsetY: 11, scale: 0.94 },
-  { id: 'f_huntress', label: 'Grove Huntress', category: 'faces', recommendedBuild: 'feminine', src: './assets/sprites/hero_parts/head_f_huntress.png', offsetX: 4, offsetY: 11, scale: 0.96 },
-  { id: 'f_mystic', label: 'Star Mystic', category: 'faces', recommendedBuild: 'feminine', src: './assets/sprites/hero_parts/head_f_mystic.png', offsetX: 4, offsetY: 11, scale: 0.96 },
-  { id: 'f_envoy', label: 'Court Envoy', category: 'faces', recommendedBuild: 'feminine', src: './assets/sprites/hero_parts/head_f_envoy.png', offsetX: 4, offsetY: 11, scale: 0.94 },
-  { id: 'f_silver_mystic', label: 'Silver Oracle', category: 'faces', recommendedBuild: 'feminine', src: './assets/sprites/hero_parts/head_f_silver_mystic.png', offsetX: 4, offsetY: 11, scale: 0.96 },
+  // Human Helms, Hoods & Hats (9)
+  { id: 'horned', label: 'Horned Helm', category: 'helms', recommendedBuild: 'masculine', races: ['human'], src: './assets/sprites/hero_parts/head_horned.png', offsetX: 0, offsetY: 13, scale: 1.08 },
+  { id: 'ranger_hood', label: 'Ranger Hood', category: 'helms', recommendedBuild: 'masculine', races: ['human'], src: './assets/sprites/hero_parts/head_ranger_hood.png', offsetX: 0, offsetY: 13, scale: 1.04 },
+  { id: 'necro_cowl', label: 'Grave Cowl', category: 'helms', recommendedBuild: 'masculine', races: ['human'], src: './assets/sprites/hero_parts/head_necro_cowl.png', offsetX: -1, offsetY: 13, scale: 1.04 },
+  { id: 'wizard_hat', label: 'Wizard Hat', category: 'helms', recommendedBuild: 'masculine', races: ['human'], src: './assets/sprites/hero_parts/head_wizard_hat.png', offsetX: -3, offsetY: 13, scale: 1.16 },
+  { id: 'coif', label: 'Chain Coif', category: 'helms', recommendedBuild: 'masculine', races: ['human'], src: './assets/sprites/hero_parts/head_coif.png', offsetX: 0, offsetY: 13, scale: 1.0 },
+  { id: 'tricorne', label: 'Captain Tricorne', category: 'helms', recommendedBuild: 'masculine', races: ['human'], src: './assets/sprites/hero_parts/head_tricorne.png', offsetX: 0, offsetY: 13, scale: 1.14 },
+  { id: 'bandana', label: 'Rogue Bandana', category: 'helms', recommendedBuild: 'masculine', races: ['human'], src: './assets/sprites/hero_parts/head_bandana.png', offsetX: -1, offsetY: 13, scale: 0.98 },
+  { id: 'crown', label: 'Sovereign Crown', category: 'helms', recommendedBuild: 'masculine', races: ['human'], src: './assets/sprites/hero_parts/head_crown.png', offsetX: -1, offsetY: 13, scale: 1.06 },
+  { id: 'assassin_mask', label: 'Shadow Mask', category: 'helms', recommendedBuild: 'masculine', races: ['human'], src: './assets/sprites/hero_parts/head_assassin_mask.png', offsetX: 0, offsetY: 13, scale: 1.04 },
+
+  // Ironkin Dwarf Headgear (4)
+  { id: 'dwarf_ranger_hood', label: 'Dwarf Ranger Hood', category: 'helms', recommendedBuild: 'masculine', races: ['dwarf'], src: './assets/sprites/hero_parts/head_dwarf_ranger_hood.png', offsetX: -5, offsetY: 13, scale: 1.05 },
+  { id: 'dwarf_wizard_hat', label: 'Runecaster Hat', category: 'helms', recommendedBuild: 'masculine', races: ['dwarf'], src: './assets/sprites/hero_parts/head_dwarf_wizard_hat.png', offsetX: -3, offsetY: 13, scale: 1.14 },
+  { id: 'dwarf_shadow_mask', label: 'Deepguard Mask', category: 'helms', recommendedBuild: 'masculine', races: ['dwarf'], src: './assets/sprites/hero_parts/head_dwarf_shadow_mask.png', offsetX: -4, offsetY: 13, scale: 1.04 },
+  { id: 'dwarf_war_helm', label: 'Ironkin Warhelm', category: 'helms', recommendedBuild: 'masculine', races: ['dwarf'], src: './assets/sprites/hero_parts/head_dwarf_war_helm.png', offsetX: -1, offsetY: 13, scale: 1.08 },
+
+  // Sylvanborn Elf Headgear (4)
+  { id: 'elf_ranger_hood', label: 'Sylvan Ranger Hood', category: 'helms', recommendedBuild: 'masculine', races: ['elf'], src: './assets/sprites/hero_parts/head_elf_ranger_hood.png', offsetX: 0, offsetY: 13, scale: 1.05 },
+  { id: 'elf_wizard_hat', label: 'Starleaf Mage Hat', category: 'helms', recommendedBuild: 'masculine', races: ['elf'], src: './assets/sprites/hero_parts/head_elf_wizard_hat.png', offsetX: -2, offsetY: 13, scale: 1.14 },
+  { id: 'elf_shadow_mask', label: 'Briar Shadow Mask', category: 'helms', recommendedBuild: 'masculine', races: ['elf'], src: './assets/sprites/hero_parts/head_elf_shadow_mask.png', offsetX: -1, offsetY: 13, scale: 1.04 },
+  { id: 'elf_war_helm', label: 'Silverleaf Helm', category: 'helms', recommendedBuild: 'masculine', races: ['elf'], src: './assets/sprites/hero_parts/head_elf_war_helm.png', offsetX: -2, offsetY: 13, scale: 1.08 },
+
+  // Cinderkin Ashenborn Headgear (4)
+  { id: 'ashen_ranger_hood', label: 'Cinder Ranger Hood', category: 'helms', recommendedBuild: 'masculine', races: ['ashenborn'], src: './assets/sprites/hero_parts/head_ashen_ranger_hood.png', offsetX: 0, offsetY: 13, scale: 1.08 },
+  { id: 'ashen_wizard_hat', label: 'Pyre Wizard Hat', category: 'helms', recommendedBuild: 'masculine', races: ['ashenborn'], src: './assets/sprites/hero_parts/head_ashen_wizard_hat.png', offsetX: -1, offsetY: 13, scale: 1.16 },
+  { id: 'ashen_shadow_mask', label: 'Ember Shadow Mask', category: 'helms', recommendedBuild: 'masculine', races: ['ashenborn'], src: './assets/sprites/hero_parts/head_ashen_shadow_mask.png', offsetX: 0, offsetY: 13, scale: 1.06 },
+  { id: 'ashen_war_helm', label: 'Ashforged Warhelm', category: 'helms', recommendedBuild: 'masculine', races: ['ashenborn'], src: './assets/sprites/hero_parts/head_ashen_war_helm.png', offsetX: -1, offsetY: 13, scale: 1.1 },
+
+  // Umbral Voidtouched Headgear (4)
+  { id: 'void_ranger_hood', label: 'Umbral Ranger Hood', category: 'helms', recommendedBuild: 'masculine', races: ['voidtouched'], src: './assets/sprites/hero_parts/head_void_ranger_hood.png', offsetX: -1, offsetY: 13, scale: 1.05 },
+  { id: 'void_wizard_hat', label: 'Astral Wizard Hat', category: 'helms', recommendedBuild: 'masculine', races: ['voidtouched'], src: './assets/sprites/hero_parts/head_void_wizard_hat.png', offsetX: -1, offsetY: 13, scale: 1.16 },
+  { id: 'void_shadow_mask', label: 'Eclipse Shadow Mask', category: 'helms', recommendedBuild: 'masculine', races: ['voidtouched'], src: './assets/sprites/hero_parts/head_void_shadow_mask.png', offsetX: 0, offsetY: 13, scale: 1.04 },
+  { id: 'void_war_helm', label: 'Astral Warcrown', category: 'helms', recommendedBuild: 'masculine', races: ['voidtouched'], src: './assets/sprites/hero_parts/head_void_war_helm.png', offsetX: -1, offsetY: 13, scale: 1.08 },
+
+  // Wildblood Beastkin Headgear (4)
+  { id: 'beast_ranger_hood', label: 'Pack Ranger Hood', category: 'helms', recommendedBuild: 'masculine', races: ['beastkin'], src: './assets/sprites/hero_parts/head_beast_ranger_hood.png', offsetX: 0, offsetY: 13, scale: 1.08 },
+  { id: 'beast_wizard_hat', label: 'Wildblood Mage Hat', category: 'helms', recommendedBuild: 'masculine', races: ['beastkin'], src: './assets/sprites/hero_parts/head_beast_wizard_hat.png', offsetX: -2, offsetY: 13, scale: 1.16 },
+  { id: 'beast_shadow_mask', label: 'Prowler Mask', category: 'helms', recommendedBuild: 'masculine', races: ['beastkin'], src: './assets/sprites/hero_parts/head_beast_shadow_mask.png', offsetX: -1, offsetY: 13, scale: 1.06 },
+  { id: 'beast_war_helm', label: 'Bonecrest Warhelm', category: 'helms', recommendedBuild: 'masculine', races: ['beastkin'], src: './assets/sprites/hero_parts/head_beast_war_helm.png', offsetX: -2, offsetY: 13, scale: 1.1 },
+
+  // Human Faces (11)
+  { id: 'm_veteran', label: 'Veteran Warrior', category: 'faces', recommendedBuild: 'masculine', races: ['human'], src: './assets/sprites/hero_parts/head_m_veteran.png', offsetX: -2, offsetY: 15, scale: 0.98 },
+  { id: 'm_paladin', label: 'Dawn Templar', category: 'faces', recommendedBuild: 'masculine', races: ['human'], src: './assets/sprites/hero_parts/head_m_paladin.png', offsetX: 0, offsetY: 15, scale: 0.98 },
+  { id: 'm_smith', label: 'Forge Smith', category: 'faces', recommendedBuild: 'masculine', races: ['human'], src: './assets/sprites/hero_parts/head_m_smith.png', offsetX: 0, offsetY: 15, scale: 0.98 },
+  { id: 'm_elder', label: 'Elder Scholar', category: 'faces', recommendedBuild: 'masculine', races: ['human'], src: './assets/sprites/hero_parts/head_m_elder.png', offsetX: -1, offsetY: 15, scale: 0.98 },
+  { id: 'm_berserker', label: 'Scarred Berserker', category: 'faces', recommendedBuild: 'masculine', races: ['human'], src: './assets/sprites/hero_parts/head_m_berserker.png', offsetX: -6, offsetY: 15, scale: 0.98 },
+  { id: 'm_nomad', label: 'Desert Nomad', category: 'faces', recommendedBuild: 'masculine', races: ['human'], src: './assets/sprites/hero_parts/head_m_nomad.png', offsetX: 0, offsetY: 15, scale: 1.0 },
+  { id: 'f_maiden', label: 'Shieldmaiden', category: 'faces', recommendedBuild: 'feminine', races: ['human'], src: './assets/sprites/hero_parts/head_f_maiden.png', offsetX: -2, offsetY: 15, scale: 0.96 },
+  { id: 'f_huntress', label: 'Grove Huntress', category: 'faces', recommendedBuild: 'feminine', races: ['human'], src: './assets/sprites/hero_parts/head_f_huntress.png', offsetX: -3, offsetY: 15, scale: 0.96 },
+  { id: 'f_mystic', label: 'Star Mystic', category: 'faces', recommendedBuild: 'feminine', races: ['human'], src: './assets/sprites/hero_parts/head_f_mystic.png', offsetX: -1, offsetY: 15, scale: 0.96 },
+  { id: 'f_envoy', label: 'Court Envoy', category: 'faces', recommendedBuild: 'feminine', races: ['human'], src: './assets/sprites/hero_parts/head_f_envoy.png', offsetX: -1, offsetY: 15, scale: 0.96 },
+  { id: 'f_silver_mystic', label: 'Silver Oracle', category: 'faces', recommendedBuild: 'feminine', races: ['human'], src: './assets/sprites/hero_parts/head_f_silver_mystic.png', offsetX: -4, offsetY: 15, scale: 0.96 },
+
+  // Ironkin Dwarf Faces (4: 2M + 2F)
+  { id: 'm_dwarf_elder', label: 'Runeforge Elder', category: 'faces', recommendedBuild: 'masculine', races: ['dwarf'], src: './assets/sprites/hero_parts/head_m_dwarf_elder.png', offsetX: -3, offsetY: 15, scale: 1.0 },
+  { id: 'm_dwarf_warrior', label: 'Ironbeard Warrior', category: 'faces', recommendedBuild: 'masculine', races: ['dwarf'], src: './assets/sprites/hero_parts/head_m_dwarf_warrior.png', offsetX: -3, offsetY: 15, scale: 1.0 },
+  { id: 'f_dwarf_matron', label: 'Forge Matron', category: 'faces', recommendedBuild: 'feminine', races: ['dwarf'], src: './assets/sprites/hero_parts/head_f_dwarf_matron.png', offsetX: -1, offsetY: 15, scale: 0.98 },
+  { id: 'f_dwarf_maiden', label: 'Anvil Shieldmaiden', category: 'faces', recommendedBuild: 'feminine', races: ['dwarf'], src: './assets/sprites/hero_parts/head_f_dwarf_maiden.png', offsetX: 0, offsetY: 15, scale: 0.96 },
+
+  // Sylvanborn Elf Faces (4: 2M + 2F)
+  { id: 'm_elf_warden', label: 'Briar Warden', category: 'faces', recommendedBuild: 'masculine', races: ['elf'], src: './assets/sprites/hero_parts/head_m_elf_warden.png', offsetX: 0, offsetY: 15, scale: 0.98 },
+  { id: 'm_elf_ranger', label: 'Silverbow Ranger', category: 'faces', recommendedBuild: 'masculine', races: ['elf'], src: './assets/sprites/hero_parts/head_m_elf_ranger.png', offsetX: -1, offsetY: 15, scale: 0.98 },
+  { id: 'f_elf_huntress', label: 'Sylvan Huntress', category: 'faces', recommendedBuild: 'feminine', races: ['elf'], src: './assets/sprites/hero_parts/head_f_elf_huntress.png', offsetX: -3, offsetY: 15, scale: 0.96 },
+  { id: 'f_elf_seer', label: 'Starleaf Seer', category: 'faces', recommendedBuild: 'feminine', races: ['elf'], src: './assets/sprites/hero_parts/head_f_elf_seer.png', offsetX: -2, offsetY: 15, scale: 0.96 },
+
+  // Cinderkin Ashenborn Faces (4: 2M + 2F)
+  { id: 'm_ashen_warlord', label: 'Cinder Warlord', category: 'faces', recommendedBuild: 'masculine', races: ['ashenborn'], src: './assets/sprites/hero_parts/head_m_ashen_warlord.png', offsetX: -1, offsetY: 15, scale: 1.04 },
+  { id: 'm_ashen_scarred', label: 'Ember Scarred', category: 'faces', recommendedBuild: 'masculine', races: ['ashenborn'], src: './assets/sprites/hero_parts/head_m_ashen_scarred.png', offsetX: -1, offsetY: 15, scale: 1.04 },
+  { id: 'f_ashen_valkyrie', label: 'Ash Valkyrie', category: 'faces', recommendedBuild: 'feminine', races: ['ashenborn'], src: './assets/sprites/hero_parts/head_f_ashen_valkyrie.png', offsetX: -2, offsetY: 15, scale: 1.02 },
+  { id: 'f_ashen_oracle', label: 'Pyre Oracle', category: 'faces', recommendedBuild: 'feminine', races: ['ashenborn'], src: './assets/sprites/hero_parts/head_f_ashen_oracle.png', offsetX: 0, offsetY: 15, scale: 1.0 },
+
+  // Umbral Voidtouched Faces (4: 2M + 2F)
+  { id: 'm_void_scholar', label: 'Rift Scholar', category: 'faces', recommendedBuild: 'masculine', races: ['voidtouched'], src: './assets/sprites/hero_parts/head_m_void_scholar.png', offsetX: -1, offsetY: 15, scale: 0.98 },
+  { id: 'm_void_stalker', label: 'Eclipse Stalker', category: 'faces', recommendedBuild: 'masculine', races: ['voidtouched'], src: './assets/sprites/hero_parts/head_m_void_stalker.png', offsetX: -1, offsetY: 15, scale: 0.98 },
+  { id: 'f_void_seer', label: 'Umbral Seer', category: 'faces', recommendedBuild: 'feminine', races: ['voidtouched'], src: './assets/sprites/hero_parts/head_f_void_seer.png', offsetX: -3, offsetY: 15, scale: 0.96 },
+  { id: 'f_void_weaver', label: 'Starlight Weaver', category: 'faces', recommendedBuild: 'feminine', races: ['voidtouched'], src: './assets/sprites/hero_parts/head_f_void_weaver.png', offsetX: -2, offsetY: 15, scale: 0.96 },
+
+  // Wildblood Beastkin Faces (4: 2M + 2F)
+  { id: 'm_beast_wolf', label: 'Timber Wolfkin', category: 'faces', recommendedBuild: 'masculine', races: ['beastkin'], src: './assets/sprites/hero_parts/head_m_beast_wolf.png', offsetX: -1, offsetY: 15, scale: 1.04 },
+  { id: 'm_beast_lion', label: 'Maned Lionkin', category: 'faces', recommendedBuild: 'masculine', races: ['beastkin'], src: './assets/sprites/hero_parts/head_m_beast_lion.png', offsetX: -1, offsetY: 15, scale: 1.05 },
+  { id: 'f_beast_lynx', label: 'Nightstalker Lynx', category: 'faces', recommendedBuild: 'feminine', races: ['beastkin'], src: './assets/sprites/hero_parts/head_f_beast_lynx.png', offsetX: -3, offsetY: 15, scale: 1.0 },
+  { id: 'f_beast_stag', label: 'Grove Stagkin', category: 'faces', recommendedBuild: 'feminine', races: ['beastkin'], src: './assets/sprites/hero_parts/head_f_beast_stag.png', offsetX: -2, offsetY: 15, scale: 1.06 },
+];
+
+export type UnifiedFighterStyle = 'melee' | 'ranged' | 'magic';
+
+export function fighterStyleForOutfit(outfitId: PaintedOutfitId): UnifiedFighterStyle {
+  if (outfitId === 'leather' || outfitId === 'assassin') return 'ranged';
+  if (outfitId === 'robes' || outfitId === 'shroud' || outfitId === 'noble') return 'magic';
+  return 'melee';
+}
+
+export function getUnifiedFighterSrc(
+  raceId: RaceId,
+  bodyType: 'masculine' | 'feminine',
+  style: UnifiedFighterStyle,
+): string {
+  const gender = bodyType === 'feminine' ? 'f' : 'm';
+  return `./assets/sprites/hero_fighters/fighter_${raceId}_${gender}_${style}.png`;
+}
+
+export const UNIFIED_FIGHTER_STYLES: Array<{
+  style: UnifiedFighterStyle;
+  outfitId: PaintedOutfitId;
+  label: string;
+  desc: string;
+}> = [
+  { style: 'melee', outfitId: 'plate', label: 'Melee Plate', desc: 'Heavy armor & racial warhelm' },
+  { style: 'ranged', outfitId: 'leather', label: 'Ranged Leather', desc: 'Scout leather & racial hood' },
+  { style: 'magic', outfitId: 'robes', label: 'Arcane Robes', desc: 'Battle-mage robes & wizard hat' },
 ];
 
 export const PAINTED_OUTFITS: PaintedOutfitMeta[] = [
-  { id: 'plate', label: 'Iron Plate', desc: 'Fluted steel armor & battle cape' },
-  { id: 'paladin', label: 'Royal Paladin', desc: 'Gilded steel plate & crimson tabard' },
-  { id: 'leather', label: 'Ranger Leather', desc: 'Forest jerkin & bandolier' },
-  { id: 'assassin', label: 'Shadow Cloak', desc: 'Dark brigandine & layered mantle' },
-  { id: 'robes', label: 'Arcane Robes', desc: 'Layered battle-mage coat' },
-  { id: 'apron', label: 'Forge Apron', desc: 'Heavy leather smithing garb' },
-  { id: 'noble', label: 'Noble Coat', desc: 'Tailored oxblood court attire' },
-  { id: 'shroud', label: 'Grave Shroud', desc: 'Tattered cloak & bone clasps' },
+  { id: 'plate', label: 'Melee Plate', desc: 'Heavy armor & racial warhelm' },
+  { id: 'leather', label: 'Ranged Leather', desc: 'Scout leather & racial hood' },
+  { id: 'robes', label: 'Arcane Robes', desc: 'Battle-mage robes & wizard hat' },
 ];
 
 export const PAINTED_BODIES: PaintedBodyDef[] = [
   // Masculine (8)
-  { key: 'masculine_plate', bodyType: 'masculine', outfitId: 'plate', src: './assets/sprites/hero_parts/body_m_plate.png', neckX: 201, neckY: 79, headScale: 0.46, weaponHand: { x: 256, y: 186 } },
-  { key: 'masculine_paladin', bodyType: 'masculine', outfitId: 'paladin', src: './assets/sprites/hero_parts/body_m_paladin.png', neckX: 201, neckY: 73, headScale: 0.46, weaponHand: { x: 256, y: 186 } },
-  { key: 'masculine_leather', bodyType: 'masculine', outfitId: 'leather', src: './assets/sprites/hero_parts/body_m_leather.png', neckX: 201, neckY: 80, headScale: 0.46, weaponHand: { x: 256, y: 186 } },
-  { key: 'masculine_assassin', bodyType: 'masculine', outfitId: 'assassin', src: './assets/sprites/hero_parts/body_m_assassin.png', neckX: 201, neckY: 73, headScale: 0.46, weaponHand: { x: 256, y: 186 } },
-  { key: 'masculine_robes', bodyType: 'masculine', outfitId: 'robes', src: './assets/sprites/hero_parts/body_m_robes.png', neckX: 193, neckY: 80, headScale: 0.45, weaponHand: { x: 256, y: 186 } },
-  { key: 'masculine_apron', bodyType: 'masculine', outfitId: 'apron', src: './assets/sprites/hero_parts/body_m_apron.png', neckX: 191, neckY: 80, headScale: 0.46, weaponHand: { x: 256, y: 186 } },
-  { key: 'masculine_noble', bodyType: 'masculine', outfitId: 'noble', src: './assets/sprites/hero_parts/body_m_noble.png', neckX: 194, neckY: 80, headScale: 0.45, weaponHand: { x: 256, y: 186 } },
-  { key: 'masculine_shroud', bodyType: 'masculine', outfitId: 'shroud', src: './assets/sprites/hero_parts/body_m_shroud.png', neckX: 202, neckY: 80, headScale: 0.46, weaponHand: { x: 256, y: 186 } },
+  { key: 'masculine_plate', bodyType: 'masculine', outfitId: 'plate', src: './assets/sprites/hero_parts/body_m_plate.png', neckX: 198, neckY: 78, headScale: 0.46, weaponHand: { x: 256, y: 186 } },
+  { key: 'masculine_paladin', bodyType: 'masculine', outfitId: 'paladin', src: './assets/sprites/hero_parts/body_m_paladin.png', neckX: 194, neckY: 78, headScale: 0.46, weaponHand: { x: 256, y: 186 } },
+  { key: 'masculine_leather', bodyType: 'masculine', outfitId: 'leather', src: './assets/sprites/hero_parts/body_m_leather.png', neckX: 199, neckY: 78, headScale: 0.46, weaponHand: { x: 256, y: 186 } },
+  { key: 'masculine_assassin', bodyType: 'masculine', outfitId: 'assassin', src: './assets/sprites/hero_parts/body_m_assassin.png', neckX: 203, neckY: 78, headScale: 0.46, weaponHand: { x: 256, y: 186 } },
+  { key: 'masculine_robes', bodyType: 'masculine', outfitId: 'robes', src: './assets/sprites/hero_parts/body_m_robes.png', neckX: 191, neckY: 78, headScale: 0.45, weaponHand: { x: 256, y: 186 } },
+  { key: 'masculine_apron', bodyType: 'masculine', outfitId: 'apron', src: './assets/sprites/hero_parts/body_m_apron.png', neckX: 191, neckY: 78, headScale: 0.46, weaponHand: { x: 256, y: 186 } },
+  { key: 'masculine_noble', bodyType: 'masculine', outfitId: 'noble', src: './assets/sprites/hero_parts/body_m_noble.png', neckX: 193, neckY: 78, headScale: 0.45, weaponHand: { x: 256, y: 186 } },
+  { key: 'masculine_shroud', bodyType: 'masculine', outfitId: 'shroud', src: './assets/sprites/hero_parts/body_m_shroud.png', neckX: 201, neckY: 78, headScale: 0.46, weaponHand: { x: 256, y: 186 } },
   // Feminine (8)
-  { key: 'feminine_plate', bodyType: 'feminine', outfitId: 'plate', src: './assets/sprites/hero_parts/body_f_plate.png', neckX: 201, neckY: 79, headScale: 0.44, weaponHand: { x: 250, y: 184 } },
-  { key: 'feminine_paladin', bodyType: 'feminine', outfitId: 'paladin', src: './assets/sprites/hero_parts/body_f_paladin.png', neckX: 205, neckY: 73, headScale: 0.44, weaponHand: { x: 250, y: 184 } },
-  { key: 'feminine_leather', bodyType: 'feminine', outfitId: 'leather', src: './assets/sprites/hero_parts/body_f_leather.png', neckX: 196, neckY: 80, headScale: 0.44, weaponHand: { x: 250, y: 184 } },
-  { key: 'feminine_assassin', bodyType: 'feminine', outfitId: 'assassin', src: './assets/sprites/hero_parts/body_f_assassin.png', neckX: 204, neckY: 73, headScale: 0.44, weaponHand: { x: 250, y: 184 } },
-  { key: 'feminine_robes', bodyType: 'feminine', outfitId: 'robes', src: './assets/sprites/hero_parts/body_f_robes.png', neckX: 195, neckY: 80, headScale: 0.43, weaponHand: { x: 250, y: 184 } },
-  { key: 'feminine_apron', bodyType: 'feminine', outfitId: 'apron', src: './assets/sprites/hero_parts/body_f_apron.png', neckX: 189, neckY: 80, headScale: 0.44, weaponHand: { x: 250, y: 184 } },
-  { key: 'feminine_noble', bodyType: 'feminine', outfitId: 'noble', src: './assets/sprites/hero_parts/body_f_noble.png', neckX: 192, neckY: 80, headScale: 0.43, weaponHand: { x: 250, y: 184 } },
-  { key: 'feminine_shroud', bodyType: 'feminine', outfitId: 'shroud', src: './assets/sprites/hero_parts/body_f_shroud.png', neckX: 201, neckY: 79, headScale: 0.44, weaponHand: { x: 250, y: 184 } },
+  { key: 'feminine_plate', bodyType: 'feminine', outfitId: 'plate', src: './assets/sprites/hero_parts/body_f_plate.png', neckX: 205, neckY: 79, headScale: 0.40, weaponHand: { x: 250, y: 184 } },
+  { key: 'feminine_paladin', bodyType: 'feminine', outfitId: 'paladin', src: './assets/sprites/hero_parts/body_f_paladin.png', neckX: 197, neckY: 80, headScale: 0.40, weaponHand: { x: 250, y: 184 } },
+  { key: 'feminine_leather', bodyType: 'feminine', outfitId: 'leather', src: './assets/sprites/hero_parts/body_f_leather.png', neckX: 189, neckY: 81, headScale: 0.40, weaponHand: { x: 250, y: 184 } },
+  { key: 'feminine_assassin', bodyType: 'feminine', outfitId: 'assassin', src: './assets/sprites/hero_parts/body_f_assassin.png', neckX: 201, neckY: 80, headScale: 0.40, weaponHand: { x: 250, y: 184 } },
+  { key: 'feminine_robes', bodyType: 'feminine', outfitId: 'robes', src: './assets/sprites/hero_parts/body_f_robes.png', neckX: 199, neckY: 86, headScale: 0.39, weaponHand: { x: 250, y: 184 } },
+  { key: 'feminine_apron', bodyType: 'feminine', outfitId: 'apron', src: './assets/sprites/hero_parts/body_f_apron.png', neckX: 190, neckY: 78, headScale: 0.40, weaponHand: { x: 250, y: 184 } },
+  { key: 'feminine_noble', bodyType: 'feminine', outfitId: 'noble', src: './assets/sprites/hero_parts/body_f_noble.png', neckX: 191, neckY: 78, headScale: 0.39, weaponHand: { x: 250, y: 184 } },
+  { key: 'feminine_shroud', bodyType: 'feminine', outfitId: 'shroud', src: './assets/sprites/hero_parts/body_f_shroud.png', neckX: 210, neckY: 78, headScale: 0.40, weaponHand: { x: 250, y: 184 } },
 ];
 
 export const ARMOR_TINTS: ArmorTintDef[] = [
@@ -202,11 +315,12 @@ export function outfitForCombatStyle(style: CombatStyle): PaintedOutfitId {
 }
 
 export function getGearOutfitStyle(
-  activeLoadout: { body?: string | null; legs?: string | null; weapon?: string | null } | undefined,
+  activeLoadout: { body?: string | null; helm?: string | null; legs?: string | null; weapon?: string | null } | undefined,
   fallbackStyle: CombatStyle,
   itemsById: Record<
     string,
     {
+      skillReq?: string;
       stats?: {
         combatStyle?: CombatStyle;
         attackBonus?: number;
@@ -225,7 +339,7 @@ export function getGearOutfitStyle(
   >,
 ): CombatStyle {
   if (activeLoadout) {
-    for (const slotId of [activeLoadout.body, activeLoadout.legs, activeLoadout.weapon]) {
+    for (const slotId of [activeLoadout.body, activeLoadout.helm, activeLoadout.legs, activeLoadout.weapon]) {
       if (!slotId) continue;
       const item = itemsById[slotId];
       const stats = item?.stats;
@@ -240,6 +354,8 @@ export function getGearOutfitStyle(
         if (ra) return 'ranged';
         if (ma) return 'magic';
       }
+      if (item?.skillReq === 'magic') return 'magic';
+      if (item?.skillReq === 'ranged') return 'ranged';
     }
   }
   return fallbackStyle;
@@ -287,10 +403,18 @@ export const PAINTED_HERO_PRESETS: PaintedHeroPreset[] = [
   { id: 'wayfarer', label: 'Cloaked Wayfarer', archetype: 'Traveler', group: 'artisans', bodyType: 'masculine', accent: '#a9b7c9', config: { headId: 'coif', outfitId: 'plate', armorTint: 'ash', bgStyle: 'void', bgColor: '#1d2028' } },
 ];
 
+export const COMBAT_HERO_PRESETS: PaintedHeroPreset[] = PAINTED_HERO_PRESETS.filter(
+  (p) => p.group === 'warriors',
+);
+
 const PRESET_MAP = new Map<HeroPortraitId, PaintedHeroPreset>(PAINTED_HERO_PRESETS.map((p) => [p.id, p]));
 
 export interface ResolvedPaintedHero {
+  raceId: RaceId;
+  proportions: RaceBodyProportions;
   bodyType: 'masculine' | 'feminine';
+  fighterStyle: UnifiedFighterStyle;
+  fighterSrc: string;
   config: PaintedHeroConfig;
   head: PaintedHeadDef;
   body: PaintedBodyDef;
@@ -304,6 +428,109 @@ export interface ResolvedPaintedHero {
 export interface HeroGearArmorTints {
   bodyTint?: ArmorTintId;
   helmTint?: ArmorTintId;
+  autoHeadId?: PaintedHeadId;
+  autoOutfitId?: PaintedOutfitId;
+}
+
+const RACE_HEADGEAR: Partial<Record<RaceId, {
+  ranger_hood: PaintedHeadId;
+  wizard_hat: PaintedHeadId;
+  shadow_mask: PaintedHeadId;
+  war_helm: PaintedHeadId;
+}>> = {
+  dwarf: { ranger_hood: 'dwarf_ranger_hood', wizard_hat: 'dwarf_wizard_hat', shadow_mask: 'dwarf_shadow_mask', war_helm: 'dwarf_war_helm' },
+  elf: { ranger_hood: 'elf_ranger_hood', wizard_hat: 'elf_wizard_hat', shadow_mask: 'elf_shadow_mask', war_helm: 'elf_war_helm' },
+  ashenborn: { ranger_hood: 'ashen_ranger_hood', wizard_hat: 'ashen_wizard_hat', shadow_mask: 'ashen_shadow_mask', war_helm: 'ashen_war_helm' },
+  voidtouched: { ranger_hood: 'void_ranger_hood', wizard_hat: 'void_wizard_hat', shadow_mask: 'void_shadow_mask', war_helm: 'void_war_helm' },
+  beastkin: { ranger_hood: 'beast_ranger_hood', wizard_hat: 'beast_wizard_hat', shadow_mask: 'beast_shadow_mask', war_helm: 'beast_war_helm' },
+};
+
+export function inferHeadForGearItem(item: ItemDef | undefined, raceId?: RaceId | null): PaintedHeadId | undefined {
+  if (!item) return undefined;
+  const hay = `${item.id} ${item.name} ${item.spriteKey ?? ''}`.toLowerCase();
+  const s = item.stats;
+  const m = item.modifiers;
+  const racial = raceId ? RACE_HEADGEAR[raceId] : undefined;
+
+  const isMagic =
+    (s?.magicAttack ?? 0) > 0 ||
+    (s?.magicDamagePct ?? 0) > 0 ||
+    (m?.magicDamagePct ?? 0) > 0 ||
+    item.skillReq === 'magic' ||
+    item.spriteKey === 'item_wizard_hat' ||
+    item.spriteKey === 'item_circlet' ||
+    /wizard|mage|arcane|mystic|archmage|oracle|pyre|eternity|astral/.test(hay);
+
+  const isRanged =
+    !isMagic &&
+    ((s?.rangedAttack ?? 0) > 0 ||
+      (s?.rangedStrength ?? 0) > 0 ||
+      (m?.rangedDamagePct ?? 0) > 0 ||
+      item.skillReq === 'ranged' ||
+      item.spriteKey === 'item_ranger_hood' ||
+      item.spriteKey === 'item_cutpurse_cowl' ||
+      /ranger|archer|hunter|stalker|visor|cutpurse|stormrend|leather/.test(hay));
+
+  if (isMagic) {
+    if (/circlet|diadem|crown|halo|tiara/.test(hay) || item.spriteKey === 'item_circlet') {
+      return racial ? racial.war_helm : 'crown';
+    }
+    if (/cowl|grave|necro|void|eclipse|lich|shadow|shroud/.test(hay)) {
+      return racial ? racial.shadow_mask : 'necro_cowl';
+    }
+    return racial ? racial.wizard_hat : 'wizard_hat';
+  }
+  if (isRanged) {
+    if (/mask|shadow|assassin|nightblade|stalker|visor|phantom/.test(hay)) {
+      return racial ? racial.shadow_mask : 'assassin_mask';
+    }
+    if (!racial) {
+      if (/tricorne|captain|pirate/.test(hay)) return 'tricorne';
+      if (/bandana/.test(hay)) return 'bandana';
+      if (/coif/.test(hay)) return 'coif';
+    }
+    return racial ? racial.ranger_hood : 'ranger_hood';
+  }
+  // Melee / heavy / skilling helms (keep the 3 faceless helms universal across all races!)
+  if (/valkyrie|seraph|dawn|celestial|solar|paladin/.test(hay)) return 'valkyrie';
+  if (/plague|blight/.test(hay)) return 'plague_mask';
+  if (/horned|dragon|drake|doomblade|obsidian|cataclysm|colossus|demon|berserker|beast|crown|sovereign/.test(hay)) {
+    if (racial) return racial.war_helm;
+    return /crown|sovereign/.test(hay) ? 'crown' : 'horned';
+  }
+  if (/cutpurse|thief|rogue|hood/.test(hay)) return racial ? racial.ranger_hood : 'ranger_hood';
+  if (/coif/.test(hay)) return racial ? racial.war_helm : 'coif';
+  if (/bandana/.test(hay)) return racial ? racial.shadow_mask : 'bandana';
+  if (/hat|toque|cap/.test(hay)) return racial ? racial.wizard_hat : 'wizard_hat';
+  return 'greathelm';
+}
+
+export function inferOutfitForGearItem(item: ItemDef | undefined): PaintedOutfitId | undefined {
+  if (!item) return undefined;
+  const hay = `${item.id} ${item.name} ${item.spriteKey ?? ''}`.toLowerCase();
+  const s = item.stats;
+  const m = item.modifiers;
+
+  if (item.isSkillingGear) {
+    if (/robe|mage|alch|arcane/.test(hay)) return 'robes';
+    if (/smith|forge|mine|plate/.test(hay)) return 'plate';
+    return 'leather';
+  }
+  const isMagic =
+    (s?.magicAttack ?? 0) > 0 ||
+    (s?.magicDamagePct ?? 0) > 0 ||
+    (m?.magicDamagePct ?? 0) > 0 ||
+    item.skillReq === 'magic' ||
+    item.spriteKey === 'item_robe';
+  if (isMagic) return 'robes';
+  const isRanged =
+    (s?.rangedAttack ?? 0) > 0 ||
+    (s?.rangedStrength ?? 0) > 0 ||
+    (m?.rangedDamagePct ?? 0) > 0 ||
+    item.skillReq === 'ranged' ||
+    item.spriteKey === 'item_tunic';
+  if (isRanged) return 'leather';
+  return 'plate';
 }
 
 function inferTintForGearItem(item: ItemDef | undefined): ArmorTintId | undefined {
@@ -325,13 +552,20 @@ function inferTintForGearItem(item: ItemDef | undefined): ArmorTintId | undefine
 export function resolveGearArmorTints(
   loadout: EquipmentLoadout | undefined,
   items: Record<string, ItemDef>,
+  raceId?: RaceId | null,
 ): HeroGearArmorTints {
   if (!loadout) return {};
-  const bodyTint = inferTintForGearItem(loadout.body ? items[loadout.body] : undefined);
-  const helmTint = inferTintForGearItem(loadout.helm ? items[loadout.helm] : undefined);
+  const bodyItem = loadout.body ? items[loadout.body] : undefined;
+  const helmItem = loadout.helm ? items[loadout.helm] : undefined;
+  const bodyTint = inferTintForGearItem(bodyItem);
+  const helmTint = inferTintForGearItem(helmItem);
+  const autoHeadId = inferHeadForGearItem(helmItem, raceId);
+  const autoOutfitId = inferOutfitForGearItem(bodyItem);
   const out: HeroGearArmorTints = {};
   if (bodyTint) out.bodyTint = bodyTint;
   if (helmTint) out.helmTint = helmTint;
+  if (autoHeadId) out.autoHeadId = autoHeadId;
+  if (autoOutfitId) out.autoOutfitId = autoOutfitId;
   return out;
 }
 
@@ -340,6 +574,7 @@ export interface ResolvePaintedHeroContext {
   gearStyle?: CombatStyle;
   gearTints?: HeroGearArmorTints;
   target?: 'portrait' | 'fighter';
+  raceId?: RaceId | null;
 }
 
 export function resolvePaintedHero(
@@ -368,17 +603,26 @@ export function resolvePaintedHero(
     : { ...preset.config, autoOutfitMode: 'both' };
 
   const mode: AutoOutfitMode = rawConfig.autoOutfitMode ?? 'both';
+  const applyAuto =
+    (target === 'fighter' && (mode === 'fighter_only' || mode === 'both')) ||
+    (target === 'portrait' && mode === 'both');
+
   let effectiveOutfitId = rawConfig.outfitId;
-  if (gearStyle) {
-    if (target === 'fighter' && (mode === 'fighter_only' || mode === 'both')) {
+  let effectiveHeadId = rawConfig.headId;
+  if (applyAuto) {
+    if (gearTints?.autoOutfitId) {
+      effectiveOutfitId = gearTints.autoOutfitId;
+    } else if (gearStyle) {
       effectiveOutfitId = outfitForCombatStyle(gearStyle);
-    } else if (target === 'portrait' && mode === 'both') {
-      effectiveOutfitId = outfitForCombatStyle(gearStyle);
+    }
+    if (!rawConfig.hideHelm && gearTints?.autoHeadId) {
+      effectiveHeadId = gearTints.autoHeadId;
     }
   }
   const config: PaintedHeroConfig = {
     ...rawConfig,
     outfitId: effectiveOutfitId,
+    headId: effectiveHeadId,
     autoOutfitMode: mode,
   };
 
@@ -388,10 +632,7 @@ export function resolvePaintedHero(
     BODY_MAP.get(`${bodyType}_${config.outfitId}`) ??
     BODY_MAP.get(`${bodyType}_plate`) ??
     PAINTED_BODIES[0];
-  const applyAutoTints =
-    Boolean(gearTints) &&
-    ((target === 'fighter' && (mode === 'fighter_only' || mode === 'both')) ||
-      (target === 'portrait' && mode === 'both'));
+  const applyAutoTints = Boolean(gearTints) && applyAuto;
   const baseTint = TINT_MAP.get(config.armorTint) ?? ARMOR_TINTS[0];
   const tint = applyAutoTints && gearTints?.bodyTint
     ? TINT_MAP.get(gearTints.bodyTint) ?? baseTint
@@ -404,11 +645,15 @@ export function resolvePaintedHero(
     applyAutoTints && head.category === 'helms' && gearTints?.helmTint
       ? TINT_MAP.get(gearTints.helmTint) ?? customHelmTint
       : customHelmTint;
+  const raceId: RaceId = ctx.raceId && ctx.raceId in RACE_BODY_PROPORTIONS ? ctx.raceId : 'human';
+  const proportions = getRaceBodyProportions(raceId);
+  const fighterStyle = fighterStyleForOutfit(config.outfitId);
+  const fighterSrc = getUnifiedFighterSrc(raceId, bodyType, fighterStyle);
   const portraitFrame: PortraitFrameId = config.portraitFrame ?? 'none';
   const portraitAura: PortraitAuraId = config.portraitAura ?? 'none';
 
-  const cacheKey = `${body.key}|${head.id}|${tint.id}|${helmTint.id}|${config.matchHelmArmorTint !== false ? 'mt' : 'nm'}|${config.bgStyle}|${config.bgColor}|${portraitFrame}|${portraitAura}`;
-  return { bodyType, config, head, body, tint, helmTint, portraitFrame, portraitAura, cacheKey };
+  const cacheKey = `${raceId}|${bodyType}|${fighterStyle}|${body.key}|${head.id}|${tint.id}|${helmTint.id}|${config.matchHelmArmorTint !== false ? 'mt' : 'nm'}|${config.bgStyle}|${config.bgColor}|${portraitFrame}|${portraitAura}`;
+  return { raceId, proportions, bodyType, fighterStyle, fighterSrc, config, head, body, tint, helmTint, portraitFrame, portraitAura, cacheKey };
 }
 
 export function applyPaintedPreset(
@@ -429,10 +674,48 @@ function pick<T>(arr: readonly T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 
-export function randomizePaintedHero(current: CharacterAppearance): CharacterAppearance {
+export function getHelmsForRace(raceId?: RaceId | null): PaintedHeadDef[] {
+  const effectiveRace: RaceId = raceId ?? 'human';
+  return PAINTED_HEADS.filter((h) => h.category === 'helms' && (!h.races || h.races.includes(effectiveRace)));
+}
+
+export function getFacesForRace(raceId?: RaceId | null): PaintedHeadDef[] {
+  const effectiveRace: RaceId = raceId ?? 'human';
+  return PAINTED_HEADS.filter((h) => h.category === 'faces' && (!h.races || h.races.includes(effectiveRace)));
+}
+
+export function getFacesForRaceAndBuild(
+  raceId?: RaceId | null,
+  bodyType?: 'masculine' | 'feminine',
+  includeAllBuilds = false,
+): PaintedHeadDef[] {
+  const faces = getFacesForRace(raceId);
+  if (includeAllBuilds || !bodyType) return faces;
+  return faces.filter((h) => h.recommendedBuild === bodyType);
+}
+
+export function getAvailableHeadsForRace(raceId?: RaceId | null): PaintedHeadDef[] {
+  const effectiveRace: RaceId | null = raceId ?? null;
+  return PAINTED_HEADS.filter((h) => !h.races || !effectiveRace || h.races.includes(effectiveRace));
+}
+
+export function getDefaultFaceForRace(
+  raceId: RaceId,
+  bodyType: 'masculine' | 'feminine' = 'masculine',
+): PaintedHeadId {
+  const faces = getFacesForRace(raceId);
+  const matched = faces.find((f) => f.recommendedBuild === bodyType) ?? faces[0];
+  return matched?.id ?? 'm_veteran';
+}
+
+export function randomizePaintedHero(
+  current: CharacterAppearance,
+  raceId?: RaceId | null,
+): CharacterAppearance {
   const bodyType: 'masculine' | 'feminine' = Math.random() < 0.5 ? 'masculine' : 'feminine';
-  const headPool = PAINTED_HEADS.filter((h) => h.category === 'helms' || h.recommendedBuild === bodyType);
-  const head = pick(headPool);
+  const available = getAvailableHeadsForRace(raceId ?? 'human');
+  const headPool = available.filter((h) => h.category === 'helms' || h.recommendedBuild === bodyType);
+  const head = pick(headPool.length > 0 ? headPool : available);
   const outfit = pick(PAINTED_OUTFITS);
   const tint = pick(ARMOR_TINTS.filter((t) => !t.bossUnlockId));
   const bgStyle = pick(PORTRAIT_BACKDROPS.styles.filter((s) => !s.bossUnlockId)).id;

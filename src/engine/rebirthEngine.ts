@@ -206,6 +206,7 @@ export function executeRebirth(state: GameState): {
   state.killStreak = 0;
   state.treasuryTithesThisRebirth = 0;
   state.treasuryFrenzyBuysThisRebirth = 0;
+  state.treasuryBuysByOffer = {};
 
   // Preserve: characterCreated, characterAppearance, ownedPets, activePetId,
   // factionRep, swornFaction, Rebirth-safe QoL upgrades, Sovereign Seals & Vault,

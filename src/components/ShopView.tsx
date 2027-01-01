@@ -9,7 +9,7 @@ import {
 import { ITEMS } from '../data/items';
 import { getTreasuryOfferCost, isShopUpgradeRebirthSafe, ROYAL_TREASURY_OFFERS, SHOP_UPGRADES, upgradeCost } from '../data/realmSystems';
 import { getShopUpgradeUnlockInfo } from '../data/progressionUnlocks';
-import { getMerchantDealPurchased, getMerchantDeals, getMerchantWindow } from '../data/tavernSystems';
+import { getMerchantDealPurchased, getMerchantDeals, getMerchantRerollCost, getMerchantRerollCount, getMerchantWindow } from '../data/tavernSystems';
 import { formatDuration, formatNumber } from '../data/xp';
 import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../engine/gameStore';
@@ -87,6 +87,7 @@ export const ShopView: React.FC = () => {
     buyShopUpgrade,
     buyTreasuryOffer,
     buyMerchantDeal,
+    rerollMerchantDeals,
     setShowAutoLootModal,
     claimSkillingPieceWithThreads,
     updateSettings,
@@ -98,6 +99,7 @@ export const ShopView: React.FC = () => {
       buyShopUpgrade: s.buyShopUpgrade,
       buyTreasuryOffer: s.buyTreasuryOffer,
       buyMerchantDeal: s.buyMerchantDeal,
+      rerollMerchantDeals: s.rerollMerchantDeals,
       setShowAutoLootModal: s.setShowAutoLootModal,
       claimSkillingPieceWithThreads: s.claimSkillingPieceWithThreads,
       updateSettings: s.updateSettings,
@@ -155,7 +157,9 @@ export const ShopView: React.FC = () => {
   });
 
   const win = getMerchantWindow(now);
-  const deals = getMerchantDeals(state, win.cycleId);
+  const rerollCount = getMerchantRerollCount(state, win.cycleId);
+  const rerollCost = getMerchantRerollCost(rerollCount, state.rebirthCount);
+  const deals = getMerchantDeals(state, win.cycleId, rerollCount);
 
   return (
     <div>
@@ -508,16 +512,27 @@ export const ShopView: React.FC = () => {
                 {win.isOpen ? 'OPEN · 60m Visit' : 'ON THE ROAD'}
               </span>
             </div>
-            <div className="tabular" style={{ fontSize: 12.5, color: 'var(--text-dim)' }}>
-              {win.isOpen
-                ? `Departs in ${formatDuration(win.msRemaining)} · Visits every 2h 30m`
-                : `Arrives in ${formatDuration(win.msUntilNext)} · Visits every 2h 30m`}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <div className="tabular" style={{ fontSize: 12.5, color: 'var(--text-dim)' }}>
+                {win.isOpen
+                  ? `Departs in ${formatDuration(win.msRemaining)} · Visits every 2h 30m`
+                  : `Arrives in ${formatDuration(win.msUntilNext)} · Visits every 2h 30m`}
+              </div>
+              <button
+                type="button"
+                className="btn btn-sm btn-gold"
+                disabled={!win.isOpen || state.gold < rerollCost}
+                onClick={rerollMerchantDeals}
+                title={win.isOpen ? 'Pay Gold to roll a fresh set of Caravan offers for this visit' : 'Wait until the Caravan arrives'}
+              >
+                🎲 Reroll Stock ({formatNumber(rerollCost)}g)
+              </button>
             </div>
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 10 }}>
             {deals.map((deal) => {
-              const bought = getMerchantDealPurchased(state, win.cycleId, deal.id);
+              const bought = getMerchantDealPurchased(state, win.cycleId, deal.id, rerollCount);
               const soldOut = bought >= deal.maxStock;
               const lockedIronman = isIronman && Boolean(deal.ironmanBlocked);
               const itemDef = ITEMS[deal.itemId];
@@ -612,7 +627,7 @@ export const ShopView: React.FC = () => {
                 <p style={{ fontSize: 13, color: 'var(--text-dim)', margin: '2px 0 0' }}>
                   {isIronman
                     ? '🛡️ Locked in Ironman Mode — gather and craft all materials & caches yourself.'
-                    : 'Invest surplus Gold into Refinement Stones, Void Crystals, caches, instant Golden Frenzy, or scaling Rebirth Shard tributes.'}
+                    : 'Invest surplus Gold into Refinement Stones, Void Crystals, caches, Pet Treats, Egg Shards, Dragon Bones, Boss Keystones, instant Ember Surge, or scaling Rebirth Shard tributes.'}
                 </p>
               </div>
               <span className="badge badge-gold tabular" style={{ fontSize: 13 }}>
@@ -623,8 +638,10 @@ export const ShopView: React.FC = () => {
               {ROYAL_TREASURY_OFFERS.map((offer) => {
                 const locked = Boolean(offer.rebirthReq && state.rebirthCount < offer.rebirthReq);
                 const counter = offer.kind === 'frenzy'
-                  ? state.treasuryFrenzyBuysThisRebirth ?? 0
-                  : state.treasuryTithesThisRebirth ?? 0;
+                  ? (state.treasuryBuysByOffer?.[offer.id] ?? state.treasuryFrenzyBuysThisRebirth ?? 0)
+                  : offer.kind === 'shard_tithe'
+                    ? (state.treasuryBuysByOffer?.[offer.id] ?? state.treasuryTithesThisRebirth ?? 0)
+                    : (state.treasuryBuysByOffer?.[offer.id] ?? 0);
                 const unitCost = getTreasuryOfferCost(offer, counter);
                 return (
                   <div key={offer.id} className="card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 8 }}>
@@ -636,7 +653,7 @@ export const ShopView: React.FC = () => {
                             Tithes: {counter}
                           </span>
                         )}
-                        {offer.kind === 'frenzy' && counter > 0 && (
+                        {offer.kind !== 'shard_tithe' && offer.costScale && counter > 0 && (
                           <span className="badge badge-gold tabular" style={{ fontSize: 10.5 }}>
                             Buys: {counter}
                           </span>

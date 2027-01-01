@@ -249,8 +249,9 @@ export function getSalvagePreview(
 
   const mastery = Math.max(0, Math.min(3, Math.floor(salvageMasteryRank)));
   const lv = Math.max(1, item.levelReq ?? 1);
+  const isUniqueNonPin = Boolean(item.uniqueDropFrom && !item.isPinnacle);
   const variantMult =
-    (item.uniqueDropFrom ? 1.35 : 1) *
+    (isUniqueNonPin ? 2.0 : item.uniqueDropFrom ? 1.35 : 1) *
     (item.isShiny ? 1.5 : 1) *
     (item.isEternal ? 2.0 : 1);
   const yieldMult = (1 + mastery * 0.1 + Math.max(0, extraMatPct) / 100) * rarityYieldMult(item.rarity) * variantMult;
@@ -283,15 +284,16 @@ export function getSalvagePreview(
       isUpgradeMat: true,
     });
   } else if (item.rarity === 'mythic') {
+    const extraStone = isUniqueNonPin ? 1 : 0;
     upgradeMats.push({
       itemId: 'mat_refine_stone',
-      min: 2,
-      max: 3,
-      chance: 0.5,
-      expected: 2.5,
+      min: 2 + extraStone,
+      max: 3 + extraStone,
+      chance: isUniqueNonPin ? 0.85 : 0.5,
+      expected: (isUniqueNonPin ? 2.85 : 2.5) + extraStone,
       isUpgradeMat: true,
     });
-    const vcChance = Math.min(0.95, 0.35 + masteryBonus);
+    const vcChance = Math.min(0.95, (isUniqueNonPin ? 0.50 : 0.35) + masteryBonus);
     upgradeMats.push({
       itemId: 'mat_void_crystal',
       min: 0,
@@ -301,15 +303,15 @@ export function getSalvagePreview(
       isUpgradeMat: true,
     });
   } else if (item.rarity === 'legendary') {
-    const baseStoneChance = 0.75 + masteryBonus + (item.uniqueDropFrom ? 0.20 : 0) + (item.isShiny ? 0.25 : 0);
+    const baseStoneChance = 0.75 + masteryBonus + (isUniqueNonPin ? 0.35 : item.uniqueDropFrom ? 0.20 : 0) + (item.isShiny ? 0.25 : 0);
     if (baseStoneChance >= 1) {
-      const extraChance = Math.min(0.95, 0.35 + (baseStoneChance - 1) * 0.6);
+      const extraChance = Math.min(0.95, (isUniqueNonPin ? 0.55 : 0.35) + (baseStoneChance - 1) * 0.6);
       upgradeMats.push({
         itemId: 'mat_refine_stone',
-        min: 1,
-        max: 2,
+        min: 1 + (isUniqueNonPin ? 1 : 0),
+        max: 2 + (isUniqueNonPin ? 1 : 0),
         chance: extraChance,
-        expected: 1 + extraChance,
+        expected: 1 + (isUniqueNonPin ? 1 : 0) + extraChance,
         isUpgradeMat: true,
       });
     } else {
@@ -342,7 +344,7 @@ export function getSalvagePreview(
     const totalStoneChance =
       (baseByRarity[item.rarity] ?? 0.05) +
       masteryBonus +
-      (item.uniqueDropFrom ? 0.20 : 0) +
+      (isUniqueNonPin ? 0.35 : item.uniqueDropFrom ? 0.20 : 0) +
       (item.isShiny ? 0.25 : 0);
 
     if (totalStoneChance > 1.0) {
@@ -500,6 +502,10 @@ export function formatSalvagePreviewLines(
   const preview = getSalvagePreview(itemId, salvageMasteryRank, extraMatPct, extraUpgradeChance);
   if (preview.materials.length === 0 && preview.upgradeMats.length === 0) return [];
   const lines: string[] = [];
+  const item = ITEMS[itemId];
+  if (item?.uniqueDropFrom && !item.isPinnacle) {
+    lines.push('★ Unique Salvage Bonus: 2× Essence & boosted Upgrade Stones');
+  }
   for (const est of preview.materials) {
     const name = ITEMS[est.itemId]?.name ?? est.itemId;
     if (est.min === est.max) {

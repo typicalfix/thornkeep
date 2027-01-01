@@ -35,6 +35,11 @@ const setMatch = spriteMapSrc.match(/RIGHT_FACING_ENEMY_SPRITES[^=]*=\s*new Set\
 if (setMatch) {
   for (const m of setMatch[1].matchAll(/'([^']+)'/g)) flippedSet.add(m[1]);
 }
+const flippedPetSet = new Set();
+const petSetMatch = spriteMapSrc.match(/LEFT_FACING_PET_SPRITES[^=]*=\s*new Set\(\[([\s\S]*?)\]\)/);
+if (petSetMatch) {
+  for (const m of petSetMatch[1].matchAll(/'([^']+)'/g)) flippedPetSet.add(m[1]);
+}
 
 function toFileUrl(absPath) {
   return 'file:///' + absPath.replace(/\\/g, '/');
@@ -51,6 +56,15 @@ function collectGroup(group) {
         key: k,
         src: toFileUrl(path.join(pub, spritePaths[k].replace(/^\.\//, ''))),
         mirrored: flippedSet.has(k),
+      }));
+  }
+  if (group === 'pets') {
+    return Object.entries(spritePaths)
+      .filter(([k]) => k.startsWith('pet_'))
+      .map(([k, rel]) => ({
+        key: k,
+        src: toFileUrl(path.join(pub, rel.replace(/^\.\//, ''))),
+        mirrored: flippedPetSet.has(k),
       }));
   }
   if (group === 'items') {
@@ -75,6 +89,18 @@ function collectGroup(group) {
   }
   if (group === 'hero_parts') {
     const dir = path.join(pub, 'assets', 'sprites', 'hero_parts');
+    return fs.readdirSync(dir)
+      .filter((f) => /\.(webp|png)$/i.test(f))
+      .sort()
+      .map((f) => ({
+        key: f.replace(/\.[^.]+$/, ''),
+        src: toFileUrl(path.join(dir, f)),
+        mirrored: false,
+      }));
+  }
+  if (group === 'hero_fighters') {
+    const dir = path.join(pub, 'assets', 'sprites', 'hero_fighters');
+    if (!fs.existsSync(dir)) return [];
     return fs.readdirSync(dir)
       .filter((f) => /\.(webp|png)$/i.test(f))
       .sort()

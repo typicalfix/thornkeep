@@ -218,7 +218,7 @@ export const HeaderStatusBar: React.FC = React.memo(() => {
             onClick={manualEat}
             style={{ cursor: 'pointer', color: '#f28b97' }}
           >
-            <Heart size={13} />
+            <Heart size={20} />
             <span className="tabular">{state.currentHp}/{mods.maxHp}</span>
             {equippedFood && (
               <span className="tabular" style={{ color: 'var(--text-dim)', fontSize: 13 }}>
@@ -238,7 +238,7 @@ export const HeaderStatusBar: React.FC = React.memo(() => {
           ]}
         >
           <div className="status-chip" style={{ cursor: 'help' }}>
-            <Shield size={13} color="#6fa8dc" />
+            <Shield size={20} color="#6fa8dc" />
             <span className="tabular">{mods.damageReduction.toFixed(0)}% DR</span>
           </div>
         </Tooltip>
@@ -269,7 +269,8 @@ export const HeaderStatusBar: React.FC = React.memo(() => {
                 }}
                 onClick={() => setView('alchemy')}
               >
-                <span className="tabular">🧪 {formatDuration(estMs)}{stock < 10 ? ' ⚠' : ''}</span>
+                <span className="status-chip-emoji">🧪</span>
+                <span className="tabular">{formatDuration(estMs)}{stock < 10 ? ' ⚠' : ''}</span>
               </div>
             </Tooltip>
           );
@@ -291,7 +292,7 @@ export const HeaderStatusBar: React.FC = React.memo(() => {
               className="status-chip"
               style={{ borderColor: 'rgba(242,204,118,0.8)', color: '#f6d37f', background: 'rgba(212,168,79,0.16)', cursor: 'help' }}
             >
-              <Zap size={13} />
+              <Zap size={20} />
               <span className="tabular">Surge {formatDuration(state.frenzyRemainingMs)}</span>
             </div>
           </Tooltip>
@@ -312,7 +313,7 @@ export const HeaderStatusBar: React.FC = React.memo(() => {
               style={{ borderColor: 'rgba(240,124,46,0.5)', color: '#f5a15a', cursor: 'pointer' }}
               onClick={() => setView('firemaking')}
             >
-              <Flame size={13} />
+              <Flame size={20} />
               <span className="tabular">+{state.bonfireBonusPct}% XP ({formatDuration(state.bonfireRemainingMs)})</span>
             </div>
           </Tooltip>
@@ -368,7 +369,7 @@ export const HeaderStatusBar: React.FC = React.memo(() => {
                 style={{ color: mb.color, borderColor: mb.border, background: mb.bg, cursor: 'pointer' }}
                 onClick={() => setView('stats')}
               >
-                <span>{mb.icon}</span>
+                <span className="status-chip-emoji">{mb.icon}</span>
                 <span>{mb.shortLabel}</span>
               </div>
             </Tooltip>
@@ -390,8 +391,8 @@ export const HeaderStatusBar: React.FC = React.memo(() => {
               style={{ color: '#ffd966', borderColor: 'rgba(255,217,102,0.55)', cursor: 'pointer' }}
               onClick={() => setView('combat')}
             >
-              <span>👑</span>
-              <span className="tabular">{formatNumber(state.sovereignSeals ?? 0)}</span>
+              <span className="status-chip-emoji">👑</span>
+              <span className="tabular status-chip-currency-value">{formatNumber(state.sovereignSeals ?? 0)}</span>
             </div>
           </Tooltip>
         )}
@@ -407,8 +408,8 @@ export const HeaderStatusBar: React.FC = React.memo(() => {
             ]}
           >
             <div className="status-chip" style={{ color: '#e089b4', cursor: 'help' }}>
-              <Sprite spriteKey="skill_slayer" size={19} />
-              <span className="tabular">{formatNumber(state.slayerCoins)}</span>
+              <Sprite spriteKey="skill_slayer" size={24} />
+              <span className="tabular status-chip-currency-value">{formatNumber(state.slayerCoins)}</span>
             </div>
           </Tooltip>
         )}
@@ -428,8 +429,8 @@ export const HeaderStatusBar: React.FC = React.memo(() => {
               style={{ color: '#c4a4fa', cursor: 'pointer' }}
               onClick={() => setView('rebirth')}
             >
-              <Sparkles size={13} />
-              <span className="tabular">{state.rebirthShards}</span>
+              <Sparkles size={20} />
+              <span className="tabular status-chip-currency-value">{state.rebirthShards}</span>
             </div>
           </Tooltip>
         )}

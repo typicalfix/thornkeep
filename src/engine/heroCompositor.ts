@@ -5,7 +5,7 @@ import {
   type HeroGearArmorTints,
   type ResolvedPaintedHero,
 } from '../data/paintedHero';
-import type { CharacterAppearance, CombatStyle, PaintedHeroConfig, PortraitAuraId, PortraitFrameId } from '../types/game';
+import type { CharacterAppearance, CombatStyle, PaintedHeroConfig, PortraitAuraId, PortraitFrameId, RaceId } from '../types/game';
 
 export interface ComposedHeroUrls {
   portraitUrl: string;
@@ -502,8 +502,7 @@ function paintPortraitFrame(ctx: CanvasRenderingContext2D, size: number, frameId
 }
 
 function renderFighterCanvas(
-  bodyImg: HTMLImageElement,
-  headImg: HTMLImageElement,
+  fighterImg: HTMLImageElement,
   res: ResolvedPaintedHero,
 ): HTMLCanvasElement {
   const size = 384;
@@ -513,51 +512,29 @@ function renderFighterCanvas(
   const ctx = canvas.getContext('2d');
   if (!ctx) return canvas;
 
-  const tintedBody = applyPainterlyTint(bodyImg, res.tint, size, size);
-  ctx.drawImage(tintedBody, 0, 0);
+  // Unified single-canvas full-body fighter sprite (zero detached head stitching!)
+  ctx.drawImage(fighterImg, 0, 0, size, size);
 
-  const { neckX, neckY, headScale } = res.body;
-  ctx.save();
-  const sGrad = ctx.createRadialGradient(neckX, neckY + 4, 3, neckX, neckY + 4, 24);
-  sGrad.addColorStop(0, 'rgba(6,4,8,0.58)');
-  sGrad.addColorStop(1, 'rgba(6,4,8,0)');
-  ctx.fillStyle = sGrad;
-  ctx.beginPath();
-  ctx.ellipse(neckX, neckY + 4, 24, 11, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-
-  let headSource: CanvasImageSource = headImg;
-  if (res.head.category === 'helms' && res.helmTint.id !== 'original') {
-    // Match helm hue to armor tint OR apply custom separate helm tint
-    headSource = applyPainterlyTint(headImg, res.helmTint, 192, 192);
-  } else if (res.head.category === 'faces') {
-    const hCanvas = document.createElement('canvas');
-    hCanvas.width = 192;
-    hCanvas.height = 192;
-    const hCtx = hCanvas.getContext('2d');
-    if (hCtx) {
-      hCtx.drawImage(headImg, 0, 0, 192, 192);
-      hCtx.globalCompositeOperation = 'destination-out';
-      const fade = hCtx.createLinearGradient(0, 160, 0, 172);
-      fade.addColorStop(0, 'rgba(0,0,0,0)');
-      fade.addColorStop(1, 'rgba(0,0,0,1)');
-      hCtx.fillStyle = fade;
-      hCtx.fillRect(0, 160, 192, 32);
-      headSource = hCanvas;
+  // Face-safe painterly armor tint: keeps face, eyes, hair, horns & fur natural color
+  // while applying the chosen or Boss Trophy tint smoothly to armor, cloak & boots.
+  if (res.tint.id !== 'original' && res.tint.opacity > 0) {
+    const tinted = applyPainterlyTint(fighterImg, res.tint, size, size);
+    const tCtx = tinted.getContext('2d');
+    if (tCtx) {
+      const faceSafeY = res.raceId === 'dwarf' ? 168 : 118;
+      tCtx.globalCompositeOperation = 'destination-in';
+      const mask = tCtx.createLinearGradient(0, faceSafeY, 0, faceSafeY + 28);
+      mask.addColorStop(0, 'rgba(0,0,0,0)');
+      mask.addColorStop(1, 'rgba(0,0,0,1)');
+      tCtx.fillStyle = mask;
+      tCtx.fillRect(0, 0, size, size);
     }
+    ctx.drawImage(tinted, 0, 0);
   }
-
-  const totalScale = headScale * res.head.scale;
-  const drawW = 192 * totalScale;
-  const drawH = 192 * totalScale;
-  const anchorX = neckX + res.head.offsetX;
-  const anchorY = neckY + res.head.offsetY;
-  ctx.drawImage(headSource, anchorX - drawW * 0.5, anchorY - (168 / 192) * drawH, drawW, drawH);
   return canvas;
 }
 
-function renderPortraitDataUrl(fighterCanvas: HTMLCanvasElement, res: ResolvedPaintedHero): string {
+function renderPortraitDataUrl(headImg: HTMLImageElement, res: ResolvedPaintedHero): string {
   const size = 256;
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -568,10 +545,31 @@ function renderPortraitDataUrl(fighterCanvas: HTMLCanvasElement, res: ResolvedPa
   paintBackdrop(ctx, size, res.config);
   paintAura(ctx, size, res.portraitAura);
 
-  const cropSide = 186;
-  const sx = Math.max(0, Math.min(384 - cropSide, res.body.neckX - cropSide / 2 + 4));
-  const sy = Math.max(0, Math.min(384 - cropSide, res.body.neckY - cropSide * 0.48 - 4));
-  ctx.drawImage(fighterCanvas, sx, sy, cropSide, cropSide, 0, 0, size, size);
+  // Direct high-res portrait bust from the 192x192 painted face/headgear sprite (zero collar seam!)
+  let bustSource: CanvasImageSource = headImg;
+  if (res.head.category === 'helms' && res.helmTint.id !== 'original') {
+    bustSource = applyPainterlyTint(headImg, res.helmTint, 192, 192);
+  }
+
+  const drawSize = 224;
+  const dx = (size - drawSize) / 2;
+  const dy = 22;
+  const bCanvas = document.createElement('canvas');
+  bCanvas.width = size;
+  bCanvas.height = size;
+  const bCtx = bCanvas.getContext('2d');
+  if (bCtx) {
+    bCtx.drawImage(bustSource, dx, dy, drawSize, drawSize);
+    bCtx.globalCompositeOperation = 'destination-out';
+    const fade = bCtx.createLinearGradient(0, 204, 0, 248);
+    fade.addColorStop(0, 'rgba(0,0,0,0)');
+    fade.addColorStop(1, 'rgba(0,0,0,1)');
+    bCtx.fillStyle = fade;
+    bCtx.fillRect(0, 204, size, size - 204);
+    ctx.drawImage(bCanvas, 0, 0);
+  } else {
+    ctx.drawImage(bustSource, dx, dy, drawSize, drawSize);
+  }
 
   const vig = ctx.createRadialGradient(size * 0.5, size * 0.44, size * 0.34, size * 0.5, size * 0.5, size * 0.72);
   vig.addColorStop(0, 'rgba(8,6,10,0)');
@@ -591,11 +589,11 @@ function composeSingle(res: ResolvedPaintedHero): Promise<ComposedHeroUrls> {
   if (inflight) return inflight;
 
   const p = (async () => {
-    const [bodyImg, headImg] = await Promise.all([loadImg(res.body.src), loadImg(res.head.src)]);
-    const fighterCanvas = renderFighterCanvas(bodyImg, headImg, res);
+    const [fighterImg, headImg] = await Promise.all([loadImg(res.fighterSrc), loadImg(res.head.src)]);
+    const fighterCanvas = renderFighterCanvas(fighterImg, res);
     const urls: ComposedHeroUrls = {
       fighterUrl: encodeCanvas(fighterCanvas, true),
-      portraitUrl: renderPortraitDataUrl(fighterCanvas, res),
+      portraitUrl: renderPortraitDataUrl(headImg, res),
     };
     if (COMPOSITE_CACHE.size >= MAX_CACHE) {
       const oldest = COMPOSITE_CACHE.keys().next().value;
@@ -618,9 +616,10 @@ export function getCachedHeroComposite(
   fallbackStyle?: CombatStyle,
   gearStyle?: CombatStyle,
   gearTints?: HeroGearArmorTints,
+  raceId?: RaceId | null,
 ): ComposedHeroUrls | null {
-  const pRes = resolvePaintedHero(appearance, { combatStyle: fallbackStyle, gearStyle, gearTints, target: 'portrait' });
-  const fRes = resolvePaintedHero(appearance, { combatStyle: fallbackStyle, gearStyle, gearTints, target: 'fighter' });
+  const pRes = resolvePaintedHero(appearance, { combatStyle: fallbackStyle, gearStyle, gearTints, target: 'portrait', raceId });
+  const fRes = resolvePaintedHero(appearance, { combatStyle: fallbackStyle, gearStyle, gearTints, target: 'fighter', raceId });
   const pCached = COMPOSITE_CACHE.get(pRes.cacheKey);
   const fCached = COMPOSITE_CACHE.get(fRes.cacheKey);
   if (pCached && fCached) {
@@ -634,9 +633,10 @@ export async function composePaintedHero(
   fallbackStyle?: CombatStyle,
   gearStyle?: CombatStyle,
   gearTints?: HeroGearArmorTints,
+  raceId?: RaceId | null,
 ): Promise<ComposedHeroUrls> {
-  const pRes = resolvePaintedHero(appearance, { combatStyle: fallbackStyle, gearStyle, gearTints, target: 'portrait' });
-  const fRes = resolvePaintedHero(appearance, { combatStyle: fallbackStyle, gearStyle, gearTints, target: 'fighter' });
+  const pRes = resolvePaintedHero(appearance, { combatStyle: fallbackStyle, gearStyle, gearTints, target: 'portrait', raceId });
+  const fRes = resolvePaintedHero(appearance, { combatStyle: fallbackStyle, gearStyle, gearTints, target: 'fighter', raceId });
   if (pRes.cacheKey === fRes.cacheKey) {
     return composeSingle(pRes);
   }
@@ -649,9 +649,10 @@ export function useComposedHero(
   fallbackStyle?: CombatStyle,
   gearStyle?: CombatStyle,
   gearTints?: HeroGearArmorTints,
+  raceId?: RaceId | null,
 ): { portraitSrc: string; fighterSrc: string } {
-  const pRes = resolvePaintedHero(appearance, { combatStyle: fallbackStyle, gearStyle, gearTints, target: 'portrait' });
-  const fRes = resolvePaintedHero(appearance, { combatStyle: fallbackStyle, gearStyle, gearTints, target: 'fighter' });
+  const pRes = resolvePaintedHero(appearance, { combatStyle: fallbackStyle, gearStyle, gearTints, target: 'portrait', raceId });
+  const fRes = resolvePaintedHero(appearance, { combatStyle: fallbackStyle, gearStyle, gearTints, target: 'fighter', raceId });
   const customValid =
     appearance.portraitMode === 'custom' &&
     typeof appearance.customPortraitDataUrl === 'string' &&
@@ -661,7 +662,7 @@ export function useComposedHero(
 
   const comboKey = `${pRes.cacheKey}||${fRes.cacheKey}`;
   const [composed, setComposed] = useState<ComposedHeroUrls | null>(() =>
-    getCachedHeroComposite(appearance, fallbackStyle, gearStyle, gearTints),
+    getCachedHeroComposite(appearance, fallbackStyle, gearStyle, gearTints, raceId),
   );
 
   useEffect(() => {
@@ -672,7 +673,7 @@ export function useComposedHero(
       return;
     }
     let cancelled = false;
-    composePaintedHero(appearance, fallbackStyle, gearStyle, gearTints)
+    composePaintedHero(appearance, fallbackStyle, gearStyle, gearTints, raceId)
       .then((urls) => {
         if (!cancelled) setComposed(urls);
       })
@@ -680,10 +681,10 @@ export function useComposedHero(
     return () => {
       cancelled = true;
     };
-  }, [comboKey, appearance.bodyType, appearance.heroPortraitId, fallbackStyle, gearStyle, gearTints?.bodyTint, gearTints?.helmTint]);
+  }, [comboKey, appearance.bodyType, appearance.heroPortraitId, fallbackStyle, gearStyle, gearTints?.bodyTint, gearTints?.helmTint, gearTints?.autoHeadId, gearTints?.autoOutfitId, raceId]);
 
   return {
     portraitSrc: customValid ?? composed?.portraitUrl ?? pRes.head.src,
-    fighterSrc: composed?.fighterUrl ?? fRes.body.src,
+    fighterSrc: composed?.fighterUrl ?? fRes.fighterSrc,
   };
 }

@@ -25,7 +25,7 @@ export default defineConfig({
           // and chunks never import each other in a loop:
           //   game-data -> game-data-combat -> game-data-items   (game-data-hero is standalone)
           if (
-            /\/src\/data\/(items|luckyDropTable|itemSort|bankTabRules|xp)\.ts$/.test(norm) ||
+            /\/src\/data\/(items|luckyDropTable|itemSort|bankTabRules|xp|skills)\.ts$/.test(norm) ||
             norm.endsWith('/src/engine/progressionCurve.ts')
           ) {
             return 'game-data-items';

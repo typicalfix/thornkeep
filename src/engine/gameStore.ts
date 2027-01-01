@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { ACTIONS_BY_ID } from '../data/actions';
 import { AGILITY_TRIALS_BY_ID } from '../data/agilityTrials';
-import { buildScaledDungeonEnemy, COMBAT_ZONES, DUNGEONS_BY_ID, getWorldTierDef, MONSTERS, WORLD_BOSSES_BY_ID } from '../data/combat';
+import { buildScaledDungeonEnemy, COMBAT_ZONES, DUNGEONS_BY_ID, getWorldTierDef, getZoneKillCount, MONSTERS, WORLD_BOSSES_BY_ID } from '../data/combat';
 import { applyDungeonBoonSelection } from '../data/dungeonBoons';
 import {
   BOSS_RUSH_TIERS,
@@ -18,6 +18,8 @@ import {
   getMerchantDealPurchased,
   getMerchantDeals,
   getMerchantPurchaseKey,
+  getMerchantRerollCost,
+  getMerchantRerollCount,
   getMerchantWindow,
   WEEKLY_BONUS_REWARD,
 } from '../data/tavernSystems';
@@ -84,8 +86,10 @@ import {
 } from '../data/beastcraft';
 import { hasUnseenChangelog, setLastSeenChangelogInStorage } from '../data/changelog';
 import { APP_VERSION } from '../data/version';
+import { isValidRaceId, RACES_BY_ID } from '../data/races';
+import { DEFAULT_PAINTED_HERO_CONFIG, getDefaultFaceForRace } from '../data/paintedHero';
 import { getArtisanThreadCost } from '../data/luckyDropTable';
-import { ITEMS, MAX_INVENTORY_SLOTS, toShinyId } from '../data/items';
+import { getItemSellValue, ITEMS, MAX_INVENTORY_SLOTS, toShinyId } from '../data/items';
 import { matchExclusiveCode } from '../data/exclusiveCodes';
 import { detectNewBadgeUnlocks, HERO_BADGES_BY_ID, isBadgeUnlocked } from '../data/badges';
 import { detectNewTitleUnlocks, HERO_TITLES_BY_ID, isTitleUnlocked } from '../data/titles';
@@ -132,6 +136,7 @@ import type {
   MeleeStance,
   NonCombatSkillId,
   OfflineReport,
+  RaceId,
   Rarity,
   RebirthTrialId,
   SkillId,
@@ -599,6 +604,27 @@ export interface GameStore {
   showWelcomeGuideModal: boolean;
   showTitlesModal: boolean;
   titlesModalTab: 'titles' | 'badges';
+  updateStatus: {
+    checking: boolean;
+    message: string;
+    url?: string;
+    isNewer?: boolean;
+    downloadUrl?: string;
+    assetName?: string;
+    assetSize?: number;
+    expectedSha256?: string;
+    canAutoReplace?: boolean;
+    latestTag?: string;
+  } | null;
+  updateDownloadProgress: {
+    active: boolean;
+    phase: string;
+    pct: number;
+    message: string;
+    error?: boolean;
+  } | null;
+  checkForUpdates: () => Promise<void>;
+  downloadAndApplyUpdate: () => Promise<void>;
   sessionNewTitleIds: string[];
   sessionNewBadgeIds: string[];
   previousSaveSlot: number | null;
@@ -631,8 +657,9 @@ export interface GameStore {
   clearAdventureLog: () => void;
 
   // Character Creator
-  completeCharacterCreation: (name: string, appearance: CharacterAppearance, applyStarterKit: boolean, gameMode?: GameModeId) => void;
+  completeCharacterCreation: (name: string, appearance: CharacterAppearance, applyStarterKit: boolean, gameMode?: GameModeId, raceId?: RaceId) => void;
   updateCharacterAppearance: (name: string, appearance: CharacterAppearance) => void;
+  chooseRaceOnce: (raceId: RaceId, applyMatchingFace?: boolean) => void;
   setActiveTitle: (titleId: string | null) => void;
 
   initGame: () => Promise<void>;
@@ -674,6 +701,7 @@ export interface GameStore {
   claimTavernBounty: (bountyId: string) => void;
   claimTavernWeeklyBonus: () => void;
   buyMerchantDeal: (dealId: string) => void;
+  rerollMerchantDeals: () => void;
   setCombatStyle: (style: CombatStyle) => void;
   setMeleeStance: (stance: MeleeStance) => void;
   toggleCombatXpSkill: (skillId: CombatXpSkill) => void;
@@ -850,6 +878,42 @@ export function filterTickSounds(
   });
 }
 
+export function isNewerVersion(latestRaw: string, currentRaw: string): boolean {
+  const parse = (raw: string) => {
+    const clean = String(raw ?? '').trim().replace(/^v/i, '');
+    const [core, ...preParts] = clean.split('-');
+    const nums = core.split('.').map((p) => {
+      const n = Number.parseInt(p, 10);
+      return Number.isFinite(n) ? n : 0;
+    });
+    while (nums.length < 3) nums.push(0);
+    return { nums: nums.slice(0, 3), pre: preParts.join('-') };
+  };
+  const a = parse(latestRaw);
+  const b = parse(currentRaw);
+  for (let i = 0; i < 3; i++) {
+    if (a.nums[i] !== b.nums[i]) return a.nums[i] > b.nums[i];
+  }
+  if (!a.pre && !b.pre) return false;
+  if (!a.pre && b.pre) return true;
+  if (a.pre && !b.pre) return false;
+  const ap = a.pre.split('.');
+  const bp = b.pre.split('.');
+  const len = Math.max(ap.length, bp.length);
+  for (let i = 0; i < len; i++) {
+    if (ap[i] === undefined) return false;
+    if (bp[i] === undefined) return true;
+    const an = /^\d+$/.test(ap[i]) ? Number(ap[i]) : null;
+    const bn = /^\d+$/.test(bp[i]) ? Number(bp[i]) : null;
+    if (an !== null && bn !== null) {
+      if (an !== bn) return an > bn;
+    } else if (ap[i] !== bp[i]) {
+      return ap[i] > bp[i];
+    }
+  }
+  return false;
+}
+
 export const useGameStore = create<GameStore>((set, get) => ({
   state: createInitialState(1, 'Kaelen'),
   view: 'home',
@@ -874,6 +938,146 @@ export const useGameStore = create<GameStore>((set, get) => ({
   showWelcomeGuideModal: false,
   showTitlesModal: false,
   titlesModalTab: 'titles',
+  updateStatus: null,
+  updateDownloadProgress: null,
+  checkForUpdates: async () => {
+    set({
+      updateDownloadProgress: null,
+      updateStatus: { checking: true, message: 'Checking GitHub Releases...' },
+    });
+    try {
+      const res = window.thornkeepNative?.checkUpdates
+        ? await window.thornkeepNative.checkUpdates()
+        : await fetch('https://api.github.com/repos/typicalfix/thornkeep/releases/latest', {
+            headers: { Accept: 'application/vnd.github+json' },
+          }).then(async (r) => {
+            if (!r.ok) return { ok: false, error: `HTTP ${r.status}` };
+            const d = (await r.json()) as { tag_name?: string; html_url?: string };
+            return { ok: true, latestTag: d.tag_name ?? '', releaseUrl: d.html_url };
+          });
+      if (!res.ok || !res.latestTag) {
+        set({
+          updateStatus: { checking: false, message: `Could not check (${res.error ?? 'offline'}).` },
+        });
+        return;
+      }
+      const latest = res.latestTag.replace(/^v/, '');
+      const isNewer = isNewerVersion(latest, APP_VERSION);
+      const nativeRes = res as {
+        latestTag: string;
+        releaseUrl?: string;
+        downloadUrl?: string;
+        assetName?: string;
+        assetSize?: number;
+        expectedSha256?: string;
+        canAutoReplace?: boolean;
+      };
+      set({
+        updateStatus: {
+          checking: false,
+          message: isNewer
+            ? `New version available: ${res.latestTag} (you have v${APP_VERSION})`
+            : `You're up to date (v${APP_VERSION}).`,
+          url: nativeRes.releaseUrl ?? 'https://github.com/typicalfix/thornkeep/releases/latest',
+          isNewer,
+          downloadUrl: nativeRes.downloadUrl,
+          assetName: nativeRes.assetName,
+          assetSize: nativeRes.assetSize,
+          expectedSha256: nativeRes.expectedSha256,
+          canAutoReplace: nativeRes.canAutoReplace,
+          latestTag: nativeRes.latestTag,
+        },
+      });
+    } catch {
+      set({
+        updateStatus: { checking: false, message: 'Offline or GitHub unreachable.' },
+      });
+    }
+  },
+  downloadAndApplyUpdate: async () => {
+    const bridge = window.thornkeepNative;
+    const status = get().updateStatus;
+    if (!bridge?.downloadAndApplyUpdate || !status?.downloadUrl || !status?.assetName) return;
+    set({
+      updateDownloadProgress: {
+        active: true,
+        phase: 'downloading',
+        pct: 0,
+        message: 'Saving progress & starting download...',
+      },
+    });
+    const unsub = bridge.onUpdateProgress?.((evt) => {
+      const pct = Number.isFinite(evt.pct)
+        ? Math.min(100, Math.max(0, Math.round(evt.pct)))
+        : evt.totalBytes > 0
+          ? Math.min(100, Math.round((evt.receivedBytes / evt.totalBytes) * 100))
+          : 0;
+      set({
+        updateDownloadProgress: {
+          active:
+            evt.stage === 'downloading' ||
+            evt.stage === 'verifying' ||
+            evt.stage === 'applying' ||
+            evt.stage === 'installing',
+          phase: evt.stage,
+          pct,
+          message: evt.message ?? evt.stage,
+          error: evt.stage === 'error',
+        },
+      });
+    });
+    try {
+      await get().saveNow();
+      const res = await bridge.downloadAndApplyUpdate({
+        downloadUrl: status.downloadUrl,
+        assetName: status.assetName,
+        expectedSha256: status.expectedSha256,
+      });
+      if (!res.ok) {
+        set({
+          updateDownloadProgress: {
+            active: false,
+            phase: 'error',
+            pct: 0,
+            message: res.error ?? 'Update failed.',
+            error: true,
+          },
+        });
+      } else if (res.mode === 'auto_relaunch') {
+        set({
+          updateDownloadProgress: {
+            active: false,
+            phase: 'done',
+            pct: 100,
+            message: 'Verified! Restarting Thornkeep...',
+          },
+        });
+      } else {
+        set({
+          updateDownloadProgress: {
+            active: false,
+            phase: 'done',
+            pct: 100,
+            message: res.targetPath
+              ? `Verified & saved to ${res.targetPath}`
+              : 'Downloaded to your Downloads folder.',
+          },
+        });
+      }
+    } catch (e) {
+      set({
+        updateDownloadProgress: {
+          active: false,
+          phase: 'error',
+          pct: 0,
+          message: e instanceof Error ? e.message : 'Update failed.',
+          error: true,
+        },
+      });
+    } finally {
+      unsub?.();
+    }
+  },
   sessionNewTitleIds: [],
   sessionNewBadgeIds: [],
   previousSaveSlot: null,
@@ -1124,12 +1328,17 @@ export const useGameStore = create<GameStore>((set, get) => ({
   },
 
   // ============ CHARACTER CREATOR ============
-  completeCharacterCreation: (name, appearance, applyStarterKit, gameMode) => {
+  completeCharacterCreation: (name, appearance, applyStarterKit, gameMode, raceId) => {
     const state = structuredClone(get().state);
     const trimmed = name.trim().slice(0, 24) || 'Wanderer';
     state.characterName = trimmed;
     state.characterAppearance = { ...appearance };
     state.characterCreated = true;
+    if (raceId && !state.raceId) {
+      state.raceId = raceId;
+    } else if (applyStarterKit && !state.raceId) {
+      state.raceId = 'human';
+    }
     if (applyStarterKit && gameMode) {
       state.gameMode = gameMode;
       state.hardcoreFallen = false;
@@ -1183,6 +1392,32 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set({ state, showCharacterEditor: false });
     void saveGameState(state);
     get().pushToast('Appearance Updated', state.characterName, 'emerald');
+  },
+
+  chooseRaceOnce: (raceId, applyMatchingFace = false) => {
+    const cur = get().state;
+    if (cur.raceId) {
+      get().pushToast('Race Already Locked', 'Your hero heritage is permanent for this character.', 'crimson');
+      return;
+    }
+    if (!isValidRaceId(raceId)) return;
+    const state = structuredClone(cur);
+    state.raceId = raceId;
+    if (applyMatchingFace && state.characterAppearance.portraitMode !== 'custom') {
+      const nextFaceId = getDefaultFaceForRace(raceId, state.characterAppearance.bodyType);
+      state.characterAppearance = {
+        ...state.characterAppearance,
+        paintedHero: {
+          ...(state.characterAppearance.paintedHero ?? DEFAULT_PAINTED_HERO_CONFIG),
+          headId: nextFaceId,
+        },
+      };
+    }
+    const race = RACES_BY_ID[raceId];
+    soundEngine.play('levelup');
+    set({ state });
+    void saveGameState(state);
+    get().pushToast(`${race.icon} ${race.name} Chosen!`, race.bonusLabel, 'gold');
   },
 
   setActiveTitle: (titleId) => {
@@ -1851,7 +2086,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       const slots = await listSaveSlots();
       set({ saveSlots: slots });
       soundEngine.play('levelup');
-      get().pushToast('⚡ Converted to Turbo Mode!', '2× XP, 1.5× speed & +50% Drop/Pet chance are now active.', 'gold');
+      get().pushToast('⚡ Converted to Blaze Mode!', '2× XP, 1.5× speed & +50% Drop/Pet chance are now active.', 'gold');
       return;
     }
     const loaded = await loadGameState(slot);
@@ -1868,7 +2103,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const slots = await listSaveSlots();
     set({ saveSlots: slots });
     soundEngine.play('levelup');
-    get().pushToast(`⚡ Slot #${slot} Converted to Turbo!`, 'Load it anytime to enjoy 2× XP, 1.5× speed & +50% Drop/Pet chance.', 'gold');
+    get().pushToast(`⚡ Slot #${slot} Converted to Blaze!`, 'Load it anytime to enjoy 2× XP, 1.5× speed & +50% Drop/Pet chance.', 'gold');
   },
 
   resetSlot: async (slot) => {
@@ -2259,6 +2494,22 @@ export const useGameStore = create<GameStore>((set, get) => ({
       get().pushToast(`Requires Rebirth ${zoneDef.rebirthReq}`, `Ascend at the Rebirth Altar to enter ${zoneDef.name}.`, 'crimson');
       return;
     }
+    if (mon.isZoneBoss && zoneDef) {
+      if (zoneDef.slayerReq && state.skills.slayer.level < zoneDef.slayerReq) {
+        get().pushToast(`Requires Bounties Lv ${zoneDef.slayerReq}`, `Raise Bounties to unlock ${zoneDef.name}.`, 'crimson');
+        return;
+      }
+      const reqKills = zoneDef.zoneBossKillReq ?? 25;
+      const zoneKills = getZoneKillCount(state, zoneId);
+      if (zoneKills < reqKills) {
+        get().pushToast(
+          `Zone Boss Locked (${zoneKills}/${reqKills})`,
+          `Defeat ${reqKills - zoneKills} more monsters in ${zoneDef.name} to challenge ${mon.name}.`,
+          'crimson',
+        );
+        return;
+      }
+    }
     const vStats = getMonsterVariantStats(variant);
     const zIdx = Math.max(0, COMBAT_ZONES.findIndex((z) => z.id === zoneId));
     const eliteChance = ELITE_BASE_SPAWN_CHANCE * ((state.wantedContractRemainingMs ?? 0) > 0 ? 2 : 1);
@@ -2595,7 +2846,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
     soundEngine.play('rebirth', { force: true });
     set({ state });
     void saveGameState(state);
-    get().pushToast('🏆 Weekly Tavern Chest Claimed!', '+4 Sovereign Seals, +3 Threads, +600 Ember Dust & 2× Void Chest!', 'gold', 'item_chest');
+    get().pushToast(
+      '🏆 Weekly Tavern Chest Claimed!',
+      `+${r.seals ?? 0} Sovereign Seals, +${r.threads ?? 0} Threads, +${r.emberDust ?? 0} Ember Dust & ${r.itemQty ?? 0}× Void Chest!`,
+      'gold',
+      'item_chest',
+    );
   },
 
   buyMerchantDeal: (dealId) => {
@@ -2605,15 +2861,16 @@ export const useGameStore = create<GameStore>((set, get) => ({
       get().pushToast('Merchant Departed', 'The Traveling Merchant will return on the next caravan window.', 'crimson');
       return;
     }
-    const deals = getMerchantDeals(state, win.cycleId);
+    const rerollCount = getMerchantRerollCount(state, win.cycleId);
+    const deals = getMerchantDeals(state, win.cycleId, rerollCount);
     const deal = deals.find((d) => d.id === dealId);
     if (!deal) return;
     if (state.gameMode === 'ironman' && deal.ironmanBlocked) {
       get().pushToast('🛡️ Ironman Self-Found', 'Gear, outfit, and cache shortcuts from the Caravan are locked in Ironman mode.', 'crimson');
       return;
     }
-    const key = getMerchantPurchaseKey(win.cycleId, deal.id);
-    const bought = getMerchantDealPurchased(state, win.cycleId, deal.id);
+    const key = getMerchantPurchaseKey(win.cycleId, deal.id, rerollCount);
+    const bought = getMerchantDealPurchased(state, win.cycleId, deal.id, rerollCount);
     if (bought >= deal.maxStock) return;
     const ev = createEmptyTickEvents();
 
@@ -2657,6 +2914,27 @@ export const useGameStore = create<GameStore>((set, get) => ({
     soundEngine.play('loot');
     set({ state });
     void saveGameState(state);
+  },
+
+  rerollMerchantDeals: () => {
+    const state = structuredClone(get().state);
+    const win = getMerchantWindow();
+    if (!win.isOpen) {
+      get().pushToast('Merchant Departed', 'Wait for the Traveling Merchant to return before rerolling stock.', 'crimson');
+      return;
+    }
+    const curRerolls = getMerchantRerollCount(state, win.cycleId);
+    const cost = getMerchantRerollCost(curRerolls, state.rebirthCount);
+    if (state.gold < cost) {
+      get().pushToast('Not Enough Gold', `Need ${cost.toLocaleString()}g to reroll Caravan stock.`, 'crimson');
+      return;
+    }
+    state.gold -= cost;
+    state.merchantRerolls = { [win.cycleId]: curRerolls + 1 };
+    soundEngine.play('loot');
+    set({ state });
+    void saveGameState(state);
+    get().pushToast('🎲 Caravan Stock Rerolled!', `Paid ${cost.toLocaleString()}g for fresh Merchant offers.`, 'gold', 'item_gold');
   },
 
   setCombatStyle: (style) => {
@@ -3259,7 +3537,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         if (eq.ring === itemId && eq.ring2 === itemId) eq.ring2 = null;
       }
     }
-    const gold = item.value * count;
+    const gold = getItemSellValue(item) * count;
     state.gold += gold;
     state.totalGoldEarned += gold;
     state.lastSaleUndo = {
@@ -3301,7 +3579,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         if (eq.ring === itemId && eq.ring2 === itemId) eq.ring2 = null;
       }
     }
-    const gold = item.value * count;
+    const gold = getItemSellValue(item) * count;
     state.gold += gold;
     state.totalGoldEarned += gold;
     state.lastSaleUndo = {
@@ -3600,7 +3878,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         continue;
       }
       consumeItemFromBank(state, id, qty);
-      gained += item.value * qty;
+      gained += getItemSellValue(item) * qty;
     }
     if (gained > 0) {
       state.gold += gained;
@@ -4574,17 +4852,22 @@ export const useGameStore = create<GameStore>((set, get) => ({
       return;
     }
     const count = offer.allowBulk ? Math.max(1, Math.min(100, Math.floor(qty))) : 1;
-    const unitCost = getTreasuryOfferCost(
-      offer,
-      offer.kind === 'frenzy'
-        ? state.treasuryFrenzyBuysThisRebirth ?? 0
-        : state.treasuryTithesThisRebirth ?? 0,
-    );
+    const curBuys = offer.kind === 'frenzy'
+      ? (state.treasuryBuysByOffer?.[offer.id] ?? state.treasuryFrenzyBuysThisRebirth ?? 0)
+      : offer.kind === 'shard_tithe'
+        ? (state.treasuryBuysByOffer?.[offer.id] ?? state.treasuryTithesThisRebirth ?? 0)
+        : (state.treasuryBuysByOffer?.[offer.id] ?? 0);
+    const unitCost = getTreasuryOfferCost(offer, curBuys);
     const totalCost = unitCost * count;
     if (state.gold < totalCost) {
       get().pushToast('Not Enough Gold', `Need ${totalCost.toLocaleString()}g.`, 'crimson');
       return;
     }
+    const recordOfferBuy = () => {
+      if (!offer.costScale) return;
+      if (!state.treasuryBuysByOffer) state.treasuryBuysByOffer = {};
+      state.treasuryBuysByOffer[offer.id] = curBuys + 1;
+    };
     if (offer.kind === 'frenzy') {
       const mods = computeModifiers(state);
       if (mods.disableFrenzy) {
@@ -4596,21 +4879,31 @@ export const useGameStore = create<GameStore>((set, get) => ({
         return;
       }
       state.gold -= totalCost;
-      state.treasuryFrenzyBuysThisRebirth = (state.treasuryFrenzyBuysThisRebirth ?? 0) + 1;
+      state.treasuryFrenzyBuysThisRebirth = curBuys + 1;
+      recordOfferBuy();
       state.surgeCharge = 0;
       state.frenzyRemainingMs = mods.frenzyDurationMs;
       soundEngine.play('levelup');
       get().pushToast('⚡ Ember Surge Spark!', `${Math.round(mods.frenzyDurationMs / 1000)}s: ${formatFrenzySummary()}`, 'gold', 'skill_firemaking');
     } else if (offer.kind === 'shard_tithe') {
       state.gold -= totalCost;
-      state.treasuryTithesThisRebirth = (state.treasuryTithesThisRebirth ?? 0) + 1;
+      state.treasuryTithesThisRebirth = curBuys + 1;
+      recordOfferBuy();
       const shards = offer.shardsGranted ?? 5;
       state.rebirthShards += shards;
       soundEngine.play('rebirth');
       get().pushToast('Imperial Shard Tribute!', `+${shards} Rebirth Shards (-${totalCost.toLocaleString()}g).`, 'violet', 'sys_rebirth');
+    } else if (offer.kind === 'awakened_keystone') {
+      const charges = offer.chargesGranted ?? 2;
+      state.gold -= totalCost;
+      state.awakenedBossCharges = (state.awakenedBossCharges ?? 0) + charges;
+      recordOfferBuy();
+      soundEngine.play('rebirth');
+      get().pushToast('Awakened Boss Keystones!', `+${charges} Awakened Boss charges (-${totalCost.toLocaleString()}g).`, 'violet', 'item_chest');
     } else if (offer.kind === 'item' && offer.itemId) {
       const totalItems = (offer.itemQty ?? 1) * count;
       state.gold -= totalCost;
+      recordOfferBuy();
       addItemToBank(state, offer.itemId, totalItems);
       soundEngine.play('chest');
       get().pushToast(`Royal Treasury: ${totalItems}× ${ITEMS[offer.itemId]?.name ?? offer.itemId}`, `-${totalCost.toLocaleString()}g deposited to Bank.`, 'gold', ITEMS[offer.itemId]?.spriteKey);

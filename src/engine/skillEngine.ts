@@ -2,9 +2,9 @@ import { ACTIONS_BY_ID, findSourceSkillForItem } from '../data/actions';
 import { AGILITY_TRIALS_BY_ID, STANCE_CONFIG } from '../data/agilityTrials';
 import { getUnlockedCollectionMilestones } from '../data/collectionMilestones';
 import { recordTavernProgress } from '../data/tavernSystems';
-import { canBeShiny, ITEMS, MAX_INVENTORY_SLOTS, MAX_LOOT_BOX_SLOTS, toEternalId, toShinyId } from '../data/items';
+import { canBeShiny, getItemSellValue, ITEMS, MAX_INVENTORY_SLOTS, MAX_LOOT_BOX_SLOTS, toEternalId, toShinyId } from '../data/items';
 import { getMaxActivePrayers, PRAYERS_BY_ID } from '../data/supportSystems';
-import { getChestLuckyTriggerChance, rollLuckyDropTable } from '../data/luckyDropTable';
+import { canDropSkillingItemForState, getChestLuckyTriggerChance, rollLuckyDropTable } from '../data/luckyDropTable';
 import { getPetBondInfo } from '../data/progressionSystems';
 import type { SfxKind } from './soundEngine';
 import { grantSwornFactionRep, PETS } from '../data/realmSystems';
@@ -30,6 +30,15 @@ import {
   getDoublingCapForSkill,
   getEffectiveChestDropChance,
   GLOBAL_XP_PACE,
+  DIRECT_GOLD_DROP_MULT,
+  EMBERFORGED_BASE_CHEST,
+  EMBERFORGED_BASE_CRAFT,
+  EMBERFORGED_CATALYST_PER_RANK,
+  EMBERFORGED_CRAFT_MW_PROC_MULT,
+  EMBERFORGED_CRAFT_MW_SCALING,
+  EMBERFORGED_HARD_CAP,
+  EMBERFORGED_LENS_PER_RANK,
+  ETERNAL_RATIO_OF_SHINY,
 } from './modifiers';
 import { canWearItem, scoreItemPower } from './itemHelpers';
 import { getAvailableInventoryMap, getStorageBreakdown } from './wornStorage';
@@ -216,19 +225,19 @@ export function rollShinyItemId(
   const baseDef = ITEMS[itemId];
   if (!canBeShiny(baseDef)) return itemId;
   const frenzyBonus = state.frenzyRemainingMs > 0 && !mods.disableFrenzy ? 1.45 : 1;
-  const lensBonus = (state.qolUpgrades.qol_shiny_lens ?? 0) * 0.004;
-  const catalystBonus = (state.qolUpgrades.qol_ember_pity ?? 0) * 0.005;
+  const lensBonus = (state.qolUpgrades.qol_shiny_lens ?? 0) * EMBERFORGED_LENS_PER_RANK;
+  const catalystBonus = (state.qolUpgrades.qol_ember_pity ?? 0) * EMBERFORGED_CATALYST_PER_RANK;
   const gearMult = mods.shinyGearChanceMult ?? 1;
-  // Punchier Emberforged gear (cap 18%) while keeping ∞ Eternal tight (pure RNG, no pity!)
+  // ~3× rarer Emberforged gear (cap 6%) with decoupled ∞ Eternal ratio preserving ~0.75% R1 cap odds
   const shinyChance = Math.min(
-    0.18,
+    EMBERFORGED_HARD_CAP,
     (baseChance + lensBonus + catalystBonus) * frenzyBonus * Math.max(1, mods.dropRateMult * 0.5 + 0.5) * gearMult,
   );
   // Ultra-rare ∞ Eternal roll — unlocks automatically at Rebirth 1+ (cap scales to 4.5% at R12+!)
   const eternalCap = state.rebirthCount >= 12 ? 0.045 : 0.035;
   const eternalChance =
     state.rebirthCount >= 1
-      ? Math.min(eternalCap, shinyChance * 0.042 * (1 + Math.min(5, state.rebirthCount - 1) * 0.1))
+      ? Math.min(eternalCap, shinyChance * ETERNAL_RATIO_OF_SHINY * (1 + Math.min(5, state.rebirthCount - 1) * 0.1))
       : 0;
   const roll = rng();
   if (roll < eternalChance) {
@@ -305,7 +314,7 @@ export function tryAutoHandleLootDrop(
   recordDiscoveredItem(state, itemId, ev);
 
   if (action === 'sell') {
-    const gold = item.value * count;
+    const gold = getItemSellValue(item) * count;
     state.gold += gold;
     state.totalGoldEarned += gold;
     if (ev) {
@@ -465,8 +474,10 @@ export function rollChestLoot(
 
   state.totalChestsOpened += count;
   recordTavernProgress(state, 'chest', count);
-  const totalWeight = chest.chestTable.reduce((s, r) => s + r.weight, 0);
-  const highValueEntries = chest.chestTable.filter((e) => {
+  const filteredTable = chest.chestTable.filter((e) => canDropSkillingItemForState(state, e.itemId));
+  const eligibleTable = filteredTable.length > 0 ? filteredTable : chest.chestTable;
+  const totalWeight = eligibleTable.reduce((s, r) => s + r.weight, 0);
+  const highValueEntries = eligibleTable.filter((e) => {
     const it = ITEMS[e.itemId];
     return Boolean(it && ((it.slot && it.kind !== 'potion') || it.id === 'mat_refine_stone' || it.id === 'mat_void_crystal'));
   });
@@ -478,6 +489,7 @@ export function rollChestLoot(
     if (chest.chestGold) {
       chestGold += Math.floor(
         (chest.chestGold.min + rng() * (chest.chestGold.max - chest.chestGold.min)) *
+          DIRECT_GOLD_DROP_MULT *
           mods.goldMult *
           (1 + mods.chestLuckPct / 100),
       );
@@ -487,7 +499,7 @@ export function rollChestLoot(
     for (let r = 0; r < rolls; r++) {
       // Guarantee roll 0 of each chest hits a high-value item (Gear, Skilling Outfit, Refine Stone, or Void Crystal)!
       const useHighValue = r === 0 && highValueEntries.length > 0 && highValueWeight > 0;
-      const pool = useHighValue ? highValueEntries : chest.chestTable;
+      const pool = useHighValue ? highValueEntries : eligibleTable;
       let pick = rng() * (useHighValue ? highValueWeight : totalWeight);
       for (const entry of pool) {
         pick -= entry.weight;
@@ -504,7 +516,7 @@ export function rollChestLoot(
             }
           } else if (baseIt?.slot && baseIt.kind !== 'potion') {
             for (let k = 0; k < q; k++) {
-              const finalId = rollShinyItemId(state, entry.itemId, 0.04, mods, rng, ev, `From ${chest.name}`);
+              const finalId = rollShinyItemId(state, entry.itemId, EMBERFORGED_BASE_CHEST, mods, rng, ev, `From ${chest.name}`);
               const handled = tryAutoHandleLootDrop(state, finalId, 1, rng, ev, dest, false, mods);
               if (handled.handled) {
                 // tryAutoHandleLootDrop already credited state.gold/totalGoldEarned/ev.goldGained — track in autoGold only for modal display!
@@ -1250,7 +1262,7 @@ export function claimBeastExpedition(
 
   const xp = Math.max(1, Math.floor(mission.beastcraftXp * mods.skillXpMult('beastcraft') * petMult));
   addSkillXp(state, 'beastcraft', xp, ev);
-  const rawGold = mission.goldMin + rng() * (mission.goldMax - mission.goldMin);
+  const rawGold = (mission.goldMin + rng() * (mission.goldMax - mission.goldMin)) * DIRECT_GOLD_DROP_MULT;
   const goldGain = Math.max(1, Math.floor(rawGold * mods.goldMult * petMult));
   state.gold += goldGain;
   state.totalGoldEarned += goldGain;
@@ -1852,7 +1864,10 @@ function runSingleStandardAction(
     const outItem = ITEMS[out.itemId];
     if (canBeShiny(outItem)) {
       const total = out.qty * qtyMult;
-      const craftShinyBase = 0.022 * (1 + mwChance * 1.5) * (isMasterwork ? 1.5 : 1);
+      const craftShinyBase =
+        EMBERFORGED_BASE_CRAFT *
+        (1 + mwChance * EMBERFORGED_CRAFT_MW_SCALING) *
+        (isMasterwork ? EMBERFORGED_CRAFT_MW_PROC_MULT : 1);
       for (let i = 0; i < total; i++) {
         const finalId = rollShinyItemId(state, out.itemId, craftShinyBase, mods, rng, ev, isMasterwork ? 'Masterwork Craft' : 'Emberforged Craft');
         if (isMasterwork) {
@@ -1941,7 +1956,7 @@ function runSingleStandardAction(
   }
 
   if (skillId === 'thieving' && action.goldMin !== undefined && action.goldMax !== undefined) {
-    const rawGold = action.goldMin + rng() * (action.goldMax - action.goldMin);
+    const rawGold = (action.goldMin + rng() * (action.goldMax - action.goldMin)) * DIRECT_GOLD_DROP_MULT;
     const goldGain = Math.max(1, Math.floor(rawGold * mods.goldMult));
     state.gold += goldGain;
     state.totalGoldEarned += goldGain;

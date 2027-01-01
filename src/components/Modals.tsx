@@ -39,12 +39,12 @@ import { exportSaveString, MAX_SAVE_SLOTS } from '../engine/saveManager';
 import { MUSIC_TRACKS, NOTIFICATION_SOUND_PACKS, soundEngine } from '../engine/soundEngine';
 import { computeEffectiveUiScale, readUnzoomedViewportSize } from '../engine/uiScale';
 import { findEnemyDropSources } from '../engine/itemHelpers';
-import type { CharacterAppearance, EggHatchRevealItem, MusicPlayMode, MusicTrackId, NotificationSoundPack, WinterSnowMode } from '../types/game';
+import type { CharacterAppearance, EggHatchRevealItem, MusicPlayMode, MusicTrackId, NotificationSoundPack, RaceId, WinterSnowMode } from '../types/game';
 import { Sprite } from './Sprite';
 import { Tooltip } from './Tooltip';
 
-const ComposedSlotPortrait: React.FC<{ appearance: CharacterAppearance }> = ({ appearance }) => {
-  const { portraitSrc } = useComposedHero(appearance, 'melee', 'melee');
+const ComposedSlotPortrait: React.FC<{ appearance: CharacterAppearance; raceId?: RaceId | null }> = ({ appearance, raceId }) => {
+  const { portraitSrc } = useComposedHero(appearance, 'melee', 'melee', undefined, raceId);
   return (
     <img
       src={portraitSrc}
@@ -64,7 +64,7 @@ const ComposedSlotPortrait: React.FC<{ appearance: CharacterAppearance }> = ({ a
   );
 };
 
-const SaveSlotPortrait: React.FC<{ appearance?: CharacterAppearance | null; exists: boolean }> = ({ appearance, exists }) => {
+const SaveSlotPortrait: React.FC<{ appearance?: CharacterAppearance | null; exists: boolean; raceId?: RaceId | null }> = ({ appearance, exists, raceId }) => {
   if (!exists || !appearance) {
     return (
       <div
@@ -85,7 +85,7 @@ const SaveSlotPortrait: React.FC<{ appearance?: CharacterAppearance | null; exis
       </div>
     );
   }
-  return <ComposedSlotPortrait appearance={appearance} />;
+  return <ComposedSlotPortrait appearance={appearance} raceId={raceId} />;
 };
 
 function DialogShell({ open, onClose, children }: { open: boolean; onClose: () => void; children: React.ReactNode }) {
@@ -556,117 +556,10 @@ const SaveSettingsDialogContent: React.FC = () => {
     window.addEventListener('resize', onResize, { passive: true });
     return () => window.removeEventListener('resize', onResize);
   }, []);
-  const [updateStatus, setUpdateStatus] = useState<{
-    checking: boolean;
-    message: string;
-    url?: string;
-    isNewer?: boolean;
-    downloadUrl?: string;
-    assetName?: string;
-    assetSize?: number;
-    expectedSha256?: string;
-    canAutoReplace?: boolean;
-    latestTag?: string;
-  } | null>(null);
-  const [downloadProgress, setDownloadProgress] = useState<{
-    active: boolean;
-    phase: string;
-    pct: number;
-    message: string;
-    error?: boolean;
-  } | null>(null);
-
-  useEffect(() => {
-    const bridge = window.thornkeepNative;
-    if (!bridge?.onUpdateProgress) return;
-    return bridge.onUpdateProgress((evt) => {
-      const pct = Number.isFinite(evt.pct)
-        ? Math.min(100, Math.max(0, Math.round(evt.pct)))
-        : evt.totalBytes > 0
-          ? Math.min(100, Math.round((evt.receivedBytes / evt.totalBytes) * 100))
-          : 0;
-      setDownloadProgress({
-        active: evt.stage === 'downloading' || evt.stage === 'verifying' || evt.stage === 'applying' || evt.stage === 'installing',
-        phase: evt.stage,
-        pct,
-        message: evt.message ?? evt.stage,
-        error: evt.stage === 'error',
-      });
-    });
-  }, []);
-
-  const handleCheckUpdates = async () => {
-    setDownloadProgress(null);
-    setUpdateStatus({ checking: true, message: 'Checking GitHub Releases...' });
-    try {
-      const res = window.thornkeepNative?.checkUpdates
-        ? await window.thornkeepNative.checkUpdates()
-        : await fetch('https://api.github.com/repos/typicalfix/thornkeep/releases/latest', {
-            headers: { Accept: 'application/vnd.github+json' },
-          }).then(async (r) => {
-            if (!r.ok) return { ok: false, error: `HTTP ${r.status}` };
-            const d = (await r.json()) as { tag_name?: string; html_url?: string };
-            return { ok: true, latestTag: d.tag_name ?? '', releaseUrl: d.html_url };
-          });
-      if (!res.ok || !res.latestTag) {
-        setUpdateStatus({ checking: false, message: `Could not check (${res.error ?? 'offline'}).` });
-        return;
-      }
-      const latest = res.latestTag.replace(/^v/, '');
-      const isNewer = latest !== APP_VERSION;
-      const nativeRes = res as {
-        latestTag: string;
-        releaseUrl?: string;
-        downloadUrl?: string;
-        assetName?: string;
-        assetSize?: number;
-        expectedSha256?: string;
-        canAutoReplace?: boolean;
-      };
-      setUpdateStatus({
-        checking: false,
-        message: isNewer ? `New version available: ${res.latestTag} (you have v${APP_VERSION})` : `You're up to date (v${APP_VERSION}).`,
-        url: nativeRes.releaseUrl ?? 'https://github.com/typicalfix/thornkeep/releases/latest',
-        isNewer,
-        downloadUrl: nativeRes.downloadUrl,
-        assetName: nativeRes.assetName,
-        assetSize: nativeRes.assetSize,
-        expectedSha256: nativeRes.expectedSha256,
-        canAutoReplace: nativeRes.canAutoReplace,
-        latestTag: nativeRes.latestTag,
-      });
-    } catch {
-      setUpdateStatus({ checking: false, message: 'Offline or GitHub unreachable.' });
-    }
-  };
-
-  const handleDownloadAndApplyUpdate = async () => {
-    const bridge = window.thornkeepNative;
-    if (!bridge?.downloadAndApplyUpdate || !updateStatus?.downloadUrl || !updateStatus?.assetName) return;
-    setDownloadProgress({ active: true, phase: 'downloading', pct: 0, message: 'Saving progress & starting download...' });
-    try {
-      await saveNow();
-      const res = await bridge.downloadAndApplyUpdate({
-        downloadUrl: updateStatus.downloadUrl,
-        assetName: updateStatus.assetName,
-        expectedSha256: updateStatus.expectedSha256,
-      });
-      if (!res.ok) {
-        setDownloadProgress({ active: false, phase: 'error', pct: 0, message: res.error ?? 'Update failed.', error: true });
-      } else if (res.mode === 'auto_relaunch') {
-        setDownloadProgress({ active: false, phase: 'done', pct: 100, message: 'Verified! Restarting Thornkeep...' });
-      } else {
-        setDownloadProgress({
-          active: false,
-          phase: 'done',
-          pct: 100,
-          message: res.targetPath ? `Verified & saved to ${res.targetPath}` : 'Downloaded to your Downloads folder.',
-        });
-      }
-    } catch (e) {
-      setDownloadProgress({ active: false, phase: 'error', pct: 0, message: e instanceof Error ? e.message : 'Update failed.', error: true });
-    }
-  };
+  const updateStatus = useGameStore((s) => s.updateStatus);
+  const downloadProgress = useGameStore((s) => s.updateDownloadProgress);
+  const handleCheckUpdates = useGameStore((s) => s.checkForUpdates);
+  const handleDownloadAndApplyUpdate = useGameStore((s) => s.downloadAndApplyUpdate);
 
   return (
     <DialogShell open onClose={() => setShowSaveModal(false)}>
@@ -731,7 +624,7 @@ const SaveSettingsDialogContent: React.FC = () => {
                         triggerStyle={{ flex: 1, minWidth: 0, display: 'flex' }}
                       >
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1, cursor: 'help' }}>
-                          <SaveSlotPortrait appearance={portraitAppearance} exists />
+                          <SaveSlotPortrait appearance={portraitAppearance} exists raceId={isCurrent ? state.raceId : info?.raceId} />
                           <div style={{ minWidth: 0 }}>
                             <div style={{ fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'flex', alignItems: 'center', gap: 6 }}>
                               <span>Slot {slot} {isCurrent ? '(Active)' : ''} · {dispName}</span>
@@ -770,7 +663,7 @@ const SaveSettingsDialogContent: React.FC = () => {
                       </Tooltip>
                     ) : (
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                        <SaveSlotPortrait appearance={portraitAppearance} exists={Boolean(isCurrent)} />
+                        <SaveSlotPortrait appearance={portraitAppearance} exists={Boolean(isCurrent)} raceId={isCurrent ? state.raceId : info?.raceId} />
                         <div style={{ minWidth: 0 }}>
                           <div style={{ fontWeight: 700 }}>Slot {slot} {isCurrent ? '(Active)' : ''}</div>
                           <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>Empty Slot</div>
@@ -797,14 +690,14 @@ const SaveSettingsDialogContent: React.FC = () => {
                             color: '#6ad2f5',
                             background: 'rgba(106,210,245,0.1)',
                           }}
-                          title="Convert this save permanently to Turbo Mode (2× XP, 1.5× speed, +50% Drop & Pet chance)"
+                          title="Convert this save permanently to Blaze Mode (2× XP, 1.5× speed, +50% Drop & Pet chance)"
                           onClick={() => {
-                            if (window.confirm(`Convert Save Slot ${slot} to Turbo Mode?\n\nThis grants 2× XP, 1.5× speed, and +50% Drop/Pet chance (and clears Hardcore status).`)) {
+                            if (window.confirm(`Convert Save Slot ${slot} to Blaze Mode?\n\nThis grants 2× XP, 1.5× speed, and +50% Drop/Pet chance (and clears Hardcore status).`)) {
                               void convertSaveToTurbo(slot);
                             }
                           }}
                         >
-                          ⚡ Turbo
+                          ⚡ Blaze
                         </button>
                       )}
                       {!isCurrent && (

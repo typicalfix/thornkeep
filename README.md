@@ -1,6 +1,6 @@
 # Thornkeep: Age of Embers
 
-> **Beta Status (`v2.15.0-beta`):** *Thornkeep: Age of Embers* is currently in active **Beta**. Gameplay systems, tier balance, and drop rates are actively being tuned based on feedback, and existing saves remain compatible across updates.
+> **Beta Status (`v2.16.0-beta`):** *Thornkeep: Age of Embers* is currently in active **Beta**. Gameplay systems, tier balance, and drop rates are actively being tuned based on feedback, and existing saves remain compatible across updates.
 
 **Thornkeep: Age of Embers** is a **100% offline** dark-fantasy native Windows & Linux desktop idle RPG **inspired by RuneScape**, built with **Electron 35**, **Three.js (WebGL2)**, **React 18**, **Vite 6**, **Zustand 5**, and **TypeScript**.
 
@@ -44,17 +44,17 @@ When you download and run **`Thornkeep-Age-of-Embers-Portable.exe`**, Windows De
 ### Why this download is safe
 - **100% open source:** Every single line of game code, Electron shell logic, and packaging configuration is publicly auditable right here in this repository.
 - **Fully offline:** The game has **zero telemetry, zero ads, zero analytics, and zero external network requests**. All save data stays locally on your machine in `%APPDATA%\thornkeep-age-of-embers\saves\`.
-- **Verify the file hash (v2.15.0-beta):** Run this in PowerShell to confirm your download matches the official release asset:
+- **Verify the file hash (v2.16.0-beta):** Run this in PowerShell to confirm your download matches the official release asset:
   ```powershell
   Get-FileHash .\Thornkeep-Age-of-Embers-Portable.exe -Algorithm SHA256
   ```
   Expected SHA-256 (Windows `.exe`):
   ```text
-  4be3294913a9617956022e04ffa064bc23704deaa6ac89a25b97d546e285e3ea
+  c674df15ff34586c018b2098f1a83ded741835e8ce441b5cf3f279ec582b0610
   ```
   Expected SHA-256 (Linux `.AppImage`):
   ```text
-  38e06d41eafa7d9a9d627d3cb4be28b32cd3e0ac82340f92c3caa88797bfc135
+  Pending Linux CI build (updating shortly)
   ```
 - **Or build it yourself:** You can inspect the code and run directly from source using `npm install && npm start`, or build your own executable with `npm run package:portable`.
 - **Patch Notes:** See [CHANGELOG.md](CHANGELOG.md) or browse every version on the [GitHub Releases](https://github.com/typicalfix/thornkeep/releases) page.
@@ -69,7 +69,7 @@ When you download and run **`Thornkeep-Age-of-Embers-Portable.exe`**, Windows De
 | Ranged Auto-Outfit & Seamless Zone Backdrops | Hero Portrait & Fighter Studio |
 | :---: | :---: |
 | ![Ranged Auto-Outfit Combat vs Lich Lord](docs/screenshots/combat-zones.png) | ![Hero Portrait and Fighter Studio](docs/screenshots/character-creator.png) |
-| *Auto-Outfit switches your painted hero between Melee, Ranged, and Magic silhouettes on 8 crisp `1344×756` seamless panoramic backdrops with mirrored enemies, corrected bow visuals, and dual companion pets.* | *26 presets built from 16 relaxed standing bodies + 24 modular heads/helms with Auto-Outfit, 14 armor tints + separate helm tint, 10 backdrops, 6 ambient auras, and 9 frames (incl. unlockable Prestige Frames).* |
+| *Auto-Outfit switches your painted hero between Melee, Ranged, and Magic silhouettes on 8 crisp `1344×756` seamless panoramic backdrops with mirrored enemies, corrected bow visuals, and dual companion pets.* | *4-step Character Creator with 6 permanent playable races, 36 unified full-body combat fighters (zero seam drift), 63 racial portraits & headgear, 18 armor tints (incl. Boss Trophy tints), 14 backdrops, 6 auras, and Prestige Frames.* |
 
 | Bank Vault, 4 Loadouts & 3 Tool Slots | 12 Two-Phase World Bosses & TTK Estimates |
 | :---: | :---: |

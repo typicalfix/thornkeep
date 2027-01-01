@@ -30,7 +30,7 @@ export const MYSTERY_EGGS: MysteryEggDef[] = [
     name: 'Verdant Mystery Egg',
     shortLabel: 'Verdant Egg',
     rarity: 'rare',
-    hatchTimeMs: 15 * 60_000,
+    hatchTimeMs: 45 * 60_000,
     warmDustCost: 40,
     exclusivePetIds: [
       'pet_bramble_sprite',
@@ -52,7 +52,7 @@ export const MYSTERY_EGGS: MysteryEggDef[] = [
     name: 'Ember Mystery Egg',
     shortLabel: 'Ember Egg',
     rarity: 'epic',
-    hatchTimeMs: 45 * 60_000,
+    hatchTimeMs: 135 * 60_000,
     warmDustCost: 120,
     exclusivePetIds: [
       'pet_ash_hound',
@@ -74,7 +74,7 @@ export const MYSTERY_EGGS: MysteryEggDef[] = [
     name: 'Astral Mystery Egg',
     shortLabel: 'Astral Egg',
     rarity: 'mythic',
-    hatchTimeMs: 120 * 60_000,
+    hatchTimeMs: 360 * 60_000,
     warmDustCost: 300,
     exclusivePetIds: [
       'pet_starlight_fox',

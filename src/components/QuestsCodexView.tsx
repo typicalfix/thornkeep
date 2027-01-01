@@ -1,13 +1,13 @@
-import React, { useState } from 'react';
-import { Swords, Trophy } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Clock, Swords, Trophy } from 'lucide-react';
 import { ALL_MONSTERS, WORLD_BOSSES } from '../data/combat';
 import { ALL_ITEMS, ITEMS, UNIQUE_DROP_ITEMS } from '../data/items';
 import { CHALLENGES, getChallengeProgress } from '../data/rebirthMechanics';
 import { getFeatureUnlockInfo, isFeatureUnlocked } from '../data/progressionUnlocks';
-import { countClaimableTavernBounties } from '../data/tavernSystems';
+import { countClaimableTavernBounties, getMsUntilNextUtcDay, getMsUntilNextUtcWeek } from '../data/tavernSystems';
 import { ACHIEVEMENTS, getQuestProgress, isQuestAvailableForRebirth, QUESTS } from '../data/realmSystems';
 import { SKILLS } from '../data/skills';
-import { formatNumber } from '../data/xp';
+import { formatDuration, formatNumber } from '../data/xp';
 import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../engine/gameStore';
 import type { ItemDef, QuestDef, ViewId } from '../types/game';
@@ -102,6 +102,11 @@ export const QuestsCodexView: React.FC<{ initialTab?: QuestsCodexTab }> = ({ ini
     })),
   );
   const [tab, setTab] = useState<QuestsCodexTab>(initialTab);
+  const [clockNow, setClockNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setClockNow(Date.now()), 15_000);
+    return () => window.clearInterval(id);
+  }, []);
   const mods = getCachedUiModifiers(state);
   const bountiesUnlocked = isFeatureUnlocked(state, 'tavern');
   const bountiesReq = getFeatureUnlockInfo('tavern')?.requirementLabel ?? 'Total Lv 35';
@@ -211,12 +216,19 @@ export const QuestsCodexView: React.FC<{ initialTab?: QuestsCodexTab }> = ({ ini
           title={
             !bountiesUnlocked && tab !== 'bounties'
               ? `Unlocks at ${bountiesReq} (or enable Show All in Settings)`
-              : 'Daily & Weekly Tavern Notice Board bounties (+25% Ember Surge Charge each!)'
+              : `Daily resets in ${formatDuration(getMsUntilNextUtcDay(clockNow))} · Weekly resets in ${formatDuration(getMsUntilNextUtcWeek(clockNow))} (+25% Ember Surge Charge each!)`
           }
           onClick={() => (bountiesUnlocked || tab === 'bounties') && setTab('bounties')}
         >
           {bountiesUnlocked || tab === 'bounties'
-            ? `Daily & Weekly Bounties${tavernClaims > 0 ? ` (${tavernClaims})` : ''}`
+            ? (
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <span>Daily &amp; Weekly Bounties{tavernClaims > 0 ? ` (${tavernClaims})` : ''}</span>
+                <span className="tabular" style={{ opacity: 0.82, fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+                  · <Clock size={10} /> {formatDuration(getMsUntilNextUtcDay(clockNow))}
+                </span>
+              </span>
+            )
             : `Bounties 🔒 (${bountiesReq})`}
         </button>
         <button type="button" className={`tab-btn ${tab === 'challenges' ? 'active' : ''}`} onClick={() => setTab('challenges')}>

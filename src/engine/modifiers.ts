@@ -1,6 +1,8 @@
 import { getUnlockedCollectionMilestones } from '../data/collectionMilestones';
+import { MONSTERS } from '../data/combat';
+import { RACES_BY_ID } from '../data/races';
 import { DUNGEON_BOONS_BY_ID } from '../data/dungeonBoons';
-import { ARMOR_SETS, getBaseItemId, getEquippedSetCounts, ITEMS } from '../data/items';
+import { ARMOR_SETS, getBaseItemId, getEquippedSetCounts, getRefinedToolStats, ITEMS } from '../data/items';
 import { getUnlockedBadges } from '../data/badges';
 import { getEquippedTitle, getUnlockedTitleMilestones } from '../data/titles';
 
@@ -41,9 +43,23 @@ export function getEffectiveChestDropChance(
   return Math.min(opts?.isSkilling ? SKILLING_CHEST_CAP : NON_BOSS_CHEST_CAP, scaled);
 }
 
+export const DIRECT_GOLD_DROP_MULT = 0.65;
+
+// Emberforged & ∞ Eternal gear variant roll constants (single source of truth!)
+export const EMBERFORGED_BASE_MONSTER = 0.008;
+export const EMBERFORGED_BASE_BOSS = 0.012;
+export const EMBERFORGED_BASE_CHEST = 0.0125;
+export const EMBERFORGED_BASE_CRAFT = 0.008;
+export const EMBERFORGED_CRAFT_MW_SCALING = 0.6;
+export const EMBERFORGED_CRAFT_MW_PROC_MULT = 1.25;
+export const EMBERFORGED_LENS_PER_RANK = 0.0015;
+export const EMBERFORGED_CATALYST_PER_RANK = 0.002;
+export const EMBERFORGED_HARD_CAP = 0.06;
+export const ETERNAL_RATIO_OF_SHINY = 0.125;
+
 // Golden Frenzy time-anchored recharge constants (single source of truth!)
-export const FRENZY_BASE_RECHARGE_MULT = 2.0;
-export const FRENZY_MIN_RECHARGE_MULT = 1.3;
+export const FRENZY_BASE_RECHARGE_MULT = 1.75;
+export const FRENZY_MIN_RECHARGE_MULT = 1.12;
 export const FRENZY_MASTERWORK_CHARGE_MULT = 1.25;
 
 export function getFrenzyTargetRechargeMs(
@@ -72,14 +88,17 @@ export function computeFrenzyChargeGain(
 
 export function getUniqueDropCap(
   item: { isPinnacle?: boolean; uniqueDropFrom?: string; levelReq?: number } | undefined | null,
+  opts?: { isBoss?: boolean; isZoneBoss?: boolean },
 ): number {
   if (!item) return 1;
   if (item.isPinnacle) return 0.0095;
   if (!item.uniqueDropFrom) return 1;
+  if (opts?.isZoneBoss) return 0.065; // Dedicated Zone Bosses (25-kill unlock + 3–5× HP)
+  if (opts?.isBoss) return 0.04;      // World Boss ★ Uniques (long TTK)
   const lv = item.levelReq ?? 1;
-  if (lv <= 65) return 0.032; // Early/Mid uniques (Woods, Crypts, Citadel)
-  if (lv < 90) return 0.022;  // Late-mid uniques (Dreadspire Ridge)
-  return 0.0125;              // Endgame uniques (Void, Sanctum)
+  if (lv <= 65) return 0.018;         // Apex Early/Mid zone mobs (Woods, Crypts, Citadel)
+  if (lv < 90) return 0.015;          // Apex Late-mid zone mobs (Dreadspire Ridge)
+  return 0.0125;                      // Apex Endgame zone mobs (Void–Crucible)
 }
 
 export function getDoublingCapForSkill(skillId: SkillId): number {
@@ -354,8 +373,9 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
         const toolReqMet =
           !item.levelReq || !item.skillReq || (state.skills[item.skillReq]?.level ?? 1) >= item.levelReq;
         if (toolReqMet) {
-          toolSpeed[item.stats.toolSkill] = (toolSpeed[item.stats.toolSkill] ?? 0) + (item.stats.toolSpeedPct ?? 0);
-          toolYield[item.stats.toolSkill] = (toolYield[item.stats.toolSkill] ?? 0) + (item.stats.toolYieldPct ?? 0);
+          const tStats = getRefinedToolStats(item, baseRefine);
+          toolSpeed[item.stats.toolSkill] = (toolSpeed[item.stats.toolSkill] ?? 0) + tStats.speedPct;
+          toolYield[item.stats.toolSkill] = (toolYield[item.stats.toolSkill] ?? 0) + tStats.yieldPct;
         }
       }
     }
@@ -364,24 +384,31 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     merge(acc, item.modifiers, skillingRefineMult);
   }
 
-  // 2. Armor Set Bonuses (2-pc / 3-pc / 4-pc — strictly from set pieces; Emberforged & Eternal share their set's setId!)
+  // 2. Armor Set Bonuses (2-pc / 3-pc / 4-pc — Emberforged & Eternal share setId; Crown of Concord Echo reduces req by 1, min 2!)
+  const echoCapForSets = getUnlockedEchoSlots(state.rebirthCount);
+  const hasConcord =
+    echoCapForSets > 0 &&
+    Array.isArray(state.equippedEmberEchoes) &&
+    state.equippedEmberEchoes.slice(0, echoCapForSets).includes('echo_crown_of_concord');
   const setCounts = getEquippedSetCounts(eq);
   const activeSetBonuses: ComputedModifiers['activeSetBonuses'] = [];
   const activeSetProcs = new Set<ArmorSetProcId>();
   for (const [setId, count] of Object.entries(setCounts) as Array<[ArmorSetId, number]>) {
     const def = ARMOR_SETS[setId];
     if (!def) continue;
-    if (count >= 2) {
+    const effCount = hasConcord && count >= 2 ? count + 1 : count;
+    const concordTag = hasConcord && count >= 2 ? ' (Concord)' : '';
+    if (effCount >= 2) {
       merge(acc, def.twoPieceMods, 1);
-      activeSetBonuses.push({ setId, name: def.name, count, label: `2-pc: ${def.twoPieceLabel}` });
+      activeSetBonuses.push({ setId, name: def.name, count, label: `2-pc: ${def.twoPieceLabel}${concordTag}` });
     }
-    if (count >= 3) {
+    if (effCount >= 3) {
       merge(acc, def.threePieceMods, 1);
-      activeSetBonuses.push({ setId, name: def.name, count, label: `3-pc: ${def.threePieceLabel}` });
+      activeSetBonuses.push({ setId, name: def.name, count, label: `3-pc: ${def.threePieceLabel}${concordTag}` });
     }
-    if (count >= 4) {
+    if (effCount >= 4) {
       merge(acc, def.fourPieceMods, 1);
-      activeSetBonuses.push({ setId, name: def.name, count, label: `4-pc: ${def.fourPieceLabel}` });
+      activeSetBonuses.push({ setId, name: def.name, count, label: `4-pc: ${def.fourPieceLabel}${concordTag}` });
       if (def.fourPieceProcId) activeSetProcs.add(def.fourPieceProcId);
     }
   }
@@ -713,6 +740,18 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     }
   }
 
+  // 11b. Permanent Hero Race Heritage & Zone Boss Mastery
+  const raceDef = state.raceId ? RACES_BY_ID[state.raceId] : null;
+  if (raceDef) merge(acc, raceDef.modifiers, 1);
+  if (Array.isArray(state.defeatedZoneBossIds)) {
+    for (const zbId of state.defeatedZoneBossIds) {
+      const zb = MONSTERS[zbId];
+      if (zb?.isZoneBoss && zb.zoneMasteryMods) {
+        merge(acc, zb.zoneMasteryMods, 1);
+      }
+    }
+  }
+
   // 12. Rebirth Count Permanent Multipliers (compressed in v2.1.0-beta + smooth soft-caps below!)
   if (state.rebirthCount > 0) {
     acc.globalXpPct += state.rebirthCount * 18;
@@ -744,8 +783,8 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     return 2.5 + Math.sqrt((rawPct - 150) / 100) * 0.95;
   };
   const softCapGold = (rawPct: number) => {
-    if (rawPct <= 150) return Math.max(0.5, 1 + rawPct / 100);
-    return 2.5 + Math.sqrt((rawPct - 150) / 100) * 0.9;
+    if (rawPct <= 100) return Math.max(0.5, 1 + rawPct / 100);
+    return 2.0 + Math.sqrt((rawPct - 100) / 100) * 0.6;
   };
   const softCapDrop = (rawPct: number) => {
     if (rawPct <= 100) return Math.max(0.5, 1 + rawPct / 100);
@@ -819,6 +858,7 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
   const salvagingMasterBonusUpg = salvagingLv >= 100 ? 0.05 : 0;
   const salvageMatBonusPct =
     (activeEchoes.has('echo_prismatic_anvil') ? 20 : 0) +
+    (raceDef?.salvageMatBonusPct ?? 0) +
     salvagingLv * 0.5 +
     salvagingMasterBonusMat;
   const salvageUpgradeChanceBonus =
@@ -1048,13 +1088,19 @@ export function computeStatBreakdown(state: GameState, nowMs = Date.now()): Stat
     addBundleToRow(rEquip, item.modifiers, 1);
   }
 
+  const echoCapForBd = getUnlockedEchoSlots(state.rebirthCount);
+  const hasConcordBd =
+    echoCapForBd > 0 &&
+    Array.isArray(state.equippedEmberEchoes) &&
+    state.equippedEmberEchoes.slice(0, echoCapForBd).includes('echo_crown_of_concord');
   for (const [setId, bases] of Object.entries(setPieceBases) as Array<[ArmorSetId, Set<string>]>) {
     const def = ARMOR_SETS[setId];
     if (!def) continue;
     const count = bases.size;
-    if (count >= 2) addBundleToRow(rSets, def.twoPieceMods, 1);
-    if (count >= 3) addBundleToRow(rSets, def.threePieceMods, 1);
-    if (count >= 4) addBundleToRow(rSets, def.fourPieceMods, 1);
+    const effCount = hasConcordBd && count >= 2 ? count + 1 : count;
+    if (effCount >= 2) addBundleToRow(rSets, def.twoPieceMods, 1);
+    if (effCount >= 3) addBundleToRow(rSets, def.threePieceMods, 1);
+    if (effCount >= 4) addBundleToRow(rSets, def.fourPieceMods, 1);
   }
 
   const bcLvBd = Math.max(1, state.skills.beastcraft?.level ?? 1);
@@ -1183,6 +1229,24 @@ export function computeStatBreakdown(state: GameState, nowMs = Date.now()): Stat
   }
 
   const rows = [rEquip, rSets, rPets, rHouses, rRebirth, rEchoes, rShop, rTemp];
+  if (state.raceId && RACES_BY_ID[state.raceId]) {
+    const rd = RACES_BY_ID[state.raceId];
+    const rRace = emptySourceRow(`${rd.icon} Race: ${rd.name}`);
+    addBundleToRow(rRace, rd.modifiers, 1);
+    rows.splice(3, 0, rRace);
+  }
+  if (Array.isArray(state.defeatedZoneBossIds) && state.defeatedZoneBossIds.length > 0) {
+    const rZb = emptySourceRow(`👑 Zone Boss Mastery (${state.defeatedZoneBossIds.length}/8)`);
+    let hasZb = false;
+    for (const zbId of state.defeatedZoneBossIds) {
+      const zb = MONSTERS[zbId];
+      if (zb?.isZoneBoss && zb.zoneMasteryMods) {
+        addBundleToRow(rZb, zb.zoneMasteryMods, 1);
+        hasZb = true;
+      }
+    }
+    if (hasZb) rows.splice(4, 0, rZb);
+  }
   if (state.activeCombat?.mode === 'dungeon' && state.activeCombat.dungeonRunBoons) {
     const rBoons = emptySourceRow('✦ Dungeon Run Boons');
     let hasAnyBoon = false;
@@ -1197,7 +1261,7 @@ export function computeStatBreakdown(state: GameState, nowMs = Date.now()): Stat
     if (hasAnyBoon) rows.push(rBoons);
   }
   if (state.gameMode === 'turbo') {
-    const rTurbo = emptySourceRow('⚡ Turbo Mode (2× XP, 1.5× Spd, +50% Luck)');
+    const rTurbo = emptySourceRow('⚡ Blaze Mode (2× XP, 1.5× Spd, +50% Luck)');
     rTurbo.globalXpPct = 100;
     rTurbo.attackSpeedPct = 50;
     rTurbo.dropRatePct = 50;

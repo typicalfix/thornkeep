@@ -17,7 +17,7 @@ import {
   SlidersHorizontal,
   Sparkles,
 } from 'lucide-react';
-import { ARMOR_SETS, getEquippedSetCounts, getItemTags, getItemTierKey, getPrimaryItemTag, ITEM_TAG_META, ITEMS, MAX_INVENTORY_SLOTS } from '../data/items';
+import { ARMOR_SETS, getEquippedSetCounts, getItemSellValue, getItemTags, getItemTierKey, getPrimaryItemTag, ITEM_TAG_META, ITEMS, MAX_INVENTORY_SLOTS } from '../data/items';
 import { SORT_MODE_LABELS } from '../data/itemSort';
 import { buildItemModifierBadges, buildItemStatBadges, buildItemTooltipLines } from '../data/itemTooltip';
 import { SKILLS } from '../data/skills';
@@ -583,7 +583,7 @@ export const InventorySidebar: React.FC = React.memo(() => {
                 {selItem.isPinnacle ? '❖ ' : selItem.isEternal ? '∞ ' : selItem.isShiny ? '✨ ' : selItem.uniqueDropFrom ? '★ ' : ''}{selItem.name}
               </div>
               <div className="tabular" style={{ fontSize: 13, color: 'var(--text-dim)' }}>
-                ×{formatNumber(selQty)} · {formatNumber(selItem.value)}g ea
+                ×{formatNumber(selQty)} · {formatNumber(getItemSellValue(selItem))}g ea
               </div>
             </div>
           </div>

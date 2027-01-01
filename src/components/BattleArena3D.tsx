@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
-import { shouldFlipEnemySprite, SPRITE_PATHS } from '../data/spriteMap';
+import { shouldFlipEnemySprite, shouldFlipPetSprite, SPRITE_PATHS } from '../data/spriteMap';
 import type { CombatStyle, StylePerkFxKind } from '../types/game';
 
 export interface BattleArena3DProps {
@@ -815,14 +815,14 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
     // ================= PETS =================
     const PET1_HOME = new THREE.Vector3(-3.22, 0.56, 0.42);
     const PET2_HOME = new THREE.Vector3(-3.16, 0.56, -0.72);
-    const pet1Mat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, alphaTest: 0.05 });
+    const pet1Mat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, alphaTest: 0.05, side: THREE.DoubleSide });
     const pet1Mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.95), pet1Mat);
     pet1Mesh.position.copy(PET1_HOME);
     scene.add(pet1Mesh);
     const pet1Shadow = makeShadow(0.95, 0.45);
     pet1Shadow.visible = false;
 
-    const pet2Mat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, alphaTest: 0.05 });
+    const pet2Mat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, alphaTest: 0.05, side: THREE.DoubleSide });
     const pet2Mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.88, 0.88), pet2Mat);
     pet2Mesh.position.copy(PET2_HOME);
     scene.add(pet2Mesh);
@@ -1176,11 +1176,15 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
       if (p1Key !== curPet1Key) {
         curPet1Key = p1Key;
         const src = p.activePet ? SPRITE_PATHS[p.activePet.spriteKey] : '';
+        const flipSign1 = shouldFlipPetSprite(p.activePet?.spriteKey) ? -1 : 1;
         if (src) {
+          const expectedP1 = p1Key;
           getTexture(src, p.activePet?.spriteFilter, (tex) => {
+            if (curPet1Key !== expectedP1) return;
             pet1Mat.map = tex;
             pet1Mat.opacity = 1;
             pet1Mat.needsUpdate = true;
+            pet1Mesh.scale.x = flipSign1;
             pet1Mesh.visible = true;
             pet1Shadow.visible = true;
           });
@@ -1193,11 +1197,15 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
       if (p2Key !== curPet2Key) {
         curPet2Key = p2Key;
         const src = p.secondaryPet ? SPRITE_PATHS[p.secondaryPet.spriteKey] : '';
+        const flipSign2 = shouldFlipPetSprite(p.secondaryPet?.spriteKey) ? -1 : 1;
         if (src) {
+          const expectedP2 = p2Key;
           getTexture(src, p.secondaryPet?.spriteFilter, (tex) => {
+            if (curPet2Key !== expectedP2) return;
             pet2Mat.map = tex;
             pet2Mat.opacity = 1;
             pet2Mat.needsUpdate = true;
+            pet2Mesh.scale.x = flipSign2;
             pet2Mesh.visible = true;
             pet2Shadow.visible = true;
           });

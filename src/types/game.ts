@@ -96,7 +96,46 @@ export type PaintedHeadId =
   | 'm_berserker'
   | 'f_silver_mystic'
   | 'm_nomad'
-  | 'm_dwarf_elder';
+  | 'm_dwarf_elder'
+  | 'm_dwarf_warrior'
+  | 'f_dwarf_matron'
+  | 'f_dwarf_maiden'
+  | 'm_elf_warden'
+  | 'm_elf_ranger'
+  | 'f_elf_huntress'
+  | 'f_elf_seer'
+  | 'm_ashen_warlord'
+  | 'm_ashen_scarred'
+  | 'f_ashen_valkyrie'
+  | 'f_ashen_oracle'
+  | 'm_void_scholar'
+  | 'm_void_stalker'
+  | 'f_void_seer'
+  | 'f_void_weaver'
+  | 'm_beast_wolf'
+  | 'm_beast_lion'
+  | 'f_beast_lynx'
+  | 'f_beast_stag'
+  | 'dwarf_ranger_hood'
+  | 'dwarf_wizard_hat'
+  | 'dwarf_shadow_mask'
+  | 'dwarf_war_helm'
+  | 'elf_ranger_hood'
+  | 'elf_wizard_hat'
+  | 'elf_shadow_mask'
+  | 'elf_war_helm'
+  | 'ashen_ranger_hood'
+  | 'ashen_wizard_hat'
+  | 'ashen_shadow_mask'
+  | 'ashen_war_helm'
+  | 'void_ranger_hood'
+  | 'void_wizard_hat'
+  | 'void_shadow_mask'
+  | 'void_war_helm'
+  | 'beast_ranger_hood'
+  | 'beast_wizard_hat'
+  | 'beast_shadow_mask'
+  | 'beast_war_helm';
 
 export type PaintedOutfitId = 'plate' | 'leather' | 'robes' | 'apron' | 'noble' | 'shroud' | 'paladin' | 'assassin';
 
@@ -170,6 +209,7 @@ export interface PaintedHeroConfig {
   bgStyle: PortraitBackdropStyle;
   bgColor: string;
   matchHelmArmorTint?: boolean;
+  hideHelm?: boolean;
   portraitFrame?: PortraitFrameId;
   portraitAura?: PortraitAuraId;
 }
@@ -218,6 +258,21 @@ export type HeroPortraitId =
   | 'silver_oracle'
   | 'nomad'
   | 'runeforge_elder';
+
+export type RaceId = 'human' | 'dwarf' | 'elf' | 'ashenborn' | 'voidtouched' | 'beastkin';
+
+export interface RaceDef {
+  id: RaceId;
+  name: string;
+  title: string;
+  icon: string;
+  accent: string;
+  lore: string;
+  bonusLabel: string;
+  modifiers: ModifierBundle;
+  factionRepBonusPct?: number;
+  salvageMatBonusPct?: number;
+}
 
 export interface CharacterAppearance {
   bodyType: 'masculine' | 'feminine';
@@ -592,7 +647,10 @@ export interface MonsterDef {
   drops: DropEntry[];
   special?: MonsterSpecialAttack;
   isBoss?: boolean;
+  isZoneBoss?: boolean;
   isGuardian?: boolean;
+  zoneMasteryLabel?: string;
+  zoneMasteryMods?: ModifierBundle;
   phaseTwoName?: string;
   phaseTwoEnrageMult?: number;
 }
@@ -608,6 +666,8 @@ export interface CombatZoneDef {
   hazardType?: 'miasma' | 'frost' | 'inferno' | 'void';
   hazardLabel?: string;
   monsterIds: string[];
+  zoneBossId?: string;
+  zoneBossKillReq?: number;
 }
 
 export interface DungeonDef {
@@ -912,7 +972,8 @@ export type EmberEchoId =
   | 'echo_chrono_surge'
   | 'echo_soul_harvest'
   | 'echo_boss_breaker'
-  | 'echo_artisan_echo';
+  | 'echo_artisan_echo'
+  | 'echo_crown_of_concord';
 
 export type RebirthTrialId =
   | 'trial_ironclad'
@@ -1304,6 +1365,9 @@ export interface GameSettings {
   sidebarCollapsed?: boolean;
   inventoryCollapsed?: boolean;
   compactInventory?: boolean;
+  skillSortMode?: 'level' | 'xp_hr' | 'xp_action' | 'fastest';
+  skillHideLocked?: boolean;
+  skillCraftableOnly?: boolean;
   lastSeenChangelogVersion?: string;
 }
 
@@ -1411,6 +1475,8 @@ export interface GameState {
   characterName: string;
   characterCreated: boolean;
   characterAppearance: CharacterAppearance;
+  raceId?: RaceId | null;
+  defeatedZoneBossIds?: string[];
   gameMode?: GameModeId;
   hardcoreFallen?: boolean;
   hardcoreFallenAt?: number | null;
@@ -1440,6 +1506,7 @@ export interface GameState {
   wantedContractRemainingMs?: number;
   tavernBoard?: TavernBoardState;
   merchantPurchases?: Record<string, number>;
+  merchantRerolls?: Record<number, number>;
   lastMerchantCycleNotified?: number;
   attunedBossId?: string | null;
   awakenedBossCharges?: number;
@@ -1576,6 +1643,7 @@ export interface GameState {
   rebirthTalents: Record<string, number>;
   treasuryTithesThisRebirth?: number;
   treasuryFrenzyBuysThisRebirth?: number;
+  treasuryBuysByOffer?: Record<string, number>;
   equippedEmberEchoes: EmberEchoId[];
   activeRebirthTrials: RebirthTrialId[];
   claimedChallenges: string[];
@@ -1725,10 +1793,11 @@ export interface RoyalTreasuryOfferDef {
   baseGoldCost: number;
   costScale?: number;
   rebirthReq?: number;
-  kind: 'item' | 'frenzy' | 'shard_tithe';
+  kind: 'item' | 'frenzy' | 'shard_tithe' | 'awakened_keystone';
   itemId?: string;
   itemQty?: number;
   shardsGranted?: number;
+  chargesGranted?: number;
   allowBulk?: boolean;
 }
 

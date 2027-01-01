@@ -9,6 +9,7 @@ interface SpriteProps {
   className?: string;
   style?: React.CSSProperties;
   autoFlipEnemy?: boolean;
+  flipX?: boolean;
 }
 
 export const Sprite: React.FC<SpriteProps> = ({
@@ -19,9 +20,10 @@ export const Sprite: React.FC<SpriteProps> = ({
   className = '',
   style,
   autoFlipEnemy = true,
+  flipX = false,
 }) => {
-  const flipEnemy = autoFlipEnemy && shouldFlipEnemySprite(spriteKey);
-  const mergedTransform = flipEnemy
+  const shouldFlip = Boolean(flipX) || (autoFlipEnemy && shouldFlipEnemySprite(spriteKey));
+  const mergedTransform = shouldFlip
     ? style?.transform
       ? `scaleX(-1) ${style.transform}`
       : 'scaleX(-1)'

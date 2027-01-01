@@ -425,6 +425,7 @@ function registerIpcHandlers(): void {
       activeTitleId?: string | null;
       pinnedBadgeIds?: string[];
       characterAppearance?: unknown;
+      raceId?: string | null;
     }> = [];
 
     for (let slot = 1; slot <= MAX_SAVE_SLOTS; slot++) {
@@ -468,6 +469,7 @@ function registerIpcHandlers(): void {
             ? parsed.pinnedBadgeIds.filter((x: unknown) => typeof x === 'string').slice(0, 3)
             : [],
           characterAppearance: parsed.characterAppearance ?? null,
+          raceId: typeof parsed.raceId === 'string' ? parsed.raceId : null,
         });
       } catch {
         results.push({ slot, exists: true });

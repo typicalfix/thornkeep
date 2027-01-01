@@ -63,12 +63,25 @@ export function getMerchantWindow(now = Date.now()): MerchantWindow {
   };
 }
 
-export function getMerchantPurchaseKey(cycleId: number, dealId: string): string {
-  return `${cycleId}:${dealId}`;
+export function getMerchantRerollCount(state: Pick<GameState, 'merchantRerolls'>, cycleId: number): number {
+  return Math.max(0, Math.floor(state.merchantRerolls?.[cycleId] ?? 0));
 }
 
-export function getMerchantDealPurchased(state: Pick<GameState, 'merchantPurchases'>, cycleId: number, dealId: string): number {
-  return state.merchantPurchases?.[getMerchantPurchaseKey(cycleId, dealId)] ?? 0;
+export function getMerchantRerollCost(rerollsThisWindow: number, rebirthCount = 0): number {
+  return Math.floor((25_000 + Math.max(0, rebirthCount) * 20_000) * Math.pow(1.85, Math.max(0, rerollsThisWindow)));
+}
+
+export function getMerchantPurchaseKey(cycleId: number, dealId: string, rerollCount = 0): string {
+  return rerollCount > 0 ? `${cycleId}:r${rerollCount}:${dealId}` : `${cycleId}:${dealId}`;
+}
+
+export function getMerchantDealPurchased(
+  state: Pick<GameState, 'merchantPurchases'>,
+  cycleId: number,
+  dealId: string,
+  rerollCount = 0,
+): number {
+  return state.merchantPurchases?.[getMerchantPurchaseKey(cycleId, dealId, rerollCount)] ?? 0;
 }
 
 const BUYBACK_KINDS = new Set(['resource', 'material', 'bone', 'ore', 'bar', 'log', 'herb', 'raw_fish', 'bones', 'hide']);
@@ -76,8 +89,9 @@ const BUYBACK_KINDS = new Set(['resource', 'material', 'bone', 'ore', 'bar', 'lo
 export function getMerchantDeals(
   state: Pick<GameState, 'skills' | 'bank' | 'inventory' | 'discoveredItems' | 'rebirthCount'>,
   cycleId: number,
+  rerollCount = 0,
 ): MerchantDeal[] {
-  const rng = seededRand(cycleId * 7919 + 42);
+  const rng = seededRand(cycleId * 7919 + rerollCount * 104729 + 42);
   const deals: MerchantDeal[] = [];
   const farmLv = state.skills?.cultivating?.level ?? 1;
   const rebirth = state.rebirthCount ?? 0;
@@ -325,74 +339,74 @@ const BOUNTY_TEMPLATES: BountyTemplate[] = [
     kind: 'kill',
     label: (t) => `Defeat ${t} Combat Foes`,
     dailyRange: [40, 85],
-    weeklyRange: [280, 520],
-    dailyReward: (s, r) => ({ gold: Math.round(5500 * s), bountyMarks: Math.round(45 * s), itemId: r >= 1 ? 'chest_void' : 'chest_ashen', itemQty: 1 }),
-    weeklyReward: (s, r) => ({ gold: Math.round(28000 * s), seals: r >= 1 ? 3 : 2, threads: 2, itemId: 'chest_void', itemQty: 2 }),
+    weeklyRange: [1120, 2080],
+    dailyReward: (s, r) => ({ gold: Math.round(3600 * s), bountyMarks: Math.round(45 * s), itemId: r >= 1 ? 'chest_void' : 'chest_ashen', itemQty: 1 }),
+    weeklyReward: (s, r) => ({ gold: Math.round(18200 * s), seals: r >= 1 ? 5 : 3, threads: 3, itemId: 'chest_void', itemQty: 3 }),
   },
   {
     kind: 'elite',
     label: (t) => `Hunt ${t} Wanted Elite Mini-Boss${t === 1 ? '' : 'es'}`,
     dailyRange: [2, 3],
-    weeklyRange: [8, 14],
-    dailyReward: (s) => ({ gold: Math.round(7500 * s), bountyMarks: Math.round(75 * s), seals: 1, itemId: 'chest_ashen', itemQty: 1 }),
-    weeklyReward: (s, r) => ({ gold: Math.round(35000 * s), seals: r >= 1 ? 4 : 3, threads: 2, itemId: 'egg_ember', itemQty: 1 }),
+    weeklyRange: [32, 56],
+    dailyReward: (s) => ({ gold: Math.round(4900 * s), bountyMarks: Math.round(75 * s), seals: 1, itemId: 'chest_ashen', itemQty: 1 }),
+    weeklyReward: (s, r) => ({ gold: Math.round(22800 * s), seals: r >= 1 ? 6 : 5, threads: 3, itemId: 'egg_ember', itemQty: 2 }),
   },
   {
     kind: 'dungeon_floor',
     label: (t) => `Clear ${t} Endless Dungeon Floors`,
     dailyRange: [10, 20],
-    weeklyRange: [55, 95],
-    dailyReward: (s, r) => ({ gold: Math.round(6500 * s), seals: 1, itemId: r >= 1 ? 'chest_void' : 'chest_ashen', itemQty: 1 }),
-    weeklyReward: (s, r) => ({ gold: Math.round(32000 * s), seals: r >= 1 ? 4 : 3, itemId: 'chest_void', itemQty: 2, threads: 2 }),
+    weeklyRange: [220, 380],
+    dailyReward: (s, r) => ({ gold: Math.round(4200 * s), seals: 1, itemId: r >= 1 ? 'chest_void' : 'chest_ashen', itemQty: 1 }),
+    weeklyReward: (s, r) => ({ gold: Math.round(20800 * s), seals: r >= 1 ? 6 : 5, itemId: 'chest_void', itemQty: 3, threads: 3 }),
   },
   {
     kind: 'boss',
     label: (t) => `Slay ${t} World Boss${t === 1 ? '' : 'es'}`,
     dailyRange: [2, 4],
-    weeklyRange: [12, 20],
-    dailyReward: (s) => ({ gold: Math.round(8000 * s), seals: 2, emberDust: 200 }),
-    weeklyReward: (s, r) => ({ gold: Math.round(40000 * s), seals: r >= 1 ? 5 : 4, itemId: 'egg_astral', itemQty: 1 }),
+    weeklyRange: [48, 80],
+    dailyReward: (s) => ({ gold: Math.round(5200 * s), seals: 2, emberDust: 200 }),
+    weeklyReward: (s, r) => ({ gold: Math.round(26000 * s), seals: r >= 1 ? 8 : 6, itemId: 'egg_astral', itemQty: 2 }),
   },
   {
     kind: 'gather',
     label: (t) => `Complete ${t} Gathering Actions`,
     dailyRange: [35, 70],
-    weeklyRange: [220, 420],
-    dailyReward: (s) => ({ gold: Math.round(4500 * s), threads: 1, itemId: 'egg_verdant', itemQty: 1 }),
-    weeklyReward: (s) => ({ gold: Math.round(24000 * s), threads: 3, seals: 2, itemId: 'chest_ashen', itemQty: 2 }),
+    weeklyRange: [880, 1680],
+    dailyReward: (s) => ({ gold: Math.round(2900 * s), threads: 1, itemId: 'egg_verdant', itemQty: 1 }),
+    weeklyReward: (s) => ({ gold: Math.round(15600 * s), threads: 5, seals: 3, itemId: 'chest_ashen', itemQty: 3 }),
   },
   {
     kind: 'masterwork',
     label: (t) => `Craft ${t} Masterwork Items`,
     dailyRange: [8, 16],
-    weeklyRange: [45, 80],
-    dailyReward: (s) => ({ gold: Math.round(6000 * s), emberDust: 300, threads: 1 }),
-    weeklyReward: (s) => ({ gold: Math.round(30000 * s), emberDust: 1200, threads: 3, seals: 2 }),
+    weeklyRange: [180, 320],
+    dailyReward: (s) => ({ gold: Math.round(3900 * s), emberDust: 300, threads: 1 }),
+    weeklyReward: (s) => ({ gold: Math.round(19500 * s), emberDust: 1800, threads: 5, seals: 3 }),
   },
   {
     kind: 'salvage',
     label: (t) => `Salvage ${t} Items`,
     dailyRange: [10, 20],
-    weeklyRange: [60, 110],
-    dailyReward: (s) => ({ gold: Math.round(4200 * s), emberDust: 250, itemId: 'mat_refine_stone', itemQty: 3 }),
-    weeklyReward: (s) => ({ gold: Math.round(22000 * s), emberDust: 1000, itemId: 'mat_refine_stone', itemQty: 10, seals: 2 }),
+    weeklyRange: [240, 440],
+    dailyReward: (s) => ({ gold: Math.round(2700 * s), emberDust: 250, itemId: 'mat_refine_stone', itemQty: 3 }),
+    weeklyReward: (s) => ({ gold: Math.round(14300 * s), emberDust: 1500, itemId: 'mat_refine_stone', itemQty: 15, seals: 3 }),
   },
   {
     kind: 'chest',
     label: (t) => `Open ${t} Treasure Chests`,
     dailyRange: [4, 8],
-    weeklyRange: [20, 35],
-    dailyReward: (s) => ({ gold: Math.round(5200 * s), bountyMarks: Math.round(50 * s), threads: 1 }),
-    weeklyReward: (s, r) => ({ gold: Math.round(26000 * s), seals: r >= 1 ? 4 : 3, threads: 3, itemId: 'chest_void', itemQty: 2 }),
+    weeklyRange: [80, 140],
+    dailyReward: (s) => ({ gold: Math.round(3400 * s), bountyMarks: Math.round(50 * s), threads: 1 }),
+    weeklyReward: (s, r) => ({ gold: Math.round(16900 * s), seals: r >= 1 ? 6 : 5, threads: 5, itemId: 'chest_void', itemQty: 3 }),
   },
 ];
 
 export const WEEKLY_BONUS_REWARD: TavernBountyRewards = {
-  seals: 4,
-  threads: 3,
-  emberDust: 600,
+  seals: 6,
+  threads: 5,
+  emberDust: 900,
   itemId: 'chest_void',
-  itemQty: 2,
+  itemQty: 3,
 };
 
 function pickBounties(

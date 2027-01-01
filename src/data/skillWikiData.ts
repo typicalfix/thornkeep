@@ -12,13 +12,13 @@ export interface SkillWikiGuide {
 export const SKILL_WIKI_GUIDES: Record<SkillId, SkillWikiGuide> = {
   attack: {
     howToTrain: [
-      'Equip a melee weapon in Loadout #1 (Melee) and pick Attack in the shared Combat XP selector.',
+      'Equip a melee weapon in Loadout #1 (Melee) and pick Melee in the shared Combat XP selector.',
       'Enter a Combat Zone where your Auto-Heal badge reads SAFE or RISKY.',
-      'Upgrade blades/axes as Attack unlocks higher material tiers for faster accuracy & max hits.',
+      'Upgrade blades/axes as Melee unlocks higher material tiers for faster accuracy & max hits.',
     ],
     synergies: 'Drives both Melee Accuracy and Base Melee Max Hit, and pairs directly with Defense (evasion/armor). Beats Ranged in the combat triangle.',
     tips: [
-      'You can split combat XP between Attack and Defense simultaneously.',
+      'You can split combat XP between Melee and Defense simultaneously.',
       'Lv 100 unlocks +8% Accuracy, +8% Melee Damage & +5% Crit Damage permanently.',
     ],
     recommendedShopIds: ['qol_autoeat', 'qol_auto_potion', 'qol_phoenix_ward'],

@@ -1,10 +1,21 @@
 import { ACTIONS, getActionsForSkill } from '../data/actions';
 import { ALL_MONSTERS, COMBAT_ZONES, getWorldTierDef, WORLD_BOSSES } from '../data/combat';
-import { ALL_ITEMS, ARMOR_SETS, getEquippedSetCounts, getEquipmentStyleTag, ITEMS, SKILLING_SET_BY_SKILL } from '../data/items';
+import { ALL_ITEMS, ARMOR_SETS, getEquippedSetCounts, getEquipmentStyleTag, getRefinedToolStats, ITEMS, SKILLING_SET_BY_SKILL } from '../data/items';
 import { getChestLuckyTriggerChance, LUCKY_DROP_TABLE } from '../data/luckyDropTable';
 import { SKILLS } from '../data/skills';
 import { EMPOWERABLE_SLOTS, getMaxSlotEmpowerRank, getMaxTotalSlotEmpowerRanks } from '../data/slotEmpower';
-import { computeModifiers } from './modifiers';
+import {
+  computeModifiers,
+  EMBERFORGED_BASE_BOSS,
+  EMBERFORGED_BASE_CHEST,
+  EMBERFORGED_BASE_CRAFT,
+  EMBERFORGED_BASE_MONSTER,
+  EMBERFORGED_CATALYST_PER_RANK,
+  EMBERFORGED_CRAFT_MW_SCALING,
+  EMBERFORGED_HARD_CAP,
+  EMBERFORGED_LENS_PER_RANK,
+  ETERNAL_RATIO_OF_SHINY,
+} from './modifiers';
 import { calculateCombatSafety, computePlayerMaxHit, EQUIPMENT_SET_META, getCombatTriangle, getLoadoutCombatStyle, isItemAllowedInSet } from './combatEngine';
 import type {
   ArmorSetId,
@@ -44,7 +55,7 @@ export { EMPOWERABLE_SLOTS, getMaxSlotEmpowerRank, getMaxTotalSlotEmpowerRanks }
 export function getSlotEmpowerCost(currentRank: number): { gold: number; stones: number; crystals: number } {
   const step = Math.max(0, currentRank) + 1;
   return {
-    gold: Math.floor(45_000 * Math.pow(step, 2.05)),
+    gold: Math.floor(75_000 * Math.pow(step, 2.35)),
     stones: Math.floor(6 + step * 5),
     crystals: step >= 4 ? (step - 3) * 2 : 0,
   };
@@ -68,7 +79,8 @@ export function scoreItemPower(
       const matchBoost = activeSkillId && s.toolSkill === activeSkillId ? 3 : 1;
       const spdW = priority === 'speed' ? 18 : 10;
       const yldW = priority === 'yield' ? 22 : 14;
-      return ((s.toolSpeedPct ?? 0) * spdW + (s.toolYieldPct ?? 0) * yldW) * matchBoost * refMult;
+      const tStats = getRefinedToolStats(it, refinement);
+      return (tStats.speedPct * spdW + tStats.yieldPct * yldW) * matchBoost;
     }
     const skillMatchXp = activeSkillId ? (m.skillXpPct?.[activeSkillId] ?? 0) : 0;
     const skillMatchDbl = activeSkillId ? (m.skillDoublingPct?.[activeSkillId] ?? 0) : 0;
@@ -1092,8 +1104,10 @@ export function buildItemComparisonLines(
   };
 
   if (sA.toolSkill || sB.toolSkill) {
-    pushDiff('Tool Speed', sA.toolSpeedPct ?? 0, sB.toolSpeedPct ?? 0, '%');
-    pushDiff('Double Yield', sA.toolYieldPct ?? 0, sB.toolYieldPct ?? 0, '%');
+    const tA = getRefinedToolStats(it, refA);
+    const tB = getRefinedToolStats(worn, refB);
+    pushDiff('Tool Speed', tA.speedPct, tB.speedPct, '%');
+    pushDiff('Double Yield', tA.yieldPct, tB.yieldPct, '%');
   } else {
     pushDiff('ATK', Math.floor((sA.attackBonus ?? 0) * offA), Math.floor((sB.attackBonus ?? 0) * offB));
     pushDiff('STR', Math.floor((sA.strengthBonus ?? 0) * offA), Math.floor((sB.strengthBonus ?? 0) * offB));
@@ -1392,17 +1406,17 @@ export interface RareVariantOdds {
 
 export function getRareVariantOdds(state: GameState, mods?: ComputedModifiers): RareVariantOdds {
   const m = mods ?? computeModifiers(state);
-  const frenzyMult = state.frenzyRemainingMs > 0 ? 1.45 : 1;
-  const lensBonus = (state.qolUpgrades.qol_shiny_lens ?? 0) * 0.004;
-  const catalystBonus = (state.qolUpgrades.qol_ember_pity ?? 0) * 0.005;
+  const frenzyMult = state.frenzyRemainingMs > 0 && !m.disableFrenzy ? 1.45 : 1;
+  const lensBonus = (state.qolUpgrades.qol_shiny_lens ?? 0) * EMBERFORGED_LENS_PER_RANK;
+  const catalystBonus = (state.qolUpgrades.qol_ember_pity ?? 0) * EMBERFORGED_CATALYST_PER_RANK;
   const dropScaleMult = Math.max(1, m.dropRateMult * 0.5 + 0.5);
   const gearMult = m.shinyGearChanceMult ?? 1;
   const eternalCap = state.rebirthCount >= 12 ? 0.045 : 0.035;
   const eternalScale =
-    state.rebirthCount >= 1 ? 0.042 * (1 + Math.min(5, state.rebirthCount - 1) * 0.1) : 0;
+    state.rebirthCount >= 1 ? ETERNAL_RATIO_OF_SHINY * (1 + Math.min(5, state.rebirthCount - 1) * 0.1) : 0;
 
   const calc = (baseChance: number) => {
-    const sc = Math.min(0.18, (baseChance + lensBonus + catalystBonus) * frenzyMult * dropScaleMult * gearMult);
+    const sc = Math.min(EMBERFORGED_HARD_CAP, (baseChance + lensBonus + catalystBonus) * frenzyMult * dropScaleMult * gearMult);
     const ec = state.rebirthCount >= 1 ? Math.min(eternalCap, sc * eternalScale) : 0;
     return {
       shinyPct: Math.round(sc * 10000) / 100,
@@ -1410,13 +1424,13 @@ export function getRareVariantOdds(state: GameState, mods?: ComputedModifiers): 
     };
   };
 
-  const craftMwBoost = 1 + m.masterworkChance('smithing') * 1.5;
+  const craftMwBoost = 1 + m.masterworkChance('smithing') * EMBERFORGED_CRAFT_MW_SCALING;
   return {
-    monster: calc(0.022),
-    emberborn: calc(0.022 * 3),
-    boss: calc(0.032),
-    chest: calc(0.04),
-    craft: calc(0.022 * craftMwBoost),
+    monster: calc(EMBERFORGED_BASE_MONSTER),
+    emberborn: calc(EMBERFORGED_BASE_MONSTER * 3),
+    boss: calc(EMBERFORGED_BASE_BOSS),
+    chest: calc(EMBERFORGED_BASE_CHEST),
+    craft: calc(EMBERFORGED_BASE_CRAFT * craftMwBoost),
     eternalUnlocked: state.rebirthCount >= 1,
     eternalCapPct: eternalCap * 100,
     frenzyMult,

@@ -1,4 +1,4 @@
-import { ARMOR_SETS, EQUIPMENT_TAG_META, getEquippedSetCounts, getEquipmentStyleTag, getItemTags, ITEM_TAG_META } from './items';
+import { ARMOR_SETS, EQUIPMENT_TAG_META, getEquippedSetCounts, getEquipmentStyleTag, getItemSellValue, getItemTags, getRefinedToolStats, ITEM_TAG_META } from './items';
 import { SKILLS } from './skills';
 import { formatNumber } from './xp';
 import type { EquipmentLoadout, ItemDef } from '../types/game';
@@ -27,8 +27,13 @@ export function buildItemStatBadges(item: ItemDef, refineLevel = 0): string[] {
     if (s.maxHpBonus) badges.push(`+${def(s.maxHpBonus)} Max HP`);
     if (s.hazardResist) badges.push(`+${s.hazardResist}% HazRes`);
     if (s.prayerBonus) badges.push(`+${s.prayerBonus} Blessings`);
-    if (s.toolSpeedPct && s.toolSkill) badges.push(`+${s.toolSpeedPct}% ${SKILLS[s.toolSkill].name} Spd`);
-    if (s.toolYieldPct) badges.push(`+${s.toolYieldPct}% Double Yield`);
+    if (s.toolSpeedPct && s.toolSkill) {
+      const tStats = getRefinedToolStats(item, refineLevel);
+      badges.push(`+${tStats.speedPct}% ${SKILLS[s.toolSkill].name} Spd`);
+      if (s.toolYieldPct) badges.push(`+${tStats.yieldPct}% Double Yield`);
+    } else if (s.toolYieldPct) {
+      badges.push(`+${s.toolYieldPct}% Double Yield`);
+    }
   }
 
   return badges;
@@ -155,13 +160,15 @@ export function buildItemTooltipLines(
   }
   if (refineLevel > 0) {
     lines.push(
-      item.isSkillingGear
-        ? `Refined: +${refineLevel} (+${refineLevel * 2}% Skilling Modifiers)`
-        : `Refined: +${refineLevel} (+${(refineLevel * 2.5).toFixed(1)}% Off · +${refineLevel * 4}% Def/HP · +${(refineLevel * 0.12).toFixed(2)}% DR)`,
+      item.kind === 'tool'
+        ? `Refined: +${refineLevel} (+${refineLevel * 2}% Tool Speed & Double Yield)`
+        : item.isSkillingGear
+          ? `Refined: +${refineLevel} (+${refineLevel * 2}% Skilling Modifiers)`
+          : `Refined: +${refineLevel} (+${(refineLevel * 2.5).toFixed(1)}% Off · +${refineLevel * 4}% Def/HP · +${(refineLevel * 0.12).toFixed(2)}% DR)`,
     );
   }
   lines.push(
-    `Value: ${formatNumber(item.value)}g each${qty && qty > 1 ? ` (${formatNumber(item.value * qty)}g stack)` : ''}`,
+    `Value: ${formatNumber(getItemSellValue(item))}g each${qty && qty > 1 ? ` (${formatNumber(getItemSellValue(item) * qty)}g stack)` : ''}`,
   );
   return lines;
 }

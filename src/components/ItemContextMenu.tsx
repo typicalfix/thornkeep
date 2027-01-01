@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ITEMS } from '../data/items';
+import { getItemSellValue, ITEMS } from '../data/items';
 import { useGameStore } from '../engine/gameStore';
 import { isSalvageableItem } from '../engine/salvageEngine';
 import { getStorageBreakdown } from '../engine/wornStorage';
@@ -135,7 +135,7 @@ export const ItemContextMenu: React.FC<ItemContextMenuProps> = ({ menu, onClose 
       <div className="item-context-header">
         <div className="item-context-title">{item.name}</div>
         <div className="item-context-sub">
-          {effectiveSource === 'inventory' ? 'Inventory' : 'Bank'} · Qty {qty.toLocaleString()} · {item.value.toLocaleString()}g ea
+          {effectiveSource === 'inventory' ? 'Inventory' : 'Bank'} · Qty {qty.toLocaleString()} · {getItemSellValue(item).toLocaleString()}g ea
           {locked ? ' · 🔒 Protected' : ''}
         </div>
       </div>
@@ -261,7 +261,7 @@ export const ItemContextMenu: React.FC<ItemContextMenuProps> = ({ menu, onClose 
             onClick={() => runAndClose(() => handleSell(1))}
           >
             <span>Sell 1</span>
-            <span>{locked ? 'Locked' : `+${item.value.toLocaleString()}g`}</span>
+            <span>{locked ? 'Locked' : `+${getItemSellValue(item).toLocaleString()}g`}</span>
           </button>
           {qty > 1 && (
             <button
@@ -271,7 +271,7 @@ export const ItemContextMenu: React.FC<ItemContextMenuProps> = ({ menu, onClose 
               onClick={() => runAndClose(() => handleSell(qty))}
             >
               <span>Sell All ({qty.toLocaleString()})</span>
-              <span>{locked ? 'Locked' : `+${(item.value * qty).toLocaleString()}g`}</span>
+              <span>{locked ? 'Locked' : `+${(getItemSellValue(item) * qty).toLocaleString()}g`}</span>
             </button>
           )}
         </>

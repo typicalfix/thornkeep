@@ -30,6 +30,7 @@ import {
   getBaseItemId,
   getEquippedSetCounts,
   getEquipmentStyleTag,
+  getItemSellValue,
   getItemTags,
   getItemTierKey,
   getPrimaryItemTag,
@@ -284,8 +285,8 @@ export const BankView: React.FC = () => {
   );
   const loadout = state.equipmentSets[safeEditingIdx];
   const gearStyle = getGearOutfitStyle(loadout, state.combatStyle, ITEMS);
-  const gearTints = resolveGearArmorTints(loadout, ITEMS);
-  const { portraitSrc: heroPortrait } = useComposedHero(state.characterAppearance, state.combatStyle, gearStyle, gearTints);
+  const gearTints = resolveGearArmorTints(loadout, ITEMS, state.raceId);
+  const { portraitSrc: heroPortrait } = useComposedHero(state.characterAppearance, state.combatStyle, gearStyle, gearTints, state.raceId);
   const bankTabs = state.bankTabs ?? [];
   const autoOpenOwned = (state.qolUpgrades.qol_auto_open_chests ?? 0) >= 1;
   const autoSellOwned = (state.qolUpgrades.qol_auto_sell ?? 0) >= 1;
@@ -1736,7 +1737,7 @@ export const BankView: React.FC = () => {
                 </div>
                 <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 2 }}>{selectedItem.description}</div>
                 <div style={{ fontSize: 13, color: 'var(--gold)', marginTop: 3 }}>
-                  Qty: <strong>{formatNumber(selectedQty)}</strong> · Value: {formatNumber(selectedItem.value)}g ea ({formatNumber(selectedItem.value * selectedQty)}g stack)
+                  Qty: <strong>{formatNumber(selectedQty)}</strong> · Value: {formatNumber(getItemSellValue(selectedItem))}g ea ({formatNumber(getItemSellValue(selectedItem) * selectedQty)}g stack)
                   {selectedItem.levelReq && selectedItem.skillReq && (
                     <span style={{ marginLeft: 8, color: reqMet(selectedItem) ? 'var(--emerald)' : '#ff7c8a' }}>
                       Req: {SKILLS[selectedItem.skillReq].name} Lv {selectedItem.levelReq}

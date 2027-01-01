@@ -44,7 +44,13 @@ import type {
   MonsterVariant,
   SlayerTierDef,
 } from '../types/game';
-import { getEffectiveChestDropChance, getUniqueDropCap } from './modifiers';
+import {
+  DIRECT_GOLD_DROP_MULT,
+  EMBERFORGED_BASE_BOSS,
+  EMBERFORGED_BASE_MONSTER,
+  getEffectiveChestDropChance,
+  getUniqueDropCap,
+} from './modifiers';
 import {
   addItemOrAutoOpenChest,
   addItemToBank,
@@ -1014,6 +1020,26 @@ function handleEnemyDefeat(
       });
       checkCollectionMilestoneUnlock(state, prevCollectionMs, ev);
     }
+    if (enemy.isZoneBoss) {
+      if (!Array.isArray(state.defeatedZoneBossIds)) state.defeatedZoneBossIds = [];
+      if (!state.defeatedZoneBossIds.includes(enemy.id)) {
+        state.defeatedZoneBossIds.push(enemy.id);
+        ev.sounds.push('pinnacle');
+        ev.notifications.push({
+          title: `👑 ZONE BOSS DEFEATED: ${enemy.name}!`,
+          body: `Permanent Zone Mastery unlocked: ${enemy.zoneMasteryLabel ?? 'Permanent Bonus'}`,
+          tone: 'gold',
+          spriteKey: enemy.spriteKey,
+        });
+        ev.logEntries.push({
+          category: 'combat',
+          title: `👑 Zone Boss Mastered: ${enemy.name}`,
+          body: `Permanent mastery unlocked: ${enemy.zoneMasteryLabel ?? 'Permanent Bonus'}`,
+          tone: 'gold',
+          spriteKey: enemy.spriteKey,
+        });
+      }
+    }
   } else if (c.mode === 'dungeon') {
     if (enemy.zoneId === 'zone_sundered_throne') {
       if (!state.challengeStats) state.challengeStats = {};
@@ -1039,7 +1065,7 @@ function handleEnemyDefeat(
       state.challengeStats.worldTier5Kills = (state.challengeStats.worldTier5Kills ?? 0) + 1;
     }
   }
-  const rawGold = enemy.goldMin + rng() * (enemy.goldMax - enemy.goldMin);
+  const rawGold = (enemy.goldMin + rng() * (enemy.goldMax - enemy.goldMin)) * DIRECT_GOLD_DROP_MULT;
   const titheBonus = mods.uniqueEffects.has('greeds_tithe') ? 25 : 0;
   const eliteGoldMult = isEliteKill ? 2.4 : 1;
   let gold =
@@ -1173,7 +1199,10 @@ function handleEnemyDefeat(
       const baseItem = ITEMS[drop.itemId];
       const isPin = Boolean(baseItem?.isPinnacle || isPinnacleItemId(drop.itemId));
       const isChest = baseItem?.kind === 'chest';
-      const maxEffChance = getUniqueDropCap(baseItem);
+      const maxEffChance = getUniqueDropCap(baseItem, {
+        isBoss: Boolean(enemy.isBoss),
+        isZoneBoss: Boolean(enemy.isZoneBoss),
+      });
       const pinLuck = isPin ? mods.pinnacleLuckMult * (isAttunedBoss ? 1 : 0.85) : 1;
       const chance = isPin
         ? Math.min(0.0095, drop.chance * pinLuck)
@@ -1191,7 +1220,7 @@ function handleEnemyDefeat(
           qty = Math.max(qty, Math.round(qty * (1 + wt.voidCrystalBonusPct / 100)));
         }
         if (slDoubleDropChance > 0 && !(isChest && c.mode !== 'boss') && rng() < slDoubleDropChance) qty *= 2;
-        const shinyChance = (c.mode === 'boss' ? 0.032 : 0.022) * vStats.shinyGearMult;
+        const shinyChance = (c.mode === 'boss' || enemy.isZoneBoss ? EMBERFORGED_BASE_BOSS : EMBERFORGED_BASE_MONSTER) * vStats.shinyGearMult;
         if (isPin) {
           state.lockedItems[drop.itemId] = true;
           deliverCombatDrop(state, drop.itemId, 1, mods, rng, ev);
@@ -1270,7 +1299,7 @@ function handleEnemyDefeat(
         const baseItem = ITEMS[bonusDrop.itemId];
         const qty = bonusDrop.min + Math.floor(rng() * (bonusDrop.max - bonusDrop.min + 1));
         if (baseItem?.slot && baseItem.kind !== 'potion') {
-          const finalId = rollShinyItemId(state, bonusDrop.itemId, 0.032 * vStats.shinyGearMult, mods, rng, ev, `Bonus from ${displayEnemyName}`);
+          const finalId = rollShinyItemId(state, bonusDrop.itemId, EMBERFORGED_BASE_BOSS * vStats.shinyGearMult, mods, rng, ev, `Bonus from ${displayEnemyName}`);
           deliverCombatDrop(state, finalId, 1, mods, rng, ev);
           droppedSummary.push(`1× ${ITEMS[finalId]?.name ?? finalId}`);
         } else {
@@ -1967,7 +1996,7 @@ export function tickCombat(
         state.prayerPoints = Math.min(mods.maxPrayer, state.prayerPoints + 8);
       }
       if (fx.has('lucky_dice') && isCrit) {
-        const bonusGold = Math.max(5, Math.floor((enemy.goldMin + enemy.goldMax) * 0.12 * mods.goldMult));
+        const bonusGold = Math.max(5, Math.floor((enemy.goldMin + enemy.goldMax) * 0.12 * DIRECT_GOLD_DROP_MULT * mods.goldMult));
         state.gold += bonusGold;
         state.totalGoldEarned += bonusGold;
         ev.goldGained += bonusGold;
@@ -2474,7 +2503,7 @@ export function getEffectiveUniqueDropChance(
   itemId: string,
   baseChance: number,
   mods: ComputedModifiers,
-  opts?: { bossId?: string; monsterId?: string },
+  opts?: { bossId?: string; monsterId?: string; isZoneBoss?: boolean },
 ): number {
   const item = ITEMS[itemId];
   const isPin = Boolean(item?.isPinnacle || isPinnacleItemId(itemId));
@@ -2483,7 +2512,10 @@ export function getEffectiveUniqueDropChance(
     const pinLuck = mods.pinnacleLuckMult * (isAttunedBoss ? 1 : 0.85);
     return Math.min(0.0095, baseChance * pinLuck);
   }
-  const maxEff = getUniqueDropCap(item);
+  const maxEff = getUniqueDropCap(item, {
+    isBoss: Boolean(opts?.bossId),
+    isZoneBoss: Boolean(opts?.isZoneBoss),
+  });
   const uniqueCompassMult = 1 + (state.qolUpgrades.qol_unique_compass ?? 0) * 0.1;
   const bestiaryMult = opts?.monsterId
     ? getBestiaryBonuses(state, opts.monsterId, Boolean(opts.bossId), opts.bossId).dropMult

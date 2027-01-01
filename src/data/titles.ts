@@ -347,7 +347,7 @@ export const HERO_TITLES: HeroTitleDef[] = [
     label: 'Emberflash',
     category: 'modes',
     color: '#6ad2f5',
-    requirement: 'Complete Rebirth 1 on Turbo mode',
+    requirement: 'Complete Rebirth 1 on Blaze mode',
     perkLabel: '+5% Action Speed & +4% ASPD',
     modifiers: { intervalReductionPct: 5, attackSpeedPct: 4 },
     check: (s) => s.gameMode === 'turbo' && (s.rebirthCount ?? 0) >= 1,

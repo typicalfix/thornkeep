@@ -1,4 +1,5 @@
-import { ITEMS } from '../data/items';
+import { ITEMS, LEGACY_UNIQUE_ITEM_REMAP } from '../data/items';
+import { isValidRaceId } from '../data/races';
 import { createDefaultBeastExpeditions } from '../data/beastcraft';
 import { createDefaultIncubatorSlots } from '../data/petSystems';
 import { getUnlockedBadges, HERO_BADGES_BY_ID } from '../data/badges';
@@ -14,7 +15,7 @@ import { SHOP_UPGRADES_BY_ID, upgradeCost } from '../data/realmSystems';
 import { createDefaultCombatXpTargets, getLoadoutCombatStyle, sanitizeCombatXpTargets } from './combatEngine';
 import { BONFIRE_MAX_DURATION_MS } from './modifiers';
 import { createDefaultAutoLootRules } from './salvageEngine';
-import type { CharacterAppearance, EquipmentLoadout, GameModeId, GameState, ModularPortraitConfig, PersonalRecords, ViewId, WorldTier } from '../types/game';
+import type { CharacterAppearance, EquipmentLoadout, GameModeId, GameState, ModularPortraitConfig, PersonalRecords, RaceId, ViewId, WorldTier } from '../types/game';
 
 export function createDefaultPersonalRecords(): PersonalRecords {
   return {
@@ -72,6 +73,7 @@ export interface SaveSlotSummary {
   activeTitleId?: string | null;
   pinnedBadgeIds?: string[];
   characterAppearance?: CharacterAppearance | null;
+  raceId?: RaceId | null;
 }
 
 interface ThornkeepNativeBridge {
@@ -159,6 +161,8 @@ export function createInitialState(slot = 1, characterName = 'Wanderer', gameMod
     characterName,
     characterCreated: false,
     characterAppearance: defaultAppearance(),
+    raceId: null,
+    defeatedZoneBossIds: [],
     gameMode,
     hardcoreFallen: false,
     hardcoreFallenAt: null,
@@ -321,6 +325,8 @@ export function createInitialState(slot = 1, characterName = 'Wanderer', gameMod
     huntingUpgrades: {},
     rebirthTalents: {},
     treasuryTithesThisRebirth: 0,
+    treasuryBuysByOffer: {},
+    merchantRerolls: {},
     equippedEmberEchoes: [],
     activeRebirthTrials: [],
     claimedChallenges: [],
@@ -393,6 +399,9 @@ export function createInitialState(slot = 1, characterName = 'Wanderer', gameMod
       sidebarCollapsed: false,
       inventoryCollapsed: false,
       compactInventory: false,
+      skillSortMode: 'level',
+      skillHideLocked: false,
+      skillCraftableOnly: false,
       lastSeenChangelogVersion: APP_VERSION,
       pickerHideSupersededNormal: true,
       pickerHideSupersededShiny: false,
@@ -728,6 +737,11 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
       sidebarCollapsed: Boolean(parsed.settings?.sidebarCollapsed),
       inventoryCollapsed: Boolean(parsed.settings?.inventoryCollapsed),
       compactInventory: Boolean(parsed.settings?.compactInventory),
+      skillSortMode: (['level', 'xp_hr', 'xp_action', 'fastest'] as const).includes(parsed.settings?.skillSortMode as 'level')
+        ? parsed.settings!.skillSortMode
+        : 'level',
+      skillHideLocked: Boolean(parsed.settings?.skillHideLocked),
+      skillCraftableOnly: Boolean(parsed.settings?.skillCraftableOnly),
       itemTooltipMode: parsed.settings?.itemTooltipMode === 'tile' ? 'tile' : 'icon',
       lastSeenChangelogVersion:
         typeof parsed.settings?.lastSeenChangelogVersion === 'string'
@@ -755,6 +769,10 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
     awakenedBossCharges: Math.max(0, Number(parsed.awakenedBossCharges) || 0),
     emberbornLureCharges: Math.max(0, Number(parsed.emberbornLureCharges) || 0),
     worldTier: Math.max(1, Math.min(5, Math.floor(Number(parsed.worldTier) || 1))) as WorldTier,
+    raceId: isValidRaceId(parsed.raceId) ? parsed.raceId : null,
+    defeatedZoneBossIds: Array.isArray(parsed.defeatedZoneBossIds)
+      ? Array.from(new Set(parsed.defeatedZoneBossIds.filter((id): id is string => typeof id === 'string' && id.startsWith('zb_'))))
+      : [],
     gameMode:
       parsed.gameMode === 'hardcore' || parsed.gameMode === 'ironman' || parsed.gameMode === 'turbo'
         ? parsed.gameMode
@@ -799,6 +817,31 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
     wantedContractRemainingMs: Math.max(0, Number(parsed.wantedContractRemainingMs) || 0),
     tavernBoard: parsed.tavernBoard,
     merchantPurchases: parsed.merchantPurchases && typeof parsed.merchantPurchases === 'object' ? { ...parsed.merchantPurchases } : {},
+    merchantRerolls: (() => {
+      const out: Record<number, number> = {};
+      if (parsed.merchantRerolls && typeof parsed.merchantRerolls === 'object') {
+        for (const [k, v] of Object.entries(parsed.merchantRerolls)) {
+          const cyc = Number(k);
+          const cnt = Math.floor(Number(v) || 0);
+          if (Number.isFinite(cyc) && cyc >= 0 && cnt > 0) out[cyc] = cnt;
+        }
+      }
+      return out;
+    })(),
+    treasuryBuysByOffer: (() => {
+      const out: Record<string, number> = {};
+      if (parsed.treasuryBuysByOffer && typeof parsed.treasuryBuysByOffer === 'object') {
+        for (const [k, v] of Object.entries(parsed.treasuryBuysByOffer)) {
+          const cnt = Math.floor(Number(v) || 0);
+          if (cnt > 0) out[k] = cnt;
+        }
+      }
+      const legacyFrenzy = Math.max(0, Math.floor(Number(parsed.treasuryFrenzyBuysThisRebirth) || 0));
+      const legacyTithe = Math.max(0, Math.floor(Number(parsed.treasuryTithesThisRebirth) || 0));
+      if (legacyFrenzy > 0 && out.treasury_frenzy_spark === undefined) out.treasury_frenzy_spark = legacyFrenzy;
+      if (legacyTithe > 0 && out.treasury_shard_tithe === undefined) out.treasury_shard_tithe = legacyTithe;
+      return out;
+    })(),
     lastMerchantCycleNotified: typeof parsed.lastMerchantCycleNotified === 'number' ? parsed.lastMerchantCycleNotified : undefined,
     lootCategoryRoutes: { ...base.lootCategoryRoutes, ...(parsed.lootCategoryRoutes ?? {}) },
     dungeonCheckpoints: { ...base.dungeonCheckpoints, ...(parsed.dungeonCheckpoints ?? {}) },
@@ -888,12 +931,18 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
   }
 
   // Convert legacy Strength Master Mantles into Attack Master Mantles (idempotent)
+  // and migrate 14 replaced unique weapon IDs into Unique Legs/Bodies (base, shiny_, eternal_).
   const CAPE_STRENGTH_MIGRATIONS: Array<[string, string]> = [
     ['cape_strength', 'cape_attack'],
     ['shiny_cape_strength', 'shiny_cape_attack'],
     ['eternal_cape_strength', 'eternal_cape_attack'],
   ];
-  for (const [oldId, newId] of CAPE_STRENGTH_MIGRATIONS) {
+  const UNIQUE_ARMOR_MIGRATIONS: Array<[string, string]> = LEGACY_UNIQUE_ITEM_REMAP.flatMap(([oldBase, newBase]) => [
+    [oldBase, newBase] as [string, string],
+    [`shiny_${oldBase}`, `shiny_${newBase}`] as [string, string],
+    [`eternal_${oldBase}`, `eternal_${newBase}`] as [string, string],
+  ]);
+  for (const [oldId, newId] of [...CAPE_STRENGTH_MIGRATIONS, ...UNIQUE_ARMOR_MIGRATIONS]) {
     for (const bag of [merged.bank, merged.inventory, merged.lootBox]) {
       if (!bag) continue;
       const q = bag[oldId] ?? 0;
@@ -903,7 +952,22 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
       delete bag[oldId];
     }
     for (const eq of merged.equipmentSets) {
-      if (eq.cape === oldId) eq.cape = newId;
+      for (const slotKey of ['weapon', 'offhand', 'helm', 'body', 'legs', 'ring', 'ring2', 'amulet', 'cape'] as const) {
+        if (eq[slotKey] === oldId) {
+          const targetDef = ITEMS[newId];
+          const fitsSlot =
+            Boolean(targetDef) &&
+            (targetDef.slot === slotKey || (slotKey === 'ring2' && targetDef.slot === 'ring'));
+          if (fitsSlot) {
+            eq[slotKey] = newId;
+          } else {
+            eq[slotKey] = null;
+            if (targetDef) {
+              merged.bank[newId] = (merged.bank[newId] ?? 0) + 1;
+            }
+          }
+        }
+      }
     }
     if ((merged.itemRefinement?.[oldId] ?? 0) > 0) {
       merged.itemRefinement[newId] = Math.max(merged.itemRefinement[newId] ?? 0, merged.itemRefinement[oldId]);
@@ -1095,6 +1159,12 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
   merged.activeEquipmentSet = safeInt(merged.activeEquipmentSet, 0, 0, 3) as GameState['activeEquipmentSet'];
   merged.treasuryTithesThisRebirth = safeInt(merged.treasuryTithesThisRebirth, 0, 0);
   merged.treasuryFrenzyBuysThisRebirth = safeInt(merged.treasuryFrenzyBuysThisRebirth, 0, 0);
+  if (!merged.treasuryBuysByOffer || typeof merged.treasuryBuysByOffer !== 'object') {
+    merged.treasuryBuysByOffer = {};
+  }
+  if (!merged.merchantRerolls || typeof merged.merchantRerolls !== 'object') {
+    merged.merchantRerolls = {};
+  }
   for (const sid of ALL_SKILL_IDS) {
     const sk = merged.skills[sid];
     if (!sk) continue;
@@ -1217,6 +1287,7 @@ export async function listSaveSlots(): Promise<SaveSlotSummary[]> {
           ? p.pinnedBadgeIds.filter((id) => typeof id === 'string' && Boolean(HERO_BADGES_BY_ID[id])).slice(0, 3)
           : [],
         characterAppearance: p.characterAppearance ?? null,
+        raceId: isValidRaceId(p.raceId) ? p.raceId : null,
       });
     } catch {
       out.push({ slot, exists: true });

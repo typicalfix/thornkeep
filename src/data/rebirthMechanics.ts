@@ -57,7 +57,15 @@ export function getRefinementCost(currentRank: number, tomeRank = 0): { stones: 
   const overforgeExtra = overforgeStep > 0 ? 1 + overforgeStep : 0;
   const tomeDiscount = Math.min(0.45, Math.max(0, tomeRank) * 0.15);
   const stones = Math.max(1, Math.round((1 + Math.floor(currentRank / 4) + overforgeExtra) * (1 - tomeDiscount)));
-  const gold = overforgeStep > 0 ? 25_000 * overforgeStep * overforgeStep : (currentRank + 1) * 450;
+  let gold: number;
+  if (overforgeStep > 0) {
+    gold = Math.floor(100_000 * Math.pow(overforgeStep, 2.35));
+  } else if (currentRank >= 10) {
+    const midStep = currentRank - 9; // +10 -> 1 .. +19 -> 10
+    gold = Math.floor(8_000 * Math.pow(midStep, 1.85));
+  } else {
+    gold = (currentRank + 1) * 500;
+  }
   return { stones, gold };
 }
 
@@ -138,6 +146,14 @@ export const EMBER_ECHOES: EmberEchoDef[] = [
     badgeLabel: '+18% Double · -10% Interval',
     description: 'Phantom hands assist every gathering and artisan task, heavily speeding progression across all skills.',
     modifiers: { doublingPct: 18, intervalReductionPct: 10, masterworkPct: 10, globalXpPct: 15 },
+  },
+  {
+    id: 'echo_crown_of_concord',
+    name: 'Crown of Concord',
+    rebirthReq: 3,
+    badgeLabel: '-1 Armor Set Req (min 2)',
+    description: 'Reduces Armor Set piece requirements by 1 (minimum 2 equipped pieces), letting 3-piece sets activate 4-piece bonuses alongside a ★ Unique armor piece!',
+    modifiers: { damagePct: 6, damageReductionPct: 2 },
   },
 ];
 
@@ -445,10 +461,10 @@ export const CHALLENGES: ChallengeDef[] = [
   // v2.5 Expansion Challenges (+14)
   {
     id: 'ch_uniques_50',
-    title: 'Half-Vault Collector',
-    description: 'Discover 50 distinct ★ Unique monster relics.',
+    title: 'Relic Vault Collector',
+    description: 'Discover 20 distinct ★ Unique monster relics.',
     category: 'combat',
-    target: 50,
+    target: 20,
     rewardLabel: '+4% Drop Rate & +5% Damage',
     rewardGold: 95000,
     rewardItems: [{ itemId: 'chest_void', qty: 3 }],
@@ -456,10 +472,10 @@ export const CHALLENGES: ChallengeDef[] = [
   },
   {
     id: 'ch_uniques_100',
-    title: 'Hundred-Relic Sovereign',
-    description: 'Discover all 100 distinct ★ Unique relics across Thornkeep!',
+    title: 'Grand Relic Sovereign',
+    description: 'Discover 40 distinct ★ Unique relics across Thornkeep!',
     category: 'combat',
-    target: 100,
+    target: 40,
     rewardLabel: '+8% All Damage, +8% Drop Rate & +6% Gold',
     rewardGold: 350000,
     rewardItems: [{ itemId: 'chest_void', qty: 8 }, { itemId: 'mat_void_crystal', qty: 12 }],

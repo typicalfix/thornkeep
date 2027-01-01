@@ -47,7 +47,7 @@ export const SKILLS: Record<SkillId, SkillDef> = {
   // COMBAT (7)
   attack: {
     id: 'attack',
-    name: 'Attack',
+    name: 'Melee',
     category: 'combat',
     description: 'Mastery of blades, axes, and spears — drives both melee accuracy and maximum hit, unlocking higher-tier melee weapons.',
     accentColor: '#d9534f',

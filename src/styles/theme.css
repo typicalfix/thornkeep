@@ -536,6 +536,12 @@ textarea {
   white-space: nowrap;
 }
 
+.titlebar-brand button,
+.titlebar-update-wrap,
+.titlebar-update-wrap * {
+  -webkit-app-region: no-drag;
+}
+
 .event-pill {
   -webkit-app-region: no-drag;
   display: inline-flex;
@@ -861,17 +867,34 @@ textarea {
 .status-chip {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
+  min-height: 38px;
   padding: 6px 12px;
   border-radius: var(--radius-sm);
   background: var(--bg-card);
   border: 1px solid var(--border-muted);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.status-chip-currency-value {
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.status-chip-emoji {
+  font-size: 20px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .status-chip-gold {
   font-family: inherit;
+  min-height: 38px;
   padding: 6px 14px;
   gap: 8px;
   border: 1.5px solid rgba(242, 204, 118, 0.68);
