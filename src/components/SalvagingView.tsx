@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { BookOpen, Hammer, Play, Recycle, Search, SlidersHorizontal, Sparkles, Square, Zap } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { getActionsForSkill } from '../data/actions';
@@ -28,7 +28,6 @@ import {
 import { getEffectiveActionStats, getOwnedQty } from '../engine/skillEngine';
 import { getAvailableBankMap, getAvailableInventoryMap, getStorageBreakdown } from '../engine/wornStorage';
 import type { Rarity } from '../types/game';
-const SkillWikiModal = lazy(() => import('./SkillWikiModal').then((m) => ({ default: m.SkillWikiModal })));
 import { Sprite } from './Sprite';
 import { SkillPopOverlay } from './SkillPopOverlay';
 import { Tooltip } from './Tooltip';
@@ -52,6 +51,8 @@ export const SalvagingView: React.FC = () => {
     salvageItem,
     togglePrayer,
     setShowAutoLootModal,
+    openWikiTarget,
+    updateSettings,
   } = useGameStore(
     useShallow((s) => ({
       state: s.state,
@@ -62,6 +63,8 @@ export const SalvagingView: React.FC = () => {
       salvageItem: s.salvageItem,
       togglePrayer: s.togglePrayer,
       setShowAutoLootModal: s.setShowAutoLootModal,
+      openWikiTarget: s.openWikiTarget,
+      updateSettings: s.updateSettings,
     })),
   );
 
@@ -70,8 +73,8 @@ export const SalvagingView: React.FC = () => {
   const [rarityFilter, setRarityFilter] = useState<Rarity | 'all'>('all');
   const [hideEquipped, setHideEquipped] = useState(true);
   const [includeInventory, setIncludeInventory] = useState(true);
-  const [hideLockedRecipes, setHideLockedRecipes] = useState(false);
-  const [showWiki, setShowWiki] = useState(false);
+  const hideLocked = Boolean(state.settings.skillHideLocked);
+  const sortByXpHr = state.settings.skillSortMode === 'xp_hr';
 
   const mods = getCachedUiModifiers(state);
   const def = SKILLS.salvaging;
@@ -199,8 +202,14 @@ export const SalvagingView: React.FC = () => {
           </div>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-          <button type="button" className="btn btn-sm" onClick={() => setShowWiki(true)}>
-            <BookOpen size={14} /> Wiki
+          <button
+            type="button"
+            className="btn btn-sm"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+            onClick={() => openWikiTarget({ tab: 'skills', skillId: 'salvaging' })}
+            title="Open Salvaging in the main Wiki"
+          >
+            <BookOpen size={14} color="var(--gold-bright)" /> Wiki
           </button>
           <button type="button" className="btn btn-sm btn-emerald" onClick={() => setShowAutoLootModal(true)}>
             <SlidersHorizontal size={14} /> Auto-Rules
@@ -487,23 +496,41 @@ export const SalvagingView: React.FC = () => {
         </div>
       ) : (
         <div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-            <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 10, flexWrap: 'wrap' }}>
+            <div style={{ fontSize: 13, color: 'var(--text-dim)', flex: '1 1 280px' }}>
               Spend universal Ember Dust on Refinement Stones, Void Crystals, Potion Refills &amp; Artisan Threads. 100% Ember Dust cost · up to {Math.round(MASTERWORK_CAP * 100)}% Masterwork &amp; {Math.round(ARTISAN_DOUBLING_CAP * 100)}% Artisan Doubling.
             </div>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, cursor: 'pointer' }}>
-              <input type="checkbox" checked={hideLockedRecipes} onChange={(e) => setHideLockedRecipes(e.target.checked)} />
-              Hide Locked
-            </label>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className={`btn btn-sm ${sortByXpHr ? 'btn-gold' : ''}`}
+                onClick={() => updateSettings({ skillSortMode: sortByXpHr ? 'level' : 'xp_hr' })}
+                title="Sort workbench recipes by XP/hr (persisted across skills)"
+              >
+                <Zap size={12} /> Best XP/hr
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${hideLocked ? 'btn-gold' : ''}`}
+                onClick={() => updateSettings({ skillHideLocked: !hideLocked })}
+                title="Hide locked recipes above your Salvaging level (persisted across skills)"
+              >
+                Hide Locked: {hideLocked ? 'ON' : 'OFF'}
+              </button>
+            </div>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: 10 }}>
             {workbenchActions
-              .filter((act) => !hideLockedRecipes || skill.level >= act.levelReq)
               .map((act) => {
                 const locked = skill.level < act.levelReq;
                 const isRunning = state.activeTask?.skillId === 'salvaging' && state.activeTask.actionId === act.id;
                 const eff = getEffectiveActionStats(state, act, mods);
                 const canAfford = (act.inputs ?? []).every((inp) => getOwnedQty(state, inp.itemId) >= inp.qty);
+                return { act, locked, isRunning, eff, canAfford };
+              })
+              .filter((row) => !hideLocked || !row.locked || row.isRunning)
+              .sort((a, b) => (sortByXpHr ? b.eff.xpPerHour - a.eff.xpPerHour : a.act.levelReq - b.act.levelReq))
+              .map(({ act, locked, isRunning, eff, canAfford }) => {
                 return (
                   <div
                     key={act.id}
@@ -549,12 +576,6 @@ export const SalvagingView: React.FC = () => {
               })}
           </div>
         </div>
-      )}
-
-      {showWiki && (
-        <Suspense fallback={null}>
-          <SkillWikiModal skillId="salvaging" onClose={() => setShowWiki(false)} />
-        </Suspense>
       )}
     </div>
   );

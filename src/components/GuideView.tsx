@@ -320,11 +320,11 @@ export const GuideView: React.FC = () => {
               <Compass size={16} /> Gathering → Crafting Loop
             </h3>
             <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.65 }}>
-              <li><strong>Mining → Smithing:</strong> Smelting only needs <strong>1 ore per bar</strong> (Copper, Iron, Silverite, Cobalt, Malachite, Emerald, Aetherite, Crimsonite, Obsidian, Voidstone, Celestial). Craft melee gear &amp; tools across tier tabs!</li>
-              <li><strong>Logging → Bonfires &amp; Bowcraft:</strong> Burn logs in Bonfires for a live <strong>Bonfire Global XP buff</strong>, or carve bows in Bowcraft for Ranged combat.</li>
-              <li><strong>Fishing → Cooking:</strong> Catch raw fish and cook them (matched 1:1 with Fishing pace) into Auto-Heal food for safe Combat, Heisting, and Acrobatics idling.</li>
+              <li><strong>Mining → Forging:</strong> Smelting only needs <strong>1 ore per bar</strong> (Copper, Iron, Silverite, Cobalt, Malachite, Emerald, Aetherite, Crimsonite, Obsidian, Voidstone, Celestial). Craft melee gear &amp; tools across tier tabs!</li>
+              <li><strong>Logging → Bonfires &amp; Bowcraft:</strong> Burn logs in Bonfires for a live <strong>Bonfire Global XP buff</strong>, or carve bows in Bowcraft for Archery combat.</li>
+              <li><strong>Angling → Cooking:</strong> Catch raw fish and cook them (matched 1:1 with Angling pace) into Auto-Heal food for safe Combat, Heisting, and Acrobatics idling.</li>
               <li><strong>Beastcraft &amp; Pets:</strong> Tame beasts with optional bait (+50% XP/Bond &amp; 2× Shards/Treats), run real-time Beast Expeditions, feed Pet Treats for Bond XP, and combine 20 Egg Shards into Mystery Eggs.</li>
-              <li><strong>Hunting &amp; Crafting:</strong> Gather hides &amp; gems to craft full Ranged armor, Magic robes, and rings/amulets with special passives.</li>
+              <li><strong>Hunting &amp; Crafting:</strong> Gather hides &amp; gems to craft full Archery armor, Sorcery robes, and rings/amulets with special passives.</li>
               <li><strong>Heisting &amp; Acrobatics:</strong> Heisting generates fast early Gold &amp; chests; leveling <strong>Acrobatics</strong> permanently boosts Evasion, Action Speed, Attack Speed, Gold, and Heisting stealth! Both support <strong>Auto-Heal</strong> &amp; live safety checks for risk-free idling.</li>
             </ul>
           </div>
@@ -350,8 +350,8 @@ export const GuideView: React.FC = () => {
               <Swords size={16} /> Combat Triangle &amp; Equipment Sets
             </h3>
             <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.65 }}>
-              <li><strong>Combat Triangle:</strong> <span style={{ color: '#ff948b' }}>Melee</span> beats <span style={{ color: '#6ceaa3' }}>Ranged</span> → <span style={{ color: '#6ceaa3' }}>Ranged</span> beats <span style={{ color: '#cfb8ff' }}>Magic</span> → <span style={{ color: '#cfb8ff' }}>Magic</span> beats <span style={{ color: '#ff948b' }}>Melee</span>! Advantage grants +15% Accuracy, +20% Damage, and +8% Damage Reduction.</li>
-              <li><strong>Magic Needs No Runes:</strong> Equip any staff and cast freely — zero rune upkeep!</li>
+              <li><strong>Combat Triangle:</strong> <span style={{ color: '#ff948b' }}>Melee</span> beats <span style={{ color: '#6ceaa3' }}>Archery</span> → <span style={{ color: '#6ceaa3' }}>Archery</span> beats <span style={{ color: '#cfb8ff' }}>Sorcery</span> → <span style={{ color: '#cfb8ff' }}>Sorcery</span> beats <span style={{ color: '#ff948b' }}>Melee</span>! Advantage grants +25% Accuracy, +35% Damage, and +12% Damage Reduction (Disadvantage: -25% Acc, -25% DMG, -12% DR).</li>
+              <li><strong>Sorcery Needs No Runes:</strong> Equip any staff and cast freely — zero rune upkeep!</li>
               <li><strong>Equipment Sets Control Style:</strong> Your active Equipment Set (#1, #2, #3) automatically determines your combat style based on the weapon &amp; armor equipped in that set.</li>
               <li><strong>Safe Bank Editing:</strong> You can inspect and swap gear on Set #2 or Set #3 in the <strong>Bank</strong> tab without changing your active combat loadout!</li>
               <li><strong>Auto-Switch Upgrade:</strong> Buy the <em>Tactical Loadout Signet</em> in the Bounty Shop to automatically swap to whichever unlocked Equipment Set counters each enemy!</li>
@@ -381,7 +381,7 @@ export const GuideView: React.FC = () => {
             <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.65 }}>
               <li><strong>32-Slot Stackable Inventory (Right):</strong> Skilling items land here first (and overflow safely to Bank if full). Buy <em>Courier&apos;s Satchel</em> to send skilling items straight to Bank.</li>
               <li><strong>Monster Loot Box:</strong> Drops land in the glowing box beneath the enemy. Click to loot, or buy <em>Auto-Loot Magnet</em> (Lv 1 → Inv, Lv 2 → Bank).</li>
-              <li><strong>Custom Bank Tabs + Auto-Tags:</strong> Click <strong>+</strong> (or drag any item onto <strong>+</strong>) to create a Bank Tab. Click <strong>+ Add Tags</strong> on any custom tab to auto-collect Metals, Melee, Ranged, Magic, Food, Bones, Chests, Emberforged, Eternal, and more!</li>
+              <li><strong>Custom Bank Tabs + Auto-Tags:</strong> Click <strong>+</strong> (or drag any item onto <strong>+</strong>) to create a Bank Tab. Click <strong>+ Add Tags</strong> on any custom tab to auto-collect Metals, Melee, Archery, Sorcery, Food, Bones, Chests, Emberforged, Eternal, and more!</li>
               <li><strong>Placeholders &amp; Sorting:</strong> Toggle <em>Placeholders</em> so withdrawn items keep their slot, and sort any tab by Rarity, Tag/Style, Req Level, or Slot.</li>
               <li><strong>Forge:</strong> Spend Refinement Stones &amp; Gold to temper gear up to <strong>+20 (+25 at R2 / +30 at R10; +2.5% Off, +4% Def/HP &amp; +0.12% DR per rank)</strong>.</li>
               <li><strong>Salvage vs Sell:</strong> Choose to sell unwanted gear for instant Gold or <strong>Salvage</strong> it for universal <strong>Ember Dust</strong> plus a chance at <strong>Refinement Stones</strong> and <strong>Void Crystals</strong>! Unlock <em>Merchant&apos;s Ledger</em> (Auto-Sell) and <em>Runesmith&apos;s Crucible</em> (Auto-Salvage) in the Shop, then customize exact rarity and per-item rules via <strong>Auto-Rules</strong>.</li>
@@ -410,7 +410,7 @@ export const GuideView: React.FC = () => {
             </h3>
             <ol style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: 'var(--text-dim)', lineHeight: 1.7 }}>
               <li><strong>Auto-Heal Mastery</strong> (Shop) — Tier 1 (20% HP) is <strong>built-in free</strong>; Shop ranks raise your trigger to 30% / 40% / 50%!</li>
-              <li><strong>Extra Equipment Sets</strong> (Shop) — build Melee, Ranged, and Magic presets.</li>
+              <li><strong>Extra Equipment Sets</strong> (Shop) — build Melee, Archery, and Sorcery presets.</li>
               <li><strong>Auto-Loot Magnet</strong> (Shop) — routes monster drops cleanly into Inventory/Bank.</li>
               <li><strong>Skeleton Key &amp; Bonekeeper&apos;s Urn</strong> (Shop) — auto-opens chests and auto-buries bones for infinite Blessings!</li>
               <li><strong>Auto-Bounty Writ &amp; Tactical Loadout Signet</strong> (Bounty Shop) — fully automates Bounty farming &amp; triangle countering.</li>
@@ -443,7 +443,7 @@ export const GuideView: React.FC = () => {
           <div><strong style={{ color: 'var(--text-main)' }}>B</strong> — Bank &amp; Loadouts</div>
           <div><strong style={{ color: 'var(--text-main)' }}>F</strong> — Forge</div>
           <div><strong style={{ color: 'var(--text-main)' }}>M</strong> — Mining</div>
-          <div><strong style={{ color: 'var(--text-main)' }}>S</strong> — Smithing</div>
+          <div><strong style={{ color: 'var(--text-main)' }}>S</strong> — Forging</div>
           <div><strong style={{ color: 'var(--text-main)' }}>P</strong> — Blessings</div>
           <div><strong style={{ color: 'var(--text-main)' }}>T</strong> — Hero Titles · <strong style={{ color: 'var(--text-main)' }}>K</strong> — Stats &amp; Records</div>
           <div><strong style={{ color: 'var(--text-main)' }}>?</strong> — Credits &amp; Hotkeys</div>

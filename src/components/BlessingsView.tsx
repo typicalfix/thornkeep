@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useState } from 'react';
+import React from 'react';
 import { Award, BookOpen, Flame, Lock, Sparkles, X } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { ITEMS } from '../data/items';
@@ -10,7 +10,6 @@ import { formatDuration, formatNumber, skillProgressPct, xpForLevel } from '../d
 import { useGameStore } from '../engine/gameStore';
 import { getCachedUiModifiers } from '../engine/modifiers';
 import { getOwnedQty } from '../engine/skillEngine';
-const SkillWikiModal = lazy(() => import('./SkillWikiModal').then((m) => ({ default: m.SkillWikiModal })));
 import { Sprite } from './Sprite';
 import { Tooltip } from './Tooltip';
 
@@ -25,6 +24,8 @@ export const BlessingsView: React.FC = () => {
     toggleAutoSwitchBlessings,
     buryBones,
     toggleAutoBuryBones,
+    openWikiTarget,
+    updateSettings,
   } = useGameStore(
     useShallow((s) => ({
       state: s.state,
@@ -36,9 +37,11 @@ export const BlessingsView: React.FC = () => {
       toggleAutoSwitchBlessings: s.toggleAutoSwitchBlessings,
       buryBones: s.buryBones,
       toggleAutoBuryBones: s.toggleAutoBuryBones,
+      openWikiTarget: s.openWikiTarget,
+      updateSettings: s.updateSettings,
     })),
   );
-  const [showWiki, setShowWiki] = useState(false);
+  const hideLocked = Boolean(state.settings.skillHideLocked);
 
   const mods = getCachedUiModifiers(state);
   const def = SKILLS.prayer;
@@ -75,7 +78,7 @@ export const BlessingsView: React.FC = () => {
               Blessing Presets &amp; Auto-Switch
             </div>
             <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>
-              Automatically swaps to your saved <strong>Melee / Ranged / Magic</strong> preset in combat and your <strong>Skilling</strong> preset when training — always disabling opposite-category vows so points are never wasted.
+              Automatically swaps to your saved <strong>Melee / Archery / Sorcery</strong> preset in combat and your <strong>Skilling</strong> preset when training — always disabling opposite-category vows so points are never wasted.
             </div>
           </div>
           <button
@@ -171,8 +174,8 @@ export const BlessingsView: React.FC = () => {
                 type="button"
                 className="btn btn-sm"
                 style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
-                onClick={() => setShowWiki(true)}
-                title="Open Blessings Wiki"
+                onClick={() => openWikiTarget({ tab: 'skills', skillId: 'prayer' })}
+                title="Open Blessings in the main Wiki"
               >
                 <BookOpen size={13} color="var(--gold-bright)" /> Wiki
               </button>
@@ -252,11 +255,21 @@ export const BlessingsView: React.FC = () => {
               })}
             </div>
           </div>
-          {(state.qolUpgrades.qol_blessing_slot ?? 0) < 1 && (
-            <button type="button" className="btn btn-sm btn-gold" onClick={() => setView('shop')}>
-              Unlock Slot 2 in Shop →
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+            <button
+              type="button"
+              className={`btn btn-sm ${hideLocked ? 'btn-gold' : ''}`}
+              onClick={() => updateSettings({ skillHideLocked: !hideLocked })}
+              title="Hide locked blessings above your Blessings level (persisted across skills)"
+            >
+              Hide Locked: {hideLocked ? 'ON' : 'OFF'}
             </button>
-          )}
+            {(state.slayerUpgrades?.slayerBlessingSlot ?? 0) < 1 && (state.qolUpgrades?.qol_blessing_slot ?? 0) < 1 && (
+              <button type="button" className="btn btn-sm btn-gold" onClick={() => setView('combat')}>
+                Unlock Slot 2 (Bounty Shop) →
+              </button>
+            )}
+          </div>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', fontSize: 12.5 }}>
@@ -309,80 +322,96 @@ export const BlessingsView: React.FC = () => {
       <div className="grid-2" style={{ alignItems: 'start' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {/* Combat Vows */}
-          <div className="panel">
-            <h3 style={{ margin: '0 0 6px', color: 'var(--gold-bright)' }}>Combat Vows (15)</h3>
-            <div style={{ fontSize: 12.5, color: 'var(--text-dim)', marginBottom: 10 }}>
-              Active during Combat, Dungeons &amp; World Bosses. Fighting with vows active steadily grants Blessings XP.
-            </div>
-            <div className="grid-actions">
-              {PRAYERS.filter((p) => p.category !== 'skilling').map((pr) => {
-                const active = state.activePrayers.includes(pr.id);
-                const locked = s.level < pr.levelReq;
-                return (
-                  <button
-                    key={pr.id}
-                    type="button"
-                    className={`card ${active ? 'active-card' : ''}`}
-                    style={{ textAlign: 'left', cursor: locked ? 'not-allowed' : 'pointer', opacity: locked ? 0.5 : 1 }}
-                    disabled={locked}
-                    onClick={() => togglePrayer(pr.id)}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                      <strong style={{ fontSize: 13, color: active ? 'var(--gold-bright)' : 'var(--text-main)' }}>
-                        {active ? '◆ ' : ''}{pr.name}
-                      </strong>
-                      <span className={`badge tabular ${locked ? 'badge-lethal' : 'badge-gold'}`} style={{ fontSize: 11 }}>
-                        Lv {pr.levelReq}
-                      </span>
-                    </div>
-                    <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>{pr.description}</div>
-                    <div className="tabular" style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
-                      {pr.costPerAttack > 0 ? `${pr.costPerAttack} pts/atk` : ''}
-                      {pr.costPerAttack > 0 && pr.costPerHitTaken > 0 ? ' · ' : ''}
-                      {pr.costPerHitTaken > 0 ? `${pr.costPerHitTaken} pts/hit` : ''}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          {(() => {
+            const allCombatVows = PRAYERS.filter((p) => p.category !== 'skilling');
+            const visibleCombatVows = allCombatVows.filter((pr) => !hideLocked || s.level >= pr.levelReq || state.activePrayers.includes(pr.id));
+            return (
+              <div className="panel">
+                <h3 style={{ margin: '0 0 6px', color: 'var(--gold-bright)' }}>
+                  Combat Vows ({hideLocked ? `${visibleCombatVows.length}/${allCombatVows.length}` : allCombatVows.length})
+                </h3>
+                <div style={{ fontSize: 12.5, color: 'var(--text-dim)', marginBottom: 10 }}>
+                  Active during Combat, Dungeons &amp; World Bosses. Fighting with vows active steadily grants Blessings XP.
+                </div>
+                <div className="grid-actions">
+                  {visibleCombatVows.map((pr) => {
+                    const active = state.activePrayers.includes(pr.id);
+                    const locked = s.level < pr.levelReq;
+                    return (
+                      <button
+                        key={pr.id}
+                        type="button"
+                        className={`card ${active ? 'active-card' : ''}`}
+                        style={{ textAlign: 'left', cursor: locked ? 'not-allowed' : 'pointer', opacity: locked ? 0.5 : 1 }}
+                        disabled={locked}
+                        onClick={() => togglePrayer(pr.id)}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                          <strong style={{ fontSize: 13, color: active ? 'var(--gold-bright)' : 'var(--text-main)' }}>
+                            {active ? '◆ ' : ''}{pr.name}
+                          </strong>
+                          <span className={`badge tabular ${locked ? 'badge-lethal' : 'badge-gold'}`} style={{ fontSize: 11 }}>
+                            Lv {pr.levelReq}
+                          </span>
+                        </div>
+                        <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>{pr.description}</div>
+                        <div className="tabular" style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
+                          {pr.costPerAttack > 0 ? `${pr.costPerAttack} pts/atk` : ''}
+                          {pr.costPerAttack > 0 && pr.costPerHitTaken > 0 ? ' · ' : ''}
+                          {pr.costPerHitTaken > 0 ? `${pr.costPerHitTaken} pts/hit` : ''}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Skilling Hymns */}
-          <div className="panel">
-            <h3 style={{ margin: '0 0 6px', color: '#5ce09d' }}>Skilling Blessings (6)</h3>
-            <div style={{ fontSize: 12.5, color: 'var(--text-dim)', marginBottom: 10 }}>
-              Active during non-combat skilling actions. Shares your Active Blessing Slots with Combat Vows.
-            </div>
-            <div className="grid-actions">
-              {PRAYERS.filter((p) => p.category === 'skilling').map((pr) => {
-                const active = state.activePrayers.includes(pr.id);
-                const locked = s.level < pr.levelReq;
-                return (
-                  <button
-                    key={pr.id}
-                    type="button"
-                    className={`card ${active ? 'active-card' : ''}`}
-                    style={{ textAlign: 'left', cursor: locked ? 'not-allowed' : 'pointer', opacity: locked ? 0.5 : 1, borderColor: active ? 'var(--emerald)' : undefined }}
-                    disabled={locked}
-                    onClick={() => togglePrayer(pr.id)}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                      <strong style={{ fontSize: 13, color: active ? '#6ef0b4' : 'var(--text-main)' }}>
-                        {active ? '✦ ' : ''}{pr.name}
-                      </strong>
-                      <span className={`badge tabular ${locked ? 'badge-lethal' : 'badge-safe'}`} style={{ fontSize: 11 }}>
-                        Lv {pr.levelReq}
-                      </span>
-                    </div>
-                    <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>{pr.description}</div>
-                    <div className="tabular" style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
-                      {pr.costPerSkillAction ?? 1} pts/action
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          {(() => {
+            const allSkillingHymns = PRAYERS.filter((p) => p.category === 'skilling');
+            const visibleSkillingHymns = allSkillingHymns.filter((pr) => !hideLocked || s.level >= pr.levelReq || state.activePrayers.includes(pr.id));
+            return (
+              <div className="panel">
+                <h3 style={{ margin: '0 0 6px', color: '#5ce09d' }}>
+                  Skilling Blessings ({hideLocked ? `${visibleSkillingHymns.length}/${allSkillingHymns.length}` : allSkillingHymns.length})
+                </h3>
+                <div style={{ fontSize: 12.5, color: 'var(--text-dim)', marginBottom: 10 }}>
+                  Active during non-combat skilling actions. Shares your Active Blessing Slots with Combat Vows.
+                </div>
+                <div className="grid-actions">
+                  {visibleSkillingHymns.map((pr) => {
+                    const active = state.activePrayers.includes(pr.id);
+                    const locked = s.level < pr.levelReq;
+                    return (
+                      <button
+                        key={pr.id}
+                        type="button"
+                        className={`card ${active ? 'active-card' : ''}`}
+                        style={{ textAlign: 'left', cursor: locked ? 'not-allowed' : 'pointer', opacity: locked ? 0.5 : 1, borderColor: active ? 'var(--emerald)' : undefined }}
+                        disabled={locked}
+                        onClick={() => togglePrayer(pr.id)}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                          <strong style={{ fontSize: 13, color: active ? '#6ef0b4' : 'var(--text-main)' }}>
+                            {active ? '✦ ' : ''}{pr.name}
+                          </strong>
+                          <span className={`badge tabular ${locked ? 'badge-lethal' : 'badge-safe'}`} style={{ fontSize: 11 }}>
+                            Lv {pr.levelReq}
+                          </span>
+                        </div>
+                        <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>{pr.description}</div>
+                        <div className="tabular" style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
+                          {pr.costPerSkillAction ?? 1} pts/action
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
         </div>
 
         {/* Bone Offerings Panel */}
@@ -456,12 +485,6 @@ export const BlessingsView: React.FC = () => {
           )}
         </div>
       </div>
-
-      {showWiki && (
-        <Suspense fallback={null}>
-          <SkillWikiModal skillId="prayer" onClose={() => setShowWiki(false)} />
-        </Suspense>
-      )}
     </div>
   );
 };

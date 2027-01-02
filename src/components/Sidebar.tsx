@@ -405,13 +405,11 @@ export const Sidebar: React.FC = React.memo(() => {
       )}
 
       {(combatSkills.length > 0 || gatheringSkills.length > 0 || artisanSkills.length > 0 || supportSkills.length > 0) && !q && (
-        <button
-          type="button"
+        <div
           className="card"
-          onClick={() => setShowTitlesModal(true, 'badges')}
           title={
             milestoneSummary.allCompleted
-              ? 'All 22 skills reached Level 100! Click to view Skill Milestones & Badges.'
+              ? 'All 22 skills reached Level 100! Click header to view Skill Milestones & Badges.'
               : `Next All-Skills Milestone: All Lv ${milestoneSummary.targetLevel} (${milestoneSummary.metCount}/${milestoneSummary.totalCount})${milestoneSummary.lowestSkills.length > 0 ? `\nLowest: ${milestoneSummary.lowestSkills.map((s) => `${s.name} ${s.level}`).join(', ')}` : ''}\nReward: ${milestoneSummary.badge.perkLabel ?? milestoneSummary.badge.label}`
           }
           style={{
@@ -421,17 +419,33 @@ export const Sidebar: React.FC = React.memo(() => {
             margin: '8px 4px 2px',
             padding: '8px 10px',
             textAlign: 'left',
-            cursor: 'pointer',
             borderColor: milestoneSummary.allCompleted ? 'rgba(124,246,255,0.55)' : 'rgba(212,168,79,0.38)',
             background: milestoneSummary.allCompleted ? 'rgba(124,246,255,0.08)' : 'rgba(212,168,79,0.07)',
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, fontWeight: 700, color: milestoneSummary.allCompleted ? '#7cf6ff' : 'var(--gold-bright)' }}>
+          <button
+            type="button"
+            onClick={() => setShowTitlesModal(true, 'badges')}
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              fontSize: 12,
+              fontWeight: 700,
+              color: milestoneSummary.allCompleted ? '#7cf6ff' : 'var(--gold-bright)',
+              background: 'transparent',
+              border: 'none',
+              padding: 0,
+              cursor: 'pointer',
+              width: '100%',
+              textAlign: 'left',
+            }}
+          >
             <span>
               {milestoneSummary.badge.icon} {milestoneSummary.allCompleted ? 'All Lv 100 Complete!' : `All Lv ${milestoneSummary.targetLevel}`}
             </span>
             <span className="tabular">{milestoneSummary.metCount}/{milestoneSummary.totalCount}</span>
-          </div>
+          </button>
           <div style={{ height: 5, borderRadius: 999, background: 'rgba(255,255,255,0.1)', overflow: 'hidden' }}>
             <div
               style={{
@@ -442,12 +456,36 @@ export const Sidebar: React.FC = React.memo(() => {
               }}
             />
           </div>
-          {!milestoneSummary.allCompleted && milestoneSummary.lowestSkills[0] && (
-            <div style={{ fontSize: 11, color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              Lowest: {milestoneSummary.lowestSkills[0].name} {milestoneSummary.lowestSkills[0].level}
-            </div>
-          )}
-        </button>
+          {!milestoneSummary.allCompleted && milestoneSummary.lowestSkills[0] && (() => {
+            const lowest = milestoneSummary.lowestSkills[0];
+            const isCombatStat =
+              lowest.skillId === 'attack' ||
+              lowest.skillId === 'defence' ||
+              lowest.skillId === 'ranged' ||
+              lowest.skillId === 'magic' ||
+              lowest.skillId === 'hitpoints' ||
+              lowest.skillId === 'slayer';
+            return (
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                <span style={{ fontSize: 11, color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  Lowest: {lowest.name} {lowest.level}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-gold"
+                  style={{ fontSize: 10, padding: '1px 6px', lineHeight: 1.35, flexShrink: 0 }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setView(isCombatStat ? 'combat' : lowest.skillId);
+                  }}
+                  title={`Go to ${lowest.name} (Lv ${lowest.level})`}
+                >
+                  Go →
+                </button>
+              </div>
+            );
+          })()}
+        </div>
       )}
 
       {combatSkills.length > 0 && (

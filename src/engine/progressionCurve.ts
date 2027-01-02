@@ -915,11 +915,15 @@ export function applyDynamicActionUnlocks(
   };
 
   solveIndependentTrack('fletching', 'Bows', false);
+  solveIndependentTrack('fletching', 'Crossbows', false);
+  solveIndependentTrack('fletching', 'Quivers', false);
   solveIndependentTrack('fletching', 'Tools', false);
   solveIndependentTrack('crafting', 'Jewelry', false);
   solveIndependentTrack('crafting', 'Staves', false);
-  solveIndependentTrack('crafting', 'Ranged Sets', true);
-  solveIndependentTrack('crafting', 'Magic Sets', true);
+  solveIndependentTrack('crafting', 'Wands', false);
+  solveIndependentTrack('crafting', 'Magic Off-Hands', false);
+  solveIndependentTrack('crafting', 'Archery Sets', true);
+  solveIndependentTrack('crafting', 'Sorcery Sets', true);
 
   return reports;
 }

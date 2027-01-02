@@ -1,4 +1,5 @@
 import { ITEMS } from '../data/items';
+import { recordTreasureClueProgress } from '../data/treasureMaps';
 import { CHALLENGES, getChallengeProgress } from '../data/rebirthMechanics';
 import { ACHIEVEMENTS, getQuestProgress, QUESTS } from '../data/realmSystems';
 import type {
@@ -167,6 +168,7 @@ export function autoBuryExistingBones(
       const restore = Math.ceil(it.prayerRestore * 1.5 * 1.3) * qty;
       state.prayerPoints = Math.min(mods.maxPrayer, state.prayerPoints + restore);
       state.bonesOffered = (state.bonesOffered ?? 0) + qty;
+      recordTreasureClueProgress(state, 'offer_bones', qty);
       addSkillXp(state, 'prayer', Math.floor(it.prayerRestore * 7.5 * qty * mods.skillXpMult('prayer')));
       totalBones += qty;
       totalPrayer += restore;

@@ -1,14 +1,14 @@
 export const UI_BASE_WIDTH = 1440;
 export const UI_BASE_HEIGHT = 900;
-export const AUTO_FIT_MIN = 0.72;
+export const AUTO_FIT_MIN = 0.55;
 export const AUTO_FIT_MAX = 1.45;
-export const EFFECTIVE_MIN = 0.65;
+export const EFFECTIVE_MIN = 0.52;
 export const EFFECTIVE_MAX = 1.8;
 
 /**
  * Computes the effective UI zoom factor.
  * - When `autoFitUi` is true, smoothly scales to fit the window relative to 1440x900
- *   (clamped 0.72x–1.45x) and multiplies by the user's manual `uiScale` fine offset.
+ *   (clamped 0.55x–1.45x) and multiplies by the user's manual `uiScale` fine offset.
  * - When `autoFitUi` is false, applies the manual `uiScale` directly (0.85x–1.8x).
  */
 export function computeEffectiveUiScale(

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Flame, Hammer, HelpCircle, Search, Sparkles } from 'lucide-react';
 import {
   EQUIPMENT_TAG_META,
@@ -9,6 +9,7 @@ import {
   ITEM_TAG_META,
   ITEMS,
 } from '../data/items';
+import { getGearSocketCount, isSocketableGear, JEWEL_FAMILY_META, JEWELS_BY_ID, SOCKET_JEWELS, type JewelFamily } from '../data/socketJewels';
 import { buildItemModifierBadges, buildItemStatBadges, buildItemTooltipLines } from '../data/itemTooltip';
 import { computeRefinePreview, getRefinementCost } from '../data/rebirthMechanics';
 import { formatNumber } from '../data/xp';
@@ -16,24 +17,28 @@ import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../engine/gameStore';
 import { EMPOWERABLE_SLOTS, getMaxSlotEmpowerRank, getSlotEmpowerCost } from '../engine/itemHelpers';
 import { getOwnedQty } from '../engine/skillEngine';
-import type { EquipmentTag } from '../types/game';
+import type { EquipmentSlot, EquipmentTag } from '../types/game';
 import { Sprite } from './Sprite';
 import { ItemTooltipAnchor, Tooltip } from './Tooltip';
 
 type ForgeFilter = 'all' | 'equipped' | 'weapon' | 'armor' | 'accessory' | 'tool';
 
 export const ForgeView: React.FC = () => {
-  const { state, refineItem, empowerEquipmentSlot, infuseItemToEmberforged, equipItem, setView } = useGameStore(
+  const { state, refineItem, empowerEquipmentSlot, infuseItemToEmberforged, craftSocketJewel, socketJewel, unsocketJewel, equipItem, setView } = useGameStore(
     useShallow((s) => ({
       state: s.state,
       refineItem: s.refineItem,
       empowerEquipmentSlot: s.empowerEquipmentSlot,
       infuseItemToEmberforged: s.infuseItemToEmberforged,
+      craftSocketJewel: s.craftSocketJewel,
+      socketJewel: s.socketJewel,
+      unsocketJewel: s.unsocketJewel,
       equipItem: s.equipItem,
       setView: s.setView,
     })),
   );
-  const [forgeTab, setForgeTab] = useState<'refine' | 'empower'>('refine');
+  const [forgeTab, setForgeTab] = useState<'refine' | 'empower' | 'jewels'>('refine');
+  const [jewelFamilyFilter, setJewelFamilyFilter] = useState<'all' | JewelFamily>('all');
   const [filter, setFilter] = useState<ForgeFilter>('all');
   const [variantFilter, setVariantFilter] = useState<'all' | 'shiny_plus' | 'eternal'>('all');
   const [showMaxed, setShowMaxed] = useState(false);
@@ -41,10 +46,103 @@ export const ForgeView: React.FC = () => {
   const [styleFilter, setStyleFilter] = useState<'all' | EquipmentTag>('all');
   const [query, setQuery] = useState('');
   const [showHowItWorks, setShowHowItWorks] = useState(false);
+  const [forgeBursts, setForgeBursts] = useState<
+    Record<string, { seq: number; kind: 'normal' | 'milestone' | 'infuse' | 'empower'; label: string }>
+  >({});
+  const burstSeqRef = useRef(1);
+  const burstTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+
+  useEffect(() => {
+    const timers = burstTimersRef.current;
+    return () => {
+      for (const tid of timers.values()) clearTimeout(tid);
+      timers.clear();
+    };
+  }, []);
+
+  const fireForgeBurst = (key: string, kind: 'normal' | 'milestone' | 'infuse' | 'empower', label: string) => {
+    const seq = burstSeqRef.current++;
+    setForgeBursts((prev) => ({ ...prev, [key]: { seq, kind, label } }));
+    const prevTid = burstTimersRef.current.get(key);
+    if (prevTid) clearTimeout(prevTid);
+    const tid = setTimeout(() => {
+      burstTimersRef.current.delete(key);
+      setForgeBursts((prev) => {
+        if (!prev[key] || prev[key].seq !== seq) return prev;
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+    }, 950);
+    burstTimersRef.current.set(key, tid);
+  };
+
+  const renderForgeBurst = (key: string) => {
+    const burst = forgeBursts[key];
+    if (!burst) return null;
+    return (
+      <div key={burst.seq} className={`forge-spark-burst burst-${burst.kind}`} aria-hidden="true">
+        <span className="forge-anvil-ring" />
+        {Array.from({ length: 8 }, (_, idx) => {
+          const angle = (idx / 8) * Math.PI * 2;
+          const dx = Math.round(Math.cos(angle) * 58);
+          const dy = Math.round(Math.sin(angle) * 38);
+          return (
+            <span
+              key={idx}
+              className="forge-spark-dot"
+              style={{ '--dx': `${dx}px`, '--dy': `${dy}px` } as React.CSSProperties}
+            />
+          );
+        })}
+        <span className="forge-burst-pill tabular">{burst.label}</span>
+      </div>
+    );
+  };
 
   const stones = getOwnedQty(state, 'mat_refine_stone');
   const voidCrystals = getOwnedQty(state, 'mat_void_crystal');
   const maxRef = state.rebirthCount >= 10 ? 30 : state.rebirthCount >= 2 ? 25 : 20;
+
+  const handleRefine = (id: string, steps: number) => {
+    const prevRef = useGameStore.getState().state.itemRefinement[id] ?? 0;
+    refineItem(id, steps);
+    const nextRef = useGameStore.getState().state.itemRefinement[id] ?? 0;
+    if (nextRef > prevRef) {
+      const isMilestone = nextRef >= maxRef || Math.floor(nextRef / 5) > Math.floor(prevRef / 5);
+      const label =
+        nextRef >= maxRef
+          ? `★ MAX +${nextRef}!`
+          : isMilestone
+            ? `✦ MILESTONE +${nextRef}!`
+            : `+${nextRef - prevRef} → +${nextRef}`;
+      fireForgeBurst(id, isMilestone ? 'milestone' : 'normal', label);
+    }
+  };
+
+  const handleInfuse = (id: string) => {
+    const shinyId = `shiny_${id}`;
+    const prevQty = getOwnedQty(useGameStore.getState().state, shinyId);
+    infuseItemToEmberforged(id);
+    const nextQty = getOwnedQty(useGameStore.getState().state, shinyId);
+    if (nextQty > prevQty) {
+      fireForgeBurst(id, 'infuse', '✨ EMBERFORGED!');
+    }
+  };
+
+  const handleEmpower = (slot: EquipmentSlot) => {
+    const prevRank = useGameStore.getState().state.slotEmpowerLevels?.[slot] ?? 0;
+    empowerEquipmentSlot(slot);
+    const nextRank = useGameStore.getState().state.slotEmpowerLevels?.[slot] ?? 0;
+    if (nextRank > prevRank) {
+      const isMilestone = nextRank >= 10 || nextRank % 5 === 0;
+      fireForgeBurst(
+        `slot_${slot}`,
+        isMilestone ? 'milestone' : 'empower',
+        nextRank >= 10 ? '★ MAX EMPOWERED!' : `Rank ${nextRank}!`,
+      );
+    }
+  };
   const activeLoadout = state.equipmentSets[state.activeEquipmentSet];
   const equippedSet = useMemo(
     () =>
@@ -201,6 +299,17 @@ export const ForgeView: React.FC = () => {
           >
             <Sparkles size={14} /> Slot Empowering (Rebirth-Safe)
           </button>
+          <button
+            type="button"
+            className={`btn ${forgeTab === 'jewels' ? 'btn-emerald' : ''}`}
+            onClick={() => setForgeTab('jewels')}
+          >
+            💎 Gem Jewels (Rebirth-Safe)
+            {(() => {
+              const cnt = Object.values(state.ownedJewels ?? {}).reduce((a, b) => a + b, 0);
+              return cnt > 0 ? ` (${cnt})` : '';
+            })()}
+          </button>
         </div>
         <button
           type="button"
@@ -234,7 +343,189 @@ export const ForgeView: React.FC = () => {
         </div>
       )}
 
-      {forgeTab === 'empower' ? (
+      {forgeTab === 'jewels' ? (() => {
+        const ownedJewels = state.ownedJewels ?? {};
+        const ownedJewelEntries = Object.entries(ownedJewels).filter(([jid, q]) => q > 0 && Boolean(JEWELS_BY_ID[jid]));
+        const socketableIdsSet = new Set<string>();
+        for (const [id, q] of Object.entries(state.bank)) if (q > 0 && isSocketableGear(ITEMS[id])) socketableIdsSet.add(id);
+        for (const [id, q] of Object.entries(state.inventory ?? {})) if (q > 0 && isSocketableGear(ITEMS[id])) socketableIdsSet.add(id);
+        for (const id of equippedSet) if (isSocketableGear(ITEMS[id])) socketableIdsSet.add(id);
+        const socketableIds = Array.from(socketableIdsSet).sort((a, b) => {
+          const eqDiff = Number(activeEquippedSet.has(b)) - Number(activeEquippedSet.has(a));
+          if (eqDiff !== 0) return eqDiff;
+          return (ITEMS[b]?.levelReq ?? 0) - (ITEMS[a]?.levelReq ?? 0);
+        });
+        const rubies = getOwnedQty(state, 'mat_ruby');
+        const emeralds = getOwnedQty(state, 'mat_emerald');
+        const filteredJewels = SOCKET_JEWELS.filter((j) => jewelFamilyFilter === 'all' || j.family === jewelFamilyFilter);
+
+        return (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                <div>
+                  <h3 style={{ margin: 0, color: '#6ef0b4', fontSize: 16 }}>💎 Jewel Cutting Bench (Rebirth-Safe)</h3>
+                  <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--text-dim)' }}>
+                    Cut jewels from Gems, Refinement Stones &amp; Void Crystals. Freely socket &amp; swap on <strong>Weapons &amp; Chestplates</strong> (1st socket free, 2nd unlocks at <strong>+10 Refinement</strong>). Jewels survive Rebirth and auto-return if gear is sold or salvaged!
+                  </p>
+                </div>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  <span className="badge tabular" style={{ color: '#ff7a8a', borderColor: 'rgba(255,122,138,0.5)' }}>Rubies: {formatNumber(rubies)}</span>
+                  <span className="badge tabular" style={{ color: '#6ef0b4', borderColor: 'rgba(110,240,180,0.5)' }}>Emeralds: {formatNumber(emeralds)}</span>
+                  <span className="badge badge-gold tabular">Stones: {formatNumber(stones)}</span>
+                  <span className="badge badge-violet tabular">Void Crystals: {formatNumber(voidCrystals)}</span>
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                {(['all', 'crimson', 'verdant', 'aegis', 'sovereign'] as const).map((fam) => (
+                  <button
+                    key={fam}
+                    type="button"
+                    className={`btn btn-sm ${jewelFamilyFilter === fam ? 'btn-gold' : ''}`}
+                    onClick={() => setJewelFamilyFilter(fam)}
+                  >
+                    {fam === 'all' ? 'All Families' : JEWEL_FAMILY_META[fam].label}
+                  </button>
+                ))}
+              </div>
+              <div className="grid-3">
+                {filteredJewels.map((j) => {
+                  const have = ownedJewels[j.id] ?? 0;
+                  const canAfford =
+                    state.gold >= j.craftCost.gold &&
+                    j.craftCost.materials.every((m) => getOwnedQty(state, m.itemId) >= m.qty);
+                  return (
+                    <div key={j.id} className="card" style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 7, borderColor: have > 0 ? j.color : undefined }}>
+                      {renderForgeBurst(`jewel_${j.id}`)}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <Sprite spriteKey={j.spriteKey} filter={j.spriteFilter} size={34} />
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ fontWeight: 800, fontSize: 13.5, color: j.color }}>{j.name}</div>
+                          <div className="tabular" style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>Tier {j.tier} · Owned: {have}</div>
+                        </div>
+                      </div>
+                      <div style={{ fontSize: 12, color: '#e6edf7', fontWeight: 600 }}>{j.summary}</div>
+                      <div className="tabular" style={{ fontSize: 11.5, color: 'var(--text-dim)', lineHeight: 1.4 }}>
+                        <strong style={{ color: state.gold >= j.craftCost.gold ? 'var(--gold-bright)' : '#ff7c8a' }}>
+                          {formatNumber(j.craftCost.gold)}g
+                        </strong>
+                        {j.craftCost.materials.map((m) => {
+                          const ownM = getOwnedQty(state, m.itemId);
+                          return (
+                            <span key={m.itemId}>
+                              {' · '}
+                              <strong style={{ color: ownM >= m.qty ? 'var(--text-main)' : '#ff7c8a' }}>
+                                {m.qty}× {ITEMS[m.itemId]?.name ?? m.itemId}
+                              </strong>
+                            </span>
+                          );
+                        })}
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-emerald"
+                        disabled={!canAfford}
+                        onClick={() => {
+                          const prev = useGameStore.getState().state.ownedJewels?.[j.id] ?? 0;
+                          craftSocketJewel(j.id);
+                          const next = useGameStore.getState().state.ownedJewels?.[j.id] ?? 0;
+                          if (next > prev) fireForgeBurst(`jewel_${j.id}`, 'empower', `💎 Cut ${j.name.split(' ')[0]}!`);
+                        }}
+                      >
+                        Cut Jewel
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <h3 style={{ margin: 0, color: 'var(--gold-bright)', fontSize: 16 }}>Socket Gear (Weapons &amp; Chestplates)</h3>
+              {socketableIds.length === 0 ? (
+                <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>No socketable Weapons or Chestplates owned yet.</div>
+              ) : (
+                <div className="grid-2">
+                  {socketableIds.map((id) => {
+                    const item = ITEMS[id];
+                    if (!item) return null;
+                    const ref = state.itemRefinement[id] ?? 0;
+                    const maxSockets = getGearSocketCount(item, ref);
+                    const slots = state.itemSockets?.[id] ?? [null, null];
+                    const isEq = activeEquippedSet.has(id);
+                    return (
+                      <div key={id} className={`card rarity-${item.rarity} ${item.isPinnacle ? 'pinnacle-frame' : item.isEternal ? 'eternal-frame' : item.isShiny ? 'shiny-frame' : ''}`} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                          <Sprite spriteKey={item.spriteKey} filter={item.spriteFilter} size={38} />
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{ fontWeight: 800, fontSize: 13.5, color: item.isPinnacle ? '#ff9de8' : item.isEternal ? '#7cf6ff' : `var(--rarity-${item.rarity})` }}>
+                              {item.isPinnacle ? '❖ ' : item.isEternal ? '∞ ' : ''}{item.name}{ref > 0 ? ` +${ref}` : ''}
+                            </div>
+                            <div style={{ fontSize: 11.5, color: 'var(--text-dim)', display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                              <span style={{ textTransform: 'uppercase' }}>{item.slot}</span>
+                              {isEq && <span className="badge badge-safe" style={{ fontSize: 10 }}>EQUIPPED</span>}
+                              <span className="badge badge-violet tabular" style={{ fontSize: 10 }}>{maxSockets}/2 Sockets Unlocked</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {[0, 1].map((idx) => {
+                          const unlocked = idx < maxSockets;
+                          const curJid = slots[idx] ?? null;
+                          const curJewel = curJid ? JEWELS_BY_ID[curJid] : undefined;
+                          if (!unlocked) {
+                            return (
+                              <div key={idx} style={{ padding: '6px 10px', borderRadius: 7, background: 'rgba(255,255,255,0.03)', border: '1px dashed var(--border-muted)', fontSize: 12, color: 'var(--text-muted)' }}>
+                                🔒 Socket {idx + 1}: Unlocks at +10 Refinement (currently +{ref})
+                              </div>
+                            );
+                          }
+                          return (
+                            <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 9px', borderRadius: 7, background: 'rgba(0,0,0,0.28)', border: `1px solid ${curJewel ? curJewel.color : 'var(--border-subtle)'}`, flexWrap: 'wrap' }}>
+                              {curJewel ? (
+                                <>
+                                  <Sprite spriteKey={curJewel.spriteKey} filter={curJewel.spriteFilter} size={22} />
+                                  <div style={{ flex: 1, minWidth: 120 }}>
+                                    <div style={{ fontSize: 12, fontWeight: 700, color: curJewel.color }}>{curJewel.name}</div>
+                                    <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>{curJewel.summary}</div>
+                                  </div>
+                                  <button type="button" className="btn btn-sm" onClick={() => unsocketJewel(id, idx)}>
+                                    Remove
+                                  </button>
+                                </>
+                              ) : (
+                                <span style={{ flex: 1, fontSize: 12, color: 'var(--text-muted)' }}>◇ Socket {idx + 1}: Empty</span>
+                              )}
+                              {ownedJewelEntries.length > 0 && (
+                                <select
+                                  value=""
+                                  aria-label={`Socket jewel into ${item.name} slot ${idx + 1}`}
+                                  onChange={(e) => {
+                                    const jid = e.target.value;
+                                    if (jid) socketJewel(id, idx, jid);
+                                  }}
+                                  style={{ padding: '3px 6px', borderRadius: 6, border: '1px solid var(--border-subtle)', background: 'var(--bg-deep)', color: 'var(--text-main)', fontSize: 11.5, maxWidth: 190 }}
+                                >
+                                  <option value="">{curJewel ? 'Swap Jewel…' : 'Insert Jewel…'}</option>
+                                  {ownedJewelEntries.map(([jid, q]) => (
+                                    <option key={jid} value={jid}>
+                                      {JEWELS_BY_ID[jid].name} (×{q})
+                                    </option>
+                                  ))}
+                                </select>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })() : forgeTab === 'empower' ? (
         <div className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
             <div>
@@ -283,7 +574,8 @@ export const ForgeView: React.FC = () => {
                 stones >= cost.stones &&
                 voidCrystals >= cost.crystals;
               return (
-                <div key={slot} className="card" style={{ display: 'flex', flexDirection: 'column', gap: 8, borderColor: maxed ? 'var(--emerald)' : rank > 0 ? 'rgba(166,108,242,0.58)' : undefined }}>
+                <div key={slot} className={`card ${maxed ? 'masterwork-frame' : ''}`} style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 8, borderColor: maxed ? 'var(--emerald)' : rank > 0 ? 'rgba(166,108,242,0.58)' : undefined }}>
+                  {renderForgeBurst(`slot_${slot}`)}
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <strong style={{ fontSize: 14, color: maxed ? '#6ef0b4' : 'var(--text-main)' }}>{label}</strong>
                     <span className={`badge tabular ${maxed ? 'badge-safe' : 'badge-violet'}`}>Rank {rank} / 10</span>
@@ -315,7 +607,7 @@ export const ForgeView: React.FC = () => {
                         type="button"
                         className="btn btn-sm btn-violet"
                         disabled={!canAfford}
-                        onClick={() => empowerEquipmentSlot(slot)}
+                        onClick={() => handleEmpower(slot)}
                       >
                         <Sparkles size={12} /> Empower {label}
                       </button>
@@ -469,15 +761,16 @@ export const ForgeView: React.FC = () => {
             return (
               <div
                 key={id}
-                className={`card rarity-${item.rarity} ${tierKey ? `tier-${tierKey}` : ''} ${item.isPinnacle ? 'pinnacle-frame' : item.isEternal ? 'eternal-frame' : item.isShiny ? 'shiny-frame' : ''}`}
-                style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
+                className={`card rarity-${item.rarity} ${tierKey ? `tier-${tierKey}` : ''} ${item.isPinnacle ? 'pinnacle-frame' : item.isEternal ? 'eternal-frame' : item.isShiny ? 'shiny-frame' : maxed ? 'masterwork-frame' : ''}`}
+                style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 8 }}
               >
+                {renderForgeBurst(id)}
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   <ItemTooltipAnchor
                     iconCorner="top-right"
                     wrapperStyle={{ width: 46, flexShrink: 0 }}
                     title={`${item.name}${ref > 0 ? ` +${ref}` : ''}`}
-                    lines={buildItemTooltipLines(item, getOwnedQty(state, id), ref, state.equipmentSets[state.activeEquipmentSet])}
+                    lines={buildItemTooltipLines(item, getOwnedQty(state, id), ref, state.equipmentSets[state.activeEquipmentSet], state.itemSockets?.[id])}
                   >
                     <Sprite spriteKey={item.spriteKey} filter={item.spriteFilter} size={46} />
                   </ItemTooltipAnchor>
@@ -495,7 +788,19 @@ export const ForgeView: React.FC = () => {
                       >
                         {item.isPinnacle ? '❖ ' : item.isEternal ? '∞ ' : item.isShiny ? '✨ ' : ''}{item.name}
                       </span>
-                      <span className={`badge tabular ${maxed ? 'badge-safe' : 'badge-violet'}`} style={{ fontSize: 12 }}>
+                      <span
+                        className={`badge tabular ${maxed ? 'badge-safe' : 'badge-violet'}`}
+                        style={{
+                          fontSize: 12,
+                          ...(maxed
+                            ? { boxShadow: '0 0 12px rgba(92,224,157,0.5)', borderColor: '#f2cc76' }
+                            : ref >= 15
+                              ? { boxShadow: '0 0 12px rgba(212,168,79,0.55)', borderColor: 'rgba(242,204,118,0.85)', color: '#ffe89c' }
+                              : ref >= 10
+                                ? { boxShadow: '0 0 9px rgba(242,204,118,0.4)', borderColor: 'rgba(242,204,118,0.7)' }
+                                : {}),
+                        }}
+                      >
                         +{ref} / {maxRef}
                       </span>
                     </div>
@@ -612,7 +917,7 @@ export const ForgeView: React.FC = () => {
                           className="btn btn-sm btn-violet"
                           style={{ flex: 1 }}
                           disabled={!canAfford1}
-                          onClick={() => refineItem(id, 1)}
+                          onClick={() => handleRefine(id, 1)}
                         >
                           <Hammer size={12} /> Refine +1
                         </button>
@@ -639,7 +944,7 @@ export const ForgeView: React.FC = () => {
                                   type="button"
                                   className="btn btn-sm btn-gold"
                                   disabled={!canAfford1}
-                                  onClick={() => refineItem(id, 5)}
+                                  onClick={() => handleRefine(id, 5)}
                                 >
                                   +5
                                 </button>
@@ -661,7 +966,7 @@ export const ForgeView: React.FC = () => {
                                   type="button"
                                   className="btn btn-sm btn-emerald"
                                   disabled={!canAfford1}
-                                  onClick={() => refineItem(id, maxRef - ref)}
+                                  onClick={() => handleRefine(id, maxRef - ref)}
                                 >
                                   Refine All
                                 </button>
@@ -674,7 +979,7 @@ export const ForgeView: React.FC = () => {
                             type="button"
                             className="btn btn-sm btn-violet"
                             disabled={stones < 18 || voidCrystals < 4}
-                            onClick={() => infuseItemToEmberforged(id)}
+                            onClick={() => handleInfuse(id)}
                             title="R5 Infusion: Upgrade normal gear to ✨ Emberforged (18 Stones + 4 Void Crystals)"
                           >
                             <Sparkles size={11} /> Infuse

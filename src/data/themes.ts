@@ -1,11 +1,37 @@
 import type { ThemeId, WinterSnowMode } from '../types/game';
 
+export type ThemeAmbientEffect = 'snow' | 'embers' | 'petals' | 'stardust' | 'leaves' | 'fireflies';
+
 export interface ThemeDef {
   id: ThemeId;
   name: string;
   description: string;
   swatches: [string, string, string];
   isLight?: boolean;
+  ambientEffect?: ThemeAmbientEffect;
+}
+
+export const LEGACY_THEME_MAP: Record<string, ThemeId> = {
+  emberforge: 'ashenfall',
+  frostveil: 'winterkeep',
+  verdant: 'firefly_glade',
+  twilight_moss: 'firefly_glade',
+  astral: 'starfall_sanctum',
+  void_prism: 'starfall_sanctum',
+  obsidian_gold: 'thornkeep',
+  nordic_slate: 'winterkeep',
+};
+
+export function resolveThemeAmbientEffect(
+  theme: ThemeId | undefined,
+  snowMode: WinterSnowMode | undefined,
+  calmVisuals: boolean | undefined,
+): ThemeAmbientEffect | null {
+  if (calmVisuals) return null;
+  if (snowMode === 'off') return null;
+  const effect = THEMES_BY_ID[theme ?? 'thornkeep']?.ambientEffect ?? null;
+  if (snowMode === 'on') return effect ?? 'snow';
+  return effect;
 }
 
 export function shouldRenderSnowfall(
@@ -27,41 +53,46 @@ export const THEMES: ThemeDef[] = [
     swatches: ['#090c12', '#181f2f', '#d4a84f'],
   },
   {
-    id: 'emberforge',
-    name: 'Emberforge',
-    description: 'Volcanic charcoal glowing with molten amber and crimson.',
-    swatches: ['#110b0b', '#261717', '#e87a3d'],
-  },
-  {
-    id: 'frostveil',
-    name: 'Frostveil',
-    description: 'Crisp glacial navy illuminated by pale ice-blue frost.',
-    swatches: ['#080f18', '#132234', '#69c2f2'],
-  },
-  {
     id: 'winterkeep',
     name: 'Winterkeep ❄',
     description: 'Snowy pine-midnight frosted in glacial ice-blue, warm hearth-gold, and drifting snowfall.',
     swatches: ['#09131e', '#1a3047', '#cfefff'],
+    ambientEffect: 'snow',
   },
   {
-    id: 'verdant',
-    name: 'Verdant Grove',
-    description: 'Deep mossy forest shadow paired with sunlit jade.',
-    swatches: ['#09120d', '#14261c', '#4ad189'],
+    id: 'ashenfall',
+    name: 'Ashenfall 🔥',
+    description: 'Volcanic obsidian glowing with molten amber and gently rising embers.',
+    swatches: ['#120a09', '#291512', '#f28b3c'],
+    ambientEffect: 'embers',
   },
   {
-    id: 'astral',
-    name: 'Astral Abyss',
-    description: 'Cosmic indigo steeped in soft nebula violet and starlight.',
-    swatches: ['#0c0916', '#1c1532', '#b07cff'],
+    id: 'sakura_keep',
+    name: 'Sakura Keep 🌸',
+    description: 'Twilight plum steeped in rose-gold and softly fluttering cherry petals.',
+    swatches: ['#140d16', '#291a2c', '#f5a9c8'],
+    ambientEffect: 'petals',
   },
   {
-    id: 'parchment',
-    name: 'Chronicle Light',
-    description: 'Warm aged vellum ledger with deep ink and burnished copper.',
-    swatches: ['#f3ecdc', '#e5dac3', '#9c6b1e'],
-    isLight: true,
+    id: 'starfall_sanctum',
+    name: 'Starfall Sanctum ✨',
+    description: 'Deep astral navy illuminated by starlight silver and drifting cosmic motes.',
+    swatches: ['#080b19', '#161e3b', '#9ad4ff'],
+    ambientEffect: 'stardust',
+  },
+  {
+    id: 'autumnhearth',
+    name: 'Autumnhearth 🍂',
+    description: 'Warm russet cedar and harvest amber with softly falling autumn leaves.',
+    swatches: ['#150e0a', '#2b1d14', '#e59a45'],
+    ambientEffect: 'leaves',
+  },
+  {
+    id: 'firefly_glade',
+    name: 'Firefly Glade 🌿',
+    description: 'Deep forest moss and moonlight jade alive with drifting golden fireflies.',
+    swatches: ['#08130e', '#13281e', '#7cf0a8'],
+    ambientEffect: 'fireflies',
   },
   {
     id: 'bloodmoon',
@@ -70,31 +101,22 @@ export const THEMES: ThemeDef[] = [
     swatches: ['#120609', '#260d14', '#e04f6b'],
   },
   {
-    id: 'obsidian_gold',
-    name: 'Gilded Obsidian',
-    description: 'Polished volcanic onyx framed in sharp sovereign gold.',
-    swatches: ['#0a0a0c', '#18181c', '#f0be59'],
-  },
-  {
-    id: 'twilight_moss',
-    name: 'Twilight Moss',
-    description: 'Misty dusk teal and ancient lichen illuminated by soft jade.',
-    swatches: ['#071212', '#122626', '#4bd4b0'],
-  },
-  {
-    id: 'void_prism',
-    name: 'Void Prism',
-    description: 'Deep astral sapphire electrified by cyan-magenta prismatic glow.',
-    swatches: ['#070614', '#161333', '#6ce8ff'],
-  },
-  {
-    id: 'nordic_slate',
-    name: 'Nordic Slate',
-    description: 'Minimal brushed steel blue with crisp silver-frost accents.',
-    swatches: ['#0c1017', '#1a2230', '#a9bed6'],
+    id: 'parchment',
+    name: 'Chronicle Light',
+    description: 'Warm aged vellum ledger with deep ink and burnished copper.',
+    swatches: ['#f3ecdc', '#e5dac3', '#9c6b1e'],
+    isLight: true,
   },
 ];
 
 export const THEMES_BY_ID: Record<ThemeId, ThemeDef> = Object.fromEntries(
   THEMES.map((t) => [t.id, t]),
 ) as Record<ThemeId, ThemeDef>;
+
+export function normalizeThemeId(raw: unknown): ThemeId {
+  if (typeof raw === 'string') {
+    if (raw in THEMES_BY_ID) return raw as ThemeId;
+    if (raw in LEGACY_THEME_MAP) return LEGACY_THEME_MAP[raw];
+  }
+  return 'thornkeep';
+}

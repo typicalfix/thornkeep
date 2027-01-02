@@ -1,7 +1,13 @@
 import { create } from 'zustand';
 import { ACTIONS_BY_ID } from '../data/actions';
 import { AGILITY_TRIALS_BY_ID } from '../data/agilityTrials';
-import { buildScaledDungeonEnemy, COMBAT_ZONES, DUNGEONS_BY_ID, getWorldTierDef, getZoneKillCount, MONSTERS, WORLD_BOSSES_BY_ID } from '../data/combat';
+import { AMBUSH_RIVAL_FLEE_MS, AMBUSH_SMUGGLER_FLEE_MS, buildAmbushMonster } from '../data/ambushEvents';
+import { getGearSocketCount, isSocketableGear, JEWELS_BY_ID, returnSocketedJewelsForItem, SOCKET_JEWELS } from '../data/socketJewels';
+import { isTreasureTrailReadyToClaim, recordTreasureClueProgress, rollTreasureTrail, TREASURE_MAP_TIERS } from '../data/treasureMaps';
+import { BATTLEFIELD_AURAS_BY_ID, isBattlefieldAuraUnlocked } from '../data/battlefieldAuras';
+import { ensureWorldEventChallenge } from '../data/worldEventChallenges';
+import { buildWeeklyTrialEnemy, getActiveWeeklyTrial } from '../data/weeklyTrials';
+import { buildScaledDungeonEnemy, COMBAT_ZONES, DUNGEONS_BY_ID, getWorldTierDef, getZoneBossUnlockProgress, MONSTERS, WORLD_BOSSES_BY_ID } from '../data/combat';
 import { applyDungeonBoonSelection } from '../data/dungeonBoons';
 import {
   BOSS_RUSH_TIERS,
@@ -15,12 +21,14 @@ import {
 } from '../data/endgameSystems';
 import {
   ensureFreshTavernBoard,
+  generateTavernRelicDraftCards,
   getMerchantDealPurchased,
   getMerchantDeals,
   getMerchantPurchaseKey,
   getMerchantRerollCost,
   getMerchantRerollCount,
   getMerchantWindow,
+  getTavernRelicDraftCost,
   WEEKLY_BONUS_REWARD,
 } from '../data/tavernSystems';
 import { getDungeonFloorAffix, PET_BOND_THRESHOLDS } from '../data/progressionSystems';
@@ -115,9 +123,11 @@ import type {
   BankTabRule,
   BlessingPresetKey,
   BossRushTier,
+  BattlefieldAuraId,
   CharacterAppearance,
   ActivityStoppedAlert,
   ChestOpenResult,
+  CelebrationPopupsMode,
   CombatFocusTarget,
   EggHatchRevealItem,
   LootRouteCategory,
@@ -143,6 +153,7 @@ import type {
   SlayerTierDef,
   SortMode,
   ToastItem,
+  TreasureMapTier,
   ViewId,
 } from '../types/game';
 import {
@@ -153,10 +164,13 @@ import {
   computePlayerMaxHit,
   eatFood,
   EQUIPMENT_SET_META,
+  formatCombatStyleLabel,
+  getEffectiveMonsterMaxHp,
   getLoadoutCombatStyle,
   getMonsterVariantStats,
   hasAutoSwitchLoadout,
   isItemAllowedInSet,
+  resolveBossRushMonster,
   rollMonsterVariant,
   sanitizeCombatXpTargets,
   syncBountyHelmForCombat,
@@ -249,6 +263,8 @@ const toastTimers = new Map<number, ReturnType<typeof setTimeout>>();
 let logSeq = 1;
 let rareBannerSeq = 1;
 let skillPopSeq = 1;
+let dropBeamSeq = 1;
+let levelUpBurstSeq = 1;
 
 export interface SkillPopItem {
   id: number;
@@ -359,6 +375,320 @@ export function collectSkillPopsFromTick(
   return pops.slice(0, 2);
 }
 
+export type CombatDropBeamTier = 'chest' | 'unique' | 'emberforged' | 'pet' | 'eternal' | 'pinnacle';
+
+export interface CombatDropBeamEvent {
+  seq: number;
+  tier: CombatDropBeamTier;
+  label: string;
+  itemName: string;
+}
+
+export function detectCombatDropBeamFromTick(
+  ev: Pick<TickEvents, 'rareHighlights' | 'petsFound' | 'itemsGained'>,
+  nextSeq: () => number,
+): CombatDropBeamEvent | null {
+  const candidateIds = new Set<string>([...ev.rareHighlights, ...Object.keys(ev.itemsGained).filter((id) => (ev.itemsGained[id] ?? 0) > 0)]);
+  for (const id of candidateIds) {
+    const it = ITEMS[id];
+    if (it?.isPinnacle) {
+      return { seq: nextSeq(), tier: 'pinnacle', label: '❖ PINNACLE DROP!', itemName: it.name };
+    }
+  }
+  for (const id of candidateIds) {
+    const it = ITEMS[id];
+    if (it?.isEternal) {
+      return { seq: nextSeq(), tier: 'eternal', label: '∞ ETERNAL DROP!', itemName: it.name };
+    }
+  }
+  if (ev.petsFound.length > 0) {
+    const pet = PETS_BY_ID[ev.petsFound[0]];
+    if (pet) {
+      return { seq: nextSeq(), tier: 'pet', label: '🐾 COMPANION PET!', itemName: pet.name };
+    }
+  }
+  for (const id of candidateIds) {
+    const it = ITEMS[id];
+    if (it?.uniqueDropFrom) {
+      return { seq: nextSeq(), tier: 'unique', label: '★ UNIQUE DROP!', itemName: it.name };
+    }
+  }
+  for (const id of candidateIds) {
+    const it = ITEMS[id];
+    if (it?.isShiny) {
+      return { seq: nextSeq(), tier: 'emberforged', label: '✨ EMBERFORGED!', itemName: it.name };
+    }
+  }
+  for (const [id, qty] of Object.entries(ev.itemsGained)) {
+    if ((qty ?? 0) <= 0) continue;
+    const it = ITEMS[id];
+    if (it?.isTreasureMap) {
+      return { seq: nextSeq(), tier: 'unique', label: '🗺 TREASURE MAP!', itemName: it.name };
+    }
+    if (it?.kind === 'chest') {
+      return { seq: nextSeq(), tier: 'chest', label: '🧰 TREASURE CHEST!', itemName: it.name };
+    }
+  }
+  return null;
+}
+
+export type LevelUpBurstTier = 'normal' | 'milestone' | 'max100';
+
+export interface LevelUpBurstEvent {
+  id: number;
+  skillId: SkillId;
+  skillName: string;
+  spriteKey: string;
+  fromLevel: number;
+  toLevel: number;
+  tier: LevelUpBurstTier;
+}
+
+export function detectLevelUpBurstFromTick(
+  ev: Pick<TickEvents, 'levelsGained'>,
+  nextId: () => number,
+): LevelUpBurstEvent | null {
+  if (ev.levelsGained.length === 0) return null;
+  let best = ev.levelsGained[0];
+  let bestRank = best.to >= 100 ? 3 : best.to % 5 === 0 ? 2 : 1;
+  for (let i = 1; i < ev.levelsGained.length; i++) {
+    const cur = ev.levelsGained[i];
+    const rank = cur.to >= 100 ? 3 : cur.to % 5 === 0 ? 2 : 1;
+    if (rank > bestRank || (rank === bestRank && cur.to > best.to)) {
+      best = cur;
+      bestRank = rank;
+    }
+  }
+  const tier: LevelUpBurstTier = bestRank === 3 ? 'max100' : bestRank === 2 ? 'milestone' : 'normal';
+  const skillDef = SKILLS[best.skillId];
+  return {
+    id: nextId(),
+    skillId: best.skillId,
+    skillName: skillDef?.name ?? best.skillId,
+    spriteKey: `skill_${best.skillId}`,
+    fromLevel: best.from,
+    toLevel: best.to,
+    tier,
+  };
+}
+
+export type CelebrationBurstKind =
+  | 'level_up'
+  | 'pet'
+  | 'emberforged'
+  | 'unique'
+  | 'eternal'
+  | 'pinnacle'
+  | 'treasure_map'
+  | 'bounty'
+  | 'achievement'
+  | 'record';
+
+export interface CelebrationBurstEvent {
+  id: number;
+  kind: CelebrationBurstKind;
+  tier: LevelUpBurstTier;
+  eyebrow: string;
+  title: string;
+  pill: string;
+  spriteKey: string;
+  spriteFilter?: string;
+}
+
+export function shouldShowCelebrationBurst(
+  kind: CelebrationBurstKind,
+  tier: LevelUpBurstTier,
+  mode: CelebrationPopupsMode | undefined,
+): boolean {
+  if (mode === 'off') return false;
+  if (mode === 'rare_only') {
+    if (
+      kind === 'pinnacle' ||
+      kind === 'eternal' ||
+      kind === 'pet' ||
+      kind === 'unique' ||
+      kind === 'emberforged' ||
+      kind === 'treasure_map' ||
+      kind === 'record'
+    ) {
+      return true;
+    }
+    return kind === 'level_up' && tier === 'max100';
+  }
+  return true;
+}
+
+export function collectCelebrationBurstsFromTick(
+  ev: Pick<TickEvents, 'levelsGained' | 'rareHighlights' | 'petsFound' | 'itemsGained' | 'notifications'> & {
+    recordsBroken?: TickEvents['recordsBroken'];
+  },
+  mode: CelebrationPopupsMode | undefined,
+  nextId: () => number,
+): CelebrationBurstEvent[] {
+  if (mode === 'off') return [];
+  const out: CelebrationBurstEvent[] = [];
+  const pushIfAllowed = (evItem: Omit<CelebrationBurstEvent, 'id'>) => {
+    if (out.length >= 3) return;
+    if (!shouldShowCelebrationBurst(evItem.kind, evItem.tier, mode)) return;
+    out.push({ ...evItem, id: nextId() });
+  };
+
+  // 1. Level-up burst (highest level / milestone priority)
+  const lvl = detectLevelUpBurstFromTick(ev, () => 0);
+  if (lvl) {
+    pushIfAllowed({
+      kind: 'level_up',
+      tier: lvl.tier,
+      eyebrow:
+        lvl.tier === 'max100'
+          ? '👑 GRAND MASTERY · LEVEL 100!'
+          : lvl.tier === 'milestone'
+            ? '✦ SKILL MILESTONE!'
+            : 'LEVEL UP!',
+      title: lvl.skillName,
+      pill: `Lv ${lvl.fromLevel} → ${lvl.toLevel}`,
+      spriteKey: lvl.spriteKey,
+    });
+  }
+
+  // 2. Pets found
+  const seenPets = new Set<string>();
+  for (const petId of ev.petsFound) {
+    if (seenPets.has(petId)) continue;
+    seenPets.add(petId);
+    const pet = PETS_BY_ID[petId];
+    if (!pet) continue;
+    pushIfAllowed({
+      kind: 'pet',
+      tier: 'max100',
+      eyebrow: '🐾 NEW COMPANION PET!',
+      title: pet.name,
+      pill: pet.companionSkillName,
+      spriteKey: pet.spriteKey,
+      spriteFilter: pet.spriteFilter,
+    });
+  }
+
+  // 3. Rare gear & Treasure Maps (Pinnacle > Eternal > Unique > Emberforged > Map)
+  const itemIds = new Set<string>([
+    ...ev.rareHighlights,
+    ...Object.keys(ev.itemsGained).filter((id) => (ev.itemsGained[id] ?? 0) > 0),
+  ]);
+  const rankedItems: Array<{ priority: number; ev: Omit<CelebrationBurstEvent, 'id'> }> = [];
+  for (const id of itemIds) {
+    const it = ITEMS[id];
+    if (!it) continue;
+    if (it.isPinnacle) {
+      rankedItems.push({
+        priority: 5,
+        ev: {
+          kind: 'pinnacle',
+          tier: 'max100',
+          eyebrow: '❖ PINNACLE RELIC!',
+          title: it.name,
+          pill: 'Rebirth-Safe Mythic',
+          spriteKey: it.spriteKey,
+          spriteFilter: it.spriteFilter,
+        },
+      });
+    } else if (it.isEternal) {
+      rankedItems.push({
+        priority: 4,
+        ev: {
+          kind: 'eternal',
+          tier: 'max100',
+          eyebrow: '∞ ETERNAL GEAR!',
+          title: it.name,
+          pill: 'Rebirth-Safe Forever',
+          spriteKey: it.spriteKey,
+          spriteFilter: it.spriteFilter,
+        },
+      });
+    } else if (it.uniqueDropFrom) {
+      rankedItems.push({
+        priority: 3,
+        ev: {
+          kind: 'unique',
+          tier: 'milestone',
+          eyebrow: '★ UNIQUE DROP!',
+          title: it.name,
+          pill: it.rarity.toUpperCase(),
+          spriteKey: it.spriteKey,
+          spriteFilter: it.spriteFilter,
+        },
+      });
+    } else if (it.isShiny) {
+      rankedItems.push({
+        priority: 2,
+        ev: {
+          kind: 'emberforged',
+          tier: 'normal',
+          eyebrow: '✨ EMBERFORGED!',
+          title: it.name,
+          pill: '+20% Base Stats',
+          spriteKey: it.spriteKey,
+          spriteFilter: it.spriteFilter,
+        },
+      });
+    } else if (it.isTreasureMap) {
+      rankedItems.push({
+        priority: 1,
+        ev: {
+          kind: 'treasure_map',
+          tier: 'milestone',
+          eyebrow: '🗺 TREASURE MAP!',
+          title: it.name,
+          pill: '3-Step Clue Trail',
+          spriteKey: it.spriteKey,
+          spriteFilter: it.spriteFilter,
+        },
+      });
+    }
+  }
+  rankedItems.sort((a, b) => b.priority - a.priority);
+  for (const r of rankedItems) {
+    pushIfAllowed(r.ev);
+  }
+
+  // 4. Live Personal-Best Record Pop-ups
+  for (const rb of ev.recordsBroken ?? []) {
+    pushIfAllowed({
+      kind: 'record',
+      tier: 'milestone',
+      eyebrow: '🏆 NEW PERSONAL RECORD!',
+      title: rb.title,
+      pill: rb.detail,
+      spriteKey: rb.spriteKey,
+    });
+  }
+
+  // 5. Bounty Contracts & Achievements from notifications
+  for (const n of ev.notifications) {
+    if (n.title === '👑 Boss Contract Complete!' || n.title === 'Bounty Contract Complete!') {
+      const isBoss = n.title.includes('Boss');
+      pushIfAllowed({
+        kind: 'bounty',
+        tier: isBoss ? 'milestone' : 'normal',
+        eyebrow: isBoss ? '👑 BOSS CONTRACT!' : '🎯 BOUNTY COMPLETE!',
+        title: n.title.replace(/^👑\s*/, ''),
+        pill: n.body ?? 'Contract Paid',
+        spriteKey: n.spriteKey ?? 'skill_slayer',
+      });
+    } else if (n.title.startsWith('Achievement: ')) {
+      pushIfAllowed({
+        kind: 'achievement',
+        tier: 'milestone',
+        eyebrow: '🏅 ACHIEVEMENT UNLOCKED!',
+        title: n.title.replace(/^Achievement:\s*/, ''),
+        pill: (n.body ?? '').replace(/^Reward:\s*/, '') || 'Permanent Bonus',
+        spriteKey: n.spriteKey ?? 'sys_factions',
+      });
+    }
+  }
+
+  return out;
+}
+
 export interface RareDropBannerItem {
   id: number;
   kind: 'pinnacle' | 'eternal' | 'pet';
@@ -375,6 +705,7 @@ export interface RareDropBannerItem {
 const VALID_VIEWS = new Set<string>([
   'home',
   'guide',
+  'wiki',
   'combat',
   'dungeons',
   'bosses',
@@ -580,9 +911,20 @@ let isTickRunning = false;
 let saveInFlight: Promise<void> | null = null;
 let saveQueued = false;
 
+export type WikiTabId = 'all' | 'items' | 'monsters' | 'skills' | 'companions' | 'mechanics';
+
+export interface WikiDeepLink {
+  tab?: WikiTabId;
+  skillId?: SkillId;
+  itemId?: string;
+  monsterId?: string;
+  query?: string;
+}
+
 export interface GameStore {
   state: GameState;
   view: ViewId;
+  wikiTarget: WikiDeepLink | null;
   hydrated: boolean;
   lastSavedAtUi: number;
   offlineReport: OfflineReport | null;
@@ -591,6 +933,9 @@ export interface GameStore {
   eggHatchRevealSeq: number;
   activityStoppedAlert: ActivityStoppedAlert | null;
   rareDropBannerQueue: RareDropBannerItem[];
+  combatDropBeam: CombatDropBeamEvent | null;
+  levelUpBurst: LevelUpBurstEvent | null;
+  celebrationQueue: CelebrationBurstEvent[];
   skillPopFeed: SkillPopItem[];
   focusedCombatTarget: CombatFocusTarget | null;
   shopTab: 'upgrades' | 'caravan' | 'treasury';
@@ -631,6 +976,8 @@ export interface GameStore {
   showEmptySlotLanding: boolean;
 
   setView: (view: ViewId) => void;
+  openWikiTarget: (target: WikiDeepLink) => void;
+  clearWikiTarget: () => void;
   setShowSaveModal: (open: boolean) => void;
   setShowCharacterEditor: (open: boolean) => void;
   setShowAutoLootModal: (open: boolean) => void;
@@ -649,6 +996,8 @@ export interface GameStore {
   dismissEggHatchReveal: () => void;
   dismissActivityStoppedAlert: () => void;
   dismissRareDropBanner: (id?: number) => void;
+  dismissLevelUpBurst: (id?: number) => void;
+  dismissCelebrationBurst: (id?: number) => void;
   focusCombatEnemy: (opts: { zoneId?: string; monsterId?: string; bossId?: string }) => void;
   clearFocusedCombatTarget: () => void;
   setShopTab: (tab: 'upgrades' | 'caravan' | 'treasury') => void;
@@ -697,11 +1046,13 @@ export interface GameStore {
   chooseDungeonBoon: (boonId: string) => void;
   startWorldBoss: (bossId: string) => void;
   startBossRush: (tier: BossRushTier) => void;
+  startWeeklyTrial: () => void;
   unlockStylePerk: (perkId: string) => void;
   claimTavernBounty: (bountyId: string) => void;
   claimTavernWeeklyBonus: () => void;
   buyMerchantDeal: (dealId: string) => void;
   rerollMerchantDeals: () => void;
+  pickTavernRelicDraftCard: (cardIndex: number, currency: 'gold' | 'marks') => void;
   setCombatStyle: (style: CombatStyle) => void;
   setMeleeStance: (stance: MeleeStance) => void;
   toggleCombatXpSkill: (skillId: CombatXpSkill) => void;
@@ -762,9 +1113,19 @@ export interface GameStore {
   clearAllBankPlaceholders: () => void;
   togglePinView: (viewId: ViewId) => void;
   claimRandomEvent: () => void;
+  claimWorldEventChallenge: () => void;
+  setBattlefieldAura: (auraId: BattlefieldAuraId) => void;
   dismissRandomEvent: () => void;
+  engagePendingAmbush: () => void;
+  dismissPendingAmbush: () => void;
+  startTreasureMap: (tier: TreasureMapTier) => void;
+  claimTreasureTrail: () => void;
+  abandonTreasureTrail: () => void;
   claimDailyTribute: () => void;
   refineItem: (itemId: string, steps?: number) => void;
+  craftSocketJewel: (jewelId: string) => void;
+  socketJewel: (itemId: string, socketIndex: number, jewelId: string) => void;
+  unsocketJewel: (itemId: string, socketIndex: number) => void;
 
   // Inventory & Loot Box (32 stackable slots + Monster Loot Box)
   depositInventoryAll: () => void;
@@ -917,6 +1278,7 @@ export function isNewerVersion(latestRaw: string, currentRaw: string): boolean {
 export const useGameStore = create<GameStore>((set, get) => ({
   state: createInitialState(1, 'Kaelen'),
   view: 'home',
+  wikiTarget: null,
   hydrated: false,
   lastSavedAtUi: Date.now(),
   offlineReport: null,
@@ -925,6 +1287,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
   eggHatchRevealSeq: 0,
   activityStoppedAlert: null,
   rareDropBannerQueue: [],
+  combatDropBeam: null,
+  levelUpBurst: null,
+  celebrationQueue: [],
   skillPopFeed: [],
   focusedCombatTarget: null,
   shopTab: 'upgrades',
@@ -1088,14 +1453,26 @@ export const useGameStore = create<GameStore>((set, get) => ({
       get().pushToast('Beastcraft Locked', 'Beastcraft unlocks at Hunting Lv 20 or Total Lv 150.', 'crimson', 'skill_beastcraft');
       return;
     }
-    set((s) => ({
-      view,
-      state:
-        s.state.settings.lastView === view
-          ? s.state
-          : { ...s.state, settings: { ...s.state.settings, lastView: view } },
-    }));
+    set((s) => {
+      const markBankVisited = view === 'bank' && !s.state.visitedBank;
+      if (s.state.settings.lastView === view && !markBankVisited) {
+        return { view };
+      }
+      return {
+        view,
+        state: {
+          ...s.state,
+          ...(markBankVisited ? { visitedBank: true } : {}),
+          settings:
+            s.state.settings.lastView === view
+              ? s.state.settings
+              : { ...s.state.settings, lastView: view },
+        },
+      };
+    });
   },
+  openWikiTarget: (target) => set({ view: 'wiki', wikiTarget: target }),
+  clearWikiTarget: () => set({ wikiTarget: null }),
   setShopTab: (shopTab) => set({ shopTab }),
   dismissEggHatchReveal: () => set({ eggHatchReveal: null }),
   dismissActivityStoppedAlert: () => set({ activityStoppedAlert: null }),
@@ -1105,6 +1482,17 @@ export const useGameStore = create<GameStore>((set, get) => ({
         id === undefined
           ? s.rareDropBannerQueue.slice(1)
           : s.rareDropBannerQueue.filter((item) => item.id !== id),
+    })),
+  dismissLevelUpBurst: (id) =>
+    set((s) => ({
+      levelUpBurst: id === undefined || s.levelUpBurst?.id === id ? null : s.levelUpBurst,
+    })),
+  dismissCelebrationBurst: (id) =>
+    set((s) => ({
+      celebrationQueue:
+        id === undefined
+          ? s.celebrationQueue.slice(1)
+          : s.celebrationQueue.filter((item) => item.id !== id),
     })),
   focusCombatEnemy: (opts) => {
     const isBoss = Boolean(opts.bossId);
@@ -1570,7 +1958,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
           tickBeastExpeditions(state, dtPerStep, mods, ev, Math.random);
           if (state.activeCombat) {
             const styleBeforeTick = state.combatStyle;
-            tickCombat(state, dtPerStep, mods, ev, Math.random);
+            tickCombat(state, dtPerStep, mods, ev, Math.random, true);
             if (state.activeCombat && state.combatStyle !== styleBeforeTick && state.autoSwitchBlessingsEnabled) {
               applyBlessingPresetToState(state, state.combatStyle);
             }
@@ -1662,6 +2050,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
           state.activeRandomEvent = null;
           lastRandomEventEndedMs = now;
         }
+        if (state.pendingAmbush && now >= state.pendingAmbush.expiresAtMs) {
+          state.pendingAmbush = null;
+        }
         if (
           state.settings.enableRandomEvents !== false &&
           !state.activeRandomEvent &&
@@ -1747,6 +2138,19 @@ export const useGameStore = create<GameStore>((set, get) => ({
         }
 
         const newRareBanners = collectRareDropBannersFromTick(state, ev, now, () => rareBannerSeq++);
+        const nextDropBeam =
+          prevCombat || state.activeCombat
+            ? detectCombatDropBeamFromTick(ev, () => dropBeamSeq++)
+            : null;
+        const nextLevelUpBurst =
+          ev.levelsGained.length > 0
+            ? detectLevelUpBurstFromTick(ev, () => levelUpBurstSeq++)
+            : null;
+        const newCelebrations = collectCelebrationBurstsFromTick(
+          ev,
+          state.settings.celebrationPopupsMode,
+          () => levelUpBurstSeq++,
+        );
         const newSkillPops = collectSkillPopsFromTick(state, ev, now, () => skillPopSeq++);
         const curSkillPops = get().skillPopFeed;
         const shouldUpdateSkillPops =
@@ -1900,6 +2304,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
             ...(newRareBanners.length > 0
               ? { rareDropBannerQueue: [...s.rareDropBannerQueue, ...newRareBanners].slice(-5) }
               : {}),
+            ...(nextDropBeam ? { combatDropBeam: nextDropBeam } : {}),
+            ...(nextLevelUpBurst ? { levelUpBurst: nextLevelUpBurst } : {}),
+            ...(newCelebrations.length > 0
+              ? { celebrationQueue: [...s.celebrationQueue, ...newCelebrations].slice(-6) }
+              : {}),
             ...(shouldUpdateSkillPops
               ? { skillPopFeed: [...s.skillPopFeed.filter((p) => now - p.createdAt < 1650), ...newSkillPops].slice(-8) }
               : {}),
@@ -1908,12 +2317,17 @@ export const useGameStore = create<GameStore>((set, get) => ({
           setTimeout(() => {
             set((s) => ({ toasts: s.toasts.filter((t) => !toastIds.has(t.id)) }));
           }, 4500);
-        } else if (newRareBanners.length > 0 || nextStoppedAlert || shouldUpdateSkillPops) {
+        } else if (newRareBanners.length > 0 || nextDropBeam || nextLevelUpBurst || newCelebrations.length > 0 || nextStoppedAlert || shouldUpdateSkillPops) {
           set((s) => ({
             state,
             ...(nextStoppedAlert ? { activityStoppedAlert: nextStoppedAlert } : {}),
             ...(newRareBanners.length > 0
               ? { rareDropBannerQueue: [...s.rareDropBannerQueue, ...newRareBanners].slice(-5) }
+              : {}),
+            ...(nextDropBeam ? { combatDropBeam: nextDropBeam } : {}),
+            ...(nextLevelUpBurst ? { levelUpBurst: nextLevelUpBurst } : {}),
+            ...(newCelebrations.length > 0
+              ? { celebrationQueue: [...s.celebrationQueue, ...newCelebrations].slice(-6) }
               : {}),
             ...(shouldUpdateSkillPops
               ? { skillPopFeed: [...s.skillPopFeed.filter((p) => now - p.createdAt < 1650), ...newSkillPops].slice(-8) }
@@ -2015,6 +2429,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
       state,
       view: state.characterCreated ? resolveRestoredView(state) : 'home',
       rareDropBannerQueue: [],
+      combatDropBeam: null,
+      levelUpBurst: null,
+      celebrationQueue: [],
       skillPopFeed: [],
       offlineReport,
       showChangelogModal: shouldOpenChangelog,
@@ -2171,6 +2588,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
         state: imported,
         view: imported.characterCreated ? resolveRestoredView(imported) : 'home',
         rareDropBannerQueue: [],
+        combatDropBeam: null,
+        levelUpBurst: null,
+        celebrationQueue: [],
         skillPopFeed: [],
         showSaveModal: false,
         showEmptySlotLanding: false,
@@ -2499,12 +2919,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
         get().pushToast(`Requires Bounties Lv ${zoneDef.slayerReq}`, `Raise Bounties to unlock ${zoneDef.name}.`, 'crimson');
         return;
       }
-      const reqKills = zoneDef.zoneBossKillReq ?? 25;
-      const zoneKills = getZoneKillCount(state, zoneId);
-      if (zoneKills < reqKills) {
+      const zbProgress = getZoneBossUnlockProgress(state, zoneId);
+      if (!zbProgress.allDefeated) {
+        const remaining = zbProgress.missingIds.length;
         get().pushToast(
-          `Zone Boss Locked (${zoneKills}/${reqKills})`,
-          `Defeat ${reqKills - zoneKills} more monsters in ${zoneDef.name} to challenge ${mon.name}.`,
+          `Zone Boss Locked (${zbProgress.defeatedCount}/${zbProgress.totalCount})`,
+          `Defeat ${remaining} remaining monster type${remaining === 1 ? '' : 's'} in ${zoneDef.name} to challenge ${mon.name}.`,
           'crimson',
         );
         return;
@@ -2515,7 +2935,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const eliteChance = ELITE_BASE_SPAWN_CHANCE * ((state.wantedContractRemainingMs ?? 0) > 0 ? 2 : 1);
     const isElite = variant === 'normal' && Math.random() < eliteChance;
     const eliteAffixes = isElite ? rollEliteAffixes(zIdx, Math.random) : [];
-    const scaledHp = Math.round(mon.maxHp * vStats.hpMult * (isElite ? 1.85 : 1) * (mods.trialEnemyHpMult ?? 1) * wt.enemyHpMult);
+    const scaledHp = Math.round(getEffectiveMonsterMaxHp(mon, state) * vStats.hpMult * (isElite ? 1.85 : 1) * (mods.trialEnemyHpMult ?? 1) * wt.enemyHpMult);
     state.activeTask = null;
     state.activeCombat = {
       mode: 'zone',
@@ -2589,7 +3009,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const variant = rollMonsterVariant(dgMods, Math.random, Boolean(enemy.isGuardian));
     const vStats = getMonsterVariantStats(variant);
     const wtDg = getWorldTierDef(state.worldTier, state.rebirthCount);
-    const scaledHp = Math.round(enemy.maxHp * vStats.hpMult * wtDg.enemyHpMult * (mods.trialEnemyHpMult ?? 1) * (floorAffix?.enemyHpMult ?? 1));
+    const scaledHp = Math.round(getEffectiveMonsterMaxHp(enemy, state) * vStats.hpMult * wtDg.enemyHpMult * (mods.trialEnemyHpMult ?? 1) * (floorAffix?.enemyHpMult ?? 1));
     state.activeTask = null;
     state.activeCombat = {
       mode: 'dungeon',
@@ -2628,7 +3048,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const switchedFaction = autoSwitchMatchingFaction(state, { isCombat: true });
     syncMusicMood(state);
     set({ state, view: 'combat' });
-    if (petName) get().pushToast(`Auto-Equipped: ${petName}`, `Matched ${state.combatStyle.toUpperCase()} style.`, 'violet');
+    if (petName) get().pushToast(`Auto-Equipped: ${petName}`, `Matched ${formatCombatStyleLabel(state.combatStyle).toUpperCase()} style.`, 'violet');
     if (switchedFaction) get().pushToast(`Oath Switched: ${FACTIONS[switchedFaction].name}`, `Matched combat style.`, 'gold', 'sys_factions');
   },
 
@@ -2666,7 +3086,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const awkMult = (state.awakenedBossCharges ?? 0) > 0 ? 1.5 : 1;
     const variant = rollMonsterVariant(mods, Math.random, true);
     const vStats = getMonsterVariantStats(variant);
-    const scaledHp = Math.round(mon.maxHp * vStats.hpMult * (mods.trialEnemyHpMult ?? 1) * wt.enemyHpMult * awkMult);
+    const scaledHp = Math.round(getEffectiveMonsterMaxHp(mon, state) * vStats.hpMult * (mods.trialEnemyHpMult ?? 1) * wt.enemyHpMult * awkMult);
     state.activeTask = null;
     state.activeCombat = {
       mode: 'boss',
@@ -2715,9 +3135,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
       return;
     }
     const firstBossId = tierDef.bossIds[0];
-    const wb = WORLD_BOSSES_BY_ID[firstBossId];
-    const mon = wb ? MONSTERS[wb.monsterId] : null;
-    if (!wb || !mon) return;
+    const resolvedFirst = resolveBossRushMonster(firstBossId);
+    const mon = resolvedFirst?.monster ?? null;
+    if (!mon) return;
     const foodQty = state.equippedFoodId ? getOwnedQty(state, state.equippedFoodId) : 0;
     const mods = computeModifiers(state);
     autoSwitchEquipmentSetForEnemy(state, mon.style);
@@ -2726,7 +3146,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       applyBlessingPresetToState(state, state.combatStyle);
     }
     const wt = getWorldTierDef(state.worldTier, state.rebirthCount);
-    const scaledHp = Math.round(mon.maxHp * (mods.trialEnemyHpMult ?? 1) * wt.enemyHpMult);
+    const scaledHp = Math.round(getEffectiveMonsterMaxHp(mon, state) * (mods.trialEnemyHpMult ?? 1) * wt.enemyHpMult);
     state.activeTask = null;
     state.activeCombat = {
       mode: 'boss_rush',
@@ -2736,8 +3156,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       bossRushRunStartMs: Date.now(),
       bossRushFoodRemaining: foodQty,
       bossRushSealsEarned: 0,
-      bossId: firstBossId,
-      monsterId: wb.monsterId,
+      bossId: resolvedFirst?.worldBossId,
+      monsterId: mon.id,
       enemyVariant: 'normal',
       enemyHp: scaledHp,
       enemyMaxHp: scaledHp,
@@ -2763,12 +3183,77 @@ export const useGameStore = create<GameStore>((set, get) => ({
       lastPetEventSeq: 0,
       recentLogs: [`👑 Started ${tierDef.name} (${tierDef.bossIds.length} bosses · ${foodQty} food carried)!`],
     };
-    const petName = autoEquipMatchingPet(state, { isBoss: true, bossId: wb.monsterId, combatStyle: state.combatStyle });
+    const petName = autoEquipMatchingPet(state, { isBoss: true, bossId: mon.id, combatStyle: state.combatStyle });
     syncMusicMood(state);
     set({ state, view: 'combat' });
     soundEngine.play('boss_phase2');
     get().pushToast(`👑 ${tierDef.name} Started!`, `${tierDef.bossIds.length} back-to-back bosses · Single food run (${foodQty} carried).`, 'gold', 'boss_aurelion');
     if (petName) get().pushToast(`Auto-Equipped: ${petName}`, `Ready for the Gauntlet.`, 'violet');
+  },
+
+  startWeeklyTrial: () => {
+    set({ activityStoppedAlert: null });
+    const state = structuredClone(get().state);
+    const { trial, weekKey } = getActiveWeeklyTrial(Date.now());
+    if (!state.weeklyTrial || state.weeklyTrial.weekKey !== weekKey) {
+      state.weeklyTrial = {
+        weekKey,
+        claimedTiers: [],
+        bestWaveThisWeek: 0,
+        bestTimeMsThisWeek: null,
+        totalGoldClears: state.weeklyTrial?.totalGoldClears ?? 0,
+      };
+    }
+    const firstEnemy = buildWeeklyTrialEnemy(trial, 0);
+    if (trial.requiredStyle) {
+      const styleToSet: Record<'melee' | 'ranged' | 'magic', EquipmentSetIndex> = { melee: 0, ranged: 1, magic: 2 };
+      const targetSet = styleToSet[trial.requiredStyle];
+      if (targetSet < 1 + (state.qolUpgrades.qol_equip_sets ?? 0)) {
+        state.activeEquipmentSet = targetSet;
+      }
+      state.combatStyle = trial.requiredStyle;
+    }
+    syncBountyHelmForCombat(state, null);
+    if (state.autoSwitchBlessingsEnabled !== false) {
+      applyBlessingPresetToState(state, state.combatStyle);
+    }
+    state.activeTask = null;
+    state.activeCombat = {
+      mode: 'weekly_trial',
+      weeklyTrialId: trial.id,
+      weeklyTrialWeekKey: weekKey,
+      weeklyTrialWave: 0,
+      weeklyTrialStartMs: Date.now(),
+      monsterId: firstEnemy.id,
+      enemyVariant: 'normal',
+      enemyHp: firstEnemy.maxHp,
+      enemyMaxHp: firstEnemy.maxHp,
+      enemyPhase: 1,
+      enemyAttackProgressMs: 0,
+      enemyAttackCount: 0,
+      enemyTelegraph: null,
+      playerAttackProgressMs: 0,
+      petCooldownProgressMs: 0,
+      startedAt: Date.now(),
+      respawnTimerMs: 0,
+      killsThisSession: 0,
+      goldThisSession: 0,
+      xpThisSession: 0,
+      lastDamageDealt: 0,
+      lastDamageTaken: 0,
+      lastHitSeq: 0,
+      lastHitCrit: false,
+      lastPlayerHitSeq: 0,
+      lastHealSeq: 0,
+      lastHealAmount: 0,
+      lastPetEvent: null,
+      lastPetEventSeq: 0,
+      recentLogs: [`Entered Tower of Trials: ${trial.name} (${trial.subtitle})`],
+    };
+    syncMusicMood(state);
+    set({ state, view: 'combat' });
+    soundEngine.play('boss_phase2');
+    get().pushToast(`🏛️ ${trial.name}`, `${trial.subtitle} · Non-Lethal 3-Wave Challenge!`, 'gold', 'zb_seraphiel');
   },
 
   unlockStylePerk: (perkId) => {
@@ -2935,6 +3420,91 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set({ state });
     void saveGameState(state);
     get().pushToast('🎲 Caravan Stock Rerolled!', `Paid ${cost.toLocaleString()}g for fresh Merchant offers.`, 'gold', 'item_gold');
+  },
+
+  pickTavernRelicDraftCard: (cardIndex, currency) => {
+    if (cardIndex !== 0 && cardIndex !== 1 && cardIndex !== 2) return;
+    const state = structuredClone(get().state);
+    const win = getMerchantWindow(Date.now());
+    if (
+      state.tavernRelicDraft &&
+      state.tavernRelicDraft.cycleId === win.cycleId &&
+      state.tavernRelicDraft.pickedIndex !== null
+    ) {
+      return;
+    }
+    const cost = getTavernRelicDraftCost(state);
+    if (currency === 'gold') {
+      if (state.gold < cost.gold) {
+        get().pushToast('Not Enough Gold', `Need ${cost.gold.toLocaleString()}g to draw a Relic card.`, 'crimson');
+        return;
+      }
+      state.gold -= cost.gold;
+    } else {
+      if ((state.slayerCoins ?? 0) < cost.marks) {
+        get().pushToast('Not Enough Bounty Marks', `Need ${cost.marks} Bounty Marks to draw a Relic card.`, 'crimson');
+        return;
+      }
+      state.slayerCoins -= cost.marks;
+    }
+
+    const cards = generateTavernRelicDraftCards(
+      win.cycleId,
+      state.rebirthCount ?? 0,
+      state.metaTotalLevel ?? 0,
+    );
+    state.tavernRelicDraft = {
+      cycleId: win.cycleId,
+      pickedIndex: cardIndex,
+      cards,
+    };
+
+    const picked = cards[cardIndex];
+    const ev = createEmptyTickEvents();
+    const parts: string[] = [];
+
+    for (const it of picked.items ?? []) {
+      if (JEWELS_BY_ID[it.itemId]) {
+        if (!state.ownedJewels) state.ownedJewels = {};
+        state.ownedJewels[it.itemId] = (state.ownedJewels[it.itemId] ?? 0) + it.qty;
+        parts.push(`${it.qty}× ${JEWELS_BY_ID[it.itemId].name}`);
+      } else {
+        addItemToBank(state, it.itemId, it.qty, ev);
+        parts.push(`${it.qty}× ${ITEMS[it.itemId]?.name ?? it.itemId}`);
+      }
+    }
+    if (picked.jewelId && picked.jewelQty) {
+      if (!state.ownedJewels) state.ownedJewels = {};
+      state.ownedJewels[picked.jewelId] = (state.ownedJewels[picked.jewelId] ?? 0) + picked.jewelQty;
+      parts.push(`${picked.jewelQty}× ${JEWELS_BY_ID[picked.jewelId]?.name ?? picked.jewelId}`);
+    }
+    if (picked.gold) {
+      state.gold += picked.gold;
+      state.totalGoldEarned += picked.gold;
+      parts.push(`+${picked.gold.toLocaleString()}g`);
+    }
+    if (picked.bountyMarks) {
+      state.slayerCoins = (state.slayerCoins ?? 0) + picked.bountyMarks;
+      parts.push(`+${picked.bountyMarks} Bounty Marks`);
+    }
+    if (picked.surgeCharge) {
+      state.surgeCharge = Math.min(100, Math.round(((state.surgeCharge ?? 0) + picked.surgeCharge) * 10) / 10);
+      parts.push(`+${picked.surgeCharge}% Surge`);
+    }
+
+    runAllAutoEquips(state);
+    soundEngine.play(picked.tier === 'jackpot' ? 'rebirth' : 'chest', { force: true });
+    set({ state });
+    void saveGameState(state);
+
+    const tierLabel =
+      picked.tier === 'jackpot' ? '🏆 Jackpot!' : picked.tier === 'rare' ? '✦ Rare Relic!' : 'Solid Haul!';
+    get().pushToast(
+      `Tavern Draft — ${tierLabel}`,
+      `${picked.title}: ${parts.join(' · ')}`,
+      picked.tier === 'jackpot' ? 'gold' : picked.tier === 'rare' ? 'violet' : 'emerald',
+      picked.spriteKey,
+    );
   },
 
   setCombatStyle: (style) => {
@@ -3162,6 +3732,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     state.prayerPoints = Math.min(mods.maxPrayer, state.prayerPoints + Math.ceil(item.prayerRestore * 1.3) * count);
     state.bonesOffered = (state.bonesOffered ?? 0) + count;
     const ev = createEmptyTickEvents();
+    recordTreasureClueProgress(state, 'offer_bones', count, ev);
     addSkillXp(state, 'prayer', Math.floor(item.prayerRestore * 6.5 * count * mods.skillXpMult('prayer')), ev);
     soundEngine.play('loot');
     set({ state });
@@ -3453,6 +4024,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
       }
     }
     eq[slot] = itemId;
+    if (slot === 'weapon' && item.twoHanded) {
+      eq.offhand = null;
+    } else if (slot === 'offhand' && eq.weapon && ITEMS[eq.weapon]?.twoHanded) {
+      eq.weapon = null;
+    }
     if (slot === 'helm' && state.bountyHelmSavedBySet?.[targetSetIdx] !== undefined) {
       delete state.bountyHelmSavedBySet[targetSetIdx];
     }
@@ -3501,7 +4077,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
     const petName = autoEquipMatchingPet(state, { combatStyle: state.combatStyle });
     set({ state });
-    if (petName) get().pushToast(`Auto-Equipped: ${petName}`, `Best owned pet for ${state.combatStyle.toUpperCase()}.`, 'violet');
+    if (petName) get().pushToast(`Auto-Equipped: ${petName}`, `Best owned pet for ${formatCombatStyleLabel(state.combatStyle).toUpperCase()}.`, 'violet');
   },
 
   toggleLockItem: (itemId) => {
@@ -3532,6 +4108,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
           if (eq[slot] === itemId) eq[slot] = null;
         }
       }
+      returnSocketedJewelsForItem(state, itemId);
     } else if (remainingQty === 1) {
       for (const eq of state.equipmentSets) {
         if (eq.ring === itemId && eq.ring2 === itemId) eq.ring2 = null;
@@ -3574,6 +4151,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
           if (eq[slot] === itemId) eq[slot] = null;
         }
       }
+      returnSocketedJewelsForItem(state, itemId);
     } else if (remainingQty === 1) {
       for (const eq of state.equipmentSets) {
         if (eq.ring === itemId && eq.ring2 === itemId) eq.ring2 = null;
@@ -3641,6 +4219,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
         get().pushToast('Item Equipped', 'Unequip this item before salvaging it.', 'crimson');
       }
       return;
+    }
+    if (getOwnedQty(state, itemId) <= 0 && getWornReservedCount(state, itemId) <= 0) {
+      returnSocketedJewelsForItem(state, itemId);
     }
     soundEngine.play('chest');
     const summary = Object.entries(res.items)
@@ -3921,13 +4502,51 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const ev = createEmptyTickEvents();
     const res = rollChestLoot(state, chestId, count, mods, Math.random, ev, 'bank', 0);
     runAllAutoEquips(state);
-    soundEngine.play('chest');
+    const hasExcitingBonus = Boolean(
+      res.bonuses &&
+        (res.bonuses.jackpotCount > 0 ||
+          Object.keys(res.bonuses.jewelsFound).length > 0 ||
+          Object.keys(res.bonuses.mapsFound).length > 0 ||
+          res.bonuses.sovereignSeals > 0 ||
+          res.bonuses.awakenedCharges > 0),
+    );
+    const chestItemsGained: Record<string, number> = {};
+    for (const [id, q] of Object.entries(res.items)) {
+      if (q > 0) chestItemsGained[id] = q;
+    }
+    if (res.bonuses?.mapsFound) {
+      for (const [mid, q] of Object.entries(res.bonuses.mapsFound)) {
+        if (q > 0) chestItemsGained[mid] = q;
+      }
+    }
+    const chestCelebrations = collectCelebrationBurstsFromTick(
+      {
+        levelsGained: ev.levelsGained,
+        rareHighlights: ev.rareHighlights,
+        petsFound: ev.petsFound,
+        itemsGained: chestItemsGained,
+        notifications: ev.notifications,
+      },
+      state.settings.celebrationPopupsMode,
+      () => levelUpBurstSeq++,
+    );
+    soundEngine.play(hasExcitingBonus ? 'rare_drop' : 'chest');
     for (const n of ev.notifications) get().pushToast(n.title, n.body, n.tone, n.spriteKey);
-    set({ state, chestResult: { chestId, opened: count, gold: res.gold, items: res.items } });
+    set((s) => ({
+      state,
+      chestResult: { chestId, opened: count, gold: res.gold, items: res.items, bonuses: res.bonuses },
+      ...(chestCelebrations.length > 0
+        ? { celebrationQueue: [...s.celebrationQueue, ...chestCelebrations].slice(-6) }
+        : {}),
+    }));
   },
 
   toggleAutoOpenChests: () => {
     const state = structuredClone(get().state);
+    if ((state.rebirthCount ?? 0) < 1) {
+      get().pushToast('Rebirth 1 Required', 'Auto-Open Chests (Skeleton Key) unlocks at Rebirth 1+.', 'gold');
+      return;
+    }
     if ((state.qolUpgrades.qol_auto_open_chests ?? 0) < 1) {
       get().pushToast('Skeleton Key Required', 'Buy Skeleton Key in the Shop to auto-open chests.', 'gold');
       return;
@@ -4193,6 +4812,58 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set({ state });
   },
 
+  claimWorldEventChallenge: () => {
+    const state = structuredClone(get().state);
+    const { challenge, challengeDef, event } = ensureWorldEventChallenge(state, Date.now());
+    if (challenge.claimed || challenge.progress < challenge.target) return;
+    challenge.claimed = true;
+    const ev = createEmptyTickEvents();
+    const parts: string[] = [];
+    if (challengeDef.goldBase) {
+      const gold = Math.round(challengeDef.goldBase * (1 + (state.metaTotalLevel ?? 0) / 200));
+      state.gold += gold;
+      state.totalGoldEarned += gold;
+      parts.push(`+${gold.toLocaleString()}g`);
+    }
+    if (challengeDef.bountyMarks) {
+      state.slayerCoins += challengeDef.bountyMarks;
+      parts.push(`+${challengeDef.bountyMarks} Marks`);
+    }
+    if (challengeDef.surgeCharge) {
+      state.surgeCharge = Math.min(100, (state.surgeCharge ?? 0) + challengeDef.surgeCharge);
+      parts.push(`+${challengeDef.surgeCharge}% Surge`);
+    }
+    for (const it of challengeDef.items) {
+      if (JEWELS_BY_ID[it.itemId]) {
+        if (!state.ownedJewels) state.ownedJewels = {};
+        state.ownedJewels[it.itemId] = (state.ownedJewels[it.itemId] ?? 0) + it.qty;
+        parts.push(`${it.qty}× ${JEWELS_BY_ID[it.itemId].name}`);
+      } else {
+        addItemToBank(state, it.itemId, it.qty, ev);
+        parts.push(`${it.qty}× ${ITEMS[it.itemId]?.name ?? it.itemId}`);
+      }
+    }
+    soundEngine.play('chest');
+    set({ state });
+    void saveGameState(state);
+    get().pushToast(`✦ ${event.name} Challenge Complete!`, parts.join(' · '), 'gold', 'sys_chest');
+  },
+
+  setBattlefieldAura: (auraId) => {
+    const state = structuredClone(get().state);
+    if (!isBattlefieldAuraUnlocked(state, auraId)) {
+      const def = BATTLEFIELD_AURAS_BY_ID[auraId];
+      get().pushToast('Aura Locked', def?.requirement ?? 'Complete the milestone to unlock this aura.', 'crimson');
+      return;
+    }
+    state.activeBattlefieldAura = auraId;
+    soundEngine.play('loot');
+    set({ state });
+    void saveGameState(state);
+    const def = BATTLEFIELD_AURAS_BY_ID[auraId];
+    get().pushToast('Battlefield Aura Equipped', def?.label ?? 'None', 'violet');
+  },
+
   claimRandomEvent: () => {
     const state = structuredClone(get().state);
     const re = state.activeRandomEvent;
@@ -4231,6 +4902,234 @@ export const useGameStore = create<GameStore>((set, get) => ({
     state.activeRandomEvent = null;
     lastRandomEventEndedMs = Date.now();
     set({ state });
+  },
+
+  engagePendingAmbush: () => {
+    const state = structuredClone(get().state);
+    const offer = state.pendingAmbush;
+    if (!offer || Date.now() >= offer.expiresAtMs) {
+      state.pendingAmbush = null;
+      set({ state });
+      return;
+    }
+    const now = Date.now();
+    const ambushMon = buildAmbushMonster(offer.kind, offer.combatLevel, offer.zoneId);
+    const curCombat = state.activeCombat;
+    const retZoneId = curCombat?.mode === 'zone' ? (curCombat.zoneId ?? offer.zoneId) : offer.zoneId;
+    const retMonId = curCombat?.mode === 'zone' ? curCombat.monsterId : offer.returnMonsterId;
+    state.pendingAmbush = null;
+    state.activeTask = null;
+    state.activeCombat = {
+      mode: 'ambush',
+      zoneId: retZoneId,
+      monsterId: ambushMon.id,
+      ambushKind: offer.kind,
+      ambushLevel: offer.combatLevel,
+      ambushExpiresAtMs: now + (offer.kind === 'cinder_smuggler' ? AMBUSH_SMUGGLER_FLEE_MS : AMBUSH_RIVAL_FLEE_MS),
+      ambushReturnZoneId: retZoneId,
+      ambushReturnMonsterId: retMonId,
+      enemyVariant: 'normal',
+      enemyHp: ambushMon.maxHp,
+      enemyMaxHp: ambushMon.maxHp,
+      enemyPhase: 1,
+      enemyAttackProgressMs: 0,
+      enemyAttackCount: 0,
+      enemyTelegraph: null,
+      playerAttackProgressMs: 0,
+      petCooldownProgressMs: 0,
+      startedAt: now,
+      fightElapsedMs: 0,
+      respawnTimerMs: 0,
+      killsThisSession: curCombat?.killsThisSession ?? 0,
+      goldThisSession: curCombat?.goldThisSession ?? 0,
+      xpThisSession: curCombat?.xpThisSession ?? 0,
+      lastDamageDealt: 0,
+      lastDamageTaken: 0,
+      lastHitSeq: 0,
+      lastHitCrit: false,
+      lastPlayerHitSeq: 0,
+      lastHealSeq: 0,
+      lastHealAmount: 0,
+      lastPetEvent: null,
+      lastPetEventSeq: 0,
+      lastSpecialSeq: 0,
+      specialCooldownMs: 0,
+      guardCooldownMs: 0,
+      guardActive: false,
+      combatOverdriveMs: 0,
+      recentLogs: curCombat?.recentLogs ? [...curCombat.recentLogs] : [],
+    };
+    soundEngine.play('levelup');
+    set({ state, view: 'combat' });
+    get().pushToast(offer.title, 'Non-lethal encounter engaged — win fast before escape!', 'gold', offer.spriteKey);
+  },
+
+  dismissPendingAmbush: () => {
+    const state = structuredClone(get().state);
+    state.pendingAmbush = null;
+    set({ state });
+  },
+
+  startTreasureMap: (tier) => {
+    const state = structuredClone(get().state);
+    if (state.activeTreasureTrail) {
+      get().pushToast('Trail Already Active', 'Complete or abandon your active Treasure Trail first.', 'crimson', 'item_rune');
+      return;
+    }
+    const tierDef = TREASURE_MAP_TIERS[tier];
+    if (getOwnedQty(state, tierDef.mapItemId) <= 0) {
+      get().pushToast('No Map Owned', `Find a ${tierDef.name} from combat, skilling, or ambushes.`, 'crimson');
+      return;
+    }
+    consumeOwnedItem(state, tierDef.mapItemId, 1);
+    state.activeTreasureTrail = rollTreasureTrail(state, tier, Date.now(), Math.random);
+    const first = state.activeTreasureTrail.steps[0];
+    soundEngine.play('loot');
+    set({ state });
+    get().pushToast(`🗺 ${tierDef.shortLabel} Trail Started!`, `Step 1/3: ${first?.label ?? 'Explore Thornkeep'}`, 'gold', 'item_rune');
+  },
+
+  claimTreasureTrail: () => {
+    const state = structuredClone(get().state);
+    const trail = state.activeTreasureTrail;
+    if (!isTreasureTrailReadyToClaim(trail) || !trail) return;
+    const tierDef = TREASURE_MAP_TIERS[trail.tier];
+    const mods = computeModifiers(state);
+    const ev = createEmptyTickEvents();
+    const res = rollChestLoot(state, tierDef.hoardItemId, 1, mods, Math.random, ev, 'bank', 0);
+
+    const bonuses = res.bonuses ?? {
+      jackpotCount: 0,
+      surgeChargeGained: 0,
+      jewelsFound: {},
+      mapsFound: {},
+      emberbornLures: 0,
+      awakenedCharges: 0,
+      sovereignSeals: 0,
+      insightTomeXp: 0,
+      insightTomeSkillId: null,
+    };
+
+    // Trail completion bonus Gold, Stones, Seals & Bounty Marks
+    let totalGold = res.gold + tierDef.bonusGold;
+    if (tierDef.bonusGold > 0) {
+      state.gold += tierDef.bonusGold;
+      state.totalGoldEarned += tierDef.bonusGold;
+    }
+    if (tierDef.bonusStones > 0) {
+      addItemToBank(state, 'mat_refine_stone', tierDef.bonusStones, ev);
+      res.items.mat_refine_stone = (res.items.mat_refine_stone ?? 0) + tierDef.bonusStones;
+    }
+    if (tierDef.sovereignSeals > 0) {
+      state.sovereignSeals = (state.sovereignSeals ?? 0) + tierDef.sovereignSeals;
+      bonuses.sovereignSeals += tierDef.sovereignSeals;
+    }
+    if (tierDef.bonusBountyMarks > 0) {
+      state.slayerCoins += tierDef.bonusBountyMarks;
+      bonuses.bountyMarksGained = (bonuses.bountyMarksGained ?? 0) + tierDef.bonusBountyMarks;
+    }
+    if (tierDef.surgeChargePct > 0) {
+      state.surgeCharge = Math.min(100, (state.surgeCharge ?? 0) + tierDef.surgeChargePct);
+      bonuses.surgeChargeGained += tierDef.surgeChargePct;
+    }
+
+    // Mystery Egg Shards & Pet Treats
+    const [shMin, shMax] = tierDef.eggShardRange;
+    const shardQty = shMin + Math.floor(Math.random() * (shMax - shMin + 1));
+    addItemToBank(state, tierDef.eggShardId, shardQty, ev);
+    res.items[tierDef.eggShardId] = (res.items[tierDef.eggShardId] ?? 0) + shardQty;
+    if (tierDef.petTreatQty > 0) {
+      addItemToBank(state, tierDef.petTreatId, tierDef.petTreatQty, ev);
+      res.items[tierDef.petTreatId] = (res.items[tierDef.petTreatId] ?? 0) + tierDef.petTreatQty;
+    }
+
+    // Bonus Map Chain proc!
+    if (Math.random() < tierDef.mapChainChance) {
+      addItemToBank(state, tierDef.mapChainTargetId, 1, ev);
+      bonuses.mapsFound[tierDef.mapChainTargetId] = (bonuses.mapsFound[tierDef.mapChainTargetId] ?? 0) + 1;
+      bonuses.chainedMapId = tierDef.mapChainTargetId;
+    }
+
+    // Rare Ancient Relic Jackpot (2× total gold + guaranteed Cut Gem Jewel + Tome of Insight XP)
+    if (Math.random() < tierDef.ancientJackpotChance) {
+      bonuses.ancientRelicJackpot = true;
+      state.gold += totalGold;
+      state.totalGoldEarned += totalGold;
+      totalGold *= 2;
+      const jTier: 1 | 2 | 3 = trail.tier === 'abyssal' ? 3 : 2;
+      const jPool = SOCKET_JEWELS.filter((j) => j.tier === jTier);
+      const pickedJewel = jPool[Math.floor(Math.random() * jPool.length)] ?? SOCKET_JEWELS[0];
+      if (pickedJewel) {
+        if (!state.ownedJewels) state.ownedJewels = {};
+        state.ownedJewels[pickedJewel.id] = (state.ownedJewels[pickedJewel.id] ?? 0) + 1;
+        bonuses.jewelsFound[pickedJewel.id] = (bonuses.jewelsFound[pickedJewel.id] ?? 0) + 1;
+      }
+      if (bonuses.insightTomeXp <= 0) {
+        const candidates = ALL_SKILL_IDS.filter((sid) => (state.skills[sid]?.level ?? 1) < 100)
+          .sort((a, b) => (state.skills[a]?.level ?? 1) - (state.skills[b]?.level ?? 1));
+        const targetSid = candidates[0];
+        if (targetSid) {
+          const baseXp = trail.tier === 'abyssal' ? 12000 : trail.tier === 'gilded' ? 4500 : 1200;
+          const granted = Math.round(baseXp * mods.skillXpMult(targetSid));
+          addSkillXp(state, targetSid, granted, ev);
+          bonuses.insightTomeSkillId = targetSid;
+          bonuses.insightTomeXp = granted;
+        }
+      }
+    }
+
+    state.treasureMapsCompleted = (state.treasureMapsCompleted ?? 0) + 1;
+    state.activeTreasureTrail = null;
+    runAllAutoEquips(state);
+    soundEngine.play('rare_drop');
+
+    const mapItemsGained: Record<string, number> = {};
+    for (const [id, q] of Object.entries(res.items)) {
+      if (q > 0) mapItemsGained[id] = q;
+    }
+    for (const [mid, q] of Object.entries(bonuses.mapsFound)) {
+      if (q > 0) mapItemsGained[mid] = q;
+    }
+    const mapCelebrations = collectCelebrationBurstsFromTick(
+      {
+        levelsGained: ev.levelsGained,
+        rareHighlights: ev.rareHighlights,
+        petsFound: ev.petsFound,
+        itemsGained: mapItemsGained,
+        notifications: ev.notifications,
+      },
+      state.settings.celebrationPopupsMode,
+      () => levelUpBurstSeq++,
+    );
+
+    set((s) => ({
+      state,
+      chestResult: {
+        chestId: tierDef.hoardItemId,
+        opened: 1,
+        gold: totalGold,
+        items: res.items,
+        bonuses,
+        titleOverride: `🗺 ${tierDef.shortLabel} Treasure Unearthed!`,
+        subtitleOverride: `Opened ${ITEMS[tierDef.hoardItemId]?.name ?? tierDef.hoardItemId} + Trail Completion Bonus`,
+      },
+      ...(mapCelebrations.length > 0
+        ? { celebrationQueue: [...s.celebrationQueue, ...mapCelebrations].slice(-6) }
+        : {}),
+    }));
+    get().pushToast(
+      `🗺 ${tierDef.shortLabel} Hoard Opened!`,
+      `+${totalGold.toLocaleString()}g, +${tierDef.bonusBountyMarks} Marks, +${tierDef.surgeChargePct}% Surge${bonuses.chainedMapId ? ` · Map Chain!` : ''}${bonuses.ancientRelicJackpot ? ` · Ancient Jackpot!` : ''}`,
+      'gold',
+      'item_chest',
+    );
+  },
+
+  abandonTreasureTrail: () => {
+    const state = structuredClone(get().state);
+    state.activeTreasureTrail = null;
+    set({ state });
+    get().pushToast('Trail Abandoned', 'You can now start a different Treasure Map.', 'info');
   },
 
   claimDailyTribute: () => {
@@ -4301,6 +5200,81 @@ export const useGameStore = create<GameStore>((set, get) => ({
       get().pushToast(`Refined to +${cur}!`, `${ITEMS[itemId]?.name} (+${(cur * 2.5).toFixed(1)}% Off / +${cur * 4}% Def & HP).`, 'gold', ITEMS[itemId]?.spriteKey);
       set({ state });
     }
+  },
+
+  craftSocketJewel: (jewelId) => {
+    const state = structuredClone(get().state);
+    const jewel = JEWELS_BY_ID[jewelId];
+    if (!jewel) return;
+    if (state.gold < jewel.craftCost.gold) {
+      get().pushToast('Need More Gold', `Requires ${jewel.craftCost.gold.toLocaleString()}g to cut ${jewel.name}.`, 'crimson');
+      return;
+    }
+    for (const mat of jewel.craftCost.materials) {
+      if (getOwnedQty(state, mat.itemId) < mat.qty) {
+        get().pushToast('Missing Materials', `Need ${mat.qty}× ${ITEMS[mat.itemId]?.name ?? mat.itemId}.`, 'crimson');
+        return;
+      }
+    }
+    state.gold -= jewel.craftCost.gold;
+    for (const mat of jewel.craftCost.materials) {
+      consumeOwnedItem(state, mat.itemId, mat.qty);
+    }
+    if (!state.ownedJewels) state.ownedJewels = {};
+    state.ownedJewels[jewelId] = (state.ownedJewels[jewelId] ?? 0) + 1;
+    soundEngine.play('loot');
+    get().pushToast(`💎 Cut ${jewel.name}!`, jewel.summary, 'gold', jewel.spriteKey);
+    set({ state });
+  },
+
+  socketJewel: (itemId, socketIndex, jewelId) => {
+    const state = structuredClone(get().state);
+    const item = ITEMS[itemId];
+    const jewel = JEWELS_BY_ID[jewelId];
+    if (!item || !jewel || !isSocketableGear(item)) return;
+    const ref = state.itemRefinement[itemId] ?? 0;
+    const maxSockets = getGearSocketCount(item, ref);
+    if (socketIndex < 0 || socketIndex >= maxSockets) {
+      get().pushToast('Socket Locked', 'Refine this item to +10 to unlock Socket 2.', 'crimson');
+      return;
+    }
+    if ((state.ownedJewels?.[jewelId] ?? 0) < 1) {
+      get().pushToast('No Jewel Owned', `Cut a ${jewel.name} first.`, 'crimson');
+      return;
+    }
+    if (!state.itemSockets) state.itemSockets = {};
+    if (!state.ownedJewels) state.ownedJewels = {};
+    const curSlots = state.itemSockets[itemId] ? [...state.itemSockets[itemId]] : [null, null];
+    const prev = curSlots[socketIndex];
+    if (prev === jewelId) return;
+    if (prev && JEWELS_BY_ID[prev]) {
+      state.ownedJewels[prev] = (state.ownedJewels[prev] ?? 0) + 1;
+    }
+    state.ownedJewels[jewelId] -= 1;
+    if (state.ownedJewels[jewelId] <= 0) delete state.ownedJewels[jewelId];
+    curSlots[socketIndex] = jewelId;
+    state.itemSockets[itemId] = curSlots.slice(0, 2);
+    soundEngine.play('loot');
+    get().pushToast(`💎 Socketed ${jewel.name}`, `${item.name} · Socket ${socketIndex + 1}`, 'emerald', jewel.spriteKey);
+    set({ state });
+  },
+
+  unsocketJewel: (itemId, socketIndex) => {
+    const state = structuredClone(get().state);
+    const slots = state.itemSockets?.[itemId];
+    if (!slots || !slots[socketIndex]) return;
+    const prev = slots[socketIndex]!;
+    if (!state.ownedJewels) state.ownedJewels = {};
+    if (JEWELS_BY_ID[prev]) {
+      state.ownedJewels[prev] = (state.ownedJewels[prev] ?? 0) + 1;
+    }
+    const nextSlots = [...slots];
+    nextSlots[socketIndex] = null;
+    if (nextSlots.some(Boolean)) state.itemSockets![itemId] = nextSlots;
+    else delete state.itemSockets![itemId];
+    soundEngine.play('loot');
+    get().pushToast(`Removed ${JEWELS_BY_ID[prev]?.name ?? 'Jewel'}`, 'Returned safely to your Jewel Pouch.', 'info');
+    set({ state });
   },
 
   infuseItemToEmberforged: (itemId) => {
@@ -4821,7 +5795,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (upgradeId === 'qol_auto_faction') state.autoFactionEnabled = true;
     if (upgradeId === 'qol_auto_switch_loadout') {
       state.autoSwitchLoadoutEnabled = true;
-      get().pushToast('Tactical Loadout Codex Active', 'Auto-switches between Sets #1–#3 (Melee/Ranged/Magic) vs enemy weakness!', 'violet');
+      get().pushToast('Tactical Loadout Codex Active', 'Auto-switches between Sets #1–#3 (Melee/Archery/Sorcery) vs enemy weakness!', 'violet');
     }
     if (upgradeId === 'qol_auto_sell') {
       state.autoLootRules.autoSellEnabled = true;
@@ -5430,7 +6404,25 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const ev = createEmptyTickEvents();
     const reveal = hatchOneSlotInState(state, slotIndex, ev);
     if (!reveal) return;
-    set((s) => ({ state, eggHatchReveal: [reveal], eggHatchRevealSeq: s.eggHatchRevealSeq + 1 }));
+    const petBurst: CelebrationBurstEvent[] =
+      !reveal.isDuplicate && reveal.petName && shouldShowCelebrationBurst('pet', 'max100', state.settings.celebrationPopupsMode)
+        ? [{
+            id: levelUpBurstSeq++,
+            kind: 'pet',
+            tier: 'max100',
+            eyebrow: '🐾 EGG HATCHED · NEW PET!',
+            title: reveal.petName,
+            pill: reveal.petSkillName ?? 'Companion Unlocked',
+            spriteKey: reveal.petSpriteKey ?? reveal.eggSpriteKey,
+            spriteFilter: reveal.petSpriteFilter,
+          }]
+        : [];
+    set((s) => ({
+      state,
+      eggHatchReveal: [reveal],
+      eggHatchRevealSeq: s.eggHatchRevealSeq + 1,
+      ...(petBurst.length > 0 ? { celebrationQueue: [...s.celebrationQueue, ...petBurst].slice(-6) } : {}),
+    }));
     for (const n of ev.notifications) {
       get().pushToast(n.title, n.body, n.tone, n.spriteKey);
     }
@@ -5449,7 +6441,27 @@ export const useGameStore = create<GameStore>((set, get) => ({
       }
     }
     if (reveals.length === 0) return;
-    set((s) => ({ state, eggHatchReveal: reveals, eggHatchRevealSeq: s.eggHatchRevealSeq + 1 }));
+    const hatchBursts: CelebrationBurstEvent[] = [];
+    for (const rev of reveals) {
+      if (!rev.isDuplicate && rev.petName && hatchBursts.length < 3 && shouldShowCelebrationBurst('pet', 'max100', state.settings.celebrationPopupsMode)) {
+        hatchBursts.push({
+          id: levelUpBurstSeq++,
+          kind: 'pet',
+          tier: 'max100',
+          eyebrow: '🐾 EGG HATCHED · NEW PET!',
+          title: rev.petName,
+          pill: rev.petSkillName ?? 'Companion Unlocked',
+          spriteKey: rev.petSpriteKey ?? rev.eggSpriteKey,
+          spriteFilter: rev.petSpriteFilter,
+        });
+      }
+    }
+    set((s) => ({
+      state,
+      eggHatchReveal: reveals,
+      eggHatchRevealSeq: s.eggHatchRevealSeq + 1,
+      ...(hatchBursts.length > 0 ? { celebrationQueue: [...s.celebrationQueue, ...hatchBursts].slice(-6) } : {}),
+    }));
     for (const n of ev.notifications) {
       get().pushToast(n.title, n.body, n.tone, n.spriteKey);
     }

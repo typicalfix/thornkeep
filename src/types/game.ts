@@ -189,6 +189,8 @@ export type PortraitFrameId =
   | 'magma_core'
   | 'abyssal_tide'
   | 'solar_seraph'
+  | 'gauntlet_warden'
+  | 'gauntlet_sovereign'
   | 'architect_ember'
   | 'nethic_crown'
   | 'vanguard_crest'
@@ -210,6 +212,7 @@ export interface PaintedHeroConfig {
   bgColor: string;
   matchHelmArmorTint?: boolean;
   hideHelm?: boolean;
+  showGearHelmOnPortrait?: boolean;
   portraitFrame?: PortraitFrameId;
   portraitAura?: PortraitAuraId;
 }
@@ -386,6 +389,7 @@ export type FactionId = 'valen' | 'thorne' | 'ignis' | 'nyx';
 export type ViewId =
   | 'home'
   | 'guide'
+  | 'wiki'
   | 'combat'
   | 'dungeons'
   | 'bosses'
@@ -404,19 +408,18 @@ export type ViewId =
 
 export type ThemeId =
   | 'thornkeep'
-  | 'emberforge'
-  | 'frostveil'
   | 'winterkeep'
-  | 'verdant'
-  | 'astral'
-  | 'parchment'
+  | 'ashenfall'
+  | 'sakura_keep'
+  | 'starfall_sanctum'
+  | 'autumnhearth'
+  | 'firefly_glade'
   | 'bloodmoon'
-  | 'obsidian_gold'
-  | 'twilight_moss'
-  | 'void_prism'
-  | 'nordic_slate';
+  | 'parchment';
 
 export type WinterSnowMode = 'auto' | 'on' | 'off';
+
+export type CelebrationPopupsMode = 'all' | 'rare_only' | 'off';
 
 export interface ModifierBundle {
   globalXpPct?: number;
@@ -444,6 +447,7 @@ export interface ModifierBundle {
   attackSpeedPct?: number;
   critChancePct?: number;
   critDamagePct?: number;
+  armorPenPct?: number;
   lifestealPct?: number;
   prayerCostReductionPct?: number;
   autoEatThresholdPct?: number;
@@ -510,6 +514,50 @@ export interface ItemStats {
   isMaxCape?: boolean;
 }
 
+export type AmbushKind = 'cinder_smuggler' | 'rival_champion';
+
+export interface WanderingAmbushOffer {
+  id: string;
+  kind: AmbushKind;
+  title: string;
+  description: string;
+  spriteKey: string;
+  spriteFilter?: string;
+  combatLevel: number;
+  zoneId: string;
+  returnMonsterId: string;
+  expiresAtMs: number;
+}
+
+export type TreasureMapTier = 'weathered' | 'gilded' | 'abyssal';
+
+export type ClueObjectiveKind =
+  | 'gather_logs'
+  | 'mine_ore'
+  | 'catch_fish'
+  | 'cook_food'
+  | 'smith_bar'
+  | 'slay_monsters'
+  | 'offer_bones'
+  | 'run_agility'
+  | 'salvage_gear'
+  | 'harvest_farm';
+
+export interface TreasureClueStep {
+  kind: ClueObjectiveKind;
+  label: string;
+  targetView: ViewId;
+  target: number;
+  progress: number;
+}
+
+export interface ActiveTreasureTrail {
+  tier: TreasureMapTier;
+  steps: TreasureClueStep[];
+  currentStepIndex: number;
+  startedAtMs: number;
+}
+
 export interface ItemDef {
   id: string;
   name: string;
@@ -520,6 +568,7 @@ export interface ItemDef {
   spriteKey: string;
   spriteFilter?: string;
   slot?: EquipmentSlot;
+  twoHanded?: boolean;
   combatTag?: EquipmentTag;
   levelReq?: number;
   skillReq?: SkillId;
@@ -531,6 +580,8 @@ export interface ItemDef {
   isPinnacle?: boolean;
   isSkillingGear?: boolean;
   isLuckyRelic?: boolean;
+  isTreasureMap?: boolean;
+  treasureMapTier?: TreasureMapTier;
   baseItemId?: string;
   stats?: ItemStats;
   modifiers?: ModifierBundle;
@@ -772,6 +823,8 @@ export interface PersonalRecords {
   rarestDropChancePct?: number | null;
   bossRushStandardBestMs?: number | null;
   bossRushApexBestMs?: number | null;
+  bossRushZoneBestMs?: number | null;
+  weeklyTrialBestMs?: number | null;
   bossRushBestWave?: number;
   elitesSlain?: number;
   tavernBountiesCompleted?: number;
@@ -779,7 +832,22 @@ export interface PersonalRecords {
 }
 
 export type EliteAffixId = 'vampiric' | 'armored' | 'hasted' | 'voltaic';
-export type BossRushTier = 'standard' | 'apex';
+export type BossRushTier = 'zone_gauntlet' | 'standard' | 'apex';
+export type WeeklyTrialModifierId =
+  | 'glass_cannon'
+  | 'archery_only'
+  | 'sorcery_only'
+  | 'melee_only'
+  | 'vampiric_no_food'
+  | 'speed_blitz';
+
+export interface WeeklyTrialProgress {
+  weekKey: string;
+  claimedTiers: Array<'bronze' | 'silver' | 'gold'>;
+  bestWaveThisWeek: number;
+  bestTimeMsThisWeek?: number | null;
+  totalGoldClears: number;
+}
 export type StylePerkFxKind = 'sunder' | 'execute' | 'double_arrow' | 'frost_chill' | 'chain_arc';
 export type TavernTaskKind = 'kill' | 'elite' | 'dungeon_floor' | 'boss' | 'gather' | 'masterwork' | 'salvage' | 'bones' | 'chest';
 
@@ -847,6 +915,8 @@ export interface SlayerShopItemDef {
   upgradeKey?:
     | 'autoSlayer'
     | 'autoSwitchLoadout'
+    | 'slayerBlessingSlot'
+    | 'slayerPhoenixWard'
     | 'slayerSurgeCharge'
     | 'slayerOverdriveDur'
     | 'slayerOverdrivePow'
@@ -954,6 +1024,46 @@ export interface ShopUpgradeDef {
   currency: 'gold' | 'huntingTrophies';
   modifiersPerLevel?: ModifierBundle;
   effectLabel: string;
+}
+
+export type BattlefieldAuraId =
+  | 'none'
+  | 'ember_halo'
+  | 'frost_mist'
+  | 'void_crackles'
+  | 'solar_crown'
+  | 'astral_orbit'
+  | 'bloodmoon_veil';
+
+export interface WorldEventChallengeState {
+  slotKey: string;
+  eventId: string;
+  progress: number;
+  target: number;
+  claimed: boolean;
+}
+
+export type TavernRelicDraftTier = 'solid' | 'rare' | 'jackpot';
+
+export interface TavernRelicDraftCard {
+  id: string;
+  tier: TavernRelicDraftTier;
+  title: string;
+  subtitle: string;
+  spriteKey: string;
+  spriteFilter?: string;
+  items?: Array<{ itemId: string; qty: number }>;
+  jewelId?: string;
+  jewelQty?: number;
+  gold?: number;
+  bountyMarks?: number;
+  surgeCharge?: number;
+}
+
+export interface TavernRelicDraftState {
+  cycleId: number;
+  pickedIndex: number | null; // 0 | 1 | 2 once drafted for this Merchant cycle
+  cards: TavernRelicDraftCard[];
 }
 
 export interface WorldEventDef {
@@ -1120,9 +1230,18 @@ export interface ActiveSkillTask {
 }
 
 export interface ActiveCombatState {
-  mode: 'zone' | 'dungeon' | 'boss' | 'boss_rush';
+  mode: 'zone' | 'dungeon' | 'boss' | 'boss_rush' | 'ambush' | 'weekly_trial';
   zoneId?: string;
   monsterId: string;
+  weeklyTrialId?: WeeklyTrialModifierId;
+  weeklyTrialWeekKey?: string;
+  weeklyTrialWave?: number;
+  weeklyTrialStartMs?: number;
+  ambushKind?: AmbushKind;
+  ambushLevel?: number;
+  ambushExpiresAtMs?: number;
+  ambushReturnZoneId?: string;
+  ambushReturnMonsterId?: string;
   enemyVariant?: MonsterVariant;
   isEliteWanted?: boolean;
   eliteAffixes?: EliteAffixId[];
@@ -1226,11 +1345,29 @@ export interface OfflineReport {
   rareHighlights: string[];
 }
 
+export interface ChestBonusHighlights {
+  jackpotCount: number;
+  surgeChargeGained: number;
+  jewelsFound: Record<string, number>;
+  mapsFound: Record<string, number>;
+  emberbornLures: number;
+  awakenedCharges: number;
+  sovereignSeals: number;
+  insightTomeXp: number;
+  insightTomeSkillId: SkillId | null;
+  bountyMarksGained?: number;
+  chainedMapId?: string;
+  ancientRelicJackpot?: boolean;
+}
+
 export interface ChestOpenResult {
   chestId: string;
   opened: number;
   gold: number;
   items: Record<string, number>;
+  bonuses?: ChestBonusHighlights;
+  titleOverride?: string;
+  subtitleOverride?: string;
 }
 
 export interface ToastItem {
@@ -1310,6 +1447,7 @@ export interface GameSettings {
   shopHideMaxed?: boolean;
   calmNotifications?: boolean;
   rareDropBanners?: boolean;
+  celebrationPopupsMode?: CelebrationPopupsMode;
   calmVisuals?: boolean;
   winterSnowMode?: WinterSnowMode;
   dungeonBoonFocus?: DungeonBoonFocus;
@@ -1339,7 +1477,8 @@ export interface GameSettings {
   pickerHideSupersededShiny?: boolean;
   pickerHideUnusable?: boolean;
   pickerUpgradesOnly?: boolean;
-  pickerSortMode?: 'level' | 'power' | 'rarity' | 'upgrade';
+  pickerMatchStyle?: boolean;
+  pickerSortMode?: 'level' | 'power' | 'rarity' | 'upgrade' | 'style';
   syncToolsAcrossLoadouts?: boolean;
   oledBlack?: boolean;
   feedHiddenCategories?: Array<AdventureLogEntry['category']>;
@@ -1368,6 +1507,7 @@ export interface GameSettings {
   skillSortMode?: 'level' | 'xp_hr' | 'xp_action' | 'fastest';
   skillHideLocked?: boolean;
   skillCraftableOnly?: boolean;
+  autoEngageAmbush?: boolean;
   lastSeenChangelogVersion?: string;
 }
 
@@ -1495,14 +1635,24 @@ export interface GameState {
   lastSavedAt: number;
   totalPlaytimeMs: number;
   activeOpenPlaytimeMs?: number;
+  visitedBank?: boolean;
+  pendingAmbush?: WanderingAmbushOffer | null;
+  lastAmbushAtMs?: number;
+  ambushesDefeated?: number;
+  activeTreasureTrail?: ActiveTreasureTrail | null;
+  treasureMapsCompleted?: number;
+  ownedJewels?: Record<string, number>;
+  itemSockets?: Record<string, Array<string | null>>;
 
   // Core currencies
   gold: number;
   slayerCoins: number;
+  bountyStreak?: number;
   sovereignSeals?: number;
   sovereignUpgrades?: Record<string, number>;
   unlockedStylePerks?: string[];
   bossRushMilestonesClaimed?: number[];
+  weeklyTrial?: WeeklyTrialProgress;
   wantedContractRemainingMs?: number;
   tavernBoard?: TavernBoardState;
   merchantPurchases?: Record<string, number>;
@@ -1679,6 +1829,9 @@ export interface GameState {
 
   // World event
   worldEventSeedOffset: number;
+  worldEventChallenge?: WorldEventChallengeState | null;
+  tavernRelicDraft?: TavernRelicDraftState | null;
+  activeBattlefieldAura?: BattlefieldAuraId;
 
   // Metadata for fast slot previews
   metaTotalLevel: number;
@@ -1709,11 +1862,13 @@ export interface ComputedModifiers {
   accuracyMult: number;
   evasionMult: number;
   damageReduction: number;
+  styleDrAdjust: Record<CombatStyle, number>;
   maxHp: number;
   maxPrayer: number;
   attackIntervalMs: number;
   critChance: number;
   critDamageMult: number;
+  armorPenPct?: number;
   lifestealPct: number;
   prayerCostMult: number;
   autoEatTier: number;

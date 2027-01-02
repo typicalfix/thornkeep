@@ -539,6 +539,7 @@ const MONSTER_LIST: MonsterDef[] = [
       { itemId: 'obsidian_body', min: 1, max: 1, chance: 0.12 },
       { itemId: 'obsidian_shield', min: 1, max: 1, chance: 0.12 },
       { itemId: 'uniq_crown_of_cinders', min: 1, max: 1, chance: 0.12 },
+      { itemId: 'uniq_morvane_claymore', min: 1, max: 1, chance: 0.04 },
     ],
   },
   {
@@ -555,6 +556,7 @@ const MONSTER_LIST: MonsterDef[] = [
       { itemId: 'shadow_bow', min: 1, max: 1, chance: 0.14 },
       { itemId: 'void_amulet', min: 1, max: 1, chance: 0.08 },
       { itemId: 'uniq_drowned_mantle', min: 1, max: 1, chance: 0.1 },
+      { itemId: 'uniq_serath_arbalest', min: 1, max: 1, chance: 0.04 },
     ],
   },
   {
@@ -572,6 +574,7 @@ const MONSTER_LIST: MonsterDef[] = [
       { itemId: 'sovereign_staff', min: 1, max: 1, chance: 0.12 },
       { itemId: 'void_body', min: 1, max: 1, chance: 0.1 },
       { itemId: 'uniq_eclipse_signet', min: 1, max: 1, chance: 0.08 },
+      { itemId: 'uniq_azhurak_wand', min: 1, max: 1, chance: 0.035 },
     ],
   },
   {
@@ -589,6 +592,7 @@ const MONSTER_LIST: MonsterDef[] = [
       { itemId: 'celestial_body', min: 1, max: 1, chance: 0.08 },
       { itemId: 'ring_celestial_halo', min: 1, max: 1, chance: 0.1 },
       { itemId: 'uniq_seraph_crown', min: 1, max: 1, chance: 0.08 },
+      { itemId: 'uniq_solarys_grimoire', min: 1, max: 1, chance: 0.035 },
     ],
   },
   // 3 Apex Style-Set World Bosses (Ultra-Rare Boss Sets + Weapons)
@@ -908,16 +912,16 @@ for (const mon of MONSTER_LIST) {
   for (const drop of mon.drops) {
     if (drop.itemId.startsWith('pinnacle_')) continue; // Keep Pinnacle Ultra-Uniques at exact sub-1% rates!
     if (drop.itemId.startsWith('chest_')) {
-      if (mon.isBoss) {
-        drop.chance = Math.round(drop.chance * 0.55 * 10000) / 10000;
+      if (mon.isBoss || mon.isZoneBoss) {
+        drop.chance = Math.round(drop.chance * 0.44 * 10000) / 10000;
       } else if (drop.itemId === 'chest_wood') {
-        drop.chance = Math.min(0.11, Math.max(0.045, Math.round(drop.chance * 0.9 * 10000) / 10000));
+        drop.chance = Math.min(0.044, Math.max(0.018, Math.round(drop.chance * 0.38 * 10000) / 10000));
       } else if (drop.itemId === 'chest_crypt') {
-        drop.chance = Math.min(0.12, Math.max(0.055, Math.round(drop.chance * 0.9 * 10000) / 10000));
+        drop.chance = Math.min(0.048, Math.max(0.021, Math.round(drop.chance * 0.38 * 10000) / 10000));
       } else if (drop.itemId === 'chest_ashen') {
-        drop.chance = Math.min(0.11, Math.max(0.045, Math.round(drop.chance * 0.78 * 10000) / 10000));
+        drop.chance = Math.min(0.044, Math.max(0.018, Math.round(drop.chance * 0.34 * 10000) / 10000));
       } else {
-        drop.chance = Math.min(0.10, Math.round(drop.chance * 0.55 * 10000) / 10000);
+        drop.chance = Math.min(0.036, Math.round(drop.chance * 0.24 * 10000) / 10000);
       }
       if (drop.max > 1) {
         drop.min = Math.max(1, Math.round(drop.min * 0.75));
@@ -931,18 +935,18 @@ for (const mon of MONSTER_LIST) {
       const isEarly = mon.zoneId === 'zone_woods' || mon.zoneId === 'zone_crypts';
       const isMid = mon.zoneId === 'zone_citadel' || mon.zoneId === 'zone_drake_ridge';
       if (mon.isZoneBoss) {
-        drop.chance = isEarly ? 0.045 : isMid ? 0.035 : 0.025;
+        drop.chance = isEarly ? 0.03 : isMid ? 0.023 : 0.016;
       } else if (mon.isBoss) {
         drop.chance =
-          mon.id === 'boss_kaelith' || mon.id === 'boss_vorgath' ? 0.025
-          : mon.id === 'boss_morvane' || mon.id === 'boss_serath' ? 0.022
-          : 0.018;
+          mon.id === 'boss_kaelith' || mon.id === 'boss_vorgath' ? 0.016
+          : mon.id === 'boss_morvane' || mon.id === 'boss_serath' ? 0.014
+          : 0.012;
       } else if (isEarly) {
-        drop.chance = Math.min(0.009, Math.max(0.008, Math.round(drop.chance * 0.36 * 10000) / 10000));
+        drop.chance = Math.min(0.0058, Math.max(0.005, Math.round(drop.chance * 0.24 * 10000) / 10000));
       } else if (isMid) {
-        drop.chance = Math.min(0.0065, Math.max(0.0055, Math.round(drop.chance * 0.3 * 10000) / 10000));
+        drop.chance = Math.min(0.0042, Math.max(0.0035, Math.round(drop.chance * 0.2 * 10000) / 10000));
       } else {
-        drop.chance = Math.min(0.005, Math.max(0.0035, Math.round(drop.chance * 0.25 * 10000) / 10000));
+        drop.chance = Math.min(0.0032, Math.max(0.0022, Math.round(drop.chance * 0.16 * 10000) / 10000));
       }
     } else if (!NON_EQUIP_DROP_PREFIXES.some((p) => drop.itemId.startsWith(p)) && drop.chance <= 0.16) {
       drop.chance = Math.round(drop.chance * 0.75 * 10000) / 10000;
@@ -1016,6 +1020,37 @@ export function getZoneKillCount(state: { monsterKills?: Record<string, number> 
     total += state.monsterKills?.[mid] ?? 0;
   }
   return total;
+}
+
+export interface ZoneBossUnlockProgress {
+  defeatedIds: string[];
+  missingIds: string[];
+  defeatedCount: number;
+  totalCount: number;
+  allDefeated: boolean;
+}
+
+export function getZoneBossUnlockProgress(
+  state: { monsterKills?: Record<string, number> },
+  zoneId: string,
+): ZoneBossUnlockProgress {
+  const zone = COMBAT_ZONES.find((z) => z.id === zoneId);
+  if (!zone) {
+    return { defeatedIds: [], missingIds: [], defeatedCount: 0, totalCount: 0, allDefeated: false };
+  }
+  const defeatedIds: string[] = [];
+  const missingIds: string[] = [];
+  for (const mid of zone.monsterIds) {
+    if ((state.monsterKills?.[mid] ?? 0) >= 1) defeatedIds.push(mid);
+    else missingIds.push(mid);
+  }
+  return {
+    defeatedIds,
+    missingIds,
+    defeatedCount: defeatedIds.length,
+    totalCount: zone.monsterIds.length,
+    allDefeated: zone.monsterIds.length > 0 && missingIds.length === 0,
+  };
 }
 
 export const DUNGEONS: DungeonDef[] = [

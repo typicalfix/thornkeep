@@ -1,5 +1,5 @@
 import React from 'react';
-import { Flame, Heart, Home, Shield, Sparkles, Square, Zap } from 'lucide-react';
+import { Flame, Heart, Home, Shield, Sparkles, Square, Swords, Zap } from 'lucide-react';
 import { ACTIONS_BY_ID } from '../data/actions';
 import { getGameModeBadge } from '../data/gameModes';
 import { getEquippedTitle } from '../data/titles';
@@ -9,6 +9,7 @@ import { ITEMS } from '../data/items';
 import { SKILLS } from '../data/skills';
 import { formatDuration, formatNumber } from '../data/xp';
 import { useGameStore } from '../engine/gameStore';
+import { EQUIPMENT_SET_META, formatCombatStyleLabel } from '../engine/combatEngine';
 import { estimatePotionRemainingMs } from '../engine/itemHelpers';
 import {
   ACTION_MIN_INTERVAL_MS,
@@ -144,9 +145,11 @@ export const HeaderStatusBar: React.FC = React.memo(() => {
     const m = MONSTERS[state.activeCombat.monsterId];
     activeViewTarget =
       state.activeCombat.mode === 'dungeon' ? 'dungeons' : state.activeCombat.mode === 'boss' ? 'bosses' : 'combat';
-    taskLabel = state.activeCombat.mode === 'dungeon'
-      ? `Dungeon Floor ${state.activeCombat.dungeonFloor}: ${m?.name ?? 'Foe'}`
-      : `Fighting ${m?.name ?? 'Monster'}`;
+    taskLabel = state.activeCombat.mode === 'ambush'
+      ? `Ambush: ${state.activeCombat.ambushKind === 'rival_champion' ? 'Rival Champion' : 'Cinder Smuggler'}`
+      : state.activeCombat.mode === 'dungeon'
+        ? `Dungeon Floor ${state.activeCombat.dungeonFloor}: ${m?.name ?? 'Foe'}`
+        : `Fighting ${m?.name ?? 'Monster'}`;
     taskSprite = m?.spriteKey ?? 'skill_attack';
     taskPct = (state.activeCombat.enemyHp / Math.max(1, state.activeCombat.enemyMaxHp)) * 100;
   }
@@ -242,6 +245,44 @@ export const HeaderStatusBar: React.FC = React.memo(() => {
             <span className="tabular">{mods.damageReduction.toFixed(0)}% DR</span>
           </div>
         </Tooltip>
+
+        {(() => {
+          const activeMeta = EQUIPMENT_SET_META[state.activeEquipmentSet] ?? EQUIPMENT_SET_META[0];
+          const activeWeaponId = state.equipmentSets[state.activeEquipmentSet]?.weapon;
+          const activeWeapon = activeWeaponId ? ITEMS[activeWeaponId] : null;
+          return (
+            <Tooltip
+              title={`Active Loadout: #${activeMeta.idx + 1} ${activeMeta.label}`}
+              accent={activeMeta.color}
+              lines={[
+                `Weapon: ${activeWeapon ? activeWeapon.name : 'Unarmed'}`,
+                `Combat Style: ${formatCombatStyleLabel(state.combatStyle)}`,
+                'Click to open Bank & Gear.',
+              ]}
+            >
+              <button
+                type="button"
+                className="status-chip"
+                onClick={() => setView('bank')}
+                style={{
+                  cursor: 'pointer',
+                  borderColor: `${activeMeta.color}66`,
+                  color: activeMeta.color,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                }}
+              >
+                {activeWeapon ? (
+                  <Sprite spriteKey={activeWeapon.spriteKey} filter={activeWeapon.spriteFilter} size={18} />
+                ) : (
+                  <Swords size={16} color={activeMeta.color} />
+                )}
+                <span style={{ fontWeight: 700 }}>#{activeMeta.idx + 1} {activeMeta.shortLabel}</span>
+              </button>
+            </Tooltip>
+          );
+        })()}
 
         {(() => {
           const potId = state.equipmentSets[state.activeEquipmentSet]?.potion;

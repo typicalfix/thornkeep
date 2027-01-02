@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Award, BookOpen, Flame, Heart, TreePine, Zap } from 'lucide-react';
 import { findSourceSkillForItem, getActionsForSkill } from '../data/actions';
 import { ALL_ITEMS, canBeShiny, getPrimaryItemTag, getRefinedToolStats, ITEM_TAG_META, ITEMS, toEternalId, toShinyId } from '../data/items';
@@ -35,7 +35,6 @@ import {
   getThievingSuccessChance,
 } from '../engine/skillEngine';
 import type { NonCombatSkillId } from '../types/game';
-const SkillWikiModal = lazy(() => import('./SkillWikiModal').then((m) => ({ default: m.SkillWikiModal })));
 import { Sprite } from './Sprite';
 import { SkillPopOverlay } from './SkillPopOverlay';
 import { Tooltip } from './Tooltip';
@@ -58,6 +57,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
     focusCombatEnemy,
     toggleAutoEquipSkillingGear,
     updateSettings,
+    openWikiTarget,
   } = useGameStore(
     useShallow((s) => ({
       state: s.state,
@@ -76,6 +76,7 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
       focusCombatEnemy: s.focusCombatEnemy,
       toggleAutoEquipSkillingGear: s.toggleAutoEquipSkillingGear,
       updateSettings: s.updateSettings,
+      openWikiTarget: s.openWikiTarget,
     })),
   );
   const [category, setCategory] = useState<string>('All');
@@ -83,7 +84,6 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
   const craftableOnly = Boolean(state.settings.skillCraftableOnly);
   const hideLocked = Boolean(state.settings.skillHideLocked);
   const [upgradesOnly, setUpgradesOnly] = useState(false);
-  const [showWiki, setShowWiki] = useState(false);
   const [showToolSwap, setShowToolSwap] = useState(false);
 
   useEffect(() => {
@@ -226,8 +226,8 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
                 type="button"
                 className="btn btn-sm"
                 style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
-                onClick={() => setShowWiki(true)}
-                title={`Open ${def.name} Wiki (recipes, formulas, tools, pets & blessings)`}
+                onClick={() => openWikiTarget({ tab: 'skills', skillId })}
+                title={`Open ${def.name} in the main Wiki`}
               >
                 <BookOpen size={13} color="var(--gold-bright)" /> Wiki
               </button>
@@ -1185,11 +1185,6 @@ export const SkillView: React.FC<{ skillId: NonCombatSkillId }> = ({ skillId }) 
             );
           })}
         </div>
-      )}
-      {showWiki && (
-        <Suspense fallback={null}>
-          <SkillWikiModal skillId={skillId} onClose={() => setShowWiki(false)} />
-        </Suspense>
       )}
     </div>
   );

@@ -13,8 +13,8 @@ export interface BankTabRuleDef {
 
 export const BANK_TAB_RULES: BankTabRuleDef[] = [
   { id: 'melee', label: 'Melee', description: 'Melee weapons, armor, shields, and melee relics.', defaultSprite: 'item_sword', group: 'combat' },
-  { id: 'ranged', label: 'Ranged', description: 'Bows, ranger armor, and ranged relics.', defaultSprite: 'item_bow', group: 'combat' },
-  { id: 'magic', label: 'Magic', description: 'Staves, arcane robes, and magic relics.', defaultSprite: 'item_staff', group: 'combat' },
+  { id: 'ranged', label: 'Archery', description: 'Bows, ranger armor, and archery relics.', defaultSprite: 'item_bow', group: 'combat' },
+  { id: 'magic', label: 'Sorcery', description: 'Staves, arcane robes, and sorcery relics.', defaultSprite: 'item_staff', group: 'combat' },
   { id: 'hybrid', label: 'Hybrid', description: 'All-style armor, shields, capes, and hybrid gear.', defaultSprite: 'item_plate', group: 'combat' },
   { id: 'accessories', label: 'Accessories', description: 'Rings, amulets, capes, and Master Mantles.', defaultSprite: 'item_ring', group: 'combat' },
   { id: 'tools', label: 'Tools', description: 'Pickaxes, hatchets, and fishing rods.', defaultSprite: 'item_pickaxe', group: 'combat' },
@@ -23,7 +23,7 @@ export const BANK_TAB_RULES: BankTabRuleDef[] = [
   { id: 'crafting', label: 'Crafting Mat', description: 'Hides, scales, gems, crystals, and refine stones.', defaultSprite: 'item_hide', group: 'material' },
   { id: 'wood', label: 'Logs', description: 'All chopped logs for Bonfires & Bowcraft.', defaultSprite: 'item_log', group: 'material' },
   { id: 'bones', label: 'Bones', description: 'Bones and Blessing offerings.', defaultSprite: 'item_bones', group: 'material' },
-  { id: 'fish', label: 'Raw Fish', description: 'Uncooked catches from Fishing.', defaultSprite: 'item_raw_fish', group: 'material' },
+  { id: 'fish', label: 'Raw Fish', description: 'Uncooked catches from Angling.', defaultSprite: 'item_raw_fish', group: 'material' },
   { id: 'seeds', label: 'Seeds & Herbs', description: 'Seeds, spores, herbs, and grown crops.', defaultSprite: 'item_herb', group: 'material' },
   { id: 'food', label: 'Food', description: 'Cooked meals and edible crops that restore HP.', defaultSprite: 'item_cooked_food', group: 'consumable' },
   { id: 'potions', label: 'Potions', description: 'Elixirs and combat/skilling draughts.', defaultSprite: 'item_potion', group: 'consumable' },
@@ -45,8 +45,8 @@ export interface BankTabPreset {
 
 export const BANK_TAB_PRESETS: BankTabPreset[] = [
   { id: 'melee', name: 'Melee Gear', rules: ['melee'] },
-  { id: 'ranged', name: 'Ranged Gear', rules: ['ranged'] },
-  { id: 'magic', name: 'Magic Gear', rules: ['magic'] },
+  { id: 'ranged', name: 'Archery Gear', rules: ['ranged'] },
+  { id: 'magic', name: 'Sorcery Gear', rules: ['magic'] },
   { id: 'metals', name: 'Metals', rules: ['metals'] },
   { id: 'bones', name: 'Bones', rules: ['bones'] },
   { id: 'crafting', name: 'Crafting', rules: ['crafting'] },
@@ -66,7 +66,7 @@ export const BANK_TAB_PRESETS: BankTabPreset[] = [
 
 export const RECOMMENDED_BANK_SETUP: BankTabPreset[] = [
   { id: 'rec_melee', name: 'Melee Gear', rules: ['melee'] },
-  { id: 'rec_rm', name: 'Ranged & Magic', rules: ['ranged', 'magic'] },
+  { id: 'rec_rm', name: 'Archery & Sorcery', rules: ['ranged', 'magic'] },
   { id: 'rec_metals', name: 'Metals', rules: ['metals'] },
   { id: 'rec_bones', name: 'Bones', rules: ['bones'] },
   { id: 'rec_crafting', name: 'Crafting', rules: ['crafting'] },

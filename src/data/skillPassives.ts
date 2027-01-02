@@ -31,12 +31,12 @@ export function getSkillPassiveSummary(state: GameState, skillId: SkillId): Skil
       scalingNote = 'Each level grants +2.3 Evasion & unlocks higher-tier armor and shields.';
       break;
     case 'ranged':
-      liveBadges.push(`+${Math.floor(lv * 2.5)} Ranged Acc`, `+${Math.floor(lv * 1.45)} Ranged Max Hit`);
-      scalingNote = 'Each level grants +2.5 Ranged Accuracy, +1.45 Ranged Max Hit & unlocks bows/armor.';
+      liveBadges.push(`+${Math.floor(lv * 2.5)} Archery Acc`, `+${Math.floor(lv * 1.45)} Archery Max Hit`);
+      scalingNote = 'Each level grants +2.5 Archery Accuracy, +1.45 Archery Max Hit & unlocks bows/armor.';
       break;
     case 'magic':
-      liveBadges.push(`+${Math.floor(lv * 2.5)} Magic Acc`, `+${Math.floor(lv * 1.55)} Magic Max Hit`);
-      scalingNote = 'Each level grants +2.5 Magic Accuracy, +1.55 Magic Max Hit & unlocks staves/robes.';
+      liveBadges.push(`+${Math.floor(lv * 2.5)} Sorcery Acc`, `+${Math.floor(lv * 1.55)} Sorcery Max Hit`);
+      scalingNote = 'Each level grants +2.5 Sorcery Accuracy, +1.55 Sorcery Max Hit & unlocks staves/robes.';
       break;
     case 'hitpoints':
       liveBadges.push(`+${(lv - 1) * 8} Base Max HP`);

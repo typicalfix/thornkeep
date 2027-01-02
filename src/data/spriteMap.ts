@@ -259,9 +259,15 @@ export const SPRITE_PATHS: Record<string, string> = {
 
   // Items (30)
   item_sword: './assets/sprites/items/item_sword.webp',
+  item_greatsword: './assets/sprites/items/item_greatsword.webp',
   item_axe: './assets/sprites/items/item_axe.webp',
   item_bow: './assets/sprites/items/item_bow.webp',
+  item_crossbow: './assets/sprites/items/item_crossbow.webp',
   item_staff: './assets/sprites/items/item_staff.webp',
+  item_wand: './assets/sprites/items/item_wand.webp',
+  item_tome: './assets/sprites/items/item_tome.webp',
+  item_orb: './assets/sprites/items/item_orb.webp',
+  item_quiver: './assets/sprites/items/item_quiver.webp',
   item_helm: './assets/sprites/items/item_helm.webp',
   item_helm_kettle: './assets/sprites/items/item_helm_kettle.webp',
   item_helm_war: './assets/sprites/items/item_helm_war.webp',

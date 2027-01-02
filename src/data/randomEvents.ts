@@ -62,7 +62,7 @@ export function rollRandomEvent(state: GameState, nowMs = Date.now(), rng = Math
         expiresAtMs,
       };
     case 4: {
-      const sc = Math.floor((35 + rng() * 45) * (1 + state.metaCombatLevel / 60));
+      const sc = Math.floor((53 + rng() * 68) * (1 + state.metaCombatLevel / 60));
       return {
         id: uid,
         title: "Bounty Hunter's Cache",

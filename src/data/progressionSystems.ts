@@ -9,11 +9,72 @@ export interface BestiaryBonusInfo {
   dmgMult: number;
   goldMult: number;
   dropMult: number;
+  loreUnlocked: boolean;
   summaryLabel: string;
 }
 
-export const MONSTER_BESTIARY_THRESHOLDS: [number, number, number] = [100, 500, 2000];
+export const MONSTER_BESTIARY_THRESHOLDS: [number, number, number] = [100, 500, 2500];
 export const BOSS_BESTIARY_THRESHOLDS: [number, number, number] = [10, 50, 150];
+
+const SPECIFIC_BESTIARY_LORE: Record<string, string> = {
+  dire_wolf: 'Pack hunters warped by ashfall; their silver pelts carry the chill of Thornkeep winters.',
+  goblin_raider: 'Scrap-armed scavengers who ambush timber caravans along the Whispering Woods trail.',
+  plague_toad: 'Swollen marsh dwellers whose croaks sour moonleaf blooms within a hundred paces.',
+  forest_troll: 'Bark-skinned brutes that sleep beneath mossy boulders and heal faster than iron can bite.',
+  skeleton_warrior: 'Oath-bound sentries still marching the fallen garrison routes of the Ashen Crypts.',
+  crypt_wraith: 'Whispering lanterns of unbound regret drawn to the warmth of living embers.',
+  gargoyle_sentinel: 'Carved limestone guardians whose cracked wings groan whenever grave robbers step near.',
+  shadow_assassin: 'Silent blades hired by forgotten kings; only the glint of steel gives away their perch.',
+  cinder_hound: 'Ember-jawed beasts forged in the kennels beneath the Scorched Citadel.',
+  blood_knight: 'Fallen paladins who traded mercy for immortal crimson fury inside the molten keep.',
+  magma_golem: 'Living furnace constructs packed with screaming slag and ancient iron runes.',
+  abyssal_naga: 'Scaled coil-archers lurking in boiling magma aqueducts below the Citadel foundations.',
+  bone_dragon: 'Winged ossuaries bound together by draconic frost and restless necromancy.',
+  lich_lord: 'Keepers of the frozen phylacteries who trade centuries of memory for a single spell.',
+  dread_wyvern: 'Razor-tailed cliff hunters whose screech echoes down every cavern of Drake Ridge.',
+  void_stalker: 'Silent rift predators that flicker between moments before unleashing a volley of shards.',
+  astral_golem: 'Star-cut monoliths awakened whenever mortals pierce the veil of the Shattered Void.',
+  void_behemoth: 'Colossal gravity-warped titans dragging shattered moons behind their footsteps.',
+  zb_thornmaw: 'Ancient root-warden twisted by ember blight; every briar in the Woods answers its roar.',
+  zb_ossian: 'First grave-captain of Thornkeep, awakened from a century of iron-sealed slumber.',
+  zb_ignis_warden: 'The Citadel’s last furnace-sentinel, sworn never to let a living flame depart.',
+  zb_glacius: 'Crowned sovereign of the rime peaks whose breath crystallizes steel mid-swing.',
+  zb_nullarch: 'Architect of a broken star-gate, peering endlessly through the seams of reality.',
+  zb_seraphiel: 'Gilded choir-blade tasked with testing every pilgrim who nears the Celestial Sanctum.',
+  zb_eclipse_regent: 'Usurper who wears the darkened sun upon a crown of cracked obsidian.',
+  zb_crucible_tyrant: 'Undefeated colossus forged inside the deepest furnace beneath the Sundered Throne.',
+  wb_kaelith: 'Matriarch of rot and spore; her breath paints thriving woods in bruised violet.',
+  wb_vorgath: 'A mountain of scarred hides and volcanic teeth awakened by the thunder of warhorns.',
+  wb_morvane: 'Dread necromancer who binds entire regiments of fallen knights to her cold banner.',
+  wb_serath: 'Tempest-born matriarch commanding gale winds from the highest shattered spires.',
+  wb_azhurak: 'Herald of the rift whose sigils unmake walls, shields, and prayers alike.',
+  wb_solarys: 'Radiant avatar whose brilliance blinds mortals and chars armor to golden glass.',
+  wb_kaelor: 'Warlord of the crimson siege, bearing a greatsword quenched in seven fallen crowns.',
+  wb_veyla: 'Sovereign of the storm-rift whose arrows strike like lightning across the horizon.',
+  wb_thalor: 'Astral sage weaving falling constellations into inescapable arcs of starfire.',
+  wb_malakor: 'World-devouring wyrm coiled beneath the caldera, waiting for the embers to dim.',
+  wb_nyxara: 'Mistress of midnight eclipses whose twin shadows strike before the light dies.',
+  wb_aurelion: 'Final arbiter of the Age of Embers, testing whether any hero deserves the crown.',
+};
+
+const ZONE_BESTIARY_LORE: Record<string, string> = {
+  zone_woods: 'A stubborn survivor of the Whispering Woods, hardened by ember-touched timber and wild hunts.',
+  zone_crypts: 'Restless remnants guarding buried oaths inside the chill vaults beneath Thornkeep.',
+  zone_citadel: 'Tempered in volcanic ash and endless war beneath the iron banners of the Citadel.',
+  zone_drake_ridge: 'Hardy apex prey adapted to razor winds, frozen bone-fields, and dragonfire.',
+  zone_void: 'Warped by fractured starlight along the perilous edge of the Shattered Void.',
+  zone_sanctum: 'Sworn sentinel walking the silent, luminous halls of the Celestial Sanctum.',
+  zone_sundered_throne: 'Corrupted champion sworn to the fallen dynasty of the Sundered Throne.',
+  zone_abyssal_crucible: 'Born inside the deepest crucible where mythics are hammered from dying stars.',
+};
+
+export function getMonsterBestiaryLore(monsterId: string, zoneId?: string, isBoss = false): string {
+  if (SPECIFIC_BESTIARY_LORE[monsterId]) return SPECIFIC_BESTIARY_LORE[monsterId];
+  if (zoneId && ZONE_BESTIARY_LORE[zoneId]) return ZONE_BESTIARY_LORE[zoneId];
+  return isBoss
+    ? 'A sovereign legend etched into Thornkeep’s oldest war-chronicles.'
+    : 'A fierce denizen of the frontier recorded by Thornkeep’s bounty trackers.';
+}
 
 export function getBestiaryBonuses(
   state: GameState,
@@ -31,15 +92,18 @@ export function getBestiaryBonuses(
   else if (kills >= thresholds[1]) tier = 2;
   else if (kills >= thresholds[0]) tier = 1;
 
-  const dmgMult = tier >= 1 ? 1.05 : 1;
-  const goldMult = tier >= 2 ? 1.08 : 1;
-  const dropMult = tier >= 3 ? 1.1 : 1;
+  const dmgMult = tier === 3 ? 1.05 : tier === 2 ? 1.035 : tier === 1 ? 1.02 : 1;
+  const goldMult = tier === 3 ? 1.12 : tier === 2 ? 1.08 : tier === 1 ? 1.04 : 1;
+  const dropMult = tier === 3 ? 1.1 : tier === 2 ? 1.06 : tier === 1 ? 1.03 : 1;
   const nextTarget = tier === 0 ? thresholds[0] : tier === 1 ? thresholds[1] : tier === 2 ? thresholds[2] : null;
+  const loreUnlocked = tier >= 1;
 
   const parts: string[] = [];
-  if (tier >= 1) parts.push('+5% DMG');
-  if (tier >= 2) parts.push('+8% Gold');
-  if (tier >= 3) parts.push('+10% Drop');
+  if (tier >= 1) {
+    parts.push(`+${Math.round((dmgMult - 1) * 1000) / 10}% DMG`);
+    parts.push(`+${Math.round((dropMult - 1) * 100)}% Drop`);
+    parts.push(`+${Math.round((goldMult - 1) * 100)}% Gold`);
+  }
 
   return {
     kills,
@@ -49,7 +113,11 @@ export function getBestiaryBonuses(
     dmgMult,
     goldMult,
     dropMult,
-    summaryLabel: parts.length > 0 ? parts.join(' · ') : `Next: ${thresholds[0]} kills (+5% DMG)`,
+    loreUnlocked,
+    summaryLabel:
+      parts.length > 0
+        ? parts.join(' · ')
+        : `Next: ${thresholds[0].toLocaleString()} kills (+2% DMG, +3% Drop & Lore)`,
   };
 }
 

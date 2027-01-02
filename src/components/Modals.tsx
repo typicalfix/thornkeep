@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Award, ChevronDown, ChevronRight, Compass, Copy, Download, ExternalLink, FolderOpen, Heart, HelpCircle, Keyboard, KeyRound, Music, Search, ShieldCheck, SkipForward, Sparkles, User, UserCog, Volume2, X } from 'lucide-react';
+import { JEWELS_BY_ID } from '../data/socketJewels';
+import { BATTLEFIELD_AURAS, getUnlockedBattlefieldAuras, isBattlefieldAuraUnlocked } from '../data/battlefieldAuras';
 import { CHANGELOG_RELEASES, hasUnseenChangelog, LATEST_CHANGELOG, type ChangelogRelease } from '../data/changelog';
 import { CREATOR_INFO, GITHUB_REPO_URL, SPECIAL_THANKS, SPECIAL_THANKS_NOTE, TECH_CREDITS } from '../data/credits';
 import { EARLY_GAME_STEPS } from '../data/guideSteps';
@@ -39,7 +41,7 @@ import { exportSaveString, MAX_SAVE_SLOTS } from '../engine/saveManager';
 import { MUSIC_TRACKS, NOTIFICATION_SOUND_PACKS, soundEngine } from '../engine/soundEngine';
 import { computeEffectiveUiScale, readUnzoomedViewportSize } from '../engine/uiScale';
 import { findEnemyDropSources } from '../engine/itemHelpers';
-import type { CharacterAppearance, EggHatchRevealItem, MusicPlayMode, MusicTrackId, NotificationSoundPack, RaceId, WinterSnowMode } from '../types/game';
+import type { CelebrationPopupsMode, CharacterAppearance, EggHatchRevealItem, MusicPlayMode, MusicTrackId, NotificationSoundPack, RaceId, WinterSnowMode } from '../types/game';
 import { Sprite } from './Sprite';
 import { Tooltip } from './Tooltip';
 
@@ -178,6 +180,7 @@ const ChangelogReleaseCard: React.FC<{
         borderRadius: 8,
         background: 'rgba(0,0,0,0.22)',
         overflow: 'hidden',
+        flexShrink: 0,
       }}
     >
       <button
@@ -258,12 +261,12 @@ const ChangelogDialog: React.FC = React.memo(() => {
           <button type="button" className="btn btn-sm" onClick={() => setShowChangelogModal(false)}><X size={14} /></button>
         </div>
 
-        <div style={{ maxHeight: '62vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 10, paddingRight: 4, marginBottom: 14 }}>
+        <div style={{ maxHeight: '68vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 10, paddingRight: 4, marginBottom: 14 }}>
           {CHANGELOG_RELEASES.length > 0 ? (
             <>
               <ChangelogReleaseCard key={CHANGELOG_RELEASES[0].version} release={CHANGELOG_RELEASES[0]} defaultExpanded />
               {CHANGELOG_RELEASES.length > 1 && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4, flexShrink: 0 }}>
                   <div style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.6, color: 'var(--text-muted)' }}>
                     Previous Releases
                   </div>
@@ -452,9 +455,9 @@ const OfflineReportDialog: React.FC = React.memo(() => {
                   </button>
                 </div>
                 {whatsNewOpen && (
-                  <div style={{ maxHeight: 220, overflowY: 'auto', padding: '0 10px 10px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div style={{ maxHeight: 280, overflowY: 'auto', padding: '0 10px 10px', display: 'flex', flexDirection: 'column', gap: 8 }}>
                     {(LATEST_CHANGELOG.summaryLead || LATEST_CHANGELOG.summaryText) && (
-                      <div style={{ fontSize: 11.5, color: 'var(--text-dim)', lineHeight: 1.4, borderLeft: '2px solid rgba(212,168,79,0.5)', paddingLeft: 8 }}>
+                      <div style={{ flexShrink: 0, fontSize: 11.5, color: 'var(--text-dim)', lineHeight: 1.4, borderLeft: '2px solid rgba(212,168,79,0.5)', paddingLeft: 8 }}>
                         {LATEST_CHANGELOG.summaryLead && <strong style={{ color: 'var(--gold-bright)' }}>{LATEST_CHANGELOG.summaryLead}: </strong>}
                         {LATEST_CHANGELOG.summaryText && renderInlineMarkdown(LATEST_CHANGELOG.summaryText)}
                       </div>
@@ -462,7 +465,7 @@ const OfflineReportDialog: React.FC = React.memo(() => {
                     {LATEST_CHANGELOG.sections.map((sec) => {
                       const accent = SECTION_ACCENT[sec.title] ?? '#c4a4fa';
                       return (
-                        <div key={sec.title}>
+                        <div key={sec.title} style={{ flexShrink: 0 }}>
                           <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.6, color: accent, marginBottom: 3 }}>
                             {sec.title}
                           </div>
@@ -499,14 +502,122 @@ const ChestResultDialog: React.FC = React.memo(() => {
       {chestResult && (
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h2 style={{ margin: 0, fontFamily: 'var(--font-display)', color: 'var(--gold-bright)' }}>
-                Opened {chestResult.opened}× {ITEMS[chestResult.chestId]?.name}
-              </h2>
+              <div>
+                <h2 style={{ margin: 0, fontFamily: 'var(--font-display)', color: 'var(--gold-bright)' }}>
+                  {chestResult.titleOverride ?? `Opened ${chestResult.opened}× ${ITEMS[chestResult.chestId]?.name}`}
+                </h2>
+                {chestResult.subtitleOverride && (
+                  <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 2 }}>
+                    {chestResult.subtitleOverride}
+                  </div>
+                )}
+              </div>
               <button type="button" className="btn btn-sm" onClick={dismissChestResult}><X size={14} /></button>
             </div>
-            <div style={{ margin: '12px 0', display: 'flex', alignItems: 'center', gap: 8, color: 'var(--gold-bright)', fontWeight: 700 }}>
+            <div style={{ margin: '12px 0', display: 'flex', alignItems: 'center', gap: 8, color: 'var(--gold-bright)', fontWeight: 700, flexWrap: 'wrap' }}>
               <Sprite spriteKey="item_gold" size={24} /> +{formatNumber(chestResult.gold)} Gold
+              {chestResult.bonuses?.ancientRelicJackpot && (
+                <span className="badge badge-violet" style={{ fontSize: 11.5 }}>
+                  🏺 ANCIENT RELIC JACKPOT! (2× Gold · Guaranteed Jewel · Tome XP)
+                </span>
+              )}
+              {(chestResult.bonuses?.jackpotCount ?? 0) > 0 && (
+                <span className="badge badge-gold" style={{ fontSize: 11.5 }}>
+                  ★ JACKPOT ×{chestResult.bonuses!.jackpotCount}! (2× Gold · +{chestResult.bonuses!.surgeChargeGained}% Surge)
+                </span>
+              )}
             </div>
+            {(() => {
+              const b = chestResult.bonuses;
+              if (!b) return null;
+              const jewelEntries = Object.entries(b.jewelsFound).filter(([, q]) => q > 0);
+              const mapEntries = Object.entries(b.mapsFound).filter(([, q]) => q > 0);
+              const hasAny =
+                b.jackpotCount > 0 ||
+                Boolean(b.ancientRelicJackpot) ||
+                (b.bountyMarksGained ?? 0) > 0 ||
+                Boolean(b.chainedMapId) ||
+                b.surgeChargeGained > 0 ||
+                jewelEntries.length > 0 ||
+                mapEntries.length > 0 ||
+                b.emberbornLures > 0 ||
+                b.awakenedCharges > 0 ||
+                b.sovereignSeals > 0 ||
+                b.insightTomeXp > 0;
+              if (!hasAny) return null;
+              return (
+                <div
+                  className="panel"
+                  style={{
+                    marginBottom: 12,
+                    padding: '9px 12px',
+                    borderColor: 'rgba(242, 204, 118, 0.72)',
+                    background: 'linear-gradient(135deg, rgba(212,168,79,0.14), rgba(149,100,237,0.12))',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 6,
+                  }}
+                >
+                  <div style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 0.6, color: 'var(--gold-bright)' }}>
+                    ★ Chase &amp; Jackpot Highlights
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    {(b.bountyMarksGained ?? 0) > 0 && (
+                      <span className="status-chip" style={{ fontSize: 12, borderColor: '#f0826b', color: '#ffb3a6' }}>
+                        🎯 +{formatNumber(b.bountyMarksGained!)} Bounty Marks
+                      </span>
+                    )}
+                    {b.surgeChargeGained > 0 && b.jackpotCount === 0 && (
+                      <span className="status-chip" style={{ fontSize: 12, borderColor: '#f2cc76', color: '#ffe484' }}>
+                        ⚡ +{b.surgeChargeGained}% Ember Surge
+                      </span>
+                    )}
+                    {b.chainedMapId && (
+                      <span className="status-chip" style={{ fontSize: 12, borderColor: '#7cf6ff', color: '#b8fbff' }}>
+                        🗺 MAP CHAIN! Found {ITEMS[b.chainedMapId]?.name ?? b.chainedMapId}
+                      </span>
+                    )}
+                    {jewelEntries.map(([jid, q]) => {
+                      const j = JEWELS_BY_ID[jid];
+                      return (
+                        <span
+                          key={jid}
+                          className="status-chip"
+                          style={{ fontSize: 12, borderColor: j?.color ?? '#6ef0b4', color: j?.color ?? '#6ef0b4' }}
+                        >
+                          💎 {j?.name ?? jid} ×{q} (Jewel Pouch)
+                        </span>
+                      );
+                    })}
+                    {mapEntries.map(([mid, q]) => (
+                      <span key={mid} className="status-chip" style={{ fontSize: 12, borderColor: '#f2cc76', color: '#ffe484' }}>
+                        🗺 {ITEMS[mid]?.name ?? mid} ×{q}
+                      </span>
+                    ))}
+                    {b.emberbornLures > 0 && (
+                      <span className="status-chip" style={{ fontSize: 12, borderColor: '#ffe484', color: '#ffe484' }}>
+                        ✦ +{b.emberbornLures} Emberborn Lure
+                      </span>
+                    )}
+                    {b.awakenedCharges > 0 && (
+                      <span className="status-chip" style={{ fontSize: 12, borderColor: '#ff7a4d', color: '#ffbd8c' }}>
+                        🔥 +{b.awakenedCharges} Awakened Boss Charge
+                      </span>
+                    )}
+                    {b.sovereignSeals > 0 && (
+                      <span className="status-chip" style={{ fontSize: 12, borderColor: '#d89eff', color: '#e6c2ff' }}>
+                        👑 +{b.sovereignSeals} Sovereign Seal
+                      </span>
+                    )}
+                    {b.insightTomeXp > 0 && b.insightTomeSkillId && (
+                      <span className="status-chip" style={{ fontSize: 12, borderColor: '#5ce09d', color: '#a7f3d0' }}>
+                        📖 Tome of Insight: +{formatNumber(b.insightTomeXp)} {SKILLS[b.insightTomeSkillId]?.name} XP
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
               {Object.entries(chestResult.items).map(([id, qty]) => {
                 const it = ITEMS[id];
@@ -823,14 +934,14 @@ const SaveSettingsDialogContent: React.FC = () => {
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 12, fontSize: 12.5 }}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                <span>❄ Snowfall Effect (&ldquo;Let It Snow&rdquo;)</span>
+                <span>✨ Theme Ambient Effects (Snow, Embers, Petals…)</span>
                 {state.settings.calmVisuals && (
                   <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>(paused by Calm Visuals)</span>
                 )}
               </span>
               <div style={{ display: 'inline-flex', gap: 4 }}>
                 {([
-                  ['auto', 'Auto (Winterkeep)'],
+                  ['auto', 'Auto (Theme)'],
                   ['on', 'Always On'],
                   ['off', 'Off'],
                 ] as Array<[WinterSnowMode, string]>).map(([mode, label]) => {
@@ -979,6 +1090,28 @@ const SaveSettingsDialogContent: React.FC = () => {
                   onChange={(e) => updateSettings({ rareDropBanners: e.target.checked })}
                 />
               </label>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <span>Celebration Pop-ups (Level-Ups, Pets, Rare Gear, Bounties)</span>
+                <div style={{ display: 'inline-flex', gap: 4 }}>
+                  {([
+                    ['all', 'All'],
+                    ['rare_only', 'Rare Only'],
+                    ['off', 'Off'],
+                  ] as Array<[CelebrationPopupsMode, string]>).map(([mode, label]) => {
+                    const active = (state.settings.celebrationPopupsMode ?? 'all') === mode;
+                    return (
+                      <button
+                        key={mode}
+                        type="button"
+                        className={`btn btn-sm ${active ? 'btn-gold' : ''}`}
+                        onClick={() => updateSettings({ celebrationPopupsMode: mode })}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
               <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span>Calm Visuals (reduce celebratory shimmer &amp; animations)</span>
                 <input
@@ -1099,15 +1232,17 @@ const SaveSettingsDialogContent: React.FC = () => {
                   onChange={toggleAutoReplant}
                 />
               </label>
-              <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span>Auto-Open Chests (Skeleton Key)</span>
-                <input
-                  type="checkbox"
-                  disabled={(state.qolUpgrades.qol_auto_open_chests ?? 0) < 1}
-                  checked={state.autoOpenChestsEnabled}
-                  onChange={toggleAutoOpenChests}
-                />
-              </label>
+              {(state.rebirthCount ?? 0) >= 1 && (
+                <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span>Auto-Open Chests (Skeleton Key)</span>
+                  <input
+                    type="checkbox"
+                    disabled={(state.rebirthCount ?? 0) < 1 || (state.qolUpgrades.qol_auto_open_chests ?? 0) < 1}
+                    checked={state.autoOpenChestsEnabled}
+                    onChange={toggleAutoOpenChests}
+                  />
+                </label>
+              )}
               <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span>Auto-Bury Bones (Bonekeeper&apos;s Urn)</span>
                 <input
@@ -1506,7 +1641,7 @@ const CreditsDialogContent: React.FC = () => {
             <div><strong style={{ color: 'var(--text-main)' }}>B</strong> — Bank &amp; Loadouts</div>
             <div><strong style={{ color: 'var(--text-main)' }}>F</strong> — Forge</div>
             <div><strong style={{ color: 'var(--text-main)' }}>M</strong> — Mining</div>
-            <div><strong style={{ color: 'var(--text-main)' }}>S</strong> — Smithing</div>
+            <div><strong style={{ color: 'var(--text-main)' }}>S</strong> — Forging</div>
             <div><strong style={{ color: 'var(--text-main)' }}>P</strong> — Blessings</div>
             <div><strong style={{ color: 'var(--text-main)' }}>T</strong> — Hero Titles</div>
             <div><strong style={{ color: 'var(--text-main)' }}>K</strong> — Stats &amp; Records</div>
@@ -1561,7 +1696,7 @@ const WelcomeGuideDialog: React.FC = React.memo(() => {
         </div>
 
         <div className="card" style={{ fontSize: 12.5, color: 'var(--text-dim)', borderColor: 'rgba(105,194,242,0.4)' }}>
-          <strong style={{ color: '#a8dbf7' }}>Quick Tips:</strong> Follow the combat triangle (<strong>Melee &gt; Ranged &gt; Magic &gt; Melee</strong>), buy <strong>Auto-Heal Mastery</strong> early in the Shop, and watch the glowing top banner for <strong>Random Events</strong>!
+          <strong style={{ color: '#a8dbf7' }}>Quick Tips:</strong> Follow the combat triangle (<strong>Melee &gt; Archery &gt; Sorcery &gt; Melee</strong>), buy <strong>Auto-Heal Mastery</strong> early in the Shop, and watch the glowing top banner for <strong>Random Events</strong>!
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8 }}>
@@ -1640,6 +1775,7 @@ const TitlesDialogContent: React.FC = () => {
   const state = useGameStore((s) => s.state);
   const setActiveTitle = useGameStore((s) => s.setActiveTitle);
   const togglePinnedBadge = useGameStore((s) => s.togglePinnedBadge);
+  const setBattlefieldAura = useGameStore((s) => s.setBattlefieldAura);
   const redeemExclusiveCode = useGameStore((s) => s.redeemExclusiveCode);
   const setOpen = useGameStore((s) => s.setShowTitlesModal);
   const activeTab = useGameStore((s) => s.titlesModalTab);
@@ -2317,6 +2453,39 @@ const TitlesDialogContent: React.FC = () => {
                     </div>
                   );
                 })}
+              </div>
+
+              <div className="card" style={{ marginTop: 12, padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <strong style={{ fontSize: 12.5, color: 'var(--gold-bright)' }}>
+                    ✨ 3D Battlefield Auras ({getUnlockedBattlefieldAuras(state).length}/6)
+                  </strong>
+                  <span style={{ fontSize: 11, color: 'var(--text-dim)' }}>
+                    Cosmetic glowing ring &amp; orbiting motes around your hero in 3D Combat
+                  </span>
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {BATTLEFIELD_AURAS.map((au) => {
+                    const unlocked = isBattlefieldAuraUnlocked(state, au.id);
+                    const active = (state.activeBattlefieldAura ?? 'none') === au.id;
+                    return (
+                      <button
+                        key={au.id}
+                        type="button"
+                        disabled={!unlocked}
+                        title={unlocked ? au.label : `Locked: ${au.requirement}`}
+                        className={`btn btn-sm ${active ? 'btn-gold' : ''}`}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 5, opacity: unlocked ? 1 : 0.48 }}
+                        onClick={() => setBattlefieldAura(au.id)}
+                      >
+                        {au.id !== 'none' && (
+                          <span style={{ width: 8, height: 8, borderRadius: '50%', background: au.color, boxShadow: `0 0 6px ${au.color}` }} />
+                        )}
+                        {!unlocked ? '🔒 ' : ''}{au.label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
           </>

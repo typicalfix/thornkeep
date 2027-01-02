@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Clock, Swords, Trophy } from 'lucide-react';
 import { ALL_MONSTERS, WORLD_BOSSES } from '../data/combat';
 import { ALL_ITEMS, ITEMS, UNIQUE_DROP_ITEMS } from '../data/items';
+import { isTreasureTrailReadyToClaim, TREASURE_MAP_TIER_ORDER, TREASURE_MAP_TIERS } from '../data/treasureMaps';
 import { CHALLENGES, getChallengeProgress } from '../data/rebirthMechanics';
 import { getFeatureUnlockInfo, isFeatureUnlocked } from '../data/progressionUnlocks';
 import { countClaimableTavernBounties, getMsUntilNextUtcDay, getMsUntilNextUtcWeek } from '../data/tavernSystems';
@@ -13,6 +14,7 @@ import { useGameStore } from '../engine/gameStore';
 import type { ItemDef, QuestDef, ViewId } from '../types/game';
 import { getEffectiveUniqueDropChance } from '../engine/combatEngine';
 import { findEnemyDropSources, formatEnemyDropSourceLines } from '../engine/itemHelpers';
+import { getOwnedQty } from '../engine/skillEngine';
 import { getCachedUiModifiers } from '../engine/modifiers';
 import { Sprite } from './Sprite';
 import { TavernView } from './TavernView';
@@ -39,7 +41,7 @@ export function resolveQuestDestination(q: QuestDef): { view: ViewId; label: str
     case 'salvage_count':
       return { view: 'salvaging', label: 'Go to Salvaging' };
     case 'craft_count':
-      return { view: 'smithing', label: 'Go to Smithing' };
+      return { view: 'smithing', label: 'Go to Forging' };
     case 'unique_count':
     case 'shiny_count':
       return { view: 'collection', label: 'Go to Collection' };
@@ -86,10 +88,23 @@ function uniqueStatsPreview(item: ItemDef): string {
   return parts.join(' · ');
 }
 
-export type QuestsCodexTab = 'quests' | 'bounties' | 'challenges' | 'uniques' | 'achievements';
+export type QuestsCodexTab = 'quests' | 'bounties' | 'challenges' | 'maps' | 'uniques' | 'achievements';
 
 export const QuestsCodexView: React.FC<{ initialTab?: QuestsCodexTab }> = ({ initialTab = 'quests' }) => {
-  const { state, setView, claimQuest, claimChallenge, claimAllReadyChallenges, startZoneCombat, startWorldBoss, updateSettings } = useGameStore(
+  const {
+    state,
+    setView,
+    claimQuest,
+    claimChallenge,
+    claimAllReadyChallenges,
+    startZoneCombat,
+    startWorldBoss,
+    startTreasureMap,
+    claimTreasureTrail,
+    abandonTreasureTrail,
+    openChest,
+    updateSettings,
+  } = useGameStore(
     useShallow((s) => ({
       state: s.state,
       setView: s.setView,
@@ -98,6 +113,10 @@ export const QuestsCodexView: React.FC<{ initialTab?: QuestsCodexTab }> = ({ ini
       claimAllReadyChallenges: s.claimAllReadyChallenges,
       startZoneCombat: s.startZoneCombat,
       startWorldBoss: s.startWorldBoss,
+      startTreasureMap: s.startTreasureMap,
+      claimTreasureTrail: s.claimTreasureTrail,
+      abandonTreasureTrail: s.abandonTreasureTrail,
+      openChest: s.openChest,
       updateSettings: s.updateSettings,
     })),
   );
@@ -235,6 +254,15 @@ export const QuestsCodexView: React.FC<{ initialTab?: QuestsCodexTab }> = ({ ini
           <Trophy size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} />
           Challenges ({claimedEligibleCh}/{eligibleChallenges.length}){readyChCount > 0 ? ` · ${readyChCount}!` : ''}
         </button>
+        {(() => {
+          const mapReady = isTreasureTrailReadyToClaim(state.activeTreasureTrail);
+          const totalMaps = TREASURE_MAP_TIER_ORDER.reduce((sum, tk) => sum + getOwnedQty(state, TREASURE_MAP_TIERS[tk].mapItemId), 0);
+          return (
+            <button type="button" className={`tab-btn ${tab === 'maps' ? 'active' : ''}`} onClick={() => setTab('maps')}>
+              🗺 Treasure Maps{mapReady ? ' · READY!' : totalMaps > 0 ? ` (${totalMaps})` : ''}
+            </button>
+          );
+        })()}
         <button type="button" className={`tab-btn ${tab === 'uniques' ? 'active' : ''}`} onClick={() => setTab('uniques')}>
           ★ Unique Drops ({uniquesFound}/{UNIQUE_DROP_ITEMS.length})
         </button>
@@ -418,6 +446,137 @@ export const QuestsCodexView: React.FC<{ initialTab?: QuestsCodexTab }> = ({ ini
           </div>
         </div>
       )}
+
+      {tab === 'maps' && (() => {
+        const trail = state.activeTreasureTrail;
+        const readyToClaim = isTreasureTrailReadyToClaim(trail);
+        const tierMeta = trail ? TREASURE_MAP_TIERS[trail.tier] : null;
+        return (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div className="panel" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+              <div>
+                <h3 style={{ margin: 0, color: 'var(--gold-bright)', fontSize: 16 }}>🗺 Treasure Maps &amp; Clue Trails</h3>
+                <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--text-dim)' }}>
+                  Follow 3 cross-skill clues to unearth stackable Buried Hoards! Maps drop from combat, skilling, and Wandering Ambushes.
+                </p>
+              </div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <span className="badge badge-gold tabular">Maps Completed: {state.treasureMapsCompleted ?? 0}</span>
+                <span className="badge badge-violet tabular">Ambushes Won: {state.ambushesDefeated ?? 0}</span>
+              </div>
+            </div>
+
+            {trail && tierMeta && (
+              <div className="panel" style={{ borderColor: readyToClaim ? 'var(--emerald)' : tierMeta.color, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <Sprite spriteKey="item_rune" size={28} />
+                    <div>
+                      <strong style={{ color: tierMeta.color, fontSize: 14.5 }}>Active Trail: {tierMeta.name}</strong>
+                      <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>
+                        Progress: {Math.min(trail.currentStepIndex, trail.steps.length)} / {trail.steps.length} Clues Solved
+                      </div>
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    {readyToClaim && (
+                      <button type="button" className="btn btn-gold" onClick={claimTreasureTrail}>
+                        Dig Up Buried Hoard!
+                      </button>
+                    )}
+                    <button type="button" className="btn btn-sm btn-crimson" onClick={abandonTreasureTrail}>
+                      Abandon Trail
+                    </button>
+                  </div>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 8 }}>
+                  {trail.steps.map((step, idx) => {
+                    const done = idx < trail.currentStepIndex || step.progress >= step.target;
+                    const isCurrent = idx === trail.currentStepIndex && !done;
+                    const pct = Math.min(100, Math.round((step.progress / Math.max(1, step.target)) * 100));
+                    return (
+                      <div
+                        key={idx}
+                        className="card"
+                        style={{
+                          borderColor: done ? 'var(--emerald)' : isCurrent ? tierMeta.color : 'var(--border-subtle)',
+                          opacity: done || isCurrent ? 1 : 0.62,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 6,
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                          <strong style={{ fontSize: 12.5, color: done ? '#6ef0b4' : isCurrent ? 'var(--text-main)' : 'var(--text-dim)' }}>
+                            {done ? '✓ ' : isCurrent ? '▸ ' : ''}{idx + 1}. {step.label}
+                          </strong>
+                        </div>
+                        <div className="bar-track" style={{ height: 6 }}>
+                          <div className="bar-fill" style={{ width: `${pct}%`, background: done ? 'var(--emerald)' : tierMeta.color }} />
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11.5 }}>
+                          <span className="tabular" style={{ color: 'var(--text-dim)' }}>{step.progress} / {step.target}</span>
+                          {isCurrent && (
+                            <button type="button" className="btn btn-sm btn-gold" style={{ fontSize: 11, padding: '2px 8px' }} onClick={() => setView(step.targetView)}>
+                              Go →
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="grid-3">
+              {TREASURE_MAP_TIER_ORDER.map((tk) => {
+                const td = TREASURE_MAP_TIERS[tk];
+                const mapQty = getOwnedQty(state, td.mapItemId);
+                const hoardQty = getOwnedQty(state, td.hoardItemId);
+                const mapItem = ITEMS[td.mapItemId];
+                const hoardItem = ITEMS[td.hoardItemId];
+                return (
+                  <div key={tk} className="card" style={{ borderColor: mapQty > 0 || hoardQty > 0 ? td.color : undefined, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <Sprite spriteKey={mapItem?.spriteKey ?? 'item_rune'} filter={mapItem?.spriteFilter} size={36} />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <strong style={{ color: td.color, fontSize: 14 }}>{td.name}</strong>
+                        <div className="tabular" style={{ fontSize: 12, color: 'var(--text-dim)' }}>Owned: {mapQty}</div>
+                      </div>
+                    </div>
+                    <div style={{ fontSize: 12, color: 'var(--text-dim)', lineHeight: 1.4 }}>
+                      Reward: <strong>1× {hoardItem?.name}</strong>, +{formatNumber(td.bonusGold)}g, +{td.bonusStones} Stones{td.sovereignSeals > 0 ? `, +${td.sovereignSeals} Sovereign Seal` : ''}
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-gold"
+                      disabled={mapQty <= 0 || Boolean(trail)}
+                      onClick={() => startTreasureMap(tk)}
+                    >
+                      {trail ? 'Trail Active' : mapQty > 0 ? `Start ${td.shortLabel} Trail` : 'Find Map to Start'}
+                    </button>
+                    {hoardQty > 0 && (
+                      <div style={{ display: 'flex', gap: 6, paddingTop: 6, borderTop: '1px solid var(--border-muted)', alignItems: 'center', flexWrap: 'wrap' }}>
+                        <Sprite spriteKey={hoardItem?.spriteKey ?? 'item_chest'} filter={hoardItem?.spriteFilter} size={22} />
+                        <span className="tabular" style={{ fontSize: 12, color: 'var(--gold-bright)', flex: 1 }}>{hoardQty}× Hoard</span>
+                        <button type="button" className="btn btn-sm btn-violet" onClick={() => openChest(td.hoardItemId, 1, (state.bank[td.hoardItemId] ?? 0) > 0 ? 'bank' : 'inventory')}>
+                          Open 1
+                        </button>
+                        {hoardQty > 1 && (
+                          <button type="button" className="btn btn-sm btn-emerald" onClick={() => openChest(td.hoardItemId, hoardQty, (state.bank[td.hoardItemId] ?? 0) > 0 ? 'bank' : 'inventory')}>
+                            All ({hoardQty})
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })()}
 
       {tab === 'uniques' && (
         <div>

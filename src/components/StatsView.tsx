@@ -12,6 +12,7 @@ import {
   computePlayerAccuracy,
   computePlayerEvasion,
   computePlayerMaxHit,
+  formatCombatStyleLabel,
   getActiveMonsterDef,
 } from '../engine/combatEngine';
 import { useGameStore } from '../engine/gameStore';
@@ -98,7 +99,7 @@ export const StatsView: React.FC = () => {
           <div>
             <h1 className="page-title">Character Stats &amp; Caps Breakdown</h1>
             <p className="page-subtitle">
-              Inspect exact modifier sources, diminishing returns, hard caps, and live combat DPS for your active Loadout (<strong>Set #{state.activeEquipmentSet + 1} · {state.combatStyle.toUpperCase()}</strong>).
+              Inspect exact modifier sources, diminishing returns, hard caps, and live combat DPS for your active Loadout (<strong>Set #{state.activeEquipmentSet + 1} · {formatCombatStyleLabel(state.combatStyle).toUpperCase()}</strong>).
             </p>
             <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
               <span className="badge badge-gold tabular">World Tier {wt.roman}: {wt.name}</span>
@@ -325,7 +326,7 @@ export const StatsView: React.FC = () => {
       <div className="grid-4" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 10 }}>
         <div className="card">
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text-muted)' }}>
-            <Swords size={13} color="var(--gold-bright)" /> Offense ({state.combatStyle.toUpperCase()})
+            <Swords size={13} color="var(--gold-bright)" /> Offense ({formatCombatStyleLabel(state.combatStyle).toUpperCase()})
           </div>
           <div className="tabular" style={{ fontSize: 22, fontWeight: 800, color: 'var(--gold-bright)', marginTop: 4 }}>
             {estDps} DPS
@@ -382,7 +383,7 @@ export const StatsView: React.FC = () => {
             { label: 'Drop Rate Multiplier', raw: `+${mods.rawStatSummary.dropRawPct}%`, eff: `${mods.rawStatSummary.dropEffectiveMult}×`, note: 'Sqrt soft-cap > +100%', pct: Math.min(100, (mods.rawStatSummary.dropEffectiveMult / 3.5) * 100), color: '#c4a4fa' },
             { label: 'Double / Triple Loot (Gathering)', raw: `${doublePct}%`, eff: doublePct > 100 ? `2× + ${doublePct - 100}% 3×` : `${doublePct}% 2×`, note: `Overflow >100% rolls 3× (cap ${gatherCapPct}%)`, pct: Math.min(100, (doublePct / gatherCapPct) * 100), color: '#5ce09d' },
             { label: 'Double Yield (Artisan)', raw: `${artisanDoublePct}%`, eff: `${artisanDoublePct}% 2×`, note: `Hard cap ${artisanCapPct}% (consumables/bars only)`, pct: Math.min(100, (artisanDoublePct / artisanCapPct) * 100), color: '#5ce09d' },
-            { label: 'Masterwork (Smithing)', raw: `${masterworkPct}%`, eff: `${masterworkPct}%`, note: `Cap ${mwCapPct}% · +1–+3 gear, +50% XP, 2.5× Surge`, pct: Math.min(100, (masterworkPct / mwCapPct) * 100), color: '#a882ff' },
+            { label: 'Masterwork (Forging)', raw: `${masterworkPct}%`, eff: `${masterworkPct}%`, note: `Cap ${mwCapPct}% · +1–+3 gear, +50% XP, 2.5× Surge`, pct: Math.min(100, (masterworkPct / mwCapPct) * 100), color: '#a882ff' },
             { label: 'Chest Drop Scaling', raw: `${mods.rawStatSummary.dropEffectiveMult}× DR`, eff: `${chestDropMult.toFixed(2)}×`, note: '35% DR scaling · 16% non-boss cap', pct: Math.min(100, ((chestDropMult - 1) / 1.5) * 100), color: '#f2cc76' },
           ].map((m) => (
             <div key={m.label} className="card" style={{ padding: '8px 10px' }}>
@@ -431,7 +432,7 @@ export const StatsView: React.FC = () => {
             { label: 'Emberborn Monster', data: rareOdds.emberborn, note: '3× base variant roll' },
             { label: 'World / Dungeon Boss', data: rareOdds.boss, note: 'Elevated boss odds' },
             { label: 'Loot Chests', data: rareOdds.chest, note: 'Per chest gear roll' },
-            { label: 'Crafting / Forge', data: rareOdds.craft, note: 'Smithing, Crafting & Fletching' },
+            { label: 'Crafting / Forge', data: rareOdds.craft, note: 'Forging, Crafting & Bowcraft' },
           ].map((row) => (
             <div key={row.label} className="card" style={{ padding: '8px 10px' }}>
               <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text-main)' }}>{row.label}</div>

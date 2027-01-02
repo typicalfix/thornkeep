@@ -1,4 +1,4 @@
-import type { ArmorSetDef, ArmorSetId, EquipmentLoadout, EquipmentTag, ItemDef, ItemTag, NonCombatSkillId } from '../types/game';
+import type { ArmorSetDef, ArmorSetId, CombatStyle, EquipmentLoadout, EquipmentTag, ItemDef, ItemTag, NonCombatSkillId } from '../types/game';
 import { applyDynamicCultivatingSeedUnlocks } from '../engine/progressionCurve';
 
 export const MAX_INVENTORY_SLOTS = 32;
@@ -9,8 +9,8 @@ export const EQUIPMENT_TAG_META: Record<
   { label: string; short: string; color: string }
 > = {
   melee: { label: 'Melee', short: 'MEL', color: '#f0746a' },
-  ranged: { label: 'Ranged', short: 'RNG', color: '#58d68d' },
-  magic: { label: 'Magic', short: 'MAG', color: '#a882ff' },
+  ranged: { label: 'Archery', short: 'ARC', color: '#58d68d' },
+  magic: { label: 'Sorcery', short: 'SOR', color: '#a882ff' },
   hybrid: { label: 'Hybrid', short: 'HYB', color: '#f2cc76' },
 };
 
@@ -24,8 +24,8 @@ export interface ItemTagMeta {
 
 export const ITEM_TAG_META: Record<ItemTag, ItemTagMeta> = {
   melee: { label: 'Melee', short: 'MEL', color: '#f0746a', group: 'combat', searchAliases: 'sword axe plate shield' },
-  ranged: { label: 'Ranged', short: 'RNG', color: '#58d68d', group: 'combat', searchAliases: 'range bow archer' },
-  magic: { label: 'Magic', short: 'MAG', color: '#a882ff', group: 'combat', searchAliases: 'mage staff robe arcane' },
+  ranged: { label: 'Archery', short: 'ARC', color: '#58d68d', group: 'combat', searchAliases: 'archery range ranged bow archer' },
+  magic: { label: 'Sorcery', short: 'SOR', color: '#a882ff', group: 'combat', searchAliases: 'sorcery magic mage staff robe arcane' },
   hybrid: { label: 'Hybrid', short: 'HYB', color: '#f2cc76', group: 'combat', searchAliases: 'all-style tank' },
   accessories: { label: 'Accessory', short: 'ACC', color: '#7cc2f5', group: 'combat', searchAliases: 'ring amulet cape jewelry' },
   tools: { label: 'Tool', short: 'TOOL', color: '#b8c7dc', group: 'combat', searchAliases: 'pickaxe hatchet rod' },
@@ -70,6 +70,66 @@ export function getEquipmentStyleTag(item: ItemDef | null | undefined): Equipmen
   return 'hybrid';
 }
 
+export interface ArmorStylePenalties {
+  armorStyle: CombatStyle;
+  meleeAttackPenalty: number;   // <= 0
+  rangedAttackPenalty: number;  // <= 0
+  magicAttackPenalty: number;   // <= 0
+  vsStyle: CombatStyle;         // enemy style that pierces this armor
+  vsStyleDrDelta: number;       // <= 0 (DR % penalty vs vsStyle)
+}
+
+const ARMOR_PENALTY_SLOT_WEIGHT: Partial<Record<string, number>> = {
+  body: 1.0,
+  legs: 0.72,
+  offhand: 0.65,
+  helm: 0.5,
+};
+
+export function getArmorStylePenalties(
+  item: ItemDef | null | undefined,
+  refineLevel = 0,
+): ArmorStylePenalties | null {
+  if (!item || !item.slot || item.isSkillingGear || item.isLuckyRelic) return null;
+  const slotW = ARMOR_PENALTY_SLOT_WEIGHT[item.slot];
+  if (!slotW) return null;
+  const styleTag = getEquipmentStyleTag(item);
+  if (styleTag !== 'melee' && styleTag !== 'ranged' && styleTag !== 'magic') return null;
+
+  const tierLv = Math.max(1, item.levelReq ?? 1);
+  const baseAtkScale = Math.max(2, Math.round((8 + tierLv * 0.42) * slotW * (1 + Math.min(20, refineLevel) * 0.015)));
+  const drPenalty = Math.round(Math.min(4.5, (1.5 + tierLv * 0.03) * slotW) * 2) / 2;
+
+  if (styleTag === 'melee') {
+    return {
+      armorStyle: 'melee',
+      meleeAttackPenalty: 0,
+      rangedAttackPenalty: -Math.max(1, Math.round(baseAtkScale * 0.45)),
+      magicAttackPenalty: -baseAtkScale,
+      vsStyle: 'magic',
+      vsStyleDrDelta: -drPenalty,
+    };
+  }
+  if (styleTag === 'ranged') {
+    return {
+      armorStyle: 'ranged',
+      meleeAttackPenalty: -Math.max(1, Math.round(baseAtkScale * 0.35)),
+      rangedAttackPenalty: 0,
+      magicAttackPenalty: -Math.max(1, Math.round(baseAtkScale * 0.55)),
+      vsStyle: 'melee',
+      vsStyleDrDelta: -drPenalty,
+    };
+  }
+  return {
+    armorStyle: 'magic',
+    meleeAttackPenalty: -Math.max(1, Math.round(baseAtkScale * 0.85)),
+    rangedAttackPenalty: -Math.max(1, Math.round(baseAtkScale * 0.85)),
+    magicAttackPenalty: 0,
+    vsStyle: 'ranged',
+    vsStyleDrDelta: -drPenalty,
+  };
+}
+
 export function getItemTags(item: ItemDef | null | undefined): ItemTag[] {
   if (!item) return [];
   const tags: ItemTag[] = [];
@@ -87,7 +147,7 @@ export function getItemTags(item: ItemDef | null | undefined): ItemTag[] {
   if (item.kind === 'food') tags.push('food');
   if (item.kind === 'seed' || item.id.startsWith('herb_') || item.id.startsWith('crop_')) tags.push('seeds');
   if (item.kind === 'potion') tags.push('potions');
-  if (item.kind === 'chest') tags.push('chests');
+  if (item.kind === 'chest' || item.isTreasureMap) tags.push('chests');
   if (item.uniqueDropFrom) tags.push('unique');
   if (item.isShiny) tags.push('shiny');
   if (item.isEternal) tags.push('eternal');
@@ -190,11 +250,11 @@ export const ARMOR_SETS: Record<ArmorSetId, ArmorSetDef> = {
     name: 'Shadowstalker',
     description: 'Supple dusk-hide armor attuned to silent bows and lethal precision.',
     pieces: ['shadow_helm', 'shadow_body', 'shadow_legs', 'shadow_ring'],
-    twoPieceLabel: '+5% Ranged Damage & +2% Crit Chance',
+    twoPieceLabel: '+5% Archery Damage & +2% Crit Chance',
     twoPieceMods: { rangedDamagePct: 5, critChancePct: 2 },
-    threePieceLabel: '+7% Ranged Damage & +4% Attack Speed',
+    threePieceLabel: '+7% Archery Damage & +4% Attack Speed',
     threePieceMods: { rangedDamagePct: 7, attackSpeedPct: 4 },
-    fourPieceLabel: '+11% Ranged Damage, +6% Attack Speed & +3% Crit Chance',
+    fourPieceLabel: '+11% Archery Damage, +6% Attack Speed & +3% Crit Chance',
     fourPieceMods: { rangedDamagePct: 11, attackSpeedPct: 6, critChancePct: 3 },
   },
   astral_arcanist: {
@@ -202,11 +262,11 @@ export const ARMOR_SETS: Record<ArmorSetId, ArmorSetDef> = {
     name: 'Astral Arcanist',
     description: 'Star-woven silk vestments channeling violet leyline surges.',
     pieces: ['astral_helm', 'astral_body', 'astral_legs', 'astral_amulet'],
-    twoPieceLabel: '+6% Magic Damage & -4% Blessing Drain',
+    twoPieceLabel: '+6% Sorcery Damage & -4% Blessing Drain',
     twoPieceMods: { magicDamagePct: 6, prayerCostReductionPct: 4 },
-    threePieceLabel: '+8% Magic Damage, -6% Blessing Drain & +2% Lifesteal',
+    threePieceLabel: '+8% Sorcery Damage, -6% Blessing Drain & +2% Lifesteal',
     threePieceMods: { magicDamagePct: 8, prayerCostReductionPct: 6, lifestealPct: 2 },
-    fourPieceLabel: '+14% Magic Damage, +6% Crit Chance & +6% Lifesteal',
+    fourPieceLabel: '+14% Sorcery Damage, +6% Crit Chance & +6% Lifesteal',
     fourPieceMods: { magicDamagePct: 14, critChancePct: 6, lifestealPct: 6 },
   },
   dragonite_warlord: {
@@ -269,11 +329,11 @@ export const ARMOR_SETS: Record<ArmorSetId, ArmorSetDef> = {
     name: 'Briar Leather',
     description: 'Supple stitched hide worn by forest trackers.',
     pieces: ['r_briar_helm', 'r_briar_body', 'r_briar_legs', 'r_briar_ring'],
-    twoPieceLabel: '+3% Ranged Damage & +10 Max HP',
+    twoPieceLabel: '+3% Archery Damage & +10 Max HP',
     twoPieceMods: { rangedDamagePct: 3, maxHpFlat: 10 },
-    threePieceLabel: '+4% Ranged Damage & +15 Max HP',
+    threePieceLabel: '+4% Archery Damage & +15 Max HP',
     threePieceMods: { rangedDamagePct: 4, maxHpFlat: 15 },
-    fourPieceLabel: '+8% Ranged Damage & +5% Attack Speed',
+    fourPieceLabel: '+8% Archery Damage & +5% Attack Speed',
     fourPieceMods: { rangedDamagePct: 8, attackSpeedPct: 5 },
   },
   duskhide_ranger: {
@@ -281,11 +341,11 @@ export const ARMOR_SETS: Record<ArmorSetId, ArmorSetDef> = {
     name: 'Duskhide Ranger',
     description: 'Studded twilight leather favored by frontier bowmen.',
     pieces: ['r_dusk_helm', 'r_dusk_body', 'r_dusk_legs', 'r_dusk_amulet'],
-    twoPieceLabel: '+4% Ranged Damage & +1% Crit Chance',
+    twoPieceLabel: '+4% Archery Damage & +1% Crit Chance',
     twoPieceMods: { rangedDamagePct: 4, critChancePct: 1 },
-    threePieceLabel: '+6% Ranged Damage & +25 Max HP',
+    threePieceLabel: '+6% Archery Damage & +25 Max HP',
     threePieceMods: { rangedDamagePct: 6, maxHpFlat: 25 },
-    fourPieceLabel: '+9% Ranged Damage, +7% Attack Speed, +2% Crit Chance & +25 Max HP',
+    fourPieceLabel: '+9% Archery Damage, +7% Attack Speed, +2% Crit Chance & +25 Max HP',
     fourPieceMods: { rangedDamagePct: 9, attackSpeedPct: 7, critChancePct: 2, maxHpFlat: 25 },
   },
   emerald_stalker: {
@@ -293,11 +353,11 @@ export const ARMOR_SETS: Record<ArmorSetId, ArmorSetDef> = {
     name: 'Emerald Stalker',
     description: 'Verdant ranger garb laced with jade clasps.',
     pieces: ['r_em_helm', 'r_em_body', 'r_em_legs', 'r_em_ring'],
-    twoPieceLabel: '+4% Ranged Damage & +2% Crit Chance',
+    twoPieceLabel: '+4% Archery Damage & +2% Crit Chance',
     twoPieceMods: { rangedDamagePct: 4, critChancePct: 2 },
-    threePieceLabel: '+7% Ranged Damage & +45 Max HP',
+    threePieceLabel: '+7% Archery Damage & +45 Max HP',
     threePieceMods: { rangedDamagePct: 7, maxHpFlat: 45 },
-    fourPieceLabel: '+11% Ranged Damage, +3% Crit Chance, +10% Drop Rate & +45 Max HP',
+    fourPieceLabel: '+11% Archery Damage, +3% Crit Chance, +10% Drop Rate & +45 Max HP',
     fourPieceMods: { rangedDamagePct: 11, critChancePct: 3, dropRatePct: 10, maxHpFlat: 45 },
   },
   wyvernscale_deadeye: {
@@ -305,11 +365,11 @@ export const ARMOR_SETS: Record<ArmorSetId, ArmorSetDef> = {
     name: 'Wyvernscale Deadeye',
     description: 'Scaled drakehide engineered for lethal long-range volleys.',
     pieces: ['r_wyv_helm', 'r_wyv_body', 'r_wyv_legs', 'r_wyv_amulet'],
-    twoPieceLabel: '+6% Ranged Damage & +3% Crit Chance',
+    twoPieceLabel: '+6% Archery Damage & +3% Crit Chance',
     twoPieceMods: { rangedDamagePct: 6, critChancePct: 3 },
-    threePieceLabel: '+10% Ranged Damage, +4% Attack Speed & +80 Max HP',
+    threePieceLabel: '+10% Archery Damage, +4% Attack Speed & +80 Max HP',
     threePieceMods: { rangedDamagePct: 10, attackSpeedPct: 4, maxHpFlat: 80 },
-    fourPieceLabel: '+16% Ranged Damage, +8% Attack Speed, +4% Crit Chance & +100 Max HP',
+    fourPieceLabel: '+16% Archery Damage, +8% Attack Speed, +4% Crit Chance & +100 Max HP',
     fourPieceMods: { rangedDamagePct: 16, attackSpeedPct: 8, critChancePct: 4, maxHpFlat: 100 },
   },
   void_ranger: {
@@ -317,11 +377,11 @@ export const ARMOR_SETS: Record<ArmorSetId, ArmorSetDef> = {
     name: 'Voidstalker Sovereign',
     description: 'Phase-threaded ranger armor drawn from the shattered veil.',
     pieces: ['r_void_helm', 'r_void_body', 'r_void_legs', 'r_void_ring'],
-    twoPieceLabel: '+8% Ranged Damage & +4% Damage Reduction',
+    twoPieceLabel: '+8% Archery Damage & +4% Damage Reduction',
     twoPieceMods: { rangedDamagePct: 8, damageReductionPct: 4 },
-    threePieceLabel: '+12% Ranged Damage, +3% Damage Reduction, +4% Crit Chance & +120 Max HP',
+    threePieceLabel: '+12% Archery Damage, +3% Damage Reduction, +4% Crit Chance & +120 Max HP',
     threePieceMods: { rangedDamagePct: 12, damageReductionPct: 3, critChancePct: 4, maxHpFlat: 120 },
-    fourPieceLabel: '+20% Ranged Damage, +3% DR, +16% Attack Speed, +8% Crit Chance & +160 Max HP · Proc: Phase Barrage',
+    fourPieceLabel: '+20% Archery Damage, +3% DR, +16% Attack Speed, +8% Crit Chance & +160 Max HP · Proc: Phase Barrage',
     fourPieceMods: { rangedDamagePct: 20, damageReductionPct: 3, attackSpeedPct: 16, critChancePct: 8, maxHpFlat: 160 },
     fourPieceProcId: 'void_barrage',
     fourPieceProcLabel: 'Phase Barrage: 22% on hit for +45% shadow bolt DMG & +15 Bloodlust Charge',
@@ -332,11 +392,11 @@ export const ARMOR_SETS: Record<ArmorSetId, ArmorSetDef> = {
     name: 'Apprentice Weave',
     description: 'Air-runed linen vestments for fledgling spellweavers.',
     pieces: ['m_app_helm', 'm_app_body', 'm_app_legs', 'm_app_amulet'],
-    twoPieceLabel: '+3% Magic Damage & -3% Blessing Drain',
+    twoPieceLabel: '+3% Sorcery Damage & -3% Blessing Drain',
     twoPieceMods: { magicDamagePct: 3, prayerCostReductionPct: 3 },
-    threePieceLabel: '+5% Magic Damage & -3% Blessing Drain',
+    threePieceLabel: '+5% Sorcery Damage & -3% Blessing Drain',
     threePieceMods: { magicDamagePct: 5, prayerCostReductionPct: 3 },
-    fourPieceLabel: '+8% Magic Damage & +6% Global XP',
+    fourPieceLabel: '+8% Sorcery Damage & +6% Global XP',
     fourPieceMods: { magicDamagePct: 8, globalXpPct: 6 },
   },
   emberweave_mage: {
@@ -344,11 +404,11 @@ export const ARMOR_SETS: Record<ArmorSetId, ArmorSetDef> = {
     name: 'Emberweave Mage',
     description: 'Cinder-sewn battle robes crackling with fire glyphs.',
     pieces: ['m_emb_helm', 'm_emb_body', 'm_emb_legs', 'm_emb_ring'],
-    twoPieceLabel: '+4% Magic Damage & +1% Crit Chance',
+    twoPieceLabel: '+4% Sorcery Damage & +1% Crit Chance',
     twoPieceMods: { magicDamagePct: 4, critChancePct: 1 },
-    threePieceLabel: '+6% Magic Damage & +25 Max HP',
+    threePieceLabel: '+6% Sorcery Damage & +25 Max HP',
     threePieceMods: { magicDamagePct: 6, maxHpFlat: 25 },
-    fourPieceLabel: '+11% Magic Damage, +2% Crit Chance, +5% Lifesteal & +25 Max HP',
+    fourPieceLabel: '+11% Sorcery Damage, +2% Crit Chance, +5% Lifesteal & +25 Max HP',
     fourPieceMods: { magicDamagePct: 11, critChancePct: 2, lifestealPct: 5, maxHpFlat: 25 },
   },
   tidebound_mystic: {
@@ -356,11 +416,11 @@ export const ARMOR_SETS: Record<ArmorSetId, ArmorSetDef> = {
     name: 'Tidebound Mystic',
     description: 'Deep-sea silk attuned to restorative water currents.',
     pieces: ['m_tide_helm', 'm_tide_body', 'm_tide_legs', 'm_tide_amulet'],
-    twoPieceLabel: '+5% Magic Damage & -4% Blessing Drain',
+    twoPieceLabel: '+5% Sorcery Damage & -4% Blessing Drain',
     twoPieceMods: { magicDamagePct: 5, prayerCostReductionPct: 4 },
-    threePieceLabel: '+8% Magic Damage, -6% Blessing Drain & +2% Lifesteal',
+    threePieceLabel: '+8% Sorcery Damage, -6% Blessing Drain & +2% Lifesteal',
     threePieceMods: { magicDamagePct: 8, prayerCostReductionPct: 6, lifestealPct: 2 },
-    fourPieceLabel: '+13% Magic Damage, +4% Lifesteal & +10% Food Healing',
+    fourPieceLabel: '+13% Sorcery Damage, +4% Lifesteal & +10% Food Healing',
     fourPieceMods: { magicDamagePct: 13, lifestealPct: 4, foodHealingPct: 10 },
   },
   runesage_archon: {
@@ -368,11 +428,11 @@ export const ARMOR_SETS: Record<ArmorSetId, ArmorSetDef> = {
     name: 'Runesage Archon',
     description: 'Inscribed archmage vestments pulsing with astral fury.',
     pieces: ['m_rune_helm', 'm_rune_body', 'm_rune_legs', 'm_rune_ring'],
-    twoPieceLabel: '+7% Magic Damage & +2% Crit Chance',
+    twoPieceLabel: '+7% Sorcery Damage & +2% Crit Chance',
     twoPieceMods: { magicDamagePct: 7, critChancePct: 2 },
-    threePieceLabel: '+10% Magic Damage, -6% Blessing Drain & +80 Max HP',
+    threePieceLabel: '+10% Sorcery Damage, -6% Blessing Drain & +80 Max HP',
     threePieceMods: { magicDamagePct: 10, prayerCostReductionPct: 6, maxHpFlat: 80 },
-    fourPieceLabel: '+18% Magic Damage, +4% Crit Chance, +9% Lifesteal, -9% Blessing Drain & +100 Max HP',
+    fourPieceLabel: '+18% Sorcery Damage, +4% Crit Chance, +9% Lifesteal, -9% Blessing Drain & +100 Max HP',
     fourPieceMods: { magicDamagePct: 18, critChancePct: 4, lifestealPct: 9, prayerCostReductionPct: 9, maxHpFlat: 100 },
   },
   celestial_arcanist: {
@@ -380,11 +440,11 @@ export const ARMOR_SETS: Record<ArmorSetId, ArmorSetDef> = {
     name: 'Celestial Arcanist',
     description: 'Star-spun sovereign robes radiating cosmic spellpower.',
     pieces: ['m_cel_helm', 'm_cel_body', 'm_cel_legs', 'm_cel_amulet'],
-    twoPieceLabel: '+9% Magic Damage & +4% Damage Reduction',
+    twoPieceLabel: '+9% Sorcery Damage & +4% Damage Reduction',
     twoPieceMods: { magicDamagePct: 9, damageReductionPct: 4 },
-    threePieceLabel: '+13% Magic Damage, +4% Damage Reduction, +4% Crit Chance & +120 Max HP',
+    threePieceLabel: '+13% Sorcery Damage, +4% Damage Reduction, +4% Crit Chance & +120 Max HP',
     threePieceMods: { magicDamagePct: 13, damageReductionPct: 4, critChancePct: 4, maxHpFlat: 120 },
-    fourPieceLabel: '+22% Magic Damage, +3% DR, +12% Lifesteal, +8% Crit Chance & +180 Max HP · Proc: Cosmic Echo',
+    fourPieceLabel: '+22% Sorcery Damage, +3% DR, +12% Lifesteal, +8% Crit Chance & +180 Max HP · Proc: Cosmic Echo',
     fourPieceMods: { magicDamagePct: 22, damageReductionPct: 3, lifestealPct: 12, critChancePct: 8, maxHpFlat: 180 },
     fourPieceProcId: 'arcane_echo',
     fourPieceProcLabel: 'Cosmic Echo: 22% on cast for +45% starlight echo DMG & +6% Blessing Points',
@@ -409,11 +469,11 @@ export const ARMOR_SETS: Record<ArmorSetId, ArmorSetDef> = {
     name: 'Stormrend Phantom',
     description: 'Mythic ranged battlegear dropped only by Veyla, Tempest Empress or rarely Void Sovereign Caches.',
     pieces: ['stormrend_bow', 'stormrend_helm', 'stormrend_body', 'stormrend_legs', 'stormrend_amulet'],
-    twoPieceLabel: '+12% Ranged Damage & +4% Crit Chance',
+    twoPieceLabel: '+12% Archery Damage & +4% Crit Chance',
     twoPieceMods: { rangedDamagePct: 12, critChancePct: 4 },
-    threePieceLabel: '+18% Ranged Damage, +4% Crit Chance, +8% Attack Speed & +180 Max HP',
+    threePieceLabel: '+18% Archery Damage, +4% Crit Chance, +8% Attack Speed & +180 Max HP',
     threePieceMods: { rangedDamagePct: 18, critChancePct: 4, attackSpeedPct: 8, maxHpFlat: 180 },
-    fourPieceLabel: '+34% Ranged Damage, +4% Crit Chance, +14% Attack Speed, +22% Crit Damage & +300 Max HP · Proc: Tempest Salvo',
+    fourPieceLabel: '+34% Archery Damage, +4% Crit Chance, +14% Attack Speed, +22% Crit Damage & +300 Max HP · Proc: Tempest Salvo',
     fourPieceMods: { rangedDamagePct: 34, critChancePct: 4, attackSpeedPct: 14, critDamagePct: 22, maxHpFlat: 300 },
     fourPieceProcId: 'stormrend_tempest',
     fourPieceProcLabel: 'Tempest Salvo: 25% on hit for +50% lightning DMG & chills enemy next attack',
@@ -423,11 +483,11 @@ export const ARMOR_SETS: Record<ArmorSetId, ArmorSetDef> = {
     name: 'Astral Eternity',
     description: 'Mythic arcane vestments dropped only by Thalor, Architect of Stars or rarely Void Sovereign Caches.',
     pieces: ['eternity_staff', 'eternity_helm', 'eternity_body', 'eternity_legs', 'eternity_ring'],
-    twoPieceLabel: '+14% Magic Damage & -8% Blessing Drain',
+    twoPieceLabel: '+14% Sorcery Damage & -8% Blessing Drain',
     twoPieceMods: { magicDamagePct: 14, prayerCostReductionPct: 8 },
-    threePieceLabel: '+20% Magic Damage, -12% Blessing Drain, +5% Lifesteal & +200 Max HP',
+    threePieceLabel: '+20% Sorcery Damage, -12% Blessing Drain, +5% Lifesteal & +200 Max HP',
     threePieceMods: { magicDamagePct: 20, prayerCostReductionPct: 12, lifestealPct: 5, maxHpFlat: 200 },
-    fourPieceLabel: '+34% Magic Damage, +11% Lifesteal, +10% Crit Chance, +10% Attack Speed, +14% Crit DMG & +300 Max HP · Proc: Eternal Supernova',
+    fourPieceLabel: '+34% Sorcery Damage, +11% Lifesteal, +10% Crit Chance, +10% Attack Speed, +14% Crit DMG & +300 Max HP · Proc: Eternal Supernova',
     fourPieceMods: { magicDamagePct: 34, lifestealPct: 11, critChancePct: 10, attackSpeedPct: 10, critDamagePct: 14, maxHpFlat: 300 },
     fourPieceProcId: 'astral_supernova',
     fourPieceProcLabel: 'Eternal Supernova: Every 3rd cast detonates for +65% armor-piercing DMG & +5% Max HP heal',
@@ -438,11 +498,11 @@ export const ARMOR_SETS: Record<ArmorSetId, ArmorSetDef> = {
     name: 'Ironhide Scout',
     description: 'Riveted iron-studded hide crafted for fledgling skirmishers.',
     pieces: ['r_iron_helm', 'r_iron_body', 'r_iron_legs', 'r_iron_ring'],
-    twoPieceLabel: '+3% Ranged Damage & +15 Max HP',
+    twoPieceLabel: '+3% Archery Damage & +15 Max HP',
     twoPieceMods: { rangedDamagePct: 3, maxHpFlat: 15 },
-    threePieceLabel: '+5% Ranged Damage & +20 Max HP',
+    threePieceLabel: '+5% Archery Damage & +20 Max HP',
     threePieceMods: { rangedDamagePct: 5, maxHpFlat: 20 },
-    fourPieceLabel: '+9% Ranged Damage, +5% Attack Speed & +3% Crit Chance',
+    fourPieceLabel: '+9% Archery Damage, +5% Attack Speed & +3% Crit Chance',
     fourPieceMods: { rangedDamagePct: 9, attackSpeedPct: 5, critChancePct: 3 },
   },
   redwood_stalker: {
@@ -450,11 +510,11 @@ export const ARMOR_SETS: Record<ArmorSetId, ArmorSetDef> = {
     name: 'Redwood Stalker',
     description: 'Supple crimson-dyed leather reinforced with cobalt clasps.',
     pieces: ['r_red_helm', 'r_red_body', 'r_red_legs', 'r_red_amulet'],
-    twoPieceLabel: '+4% Ranged Damage & +2% Crit Chance',
+    twoPieceLabel: '+4% Archery Damage & +2% Crit Chance',
     twoPieceMods: { rangedDamagePct: 4, critChancePct: 2 },
-    threePieceLabel: '+6% Ranged Damage & +35 Max HP',
+    threePieceLabel: '+6% Archery Damage & +35 Max HP',
     threePieceMods: { rangedDamagePct: 6, maxHpFlat: 35 },
-    fourPieceLabel: '+11% Ranged Damage, +8% Attack Speed, +2% Crit Chance & +35 Max HP',
+    fourPieceLabel: '+11% Archery Damage, +8% Attack Speed, +2% Crit Chance & +35 Max HP',
     fourPieceMods: { rangedDamagePct: 11, attackSpeedPct: 8, critChancePct: 2, maxHpFlat: 35 },
   },
   runethread_adept: {
@@ -462,11 +522,11 @@ export const ARMOR_SETS: Record<ArmorSetId, ArmorSetDef> = {
     name: 'Runethread Adept',
     description: 'Iron-stitched arcane cloth channeling steady elemental bolts.',
     pieces: ['m_runeth_helm', 'm_runeth_body', 'm_runeth_legs', 'm_runeth_amulet'],
-    twoPieceLabel: '+4% Magic Damage & -4% Blessing Drain',
+    twoPieceLabel: '+4% Sorcery Damage & -4% Blessing Drain',
     twoPieceMods: { magicDamagePct: 4, prayerCostReductionPct: 4 },
-    threePieceLabel: '+6% Magic Damage & -4% Blessing Drain',
+    threePieceLabel: '+6% Sorcery Damage & -4% Blessing Drain',
     threePieceMods: { magicDamagePct: 6, prayerCostReductionPct: 4 },
-    fourPieceLabel: '+9% Magic Damage, +3% Crit Chance & +6% Global XP',
+    fourPieceLabel: '+9% Sorcery Damage, +3% Crit Chance & +6% Global XP',
     fourPieceMods: { magicDamagePct: 9, critChancePct: 3, globalXpPct: 6 },
   },
   cobalt_mystic: {
@@ -474,11 +534,11 @@ export const ARMOR_SETS: Record<ArmorSetId, ArmorSetDef> = {
     name: 'Cobalt Mystic',
     description: 'Sapphire-threaded vestments humming with mid-tier leyline energy.',
     pieces: ['m_cob_helm', 'm_cob_body', 'm_cob_legs', 'm_cob_ring'],
-    twoPieceLabel: '+5% Magic Damage & -4% Blessing Drain',
+    twoPieceLabel: '+5% Sorcery Damage & -4% Blessing Drain',
     twoPieceMods: { magicDamagePct: 5, prayerCostReductionPct: 4 },
-    threePieceLabel: '+7% Magic Damage, -5% Blessing Drain & +35 Max HP',
+    threePieceLabel: '+7% Sorcery Damage, -5% Blessing Drain & +35 Max HP',
     threePieceMods: { magicDamagePct: 7, prayerCostReductionPct: 5, maxHpFlat: 35 },
-    fourPieceLabel: '+11% Magic Damage, +5% Lifesteal & +35 Max HP',
+    fourPieceLabel: '+11% Sorcery Damage, +5% Lifesteal & +35 Max HP',
     fourPieceMods: { magicDamagePct: 11, lifestealPct: 5, maxHpFlat: 35 },
   },
   // 7 Non-Combat Skilling Outfits (zero combat damage stats!)
@@ -523,11 +583,11 @@ export const ARMOR_SETS: Record<ArmorSetId, ArmorSetDef> = {
     name: 'Forgewarden',
     description: 'Soot-blackened leatherwork shielding miners, master smiths, and salvagers.',
     pieces: ['sk_mine_helm', 'sk_mine_body', 'sk_mine_legs', 'sk_mine_offhand'],
-    twoPieceLabel: '+4% Double Ore & +4% Smithing/Salvaging Masterwork',
+    twoPieceLabel: '+4% Double Ore & +4% Forging/Salvaging Masterwork',
     twoPieceMods: { skillDoublingPct: { mining: 4 }, skillMasterworkPct: { smithing: 4, salvaging: 4 } },
-    threePieceLabel: '+6% Double Ore & +6% Smithing/Salvaging Masterwork',
+    threePieceLabel: '+6% Double Ore & +6% Forging/Salvaging Masterwork',
     threePieceMods: { skillDoublingPct: { mining: 6 }, skillMasterworkPct: { smithing: 6, salvaging: 6 } },
-    fourPieceLabel: '+8% Double Ore, +8% Masterwork & -6% Interval (Mining/Smithing/Salvaging)',
+    fourPieceLabel: '+8% Double Ore, +8% Masterwork & -6% Interval (Mining/Forging/Salvaging)',
     fourPieceMods: { skillDoublingPct: { mining: 8 }, skillMasterworkPct: { smithing: 8, salvaging: 8 }, skillIntervalReductionPct: { mining: 6, smithing: 6, salvaging: 6 } },
   },
   sk_wildwood: {
@@ -857,14 +917,19 @@ const ITEM_LIST: ItemDef[] = [
       { itemId: 'pot_dr_1', min: 1, max: 1, weight: 8 },
       { itemId: 'runite_body', min: 1, max: 1, weight: 1 },
       { itemId: 'dragonite_sword', min: 1, max: 1, weight: 1 },
+      { itemId: 'dragonite_maul', min: 1, max: 1, weight: 0.7 },
       { itemId: 'obsidian_helm', min: 1, max: 1, weight: 0.75 },
       { itemId: 'obsidian_sword', min: 1, max: 1, weight: 0.5 },
       { itemId: 'emerald_bow', min: 1, max: 1, weight: 1 },
       { itemId: 'heartwood_bow', min: 1, max: 1, weight: 0.75 },
       { itemId: 'shadow_bow', min: 1, max: 1, weight: 0.6 },
+      { itemId: 'emberwood_crossbow', min: 1, max: 1, weight: 0.6 },
+      { itemId: 'quiver_wyvern', min: 1, max: 1, weight: 0.6 },
       { itemId: 'aetherite_staff', min: 1, max: 1, weight: 0.9 },
       { itemId: 'astral_staff', min: 1, max: 1, weight: 0.6 },
       { itemId: 'obsidian_staff', min: 1, max: 1, weight: 0.5 },
+      { itemId: 'obsidian_wand', min: 1, max: 1, weight: 0.6 },
+      { itemId: 'tome_obsidian', min: 1, max: 1, weight: 0.6 },
       { itemId: 'sk_alch_helm', min: 1, max: 1, weight: 2 },
       { itemId: 'sk_alch_body', min: 1, max: 1, weight: 1.5 },
       { itemId: 'sk_alch_legs', min: 1, max: 1, weight: 1.8 },
@@ -905,9 +970,14 @@ const ITEM_LIST: ItemDef[] = [
       { itemId: 'void_amulet', min: 1, max: 1, weight: 3 },
       { itemId: 'egg_astral', min: 1, max: 1, weight: 1 },
       { itemId: 'void_greatsword', min: 1, max: 1, weight: 0.5 },
+      { itemId: 'void_claymore', min: 1, max: 1, weight: 0.45 },
       { itemId: 'void_bow', min: 1, max: 1, weight: 0.5 },
+      { itemId: 'void_crossbow', min: 1, max: 1, weight: 0.45 },
+      { itemId: 'quiver_void', min: 1, max: 1, weight: 0.45 },
       { itemId: 'emberwood_bow', min: 1, max: 1, weight: 0.6 },
       { itemId: 'sovereign_staff', min: 1, max: 1, weight: 0.5 },
+      { itemId: 'void_wand', min: 1, max: 1, weight: 0.45 },
+      { itemId: 'tome_void', min: 1, max: 1, weight: 0.45 },
       { itemId: 'celestial_staff', min: 1, max: 1, weight: 0.4 },
       { itemId: 'celestial_helm', min: 1, max: 1, weight: 0.4 },
       { itemId: 'celestial_blade', min: 1, max: 1, weight: 0.25 },
@@ -937,23 +1007,183 @@ const ITEM_LIST: ItemDef[] = [
     ],
   },
 
+  // ============ TREASURE MAPS & BURIED HOARDS (Batch 4) ============
+  {
+    id: 'map_weathered',
+    name: 'Weathered Treasure Map',
+    kind: 'resource',
+    rarity: 'uncommon',
+    value: 120,
+    description: 'Faded parchment charting 3 cross-skill clues leading to a Weathered Buried Hoard. Start from Quests → Treasure Maps or Bank.',
+    spriteKey: 'item_rune',
+    spriteFilter: 'sepia(0.75) saturate(1.15) brightness(1.05)',
+    isTreasureMap: true,
+    treasureMapTier: 'weathered',
+  },
+  {
+    id: 'map_gilded',
+    name: 'Gilded Treasure Map',
+    kind: 'resource',
+    rarity: 'epic',
+    value: 480,
+    description: 'Gold-inked chart pointing across 3 trials to a Gilded Buried Hoard overflowing with gems, gear & stones.',
+    spriteKey: 'item_rune',
+    spriteFilter: 'sepia(0.95) saturate(2.4) hue-rotate(-8deg) brightness(1.2)',
+    isTreasureMap: true,
+    treasureMapTier: 'gilded',
+  },
+  {
+    id: 'map_abyssal',
+    name: 'Abyssal Treasure Map',
+    kind: 'resource',
+    rarity: 'mythic',
+    value: 1400,
+    description: 'Void-sealed star chart marking 3 demanding clues to an Abyssal Buried Hoard & 1 Sovereign Seal.',
+    spriteKey: 'item_rune',
+    spriteFilter: 'hue-rotate(115deg) saturate(1.9) brightness(1.15)',
+    isTreasureMap: true,
+    treasureMapTier: 'abyssal',
+  },
+  {
+    id: 'hoard_weathered',
+    name: 'Weathered Buried Hoard',
+    kind: 'chest',
+    rarity: 'rare',
+    value: 420,
+    description: 'Unearthed expedition chest packed with ores, bars, herbs, foods, gems, refinement stones, and starter relics.',
+    spriteKey: 'item_chest',
+    spriteFilter: 'sepia(0.65) saturate(1.3) brightness(1.06)',
+    chestRolls: 4,
+    chestGold: { min: 450, max: 1150 },
+    chestTable: [
+      { itemId: 'ore_bronze', min: 6, max: 14, weight: 20 },
+      { itemId: 'ore_iron', min: 6, max: 14, weight: 22 },
+      { itemId: 'ore_steel', min: 4, max: 10, weight: 16 },
+      { itemId: 'bar_iron', min: 4, max: 9, weight: 18 },
+      { itemId: 'bar_mithril', min: 2, max: 5, weight: 10 },
+      { itemId: 'food_trout', min: 2, max: 5, weight: 8 },
+      { itemId: 'food_salmon', min: 2, max: 4, weight: 8 },
+      { itemId: 'herb_moonleaf', min: 4, max: 10, weight: 16 },
+      { itemId: 'herb_bloodroot', min: 2, max: 5, weight: 10 },
+      { itemId: 'seed_turnip', min: 2, max: 4, weight: 12 },
+      { itemId: 'seed_moonleaf', min: 2, max: 4, weight: 12 },
+      { itemId: 'mat_bones', min: 4, max: 10, weight: 14 },
+      { itemId: 'mat_hide_soft', min: 4, max: 9, weight: 14 },
+      { itemId: 'mat_emerald', min: 1, max: 3, weight: 14 },
+      { itemId: 'mat_ruby', min: 1, max: 2, weight: 10 },
+      { itemId: 'pot_xp_1', min: 1, max: 2, weight: 12 },
+      { itemId: 'pot_gather_1', min: 1, max: 2, weight: 10 },
+      { itemId: 'mat_refine_stone', min: 2, max: 4, weight: 18 },
+      { itemId: 'iron_sword', min: 1, max: 1, weight: 3 },
+      { itemId: 'steel_sword', min: 1, max: 1, weight: 2 },
+      { itemId: 'briar_bow', min: 1, max: 1, weight: 2 },
+      { itemId: 'briar_staff', min: 1, max: 1, weight: 2 },
+      { itemId: 'steel_helm', min: 1, max: 1, weight: 2 },
+      { itemId: 'ruby_ring', min: 1, max: 1, weight: 4 },
+      { itemId: 'ring_greedy_goblin', min: 1, max: 1, weight: 4 },
+      { itemId: 'egg_verdant', min: 1, max: 1, weight: 2 },
+    ],
+  },
+  {
+    id: 'hoard_gilded',
+    name: 'Gilded Buried Hoard',
+    kind: 'chest',
+    rarity: 'epic',
+    value: 1650,
+    description: 'Sunlit vault buried by ancient wardens, bursting with high-tier bars, stones, potions, gems & epic gear.',
+    spriteKey: 'item_chest',
+    spriteFilter: 'sepia(0.9) saturate(2.2) hue-rotate(-10deg) brightness(1.16)',
+    chestRolls: 5,
+    chestGold: { min: 2200, max: 5400 },
+    chestTable: [
+      { itemId: 'bar_mithril', min: 5, max: 12, weight: 20 },
+      { itemId: 'ore_adamant', min: 5, max: 12, weight: 18 },
+      { itemId: 'bar_adamant', min: 4, max: 9, weight: 18 },
+      { itemId: 'bar_emerald', min: 3, max: 7, weight: 16 },
+      { itemId: 'bar_runite', min: 3, max: 6, weight: 14 },
+      { itemId: 'bar_dragonite', min: 2, max: 4, weight: 10 },
+      { itemId: 'mat_emerald', min: 2, max: 4, weight: 16 },
+      { itemId: 'mat_ruby', min: 2, max: 4, weight: 14 },
+      { itemId: 'mat_hide_shadow', min: 4, max: 8, weight: 14 },
+      { itemId: 'mat_crypt_bones', min: 4, max: 10, weight: 12 },
+      { itemId: 'mat_dragon_bones', min: 3, max: 6, weight: 10 },
+      { itemId: 'herb_bloodroot', min: 4, max: 9, weight: 14 },
+      { itemId: 'herb_frostbloom', min: 3, max: 6, weight: 12 },
+      { itemId: 'seed_bloodroot', min: 2, max: 4, weight: 10 },
+      { itemId: 'seed_frostbloom', min: 2, max: 3, weight: 10 },
+      { itemId: 'food_crab', min: 2, max: 4, weight: 8 },
+      { itemId: 'food_manta', min: 2, max: 4, weight: 8 },
+      { itemId: 'pot_preserve_1', min: 1, max: 2, weight: 12 },
+      { itemId: 'pot_combat_1', min: 1, max: 2, weight: 12 },
+      { itemId: 'mat_refine_stone', min: 4, max: 8, weight: 22 },
+      { itemId: 'mat_void_crystal', min: 1, max: 2, weight: 8 },
+      { itemId: 'adamant_sword', min: 1, max: 1, weight: 2.5 },
+      { itemId: 'emerald_staff', min: 1, max: 1, weight: 2 },
+      { itemId: 'emerald_bow', min: 1, max: 1, weight: 2 },
+      { itemId: 'emerald_ring', min: 1, max: 1, weight: 5 },
+      { itemId: 'shadow_ring', min: 1, max: 1, weight: 4 },
+      { itemId: 'egg_ember', min: 1, max: 1, weight: 2.5 },
+    ],
+  },
+  {
+    id: 'hoard_abyssal',
+    name: 'Abyssal Buried Hoard',
+    kind: 'chest',
+    rarity: 'mythic',
+    value: 5200,
+    description: 'Planar strongbox sealed in voidsteel, containing Celestial/Void ingots, Void Crystals, Sovereign gear & eggs.',
+    spriteKey: 'item_chest',
+    spriteFilter: 'hue-rotate(115deg) saturate(2.1) brightness(1.12)',
+    chestRolls: 6,
+    chestGold: { min: 9500, max: 22500 },
+    chestTable: [
+      { itemId: 'mat_void_crystal', min: 2, max: 4, weight: 22 },
+      { itemId: 'ore_void', min: 4, max: 10, weight: 18 },
+      { itemId: 'bar_void', min: 3, max: 7, weight: 20 },
+      { itemId: 'ore_celestial', min: 2, max: 6, weight: 16 },
+      { itemId: 'bar_celestial', min: 2, max: 5, weight: 16 },
+      { itemId: 'bar_obsidian', min: 3, max: 7, weight: 14 },
+      { itemId: 'mat_void_bones', min: 4, max: 9, weight: 16 },
+      { itemId: 'mat_hide_dragon', min: 5, max: 10, weight: 14 },
+      { itemId: 'mat_ruby', min: 3, max: 6, weight: 12 },
+      { itemId: 'mat_emerald', min: 3, max: 6, weight: 12 },
+      { itemId: 'mat_refine_stone', min: 6, max: 14, weight: 24 },
+      { itemId: 'herb_voidshade', min: 4, max: 9, weight: 14 },
+      { itemId: 'seed_voidshade', min: 2, max: 4, weight: 10 },
+      { itemId: 'seed_spirit', min: 2, max: 4, weight: 10 },
+      { itemId: 'food_leviathan', min: 3, max: 6, weight: 10 },
+      { itemId: 'pot_dr_1', min: 2, max: 3, weight: 12 },
+      { itemId: 'pot_void_1', min: 1, max: 2, weight: 12 },
+      { itemId: 'void_amulet', min: 1, max: 1, weight: 4 },
+      { itemId: 'egg_astral', min: 1, max: 1, weight: 3 },
+      { itemId: 'void_greatsword', min: 1, max: 1, weight: 1 },
+      { itemId: 'void_bow', min: 1, max: 1, weight: 1 },
+      { itemId: 'sovereign_staff', min: 1, max: 1, weight: 1 },
+      { itemId: 'celestial_staff', min: 1, max: 1, weight: 0.8 },
+      { itemId: 'celestial_blade', min: 1, max: 1, weight: 0.7 },
+      { itemId: 'doomblade_sword', min: 1, max: 1, weight: 0.7 },
+      { itemId: 'stormrend_bow', min: 1, max: 1, weight: 0.7 },
+      { itemId: 'eternity_staff', min: 1, max: 1, weight: 0.7 },
+    ],
+  },
+
   // ============ ULTRA-RARE BOSS ARMOR SETS (Melee, Ranged, Magic) ============
   // Melee — Doomblade Sovereign (Kaelor, Doomblade Titan / Void Sovereign Cache)
-  { id: 'doomblade_sword', name: 'Doomblade Greatsword', kind: 'weapon', rarity: 'mythic', value: 95000, slot: 'weapon', setId: 'doomblade_sovereign', levelReq: 96, skillReq: 'attack', uniqueEffect: { id: 'titans_cleave', name: "Titan's Cleave", description: 'Crits deal +30% extra dmg & execute foes below 12% HP.' }, description: 'Ultra-rare titan greatsword claimed from Kaelor or Void Sovereign Caches.', spriteKey: 'item_sword', spriteFilter: 'sepia(0.55) hue-rotate(-32deg) saturate(3.2) brightness(1.22)', stats: { combatStyle: 'melee', attackBonus: 268, strengthBonus: 315, attackIntervalMs: 1720 }, modifiers: { meleeDamagePct: 18, attackSpeedPct: 6, critChancePct: 12, lifestealPct: 6 } },
+  { id: 'doomblade_sword', name: 'Doomblade Sovereign Blade', kind: 'weapon', rarity: 'mythic', value: 95000, slot: 'weapon', setId: 'doomblade_sovereign', levelReq: 96, skillReq: 'attack', uniqueEffect: { id: 'titans_cleave', name: "Titan's Cleave", description: 'Crits deal +30% extra dmg & execute foes below 12% HP.' }, description: 'Ultra-rare titan warblade claimed from Kaelor or Void Sovereign Caches. Pairs with Doomblade Bulwark.', spriteKey: 'item_sword', spriteFilter: 'sepia(0.55) hue-rotate(-32deg) saturate(3.2) brightness(1.22)', stats: { combatStyle: 'melee', attackBonus: 268, strengthBonus: 315, attackIntervalMs: 1720 }, modifiers: { meleeDamagePct: 18, attackSpeedPct: 6, critChancePct: 12, lifestealPct: 6 } },
   { id: 'doomblade_helm', name: 'Doomblade Crown', kind: 'armor', rarity: 'mythic', value: 62000, slot: 'helm', setId: 'doomblade_sovereign', levelReq: 96, skillReq: 'defence', description: 'Ultra-rare mythic helm of the Doomblade Sovereign set.', spriteKey: 'item_helm_war', spriteFilter: 'sepia(0.55) hue-rotate(-32deg) saturate(3.0) brightness(1.18)', stats: { attackBonus: 48, strengthBonus: 54, defenceBonus: 178, damageReduction: 14, maxHpBonus: 240, hazardResist: 35 }, modifiers: { meleeDamagePct: 10 } },
   { id: 'doomblade_body', name: 'Doomblade Warplate', kind: 'armor', rarity: 'mythic', value: 88000, slot: 'body', setId: 'doomblade_sovereign', levelReq: 96, skillReq: 'defence', description: 'Ultra-rare mythic chestplate of the Doomblade Sovereign set.', spriteKey: 'item_plate', spriteFilter: 'sepia(0.55) hue-rotate(-32deg) saturate(3.0) brightness(1.18)', stats: { attackBonus: 68, strengthBonus: 76, defenceBonus: 268, damageReduction: 20, maxHpBonus: 380, hazardResist: 45 }, modifiers: { meleeDamagePct: 14, damageReductionPct: 5 } },
   { id: 'doomblade_legs', name: 'Doomblade Greaves', kind: 'armor', rarity: 'mythic', value: 72000, slot: 'legs', setId: 'doomblade_sovereign', levelReq: 96, skillReq: 'defence', description: 'Ultra-rare mythic legplates of the Doomblade Sovereign set.', spriteKey: 'item_legs', spriteFilter: 'sepia(0.55) hue-rotate(-32deg) saturate(3.0) brightness(1.18)', stats: { attackBonus: 52, strengthBonus: 60, defenceBonus: 208, damageReduction: 16, maxHpBonus: 280, hazardResist: 35 }, modifiers: { meleeDamagePct: 10, attackSpeedPct: 6 } },
   { id: 'doomblade_shield', name: 'Doomblade Bulwark', kind: 'armor', rarity: 'mythic', value: 74000, slot: 'offhand', setId: 'doomblade_sovereign', levelReq: 96, skillReq: 'defence', description: 'Ultra-rare mythic shield of the Doomblade Sovereign set.', spriteKey: 'item_shield', spriteFilter: 'sepia(0.55) hue-rotate(-32deg) saturate(3.0) brightness(1.18)', stats: { attackBonus: 34, strengthBonus: 38, defenceBonus: 196, damageReduction: 17, maxHpBonus: 260, hazardResist: 50 }, modifiers: { meleeDamagePct: 8, damageReductionPct: 6, lifestealPct: 6 } },
 
   // Ranged — Stormrend Phantom (Veyla, Tempest Empress / Void Sovereign Cache)
-  { id: 'stormrend_bow', name: 'Stormrend Sovereign Bow', kind: 'weapon', rarity: 'mythic', value: 95000, slot: 'weapon', setId: 'stormrend_phantom', levelReq: 96, skillReq: 'ranged', uniqueEffect: { id: 'rift_pierce', name: 'Rift Pierce', description: 'Ignores 25% of enemy DR & 15% chance for double arrow.' }, description: 'Ultra-rare tempest longbow claimed from Veyla or Void Sovereign Caches.', spriteKey: 'item_bow', spriteFilter: 'sepia(0.35) hue-rotate(178deg) saturate(3.2) brightness(1.28)', stats: { combatStyle: 'ranged', rangedAttack: 274, rangedStrength: 272, attackIntervalMs: 1740 }, modifiers: { rangedDamagePct: 18, attackSpeedPct: 6, critChancePct: 12 } },
+  { id: 'stormrend_bow', name: 'Stormrend Sovereign Bow', kind: 'weapon', rarity: 'mythic', value: 95000, slot: 'weapon', twoHanded: true, setId: 'stormrend_phantom', levelReq: 96, skillReq: 'ranged', uniqueEffect: { id: 'rift_pierce', name: 'Rift Pierce', description: 'Ignores 25% of enemy DR & 15% chance for double arrow.' }, description: 'Ultra-rare tempest longbow claimed from Veyla or Void Sovereign Caches.', spriteKey: 'item_bow', spriteFilter: 'sepia(0.35) hue-rotate(178deg) saturate(3.2) brightness(1.28)', stats: { combatStyle: 'ranged', rangedAttack: 318, rangedStrength: 316, attackIntervalMs: 1740 }, modifiers: { rangedDamagePct: 18, attackSpeedPct: 6, critChancePct: 12 } },
   { id: 'stormrend_helm', name: 'Stormrend Visor', kind: 'armor', rarity: 'mythic', value: 62000, slot: 'helm', setId: 'stormrend_phantom', levelReq: 96, skillReq: 'ranged', description: 'Ultra-rare mythic visor of the Stormrend Phantom set.', spriteKey: 'item_ranger_hood', spriteFilter: 'sepia(0.35) hue-rotate(178deg) saturate(3.0) brightness(1.22)', stats: { rangedAttack: 64, rangedStrength: 38, defenceBonus: 132, damageReduction: 12, maxHpBonus: 180, hazardResist: 35 }, modifiers: { rangedDamagePct: 10, critChancePct: 6 } },
   { id: 'stormrend_body', name: 'Stormrend Shroud', kind: 'armor', rarity: 'mythic', value: 88000, slot: 'body', setId: 'stormrend_phantom', levelReq: 96, skillReq: 'ranged', description: 'Ultra-rare mythic tunic of the Stormrend Phantom set.', spriteKey: 'item_tunic', spriteFilter: 'sepia(0.35) hue-rotate(178deg) saturate(3.0) brightness(1.22)', stats: { rangedAttack: 98, rangedStrength: 62, defenceBonus: 196, damageReduction: 16, maxHpBonus: 280, hazardResist: 45 }, modifiers: { rangedDamagePct: 14, attackSpeedPct: 8 } },
   { id: 'stormrend_legs', name: 'Stormrend Striders', kind: 'armor', rarity: 'mythic', value: 72000, slot: 'legs', setId: 'stormrend_phantom', levelReq: 96, skillReq: 'ranged', description: 'Ultra-rare mythic leggings of the Stormrend Phantom set.', spriteKey: 'item_legs', spriteFilter: 'sepia(0.35) hue-rotate(178deg) saturate(3.0) brightness(1.22)', stats: { rangedAttack: 74, rangedStrength: 44, defenceBonus: 148, damageReduction: 13, maxHpBonus: 210, hazardResist: 35 }, modifiers: { rangedDamagePct: 10, evasionPct: 10 } },
   { id: 'stormrend_amulet', name: 'Stormrend Eye', kind: 'accessory', rarity: 'mythic', value: 76000, slot: 'amulet', setId: 'stormrend_phantom', levelReq: 96, description: 'Ultra-rare mythic amulet of the Stormrend Phantom set.', spriteKey: 'item_amulet', spriteFilter: 'sepia(0.35) hue-rotate(178deg) saturate(3.2) brightness(1.28)', stats: { rangedAttack: 58, rangedStrength: 36, maxHpBonus: 180, hazardResist: 45 }, modifiers: { critChancePct: 10, critDamagePct: 18, dropRatePct: 10 } },
 
   // Magic — Astral Eternity (Thalor, Architect of Stars / Void Sovereign Cache)
-  { id: 'eternity_staff', name: 'Eternity Starstaff', kind: 'weapon', rarity: 'mythic', value: 95000, slot: 'weapon', setId: 'astral_eternity', levelReq: 96, skillReq: 'magic', uniqueEffect: { id: 'soul_echo', name: 'Soul Echo', description: '18% chance on hit for a resonant astral blast (+65% DMG).' }, description: 'Ultra-rare cosmic staff claimed from Thalor or Void Sovereign Caches.', spriteKey: 'item_staff', spriteFilter: 'sepia(0.35) hue-rotate(245deg) saturate(3.4) brightness(1.32)', stats: { combatStyle: 'magic', magicAttack: 318, magicDamagePct: 68, attackIntervalMs: 1700 }, modifiers: { magicDamagePct: 22, lifestealPct: 10, critChancePct: 12, attackSpeedPct: 8 } },
+  { id: 'eternity_staff', name: 'Eternity Starstaff', kind: 'weapon', rarity: 'mythic', value: 95000, slot: 'weapon', twoHanded: true, setId: 'astral_eternity', levelReq: 96, skillReq: 'magic', uniqueEffect: { id: 'soul_echo', name: 'Soul Echo', description: '18% chance on hit for a resonant astral blast (+65% DMG).' }, description: 'Ultra-rare cosmic staff claimed from Thalor or Void Sovereign Caches.', spriteKey: 'item_staff', spriteFilter: 'sepia(0.35) hue-rotate(245deg) saturate(3.4) brightness(1.32)', stats: { combatStyle: 'magic', magicAttack: 368, magicDamagePct: 79, attackIntervalMs: 1700 }, modifiers: { magicDamagePct: 22, lifestealPct: 10, critChancePct: 12, attackSpeedPct: 8 } },
   { id: 'eternity_helm', name: 'Eternity Diadem', kind: 'armor', rarity: 'mythic', value: 62000, slot: 'helm', setId: 'astral_eternity', levelReq: 96, skillReq: 'magic', description: 'Ultra-rare mythic crown of the Astral Eternity set.', spriteKey: 'item_circlet', spriteFilter: 'sepia(0.35) hue-rotate(245deg) saturate(3.1) brightness(1.25)', stats: { magicAttack: 74, magicDamagePct: 24, defenceBonus: 128, damageReduction: 12, maxHpBonus: 190, hazardResist: 35 }, modifiers: { magicDamagePct: 10, critChancePct: 6 } },
   { id: 'eternity_body', name: 'Eternity Vestments', kind: 'armor', rarity: 'mythic', value: 88000, slot: 'body', setId: 'astral_eternity', levelReq: 96, skillReq: 'magic', description: 'Ultra-rare mythic robes of the Astral Eternity set.', spriteKey: 'item_robe', spriteFilter: 'sepia(0.35) hue-rotate(245deg) saturate(3.1) brightness(1.25)', stats: { magicAttack: 112, magicDamagePct: 36, defenceBonus: 188, damageReduction: 16, maxHpBonus: 300, hazardResist: 45 }, modifiers: { magicDamagePct: 14, prayerCostReductionPct: 12 } },
   { id: 'eternity_legs', name: 'Eternity Skirt', kind: 'armor', rarity: 'mythic', value: 72000, slot: 'legs', setId: 'astral_eternity', levelReq: 96, skillReq: 'magic', description: 'Ultra-rare mythic vestments of the Astral Eternity set.', spriteKey: 'item_legs', spriteFilter: 'sepia(0.35) hue-rotate(245deg) saturate(3.1) brightness(1.25)', stats: { magicAttack: 86, magicDamagePct: 28, defenceBonus: 142, damageReduction: 13, maxHpBonus: 220, hazardResist: 35 }, modifiers: { magicDamagePct: 10, lifestealPct: 6, attackSpeedPct: 6 } },
@@ -972,29 +1202,68 @@ const ITEM_LIST: ItemDef[] = [
   { id: 'void_greatsword', name: 'Voidforged Greatsword', kind: 'weapon', rarity: 'mythic', value: 28000, slot: 'weapon', levelReq: 85, skillReq: 'attack', description: 'A blade torn between dimensions.', spriteKey: 'item_sword', spriteFilter: T_FILTERS.void, stats: { combatStyle: 'melee', attackBonus: 182, strengthBonus: 215, attackIntervalMs: 1920 }, modifiers: { critChancePct: 12, lifestealPct: 6 } },
   { id: 'celestial_blade', name: 'Celestial Starblade', kind: 'weapon', rarity: 'mythic', value: 46000, slot: 'weapon', levelReq: 94, skillReq: 'attack', description: 'Apex radiant blade forged from fallen stars.', spriteKey: 'item_sword', spriteFilter: T_FILTERS.celestial, stats: { combatStyle: 'melee', attackBonus: 218, strengthBonus: 252, attackIntervalMs: 1820 }, modifiers: { critChancePct: 15, lifestealPct: 8, damagePct: 10 } },
 
-  // ============ WEAPONS — RANGED ============
-  { id: 'oak_bow', name: 'Alder Shortbow', kind: 'weapon', rarity: 'common', value: 60, slot: 'weapon', levelReq: 1, skillReq: 'ranged', description: 'Simple hunting bow.', spriteKey: 'item_bow', stats: { combatStyle: 'ranged', rangedAttack: 14, rangedStrength: 14, attackIntervalMs: 2400 } },
-  { id: 'briar_bow', name: 'Briarwood Bow', kind: 'weapon', rarity: 'common', value: 145, slot: 'weapon', levelReq: 10, skillReq: 'ranged', description: 'Pliant river-wood bow with a quick draw.', spriteKey: 'item_bow', spriteFilter: 'hue-rotate(42deg) saturate(1.15)', stats: { combatStyle: 'ranged', rangedAttack: 24, rangedStrength: 26, attackIntervalMs: 2350 } },
-  { id: 'redwood_bow', name: 'Redwood Longbow', kind: 'weapon', rarity: 'common', value: 260, slot: 'weapon', levelReq: 18, skillReq: 'ranged', description: 'Dense crimson-grained bow with crisp flight.', spriteKey: 'item_bow', spriteFilter: 'hue-rotate(-18deg) saturate(1.3)', stats: { combatStyle: 'ranged', rangedAttack: 33, rangedStrength: 36, attackIntervalMs: 2300 } },
-  { id: 'yew_bow', name: 'Duskwood Warbow', kind: 'weapon', rarity: 'uncommon', value: 410, slot: 'weapon', levelReq: 25, skillReq: 'ranged', description: 'Long-draw recurve bow.', spriteKey: 'item_bow', spriteFilter: 'hue-rotate(60deg) brightness(0.95)', stats: { combatStyle: 'ranged', rangedAttack: 42, rangedStrength: 46, attackIntervalMs: 2250 } },
-  { id: 'ironwood_bow', name: 'Ironwood Recurve', kind: 'weapon', rarity: 'uncommon', value: 780, slot: 'weapon', levelReq: 38, skillReq: 'ranged', description: 'Stiff ironwood limbs built to punch through plate.', spriteKey: 'item_bow', spriteFilter: T_FILTERS.ironwood, stats: { combatStyle: 'ranged', rangedAttack: 58, rangedStrength: 63, attackIntervalMs: 2180 } },
-  { id: 'emerald_bow', name: 'Emerald Longbow', kind: 'weapon', rarity: 'rare', value: 1350, slot: 'weapon', levelReq: 45, skillReq: 'ranged', description: 'Fires emerald-tipped shafts at blinding speed.', spriteKey: 'item_bow', spriteFilter: T_FILTERS.emerald, stats: { combatStyle: 'ranged', rangedAttack: 74, rangedStrength: 80, attackIntervalMs: 2100 } },
-  { id: 'heartwood_bow', name: 'Heartwood Warbow', kind: 'weapon', rarity: 'rare', value: 3200, slot: 'weapon', levelReq: 60, skillReq: 'ranged', description: 'Living heartwood bow humming with primal tension.', spriteKey: 'item_bow', spriteFilter: T_FILTERS.elder, stats: { combatStyle: 'ranged', rangedAttack: 102, rangedStrength: 112, attackIntervalMs: 2020 }, modifiers: { critChancePct: 5 } },
-  { id: 'shadow_bow', name: 'Shadowstalker Bow', kind: 'weapon', rarity: 'epic', value: 3800, slot: 'weapon', levelReq: 70, skillReq: 'ranged', description: 'Silent bow whispered from duskwood.', spriteKey: 'item_bow', spriteFilter: T_FILTERS.obsidian, stats: { combatStyle: 'ranged', rangedAttack: 128, rangedStrength: 140, attackIntervalMs: 1950 }, modifiers: { critChancePct: 8 } },
-  { id: 'emberwood_bow', name: 'Emberwood Greatbow', kind: 'weapon', rarity: 'legendary', value: 7500, slot: 'weapon', levelReq: 82, skillReq: 'ranged', description: 'Charcoal-forged greatbow firing blazing shafts.', spriteKey: 'item_bow', spriteFilter: T_FILTERS.dragonite, stats: { combatStyle: 'ranged', rangedAttack: 158, rangedStrength: 174, attackIntervalMs: 1900 }, modifiers: { critChancePct: 11, attackSpeedPct: 4 } },
-  { id: 'void_bow', name: 'Eclipse Starbow', kind: 'weapon', rarity: 'mythic', value: 14500, slot: 'weapon', levelReq: 85, skillReq: 'ranged', description: 'Launches piercing beams of starlight.', spriteKey: 'item_bow', spriteFilter: T_FILTERS.void, stats: { combatStyle: 'ranged', rangedAttack: 185, rangedStrength: 205, attackIntervalMs: 1850 }, modifiers: { critChancePct: 14, attackSpeedPct: 6 } },
+  // ============ WEAPONS — RANGED (2H BOWS) ============
+  { id: 'oak_bow', name: 'Alder Shortbow', kind: 'weapon', rarity: 'common', value: 60, slot: 'weapon', twoHanded: true, levelReq: 1, skillReq: 'ranged', description: 'Simple hunting bow.', spriteKey: 'item_bow', stats: { combatStyle: 'ranged', rangedAttack: 16, rangedStrength: 16, attackIntervalMs: 2400 } },
+  { id: 'briar_bow', name: 'Briarwood Bow', kind: 'weapon', rarity: 'common', value: 145, slot: 'weapon', twoHanded: true, levelReq: 10, skillReq: 'ranged', description: 'Pliant river-wood bow with a quick draw.', spriteKey: 'item_bow', spriteFilter: 'hue-rotate(42deg) saturate(1.15)', stats: { combatStyle: 'ranged', rangedAttack: 27, rangedStrength: 29, attackIntervalMs: 2350 } },
+  { id: 'redwood_bow', name: 'Redwood Longbow', kind: 'weapon', rarity: 'common', value: 260, slot: 'weapon', twoHanded: true, levelReq: 18, skillReq: 'ranged', description: 'Dense crimson-grained bow with crisp flight.', spriteKey: 'item_bow', spriteFilter: 'hue-rotate(-18deg) saturate(1.3)', stats: { combatStyle: 'ranged', rangedAttack: 37, rangedStrength: 40, attackIntervalMs: 2300 } },
+  { id: 'yew_bow', name: 'Duskwood Warbow', kind: 'weapon', rarity: 'uncommon', value: 410, slot: 'weapon', twoHanded: true, levelReq: 25, skillReq: 'ranged', description: 'Long-draw recurve bow.', spriteKey: 'item_bow', spriteFilter: 'hue-rotate(60deg) brightness(0.95)', stats: { combatStyle: 'ranged', rangedAttack: 47, rangedStrength: 52, attackIntervalMs: 2250 } },
+  { id: 'ironwood_bow', name: 'Ironwood Recurve', kind: 'weapon', rarity: 'uncommon', value: 780, slot: 'weapon', twoHanded: true, levelReq: 38, skillReq: 'ranged', description: 'Stiff ironwood limbs built to punch through plate.', spriteKey: 'item_bow', spriteFilter: T_FILTERS.ironwood, stats: { combatStyle: 'ranged', rangedAttack: 65, rangedStrength: 71, attackIntervalMs: 2180 } },
+  { id: 'emerald_bow', name: 'Emerald Longbow', kind: 'weapon', rarity: 'rare', value: 1350, slot: 'weapon', twoHanded: true, levelReq: 45, skillReq: 'ranged', description: 'Fires emerald-tipped shafts at blinding speed.', spriteKey: 'item_bow', spriteFilter: T_FILTERS.emerald, stats: { combatStyle: 'ranged', rangedAttack: 83, rangedStrength: 90, attackIntervalMs: 2100 } },
+  { id: 'heartwood_bow', name: 'Heartwood Warbow', kind: 'weapon', rarity: 'rare', value: 3200, slot: 'weapon', twoHanded: true, levelReq: 60, skillReq: 'ranged', description: 'Living heartwood bow humming with primal tension.', spriteKey: 'item_bow', spriteFilter: T_FILTERS.elder, stats: { combatStyle: 'ranged', rangedAttack: 114, rangedStrength: 125, attackIntervalMs: 2020 }, modifiers: { critChancePct: 5 } },
+  { id: 'shadow_bow', name: 'Shadowstalker Bow', kind: 'weapon', rarity: 'epic', value: 3800, slot: 'weapon', twoHanded: true, levelReq: 70, skillReq: 'ranged', description: 'Silent bow whispered from duskwood.', spriteKey: 'item_bow', spriteFilter: T_FILTERS.obsidian, stats: { combatStyle: 'ranged', rangedAttack: 143, rangedStrength: 157, attackIntervalMs: 1950 }, modifiers: { critChancePct: 8 } },
+  { id: 'emberwood_bow', name: 'Emberwood Greatbow', kind: 'weapon', rarity: 'legendary', value: 7500, slot: 'weapon', twoHanded: true, levelReq: 82, skillReq: 'ranged', description: 'Charcoal-forged greatbow firing blazing shafts.', spriteKey: 'item_bow', spriteFilter: T_FILTERS.dragonite, stats: { combatStyle: 'ranged', rangedAttack: 171, rangedStrength: 188, attackIntervalMs: 1900 }, modifiers: { critChancePct: 11, attackSpeedPct: 4 } },
+  { id: 'void_bow', name: 'Eclipse Starbow', kind: 'weapon', rarity: 'mythic', value: 14500, slot: 'weapon', twoHanded: true, levelReq: 85, skillReq: 'ranged', description: 'Launches piercing beams of starlight.', spriteKey: 'item_bow', spriteFilter: T_FILTERS.void, stats: { combatStyle: 'ranged', rangedAttack: 200, rangedStrength: 221, attackIntervalMs: 1850 }, modifiers: { critChancePct: 14, attackSpeedPct: 6 } },
 
-  // ============ WEAPONS — MAGIC ============
-  { id: 'apprentice_staff', name: 'Apprentice Staff', kind: 'weapon', rarity: 'common', value: 70, slot: 'weapon', levelReq: 1, skillReq: 'magic', description: 'Focuses modest arcane bolts.', spriteKey: 'item_staff', stats: { combatStyle: 'magic', magicAttack: 16, magicDamagePct: 6, attackIntervalMs: 2500 } },
-  { id: 'briar_staff', name: 'Briarwood Staff', kind: 'weapon', rarity: 'common', value: 155, slot: 'weapon', levelReq: 10, skillReq: 'magic', description: 'Carved grove focus bound with moonleaf twine.', spriteKey: 'item_staff', spriteFilter: 'hue-rotate(42deg) saturate(1.15)', stats: { combatStyle: 'magic', magicAttack: 26, magicDamagePct: 9, attackIntervalMs: 2450 } },
-  { id: 'emberweave_staff', name: 'Emberweave Staff', kind: 'weapon', rarity: 'common', value: 280, slot: 'weapon', levelReq: 20, skillReq: 'magic', description: 'Charred redwood staff crackling with cinder sparks.', spriteKey: 'item_staff', spriteFilter: T_FILTERS.dragon, stats: { combatStyle: 'magic', magicAttack: 37, magicDamagePct: 12, attackIntervalMs: 2400 } },
-  { id: 'tidal_staff', name: 'Tidal Spire Staff', kind: 'weapon', rarity: 'uncommon', value: 460, slot: 'weapon', levelReq: 25, skillReq: 'magic', description: 'Channels crushing abyssal currents.', spriteKey: 'item_staff', spriteFilter: T_FILTERS.mithril, stats: { combatStyle: 'magic', magicAttack: 48, magicDamagePct: 14, attackIntervalMs: 2350 } },
-  { id: 'emerald_staff', name: 'Verdant Sage Staff', kind: 'weapon', rarity: 'rare', value: 1400, slot: 'weapon', levelReq: 45, skillReq: 'magic', description: 'Resonates with primal forest leylines.', spriteKey: 'item_staff', spriteFilter: T_FILTERS.emerald, stats: { combatStyle: 'magic', magicAttack: 78, magicDamagePct: 24, attackIntervalMs: 2250 } },
-  { id: 'aetherite_staff', name: 'Aetherite Conduit', kind: 'weapon', rarity: 'rare', value: 3400, slot: 'weapon', levelReq: 56, skillReq: 'magic', description: 'Rune-tipped cyan focus amplifying spell resonance.', spriteKey: 'item_staff', spriteFilter: T_FILTERS.runite, stats: { combatStyle: 'magic', magicAttack: 106, magicDamagePct: 31, attackIntervalMs: 2200 }, modifiers: { critChancePct: 4 } },
-  { id: 'astral_staff', name: 'Astral Archon Staff', kind: 'weapon', rarity: 'epic', value: 6800, slot: 'weapon', levelReq: 70, skillReq: 'magic', description: 'Calls down violet meteor fire.', spriteKey: 'item_staff', spriteFilter: T_FILTERS.void, stats: { combatStyle: 'magic', magicAttack: 136, magicDamagePct: 40, attackIntervalMs: 2050 }, modifiers: { lifestealPct: 4, critChancePct: 4 } },
-  { id: 'obsidian_staff', name: 'Obsidian Scepter', kind: 'weapon', rarity: 'legendary', value: 9200, slot: 'weapon', levelReq: 82, skillReq: 'magic', description: 'Volcanic spire radiating seared voidfire.', spriteKey: 'item_staff', spriteFilter: T_FILTERS.obsidian, stats: { combatStyle: 'magic', magicAttack: 168, magicDamagePct: 48, attackIntervalMs: 2000 }, modifiers: { critChancePct: 8, lifestealPct: 6 } },
-  { id: 'sovereign_staff', name: 'Scepter of Azhurak', kind: 'weapon', rarity: 'mythic', value: 30000, slot: 'weapon', levelReq: 85, skillReq: 'magic', description: 'Command the void itself.', spriteKey: 'item_staff', spriteFilter: 'hue-rotate(285deg) saturate(1.9) brightness(1.2)', stats: { combatStyle: 'magic', magicAttack: 200, magicDamagePct: 58, attackIntervalMs: 1950 }, modifiers: { critChancePct: 10, lifestealPct: 8 } },
-  { id: 'celestial_staff', name: 'Celestial Archstaff', kind: 'weapon', rarity: 'mythic', value: 24000, slot: 'weapon', levelReq: 92, skillReq: 'magic', description: 'Star-forged archstaff channeling pure dawnlight.', spriteKey: 'item_staff', spriteFilter: T_FILTERS.celestial, stats: { combatStyle: 'magic', magicAttack: 228, magicDamagePct: 66, attackIntervalMs: 1920 }, modifiers: { critChancePct: 12, lifestealPct: 9, damagePct: 8 } },
+  // ============ WEAPONS — MAGIC (2H STAFFS) ============
+  { id: 'apprentice_staff', name: 'Apprentice Staff', kind: 'weapon', rarity: 'common', value: 70, slot: 'weapon', twoHanded: true, levelReq: 1, skillReq: 'magic', description: 'Focuses modest arcane bolts.', spriteKey: 'item_staff', stats: { combatStyle: 'magic', magicAttack: 18, magicDamagePct: 7, attackIntervalMs: 2500 } },
+  { id: 'briar_staff', name: 'Briarwood Staff', kind: 'weapon', rarity: 'common', value: 155, slot: 'weapon', twoHanded: true, levelReq: 10, skillReq: 'magic', description: 'Carved grove focus bound with moonleaf twine.', spriteKey: 'item_staff', spriteFilter: 'hue-rotate(42deg) saturate(1.15)', stats: { combatStyle: 'magic', magicAttack: 29, magicDamagePct: 10, attackIntervalMs: 2450 } },
+  { id: 'emberweave_staff', name: 'Emberweave Staff', kind: 'weapon', rarity: 'common', value: 280, slot: 'weapon', twoHanded: true, levelReq: 20, skillReq: 'magic', description: 'Charred redwood staff crackling with cinder sparks.', spriteKey: 'item_staff', spriteFilter: T_FILTERS.dragon, stats: { combatStyle: 'magic', magicAttack: 42, magicDamagePct: 14, attackIntervalMs: 2400 } },
+  { id: 'tidal_staff', name: 'Tidal Spire Staff', kind: 'weapon', rarity: 'uncommon', value: 460, slot: 'weapon', twoHanded: true, levelReq: 25, skillReq: 'magic', description: 'Channels crushing abyssal currents.', spriteKey: 'item_staff', spriteFilter: T_FILTERS.mithril, stats: { combatStyle: 'magic', magicAttack: 54, magicDamagePct: 16, attackIntervalMs: 2350 } },
+  { id: 'emerald_staff', name: 'Verdant Sage Staff', kind: 'weapon', rarity: 'rare', value: 1400, slot: 'weapon', twoHanded: true, levelReq: 45, skillReq: 'magic', description: 'Resonates with primal forest leylines.', spriteKey: 'item_staff', spriteFilter: T_FILTERS.emerald, stats: { combatStyle: 'magic', magicAttack: 88, magicDamagePct: 27, attackIntervalMs: 2250 } },
+  { id: 'aetherite_staff', name: 'Aetherite Conduit', kind: 'weapon', rarity: 'rare', value: 3400, slot: 'weapon', twoHanded: true, levelReq: 56, skillReq: 'magic', description: 'Rune-tipped cyan focus amplifying spell resonance.', spriteKey: 'item_staff', spriteFilter: T_FILTERS.runite, stats: { combatStyle: 'magic', magicAttack: 119, magicDamagePct: 35, attackIntervalMs: 2200 }, modifiers: { critChancePct: 4 } },
+  { id: 'astral_staff', name: 'Astral Archon Staff', kind: 'weapon', rarity: 'epic', value: 6800, slot: 'weapon', twoHanded: true, levelReq: 70, skillReq: 'magic', description: 'Calls down violet meteor fire.', spriteKey: 'item_staff', spriteFilter: T_FILTERS.void, stats: { combatStyle: 'magic', magicAttack: 152, magicDamagePct: 45, attackIntervalMs: 2050 }, modifiers: { lifestealPct: 4, critChancePct: 4 } },
+  { id: 'obsidian_staff', name: 'Obsidian Scepter', kind: 'weapon', rarity: 'legendary', value: 9200, slot: 'weapon', twoHanded: true, levelReq: 82, skillReq: 'magic', description: 'Volcanic spire radiating seared voidfire.', spriteKey: 'item_staff', spriteFilter: T_FILTERS.obsidian, stats: { combatStyle: 'magic', magicAttack: 181, magicDamagePct: 52, attackIntervalMs: 2000 }, modifiers: { critChancePct: 8, lifestealPct: 6 } },
+  { id: 'sovereign_staff', name: 'Scepter of Azhurak', kind: 'weapon', rarity: 'mythic', value: 30000, slot: 'weapon', twoHanded: true, levelReq: 85, skillReq: 'magic', description: 'Command the void itself.', spriteKey: 'item_staff', spriteFilter: 'hue-rotate(285deg) saturate(1.9) brightness(1.2)', stats: { combatStyle: 'magic', magicAttack: 216, magicDamagePct: 63, attackIntervalMs: 1950 }, modifiers: { critChancePct: 10, lifestealPct: 8 } },
+  { id: 'celestial_staff', name: 'Celestial Archstaff', kind: 'weapon', rarity: 'mythic', value: 24000, slot: 'weapon', twoHanded: true, levelReq: 92, skillReq: 'magic', description: 'Star-forged archstaff channeling pure dawnlight.', spriteKey: 'item_staff', spriteFilter: T_FILTERS.celestial, stats: { combatStyle: 'magic', magicAttack: 246, magicDamagePct: 71, attackIntervalMs: 1920 }, modifiers: { critChancePct: 12, lifestealPct: 9, damagePct: 8 } },
+
+  // ============ WEAPONS — 2H MELEE (Greatswords, Halberds & Warhammers) ============
+  { id: 'bronze_greatsword', name: 'Copper Greatsword', kind: 'weapon', rarity: 'common', value: 105, slot: 'weapon', twoHanded: true, levelReq: 1, skillReq: 'attack', description: 'Heavy two-handed copper blade trading speed for crushing crits.', spriteKey: 'item_greatsword', spriteFilter: T_FILTERS.copper, stats: { combatStyle: 'melee', attackBonus: 16, strengthBonus: 21, attackIntervalMs: 2580 }, modifiers: { critDamagePct: 16 } },
+  { id: 'iron_greatsword', name: 'Iron Greatsword', kind: 'weapon', rarity: 'common', value: 220, slot: 'weapon', twoHanded: true, levelReq: 10, skillReq: 'attack', description: 'Broad iron claymore swung with both hands.', spriteKey: 'item_greatsword', spriteFilter: T_FILTERS.iron, stats: { combatStyle: 'melee', attackBonus: 34, strengthBonus: 44, attackIntervalMs: 2520 }, modifiers: { critDamagePct: 16 } },
+  { id: 'mithril_halberd', name: 'Cobalt War-Halberd', kind: 'weapon', rarity: 'uncommon', value: 680, slot: 'weapon', twoHanded: true, levelReq: 28, skillReq: 'attack', description: 'Long-reach sapphire polearm built to cleave armored foes.', spriteKey: 'item_axe', spriteFilter: T_FILTERS.mithril, stats: { combatStyle: 'melee', attackBonus: 68, strengthBonus: 92, attackIntervalMs: 2350 }, modifiers: { critDamagePct: 18 } },
+  { id: 'runite_greatsword', name: 'Aetherite Claymore', kind: 'weapon', rarity: 'rare', value: 3800, slot: 'weapon', twoHanded: true, levelReq: 55, skillReq: 'attack', description: 'Rune-etched greatsword delivering thunderous strikes.', spriteKey: 'item_greatsword', spriteFilter: T_FILTERS.runite, stats: { combatStyle: 'melee', attackBonus: 132, strengthBonus: 168, attackIntervalMs: 2320 }, modifiers: { critDamagePct: 20, critChancePct: 3 } },
+  { id: 'dragonite_maul', name: 'Crimsonite Warhammer', kind: 'weapon', rarity: 'epic', value: 6800, slot: 'weapon', twoHanded: true, levelReq: 68, skillReq: 'attack', description: 'Drake-heated maul that shatters shields with raw weight.', spriteKey: 'item_axe', spriteFilter: T_FILTERS.dragonite, stats: { combatStyle: 'melee', attackBonus: 162, strengthBonus: 208, attackIntervalMs: 2240 }, modifiers: { critDamagePct: 22, critChancePct: 5 } },
+  { id: 'void_claymore', name: 'Voidforged Executioner', kind: 'weapon', rarity: 'mythic', value: 34000, slot: 'weapon', twoHanded: true, levelReq: 86, skillReq: 'attack', description: 'Colossal two-handed voidblade thirsting for critical blows.', spriteKey: 'item_greatsword', spriteFilter: T_FILTERS.void, stats: { combatStyle: 'melee', attackBonus: 256, strengthBonus: 304, attackIntervalMs: 1860 }, modifiers: { critDamagePct: 25, critChancePct: 10, lifestealPct: 5, meleeDamagePct: 10 } },
+
+  // ============ WEAPONS — 1H CROSSBOWS (Armor-Piercing Archery + Off-Hand) ============
+  { id: 'alder_crossbow', name: 'Alder Crossbow', kind: 'weapon', rarity: 'common', value: 75, slot: 'weapon', levelReq: 1, skillReq: 'ranged', description: 'Compact 1H crossbow that punches through armor. Pairs with Quivers or Shields.', spriteKey: 'item_crossbow', spriteFilter: T_FILTERS.copper, stats: { combatStyle: 'ranged', rangedAttack: 14, rangedStrength: 16, attackIntervalMs: 2750 }, modifiers: { armorPenPct: 10 } },
+  { id: 'iron_crossbow', name: 'Iron-Limb Crossbow', kind: 'weapon', rarity: 'common', value: 190, slot: 'weapon', levelReq: 12, skillReq: 'ranged', description: 'Heavy iron-prod crossbow with crisp bolt penetration.', spriteKey: 'item_crossbow', spriteFilter: T_FILTERS.iron, stats: { combatStyle: 'ranged', rangedAttack: 26, rangedStrength: 30, attackIntervalMs: 2700 }, modifiers: { armorPenPct: 10 } },
+  { id: 'duskwood_crossbow', name: 'Duskwood Arbalest', kind: 'weapon', rarity: 'uncommon', value: 540, slot: 'weapon', levelReq: 28, skillReq: 'ranged', description: 'Steel-geared arbalest prized for cracking heavy plate.', spriteKey: 'item_crossbow', spriteFilter: T_FILTERS.mithril, stats: { combatStyle: 'ranged', rangedAttack: 46, rangedStrength: 54, attackIntervalMs: 2620 }, modifiers: { armorPenPct: 12 } },
+  { id: 'heartwood_crossbow', name: 'Heartwood Heavy Arbalest', kind: 'weapon', rarity: 'rare', value: 3400, slot: 'weapon', levelReq: 58, skillReq: 'ranged', description: 'Dense heartwood stock firing armor-splitting bolts.', spriteKey: 'item_crossbow', spriteFilter: T_FILTERS.elder, stats: { combatStyle: 'ranged', rangedAttack: 102, rangedStrength: 118, attackIntervalMs: 2500 }, modifiers: { armorPenPct: 13, critChancePct: 4 } },
+  { id: 'emberwood_crossbow', name: 'Emberwood Siegebow', kind: 'weapon', rarity: 'legendary', value: 8200, slot: 'weapon', levelReq: 78, skillReq: 'ranged', description: 'Volcanic siege crossbow loosing searing iron bolts.', spriteKey: 'item_crossbow', spriteFilter: T_FILTERS.dragonite, stats: { combatStyle: 'ranged', rangedAttack: 152, rangedStrength: 176, attackIntervalMs: 2400 }, modifiers: { armorPenPct: 14, critChancePct: 7 } },
+  { id: 'void_crossbow', name: 'Voidforged Railbow', kind: 'weapon', rarity: 'mythic', value: 18500, slot: 'weapon', levelReq: 88, skillReq: 'ranged', description: 'Rift-wound 1H crossbow capable of skewering sovereign armor.', spriteKey: 'item_crossbow', spriteFilter: T_FILTERS.void, stats: { combatStyle: 'ranged', rangedAttack: 184, rangedStrength: 214, attackIntervalMs: 2280 }, modifiers: { armorPenPct: 15, critChancePct: 10 } },
+
+  // ============ OFF-HAND — ARCHERY QUIVERS (Pairs with Crossbows) ============
+  { id: 'quiver_leather', name: "Hunter's Leather Quiver", kind: 'armor', rarity: 'common', value: 65, slot: 'offhand', levelReq: 1, skillReq: 'ranged', description: 'Supple stitched quiver carrying iron-tipped bolts.', spriteKey: 'item_quiver', spriteFilter: 'sepia(0.55) saturate(1.1)', stats: { rangedAttack: 6, rangedStrength: 5, defenceBonus: 8, damageReduction: 1, maxHpBonus: 10 }, modifiers: { rangedDamagePct: 2 } },
+  { id: 'quiver_ironhide', name: 'Reinforced Scout Quiver', kind: 'armor', rarity: 'common', value: 210, slot: 'offhand', levelReq: 15, skillReq: 'ranged', description: 'Iron-banded quiver adding steady bolt cadence and guard.', spriteKey: 'item_quiver', spriteFilter: T_FILTERS.iron, stats: { rangedAttack: 12, rangedStrength: 10, defenceBonus: 18, damageReduction: 3, maxHpBonus: 25 }, modifiers: { rangedDamagePct: 3 } },
+  { id: 'quiver_shadow', name: 'Shadowpelt Quiver', kind: 'armor', rarity: 'rare', value: 1450, slot: 'offhand', levelReq: 42, skillReq: 'ranged', description: 'Silent dark-hide quiver packed with wicked barbed bolts.', spriteKey: 'item_quiver', spriteFilter: T_FILTERS.obsidian, stats: { rangedAttack: 24, rangedStrength: 20, defenceBonus: 42, damageReduction: 5, maxHpBonus: 55, hazardResist: 12 }, modifiers: { rangedDamagePct: 5, critChancePct: 3 } },
+  { id: 'quiver_wyvern', name: 'Wyvernscale Quiver', kind: 'armor', rarity: 'epic', value: 4600, slot: 'offhand', levelReq: 68, skillReq: 'ranged', description: 'Drake-scaled bolt case warded against searing heat.', spriteKey: 'item_quiver', spriteFilter: T_FILTERS.dragonite, stats: { rangedAttack: 38, rangedStrength: 30, defenceBonus: 72, damageReduction: 8, maxHpBonus: 95, hazardResist: 20 }, modifiers: { rangedDamagePct: 7, attackSpeedPct: 4 } },
+  { id: 'quiver_void', name: 'Voidwoven Quiver', kind: 'armor', rarity: 'mythic', value: 16500, slot: 'offhand', levelReq: 88, skillReq: 'ranged', description: 'Bottomless abyssal quiver brimming with starlight bolts.', spriteKey: 'item_quiver', spriteFilter: T_FILTERS.void, stats: { rangedAttack: 50, rangedStrength: 40, defenceBonus: 105, damageReduction: 10, maxHpBonus: 145, hazardResist: 30 }, modifiers: { rangedDamagePct: 9, attackSpeedPct: 6, critChancePct: 4 } },
+
+  // ============ WEAPONS — 1H WANDS (Fast Sorcery + Off-Hand) ============
+  { id: 'alder_wand', name: 'Alder Apprentice Wand', kind: 'weapon', rarity: 'common', value: 70, slot: 'weapon', levelReq: 1, skillReq: 'magic', description: 'Nimble 1H casting wand. Pairs with Spellbooks, Orbs, or Shields.', spriteKey: 'item_wand', spriteFilter: T_FILTERS.copper, stats: { combatStyle: 'magic', magicAttack: 12, magicDamagePct: 4, attackIntervalMs: 2150 } },
+  { id: 'briar_wand', name: 'Briarwood Spellwand', kind: 'weapon', rarity: 'common', value: 185, slot: 'weapon', levelReq: 12, skillReq: 'magic', description: 'Springy grove wand built for rapid arcane bolts.', spriteKey: 'item_wand', spriteFilter: 'hue-rotate(42deg) saturate(1.15)', stats: { combatStyle: 'magic', magicAttack: 22, magicDamagePct: 7, attackIntervalMs: 2100 } },
+  { id: 'tidal_wand', name: 'Cobalt Runewand', kind: 'weapon', rarity: 'uncommon', value: 540, slot: 'weapon', levelReq: 28, skillReq: 'magic', description: 'Runed azure wand channeling swift crackling sparks.', spriteKey: 'item_wand', spriteFilter: T_FILTERS.mithril, stats: { combatStyle: 'magic', magicAttack: 40, magicDamagePct: 12, attackIntervalMs: 2020 }, modifiers: { critChancePct: 3 } },
+  { id: 'aetherite_wand', name: 'Aetherite Scepter-Wand', kind: 'weapon', rarity: 'rare', value: 3400, slot: 'weapon', levelReq: 56, skillReq: 'magic', description: 'Balanced cyan casting wand with razor spell focus.', spriteKey: 'item_wand', spriteFilter: T_FILTERS.runite, stats: { combatStyle: 'magic', magicAttack: 86, magicDamagePct: 24, attackIntervalMs: 1920 }, modifiers: { critChancePct: 5 } },
+  { id: 'obsidian_wand', name: 'Obsidian Emberwand', kind: 'weapon', rarity: 'epic', value: 7800, slot: 'weapon', levelReq: 76, skillReq: 'magic', description: 'Searing volcanic wand casting scorching volleys.', spriteKey: 'item_wand', spriteFilter: T_FILTERS.obsidian, stats: { combatStyle: 'magic', magicAttack: 128, magicDamagePct: 36, attackIntervalMs: 1820 }, modifiers: { critChancePct: 7, lifestealPct: 4 } },
+  { id: 'void_wand', name: 'Voidstar Conduit Wand', kind: 'weapon', rarity: 'mythic', value: 19500, slot: 'weapon', levelReq: 88, skillReq: 'magic', description: 'Sleek void-crystal wand firing blinding rapid bolts.', spriteKey: 'item_wand', spriteFilter: T_FILTERS.void, stats: { combatStyle: 'magic', magicAttack: 162, magicDamagePct: 46, attackIntervalMs: 1740 }, modifiers: { critChancePct: 10, lifestealPct: 6 } },
+
+  // ============ OFF-HAND — SORCERY TOMES & ORBS (Pairs with Wands) ============
+  { id: 'tome_apprentice', name: 'Apprentice Spellbook', kind: 'armor', rarity: 'common', value: 65, slot: 'offhand', levelReq: 1, skillReq: 'magic', description: 'Leather-bound primer easing Blessing drain while casting.', spriteKey: 'item_tome', spriteFilter: T_FILTERS.copper, stats: { magicAttack: 7, magicDamagePct: 3, defenceBonus: 7, damageReduction: 1, maxHpBonus: 10, prayerBonus: 6 }, modifiers: { prayerCostReductionPct: 4 } },
+  { id: 'tome_moonleaf', name: 'Moonleaf Grimoire', kind: 'armor', rarity: 'common', value: 205, slot: 'offhand', levelReq: 14, skillReq: 'magic', description: 'Herb-pressed spellbook radiating calm wardlight.', spriteKey: 'item_tome', spriteFilter: T_FILTERS.emerald, stats: { magicAttack: 14, magicDamagePct: 5, defenceBonus: 16, damageReduction: 3, maxHpBonus: 25, prayerBonus: 12 }, modifiers: { prayerCostReductionPct: 6, magicDamagePct: 2 } },
+  { id: 'tome_cobalt', name: 'Cobalt Leyline Orb', kind: 'armor', rarity: 'uncommon', value: 590, slot: 'offhand', levelReq: 30, skillReq: 'magic', description: 'Polished sapphire sphere humming with steady mana.', spriteKey: 'item_orb', spriteFilter: T_FILTERS.mithril, stats: { magicAttack: 24, magicDamagePct: 8, defenceBonus: 28, damageReduction: 4, maxHpBonus: 45, prayerBonus: 18 }, modifiers: { prayerCostReductionPct: 8, magicDamagePct: 4 } },
+  { id: 'tome_aetherite', name: 'Aetherite Focus Tome', kind: 'armor', rarity: 'rare', value: 3200, slot: 'offhand', levelReq: 56, skillReq: 'magic', description: 'Runic codex projecting a shimmering arcane barrier.', spriteKey: 'item_tome', spriteFilter: T_FILTERS.runite, stats: { magicAttack: 42, magicDamagePct: 13, defenceBonus: 54, damageReduction: 6, maxHpBonus: 80, hazardResist: 15, prayerBonus: 26 }, modifiers: { prayerCostReductionPct: 10, magicDamagePct: 6 } },
+  { id: 'tome_obsidian', name: 'Obsidian Bloodgrimoire', kind: 'armor', rarity: 'epic', value: 6900, slot: 'offhand', levelReq: 76, skillReq: 'magic', description: 'Iron-clasped volcanic grimoire siphoning vital sparks.', spriteKey: 'item_tome', spriteFilter: T_FILTERS.dragonite, stats: { magicAttack: 58, magicDamagePct: 18, defenceBonus: 78, damageReduction: 8, maxHpBonus: 115, hazardResist: 22, prayerBonus: 34 }, modifiers: { prayerCostReductionPct: 12, magicDamagePct: 8, lifestealPct: 3 } },
+  { id: 'tome_void', name: 'Astral Singularity Codex', kind: 'armor', rarity: 'mythic', value: 17500, slot: 'offhand', levelReq: 88, skillReq: 'magic', description: 'Floating void-sealed grimoire written in living starlight.', spriteKey: 'item_tome', spriteFilter: T_FILTERS.void, stats: { magicAttack: 72, magicDamagePct: 22, defenceBonus: 104, damageReduction: 10, maxHpBonus: 155, hazardResist: 32, prayerBonus: 44 }, modifiers: { prayerCostReductionPct: 15, magicDamagePct: 10, lifestealPct: 4 } },
 
   // ============ ARMOR TIERS & SETS ============
   // 0. Copper Gear (Copper Squire set — Melee)
@@ -1085,7 +1354,7 @@ const ITEM_LIST: ItemDef[] = [
   { id: 'amulet_mithril_grace', name: 'Cobalt Grace Pendant', kind: 'accessory', rarity: 'uncommon', value: 580, slot: 'amulet', levelReq: 30, description: '+6% Attack Speed & +5% Global XP.', spriteKey: 'item_amulet', spriteFilter: T_FILTERS.mithril, stats: { maxHpBonus: 35 }, modifiers: { attackSpeedPct: 6, globalXpPct: 5 } },
   { id: 'ring_adamant_guard', name: 'Malachite Bastion Ring', kind: 'accessory', rarity: 'uncommon', value: 820, slot: 'ring', levelReq: 40, description: '+4% Damage Reduction & +55 Max HP.', spriteKey: 'item_ring', spriteFilter: T_FILTERS.adamant, stats: { defenceBonus: 14, maxHpBonus: 55 }, modifiers: { damageReductionPct: 4 } },
   { id: 'amulet_ruby_fury', name: 'Bloodruby Amulet', kind: 'accessory', rarity: 'rare', value: 1550, slot: 'amulet', levelReq: 50, description: '+10% All Damage & +5% Crit Chance.', spriteKey: 'item_amulet', spriteFilter: T_FILTERS.dragon, stats: { attackBonus: 12, rangedAttack: 12, magicAttack: 12 }, modifiers: { damagePct: 10, critChancePct: 5 } },
-  { id: 'ring_runite_sage', name: 'Aetherite Arcana Ring', kind: 'accessory', rarity: 'rare', value: 2400, slot: 'ring', levelReq: 60, description: '+10% Magic DMG, +8% Ranged DMG & +5% Drop Rate.', spriteKey: 'item_ring', spriteFilter: T_FILTERS.runite, stats: { rangedAttack: 16, magicAttack: 16 }, modifiers: { magicDamagePct: 10, rangedDamagePct: 8, dropRatePct: 5 } },
+  { id: 'ring_runite_sage', name: 'Aetherite Arcana Ring', kind: 'accessory', rarity: 'rare', value: 2400, slot: 'ring', levelReq: 60, description: '+10% Sorcery DMG, +8% Archery DMG & +5% Drop Rate.', spriteKey: 'item_ring', spriteFilter: T_FILTERS.runite, stats: { rangedAttack: 16, magicAttack: 16 }, modifiers: { magicDamagePct: 10, rangedDamagePct: 8, dropRatePct: 5 } },
   { id: 'amulet_dragonite_might', name: 'Crimsonite Might Amulet', kind: 'accessory', rarity: 'epic', value: 4100, slot: 'amulet', levelReq: 70, description: '+14% Melee DMG, +5% Lifesteal & +80 Max HP.', spriteKey: 'item_amulet', spriteFilter: T_FILTERS.dragonite, stats: { attackBonus: 22, strengthBonus: 22, maxHpBonus: 80 }, modifiers: { meleeDamagePct: 14, lifestealPct: 5 } },
   { id: 'ring_obsidian_reaper', name: 'Obsidian Reaper Ring', kind: 'accessory', rarity: 'epic', value: 6400, slot: 'ring', levelReq: 80, description: '+12% All Damage, +7% Crit Chance & +10% Crit Damage.', spriteKey: 'item_ring', spriteFilter: T_FILTERS.obsidian, stats: { attackBonus: 20, rangedAttack: 20, magicAttack: 20 }, modifiers: { damagePct: 12, critChancePct: 7, critDamagePct: 10 } },
   { id: 'amulet_void_sovereign', name: 'Void Sovereign Amulet', kind: 'accessory', rarity: 'legendary', value: 16500, slot: 'amulet', levelReq: 90, description: '+14% All Damage, +10% Drop Rate, +10% XP & +130 Max HP.', spriteKey: 'item_amulet', spriteFilter: T_FILTERS.void, stats: { maxHpBonus: 130, hazardResist: 30 }, modifiers: { damagePct: 14, dropRatePct: 10, globalXpPct: 10 } },
@@ -1196,50 +1465,54 @@ const ITEM_LIST: ItemDef[] = [
 
   // ============ 21 UNIQUE MONSTER-EXCLUSIVE EQUIPMENT DROPS (Standalone Relics + Special Combat Effects!) ============
   { id: 'uniq_raider_band', name: "Raider's Lucky Band", kind: 'accessory', rarity: 'uncommon', value: 480, slot: 'ring', levelReq: 8, uniqueDropFrom: 'Goblin Raider', uniqueEffect: { id: 'greeds_tithe', name: "Greed's Tithe", description: 'Awards +25 bonus Gold on every monster kill.' }, description: 'Tarnished brass ring pried from a goblin raider.', spriteKey: 'item_ring', spriteFilter: T_FILTERS.copper, modifiers: { goldPct: 10, dropRatePct: 5 } },
-  { id: 'uniq_nightstalker_bow', name: 'Nightstalker Recurve', kind: 'weapon', rarity: 'epic', value: 4600, slot: 'weapon', levelReq: 48, skillReq: 'ranged', uniqueDropFrom: 'Shadow Assassin', uniqueEffect: { id: 'first_strike', name: 'First Strike', description: 'Guaranteed critical hit on your opening shot vs each foe.' }, description: 'Whisper-silent recurve that strikes before the draw finishes.', spriteKey: 'item_bow', spriteFilter: 'brightness(0.72) contrast(1.35) hue-rotate(240deg)', stats: { combatStyle: 'ranged', rangedAttack: 92, rangedStrength: 98, attackIntervalMs: 1950 }, modifiers: { critChancePct: 7 } },
+  { id: 'uniq_nightstalker_bow', name: 'Nightstalker Recurve', kind: 'weapon', rarity: 'epic', value: 4600, slot: 'weapon', twoHanded: true, levelReq: 48, skillReq: 'ranged', uniqueDropFrom: 'Shadow Assassin', uniqueEffect: { id: 'first_strike', name: 'First Strike', description: 'Guaranteed critical hit on your opening shot vs each foe.' }, description: 'Whisper-silent recurve that strikes before the draw finishes.', spriteKey: 'item_bow', spriteFilter: 'brightness(0.72) contrast(1.35) hue-rotate(240deg)', stats: { combatStyle: 'ranged', rangedAttack: 105, rangedStrength: 112, attackIntervalMs: 1950 }, modifiers: { critChancePct: 7 } },
   { id: 'uniq_crimson_siphon', name: 'Crimson Siphonblade', kind: 'weapon', rarity: 'epic', value: 7200, slot: 'weapon', levelReq: 60, skillReq: 'attack', uniqueDropFrom: 'Blood Knight', uniqueEffect: { id: 'blood_harvest', name: 'Blood Harvest', description: 'Restores 8% Max HP on every monster kill.' }, description: 'Cursed dueling sword that drinks vitality from every wound.', spriteKey: 'item_sword', spriteFilter: T_FILTERS.crimson, stats: { combatStyle: 'melee', attackBonus: 108, strengthBonus: 124, attackIntervalMs: 2250 }, modifiers: { lifestealPct: 8 } },
-  { id: 'uniq_tidecaller_staff', name: 'Tidecaller Spire', kind: 'weapon', rarity: 'epic', value: 8400, slot: 'weapon', levelReq: 68, skillReq: 'magic', uniqueDropFrom: 'Abyssal Naga', uniqueEffect: { id: 'tidal_surge', name: 'Tidal Surge', description: 'Every 4th attack deals +45% damage & heals 5% Max HP.' }, description: 'Coral-entwined spire humming with sunken ocean fury.', spriteKey: 'item_staff', spriteFilter: 'hue-rotate(170deg) saturate(1.7) brightness(1.18)', stats: { combatStyle: 'magic', magicAttack: 122, magicDamagePct: 34, attackIntervalMs: 2150 }, modifiers: { dropRatePct: 6 } },
+  { id: 'uniq_tidecaller_staff', name: 'Tidecaller Spire', kind: 'weapon', rarity: 'epic', value: 8400, slot: 'weapon', twoHanded: true, levelReq: 68, skillReq: 'magic', uniqueDropFrom: 'Abyssal Naga', uniqueEffect: { id: 'tidal_surge', name: 'Tidal Surge', description: 'Every 4th attack deals +45% damage & heals 5% Max HP.' }, description: 'Coral-entwined spire humming with sunken ocean fury.', spriteKey: 'item_staff', spriteFilter: 'hue-rotate(170deg) saturate(1.7) brightness(1.18)', stats: { combatStyle: 'magic', magicAttack: 140, magicDamagePct: 39, attackIntervalMs: 2150 }, modifiers: { dropRatePct: 6 } },
   { id: 'uniq_dracolich_shield', name: 'Dracolich Aegis', kind: 'armor', rarity: 'legendary', value: 12500, slot: 'offhand', levelReq: 74, skillReq: 'defence', uniqueDropFrom: 'Bone Dragon', uniqueEffect: { id: 'frostbite_ward', name: 'Frostbite Ward', description: '20% chance when hit to chill the foe (halves next hit).' }, description: 'Shield forged from bleached wyrm ribs and frostbound iron.', spriteKey: 'item_shield', spriteFilter: 'hue-rotate(200deg) brightness(1.25) contrast(1.15)', stats: { defenceBonus: 122, damageReduction: 12, maxHpBonus: 110, hazardResist: 30 } },
   { id: 'uniq_wyvernwing_mantle', name: 'Wyvernwing Mantle', kind: 'cape', rarity: 'legendary', value: 16000, slot: 'cape', levelReq: 82, uniqueDropFrom: 'Dread Wyvern', uniqueEffect: { id: 'gale_volley', name: 'Gale Volley', description: '+15% Attack Speed while above 70% HP.' }, description: 'Pinion cloak that catches tailwinds for rapid volleys.', spriteKey: 'item_cape', spriteFilter: 'hue-rotate(335deg) saturate(1.5) brightness(1.08)', stats: { rangedAttack: 36, defenceBonus: 45, damageReduction: 6 }, modifiers: { attackSpeedPct: 6, goldPct: 12 } },
-  { id: 'uniq_riftpiercer_bow', name: 'Riftpiercer Longbow', kind: 'weapon', rarity: 'mythic', value: 32000, slot: 'weapon', levelReq: 88, skillReq: 'ranged', uniqueDropFrom: 'Void Stalker', uniqueEffect: { id: 'rift_pierce', name: 'Rift Pierce', description: 'Ignores 25% of enemy DR & 15% chance for double arrow.' }, description: 'Draws phantom arrows straight from fractured space.', spriteKey: 'item_bow', spriteFilter: 'hue-rotate(275deg) saturate(2.0) brightness(1.22)', stats: { combatStyle: 'ranged', rangedAttack: 174, rangedStrength: 192, attackIntervalMs: 1850 }, modifiers: { critChancePct: 11, dropRatePct: 8 } },
+  { id: 'uniq_riftpiercer_bow', name: 'Riftpiercer Longbow', kind: 'weapon', rarity: 'mythic', value: 32000, slot: 'weapon', twoHanded: true, levelReq: 88, skillReq: 'ranged', uniqueDropFrom: 'Void Stalker', uniqueEffect: { id: 'rift_pierce', name: 'Rift Pierce', description: 'Ignores 25% of enemy DR & 15% chance for double arrow.' }, description: 'Draws phantom arrows straight from fractured space.', spriteKey: 'item_bow', spriteFilter: 'hue-rotate(275deg) saturate(2.0) brightness(1.22)', stats: { combatStyle: 'ranged', rangedAttack: 202, rangedStrength: 223, attackIntervalMs: 1850 }, modifiers: { critChancePct: 11, dropRatePct: 8 } },
   { id: 'uniq_crown_of_cinders', name: 'Crown of Cinders', kind: 'armor', rarity: 'mythic', value: 42000, slot: 'helm', levelReq: 85, skillReq: 'defence', uniqueDropFrom: 'Morvane, Ashen King', uniqueEffect: { id: 'ashen_sovereignty', name: 'Ashen Sovereignty', description: '+35% damage vs Phase 2 bosses & reflects 20% damage.' }, description: 'Shattered diadem of the Ashen King, still burning cold.', spriteKey: 'item_circlet', spriteFilter: 'hue-rotate(340deg) saturate(2.2) brightness(1.2)', stats: { attackBonus: 38, strengthBonus: 42, defenceBonus: 128, damageReduction: 11, maxHpBonus: 160, hazardResist: 35 }, modifiers: { meleeDamagePct: 14, critChancePct: 6 } },
+  { id: 'uniq_morvane_claymore', name: "Ashen King's Greatsword", kind: 'weapon', rarity: 'mythic', value: 44000, slot: 'weapon', twoHanded: true, levelReq: 85, skillReq: 'attack', uniqueDropFrom: 'Morvane, Ashen King', uniqueEffect: { id: 'cinder_cleave', name: 'Cinder Cleave', description: '+25% Crit DMG, +12% Melee DMG & +6% Lifesteal.' }, description: 'Two-handed cinder greatsword wrested from Morvane himself.', spriteKey: 'item_greatsword', spriteFilter: 'hue-rotate(340deg) saturate(2.2) brightness(1.18)', stats: { combatStyle: 'melee', attackBonus: 228, strengthBonus: 276, attackIntervalMs: 2380 }, modifiers: { critDamagePct: 25, meleeDamagePct: 12, critChancePct: 10, lifestealPct: 6 } },
   { id: 'uniq_drowned_mantle', name: 'Mantle of the Drowned Choir', kind: 'cape', rarity: 'mythic', value: 48000, slot: 'cape', levelReq: 90, uniqueDropFrom: 'Serath, Abyssal Queen', uniqueEffect: { id: 'drowned_grace', name: 'Drowned Grace', description: 'Once per enemy, survive a lethal blow at 25% Max HP.' }, description: 'Tide-kissed sovereign cape that bends lethal curses.', spriteKey: 'item_cape', spriteFilter: 'hue-rotate(195deg) saturate(1.9) brightness(1.22)', stats: { magicAttack: 52, magicDamagePct: 18, defenceBonus: 65, damageReduction: 8, maxHpBonus: 140 }, modifiers: { lifestealPct: 9, dropRatePct: 12 } },
+  { id: 'uniq_serath_arbalest', name: 'Abyssal Tide Arbalest', kind: 'weapon', rarity: 'mythic', value: 52000, slot: 'weapon', levelReq: 90, skillReq: 'ranged', uniqueDropFrom: 'Serath, Abyssal Queen', uniqueEffect: { id: 'abyssal_bolt', name: 'Abyssal Bolt', description: '+15% Armor Pen, +10% Crit Chance & +8% Archery DMG.' }, description: 'Pressure-forged 1H abyssal crossbow firing piercing tide-bolts.', spriteKey: 'item_crossbow', spriteFilter: 'hue-rotate(195deg) saturate(1.9) brightness(1.2)', stats: { combatStyle: 'ranged', rangedAttack: 204, rangedStrength: 234, attackIntervalMs: 2200 }, modifiers: { armorPenPct: 15, critChancePct: 10, rangedDamagePct: 8 } },
   { id: 'uniq_eclipse_signet', name: 'Eclipse Sovereign Signet', kind: 'accessory', rarity: 'mythic', value: 65000, slot: 'ring', levelReq: 95, uniqueDropFrom: 'Azhurak, Void Sovereign', uniqueEffect: { id: 'eclipse_ascendant', name: 'Eclipse Ascendant', description: 'Every 3rd attack unleashes a guaranteed-crit Eclipse Strike.' }, description: 'Ring of the eclipsed throne, coveted across every realm.', spriteKey: 'item_ring', spriteFilter: 'hue-rotate(290deg) saturate(2.4) brightness(1.3)', stats: { attackBonus: 45, rangedAttack: 45, magicAttack: 45, damageReduction: 6, maxHpBonus: 180 }, modifiers: { damagePct: 16, attackSpeedPct: 8, critChancePct: 10, globalXpPct: 10 } },
+  { id: 'uniq_azhurak_wand', name: 'Sovereign Void Wand', kind: 'weapon', rarity: 'mythic', value: 62000, slot: 'weapon', levelReq: 92, skillReq: 'magic', uniqueDropFrom: 'Azhurak, Void Sovereign', uniqueEffect: { id: 'void_spark', name: 'Void Spark', description: '+12% Sorcery DMG, +8% Attack Speed & +7% Lifesteal.' }, description: 'Sovereign 1H void wand sparking with eclipsed lightning.', spriteKey: 'item_wand', spriteFilter: 'hue-rotate(290deg) saturate(2.4) brightness(1.28)', stats: { combatStyle: 'magic', magicAttack: 186, magicDamagePct: 52, attackIntervalMs: 1680 }, modifiers: { magicDamagePct: 12, attackSpeedPct: 8, critChancePct: 11, lifestealPct: 7 } },
   // New Monsters & Bosses Unique Relics
-  { id: 'uniq_plague_scepter', name: 'Blightbound Scepter', kind: 'weapon', rarity: 'rare', value: 3800, slot: 'weapon', levelReq: 35, skillReq: 'magic', uniqueDropFrom: 'Kaelith, Plague Sovereign', uniqueEffect: { id: 'plague_siphon', name: 'Plague Siphon', description: '+6% Lifesteal & +12% Magic Damage vs afflicted foes.' }, description: 'Venom-carved scepter taken from the Plague Sovereign.', spriteKey: 'item_staff', spriteFilter: 'hue-rotate(90deg) saturate(1.7) brightness(1.1)', stats: { combatStyle: 'magic', magicAttack: 66, magicDamagePct: 22, attackIntervalMs: 2250 }, modifiers: { lifestealPct: 6, magicDamagePct: 12, globalXpPct: 4 } },
+  { id: 'uniq_plague_scepter', name: 'Blightbound Scepter', kind: 'weapon', rarity: 'rare', value: 3800, slot: 'weapon', twoHanded: true, levelReq: 35, skillReq: 'magic', uniqueDropFrom: 'Kaelith, Plague Sovereign', uniqueEffect: { id: 'plague_siphon', name: 'Plague Siphon', description: '+6% Lifesteal & +12% Sorcery Damage vs afflicted foes.' }, description: 'Venom-carved scepter taken from the Plague Sovereign.', spriteKey: 'item_staff', spriteFilter: 'hue-rotate(90deg) saturate(1.7) brightness(1.1)', stats: { combatStyle: 'magic', magicAttack: 76, magicDamagePct: 26, attackIntervalMs: 2250 }, modifiers: { lifestealPct: 6, magicDamagePct: 12, globalXpPct: 4 } },
   { id: 'uniq_vorgath_maul', name: "Vorgath's Molten Greathammer", kind: 'weapon', rarity: 'legendary', value: 18000, slot: 'weapon', levelReq: 68, skillReq: 'attack', uniqueDropFrom: 'Vorgath, Magma Colossus', uniqueEffect: { id: 'magma_shatter', name: 'Magma Shatter', description: 'Ignores 20% DR & crits deal +25% extra damage.' }, description: 'Slag-forged titan hammer still radiating caldera heat.', spriteKey: 'item_axe', spriteFilter: 'hue-rotate(-28deg) saturate(2.2) brightness(1.1)', stats: { combatStyle: 'melee', attackBonus: 142, strengthBonus: 170, attackIntervalMs: 2400 }, modifiers: { critDamagePct: 25, damagePct: 8 } },
   { id: 'uniq_starbound_blade', name: 'Starbound Greatsword', kind: 'weapon', rarity: 'mythic', value: 48000, slot: 'weapon', levelReq: 95, skillReq: 'attack', uniqueDropFrom: 'Starbound Sentinel', uniqueEffect: { id: 'star_cleave', name: 'Star Cleave', description: '+12% Crit Chance & +10% Attack Speed.' }, description: 'Blade tempered inside the falling light of Astral Sanctum.', spriteKey: 'item_sword', spriteFilter: T_FILTERS.celestial, stats: { combatStyle: 'melee', attackBonus: 224, strengthBonus: 260, attackIntervalMs: 1900 }, modifiers: { critChancePct: 12, attackSpeedPct: 10, lifestealPct: 6 } },
   { id: 'uniq_seraph_crown', name: "Solarys' Radiant Diadem", kind: 'armor', rarity: 'mythic', value: 78000, slot: 'helm', levelReq: 98, skillReq: 'defence', uniqueDropFrom: 'Solarys, Crowned Seraph', uniqueEffect: { id: 'seraphic_grace', name: 'Seraphic Grace', description: '+20% All DMG, +15% Global XP & +10% Double Loot.' }, description: 'Blazing mythic crown won from the apex Seraph.', spriteKey: 'item_circlet', spriteFilter: 'sepia(0.5) saturate(2.6) brightness(1.35)', stats: { attackBonus: 58, rangedAttack: 58, magicAttack: 58, defenceBonus: 175, damageReduction: 15, maxHpBonus: 240, hazardResist: 50 }, modifiers: { damagePct: 20, globalXpPct: 15, doublingPct: 10, critChancePct: 10 } },
+  { id: 'uniq_solarys_grimoire', name: 'Grimoire of Dawnlight', kind: 'armor', rarity: 'mythic', value: 74000, slot: 'offhand', levelReq: 96, skillReq: 'magic', uniqueDropFrom: 'Solarys, Crowned Seraph', uniqueEffect: { id: 'dawn_codex', name: 'Dawn Codex', description: '+14% Sorcery DMG, -15% Blessing Drain & +6% DR.' }, description: 'Solar-inked off-hand codex humming with seraphic radiance.', spriteKey: 'item_tome', spriteFilter: 'sepia(0.5) saturate(2.6) brightness(1.32)', stats: { magicAttack: 86, magicDamagePct: 26, defenceBonus: 126, damageReduction: 12, maxHpBonus: 180, hazardResist: 42, prayerBonus: 55 }, modifiers: { magicDamagePct: 14, prayerCostReductionPct: 15, damageReductionPct: 6 } },
   // 21 Expanded Zone Monster Uniques (3-4 per zone)
   { id: 'uniq_mummy_pendant', name: 'Sun-Wrapped Ankh', kind: 'accessory', rarity: 'epic', value: 3600, slot: 'amulet', levelReq: 40, uniqueDropFrom: 'Mummy Priest', uniqueEffect: { id: 'sacred_ward', name: 'Sacred Ward', description: '-12% Blessing Drain & +10% Global XP.' }, description: 'Bandaged gold talisman pulsing with old hymns.', spriteKey: 'item_amulet', spriteFilter: T_FILTERS.gold, stats: { magicAttack: 26, prayerBonus: 25, maxHpBonus: 50 }, modifiers: { prayerCostReductionPct: 12, globalXpPct: 10 } },
-  { id: 'uniq_wyrm_robe', name: 'Wyrmspeaker Vestments', kind: 'armor', rarity: 'legendary', value: 15500, slot: 'body', levelReq: 78, skillReq: 'magic', uniqueDropFrom: 'Wyrm Cultist', uniqueEffect: { id: 'drake_echo', name: 'Drake Echo', description: '+16% Magic Damage & +8% Lifesteal.' }, description: 'Scaled cultist robes infused with ancient dragonfire.', spriteKey: 'item_robe', spriteFilter: T_FILTERS.dragonite, stats: { magicAttack: 74, magicDamagePct: 24, defenceBonus: 92, damageReduction: 10, maxHpBonus: 110, hazardResist: 25 }, modifiers: { magicDamagePct: 16, lifestealPct: 8 } },
-  { id: 'uniq_eclipse_hood', name: 'Eclipse Acolyte Hood', kind: 'armor', rarity: 'mythic', value: 29000, slot: 'helm', levelReq: 90, skillReq: 'magic', uniqueDropFrom: 'Eclipse Acolyte', uniqueEffect: { id: 'null_ward', name: 'Null Ward', description: '+16% Magic Damage & +10% Drop Rate.' }, description: 'Star-black veil granting clarity inside the void.', spriteKey: 'item_cutpurse_cowl', spriteFilter: T_FILTERS.void, stats: { magicAttack: 52, magicDamagePct: 18, defenceBonus: 96, damageReduction: 10, maxHpBonus: 130, hazardResist: 35 }, modifiers: { magicDamagePct: 16, dropRatePct: 10 } },
+  { id: 'uniq_wyrm_robe', name: 'Wyrmspeaker Vestments', kind: 'armor', rarity: 'legendary', value: 15500, slot: 'body', levelReq: 78, skillReq: 'magic', uniqueDropFrom: 'Wyrm Cultist', uniqueEffect: { id: 'drake_echo', name: 'Drake Echo', description: '+16% Sorcery Damage & +8% Lifesteal.' }, description: 'Scaled cultist robes infused with ancient dragonfire.', spriteKey: 'item_robe', spriteFilter: T_FILTERS.dragonite, stats: { magicAttack: 74, magicDamagePct: 24, defenceBonus: 92, damageReduction: 10, maxHpBonus: 110, hazardResist: 25 }, modifiers: { magicDamagePct: 16, lifestealPct: 8 } },
+  { id: 'uniq_eclipse_hood', name: 'Eclipse Acolyte Hood', kind: 'armor', rarity: 'mythic', value: 29000, slot: 'helm', levelReq: 90, skillReq: 'magic', uniqueDropFrom: 'Eclipse Acolyte', uniqueEffect: { id: 'null_ward', name: 'Null Ward', description: '+16% Sorcery Damage & +10% Drop Rate.' }, description: 'Star-black veil granting clarity inside the void.', spriteKey: 'item_cutpurse_cowl', spriteFilter: T_FILTERS.void, stats: { magicAttack: 52, magicDamagePct: 18, defenceBonus: 96, damageReduction: 10, maxHpBonus: 130, hazardResist: 35 }, modifiers: { magicDamagePct: 16, dropRatePct: 10 } },
 
   // Zone 7 (R1+): The Sundered Throne — 7 fresh ★ Unique Relics
-  { id: 'uniq_riftstalker_longbow', name: 'Riftstalker Eclipse Bow', kind: 'weapon', rarity: 'mythic', value: 70000, slot: 'weapon', levelReq: 98, skillReq: 'ranged', uniqueDropFrom: 'Obsidian Riftstalker', uniqueEffect: { id: 'eclipse_volley', name: 'Eclipse Volley', description: '+20% Ranged DMG & +12% ASPD.' }, description: 'Shadow-carved warbow strung with captured starlight.', spriteKey: 'item_bow', spriteFilter: T_FILTERS.void, stats: { combatStyle: 'ranged', rangedAttack: 222, rangedStrength: 235, attackIntervalMs: 1850 }, modifiers: { rangedDamagePct: 20, attackSpeedPct: 12, critChancePct: 9 } },
-  { id: 'uniq_throne_pyrerobe', name: 'Throne Pyromancer Vestments', kind: 'armor', rarity: 'mythic', value: 72000, slot: 'body', levelReq: 99, skillReq: 'magic', uniqueDropFrom: 'Throne Pyromancer', uniqueEffect: { id: 'cataclysm_weave', name: 'Cataclysm Weave', description: '+18% Magic DMG, +10% Crit DMG & +4% Lifesteal.' }, description: 'Charred gold robes burning with eclipse flame.', spriteKey: 'item_robe', spriteFilter: T_FILTERS.dragonite, stats: { magicAttack: 112, magicDamagePct: 32, defenceBonus: 176, damageReduction: 16, maxHpBonus: 245, hazardResist: 50 }, modifiers: { magicDamagePct: 18, critDamagePct: 10, lifestealPct: 4 } },
+  { id: 'uniq_riftstalker_longbow', name: 'Riftstalker Eclipse Bow', kind: 'weapon', rarity: 'mythic', value: 70000, slot: 'weapon', twoHanded: true, levelReq: 98, skillReq: 'ranged', uniqueDropFrom: 'Obsidian Riftstalker', uniqueEffect: { id: 'eclipse_volley', name: 'Eclipse Volley', description: '+20% Archery DMG & +12% ASPD.' }, description: 'Shadow-carved warbow strung with captured starlight.', spriteKey: 'item_bow', spriteFilter: T_FILTERS.void, stats: { combatStyle: 'ranged', rangedAttack: 258, rangedStrength: 273, attackIntervalMs: 1850 }, modifiers: { rangedDamagePct: 20, attackSpeedPct: 12, critChancePct: 9 } },
+  { id: 'uniq_throne_pyrerobe', name: 'Throne Pyromancer Vestments', kind: 'armor', rarity: 'mythic', value: 72000, slot: 'body', levelReq: 99, skillReq: 'magic', uniqueDropFrom: 'Throne Pyromancer', uniqueEffect: { id: 'cataclysm_weave', name: 'Cataclysm Weave', description: '+18% Sorcery DMG, +10% Crit DMG & +4% Lifesteal.' }, description: 'Charred gold robes burning with eclipse flame.', spriteKey: 'item_robe', spriteFilter: T_FILTERS.dragonite, stats: { magicAttack: 112, magicDamagePct: 32, defenceBonus: 176, damageReduction: 16, maxHpBonus: 245, hazardResist: 50 }, modifiers: { magicDamagePct: 18, critDamagePct: 10, lifestealPct: 4 } },
 
   // Zone 8 (R3+): The Abyssal Crucible — 7 endgame ★ Unique Relics
-  { id: 'uniq_voidfire_staff', name: 'Voidfire Sovereign Spire', kind: 'weapon', rarity: 'mythic', value: 118000, slot: 'weapon', levelReq: 100, skillReq: 'magic', uniqueDropFrom: 'Voidfire Archmage', uniqueEffect: { id: 'voidfire_nova', name: 'Voidfire Nova', description: '+28% Magic DMG, +14% Crit DMG & +8% Lifesteal.' }, description: 'Shattered crucible staff ablaze with crimson-violet starfire.', spriteKey: 'item_staff', spriteFilter: T_FILTERS.dragonite, stats: { combatStyle: 'magic', magicAttack: 254, magicDamagePct: 68, attackIntervalMs: 1980 }, modifiers: { magicDamagePct: 28, critDamagePct: 14, lifestealPct: 8 } },
+  { id: 'uniq_voidfire_staff', name: 'Voidfire Sovereign Spire', kind: 'weapon', rarity: 'mythic', value: 118000, slot: 'weapon', twoHanded: true, levelReq: 100, skillReq: 'magic', uniqueDropFrom: 'Voidfire Archmage', uniqueEffect: { id: 'voidfire_nova', name: 'Voidfire Nova', description: '+28% Sorcery DMG, +14% Crit DMG & +8% Lifesteal.' }, description: 'Shattered crucible staff ablaze with crimson-violet starfire.', spriteKey: 'item_staff', spriteFilter: T_FILTERS.dragonite, stats: { combatStyle: 'magic', magicAttack: 295, magicDamagePct: 79, attackIntervalMs: 1980 }, modifiers: { magicDamagePct: 28, critDamagePct: 14, lifestealPct: 8 } },
   { id: 'uniq_seraph_aegis', name: 'Eclipse Seraph Ward', kind: 'armor', rarity: 'mythic', value: 132000, slot: 'offhand', levelReq: 100, skillReq: 'defence', uniqueDropFrom: 'Eclipse Seraph', uniqueEffect: { id: 'seraph_barrier', name: 'Seraph Barrier', description: '+11% DR, +18% Food Healing & +10% Crit DMG.' }, description: 'Blackened gilded bulwark humming with eclipsed seraphic fire.', spriteKey: 'item_shield', spriteFilter: T_FILTERS.celestial, stats: { defenceBonus: 198, damageReduction: 18, maxHpBonus: 270, hazardResist: 65 }, modifiers: { damageReductionPct: 11, foodHealingPct: 18, critDamagePct: 10 } },
 
   // Zone Bosses (8 Dedicated Zone Rulers) — 8 Signature ★ Unique Relics
-  { id: 'uniq_zb_thornmaw_ring', name: 'Heartwood Signet', kind: 'accessory', rarity: 'rare', value: 2600, slot: 'ring', levelReq: 18, uniqueDropFrom: 'Thornmaw, Elder Treant', uniqueEffect: { id: 'heartwood_pulse', name: 'Heartwood Pulse', description: '+6% Global XP, +5% Melee & Ranged DMG & +45 Max HP.' }, description: 'Living amber ring carved from the core of Thornmaw.', spriteKey: 'item_ring', spriteFilter: T_FILTERS.adamant, stats: { attackBonus: 8, rangedAttack: 8, maxHpBonus: 45 }, modifiers: { globalXpPct: 6, meleeDamagePct: 5, rangedDamagePct: 5 } },
-  { id: 'uniq_zb_ossian_amulet', name: 'Cryptwarden Phylactery', kind: 'accessory', rarity: 'epic', value: 7800, slot: 'amulet', levelReq: 38, uniqueDropFrom: 'Ossian, Crypt Warden', uniqueEffect: { id: 'soul_lantern', name: 'Soul Lantern', description: '+9% Magic DMG, +3% DR & +2.5% Lifesteal.' }, description: 'Spectral glass vessel humming with Ossian’s crypt magic.', spriteKey: 'item_amulet', spriteFilter: T_FILTERS.mithril, stats: { magicAttack: 18, magicDamagePct: 8, defenceBonus: 16, damageReduction: 3, maxHpBonus: 65, hazardResist: 15 }, modifiers: { magicDamagePct: 9, damageReductionPct: 3, lifestealPct: 2.5 } },
+  { id: 'uniq_zb_thornmaw_ring', name: 'Heartwood Signet', kind: 'accessory', rarity: 'rare', value: 2600, slot: 'ring', levelReq: 18, uniqueDropFrom: 'Thornmaw, Elder Treant', uniqueEffect: { id: 'heartwood_pulse', name: 'Heartwood Pulse', description: '+6% Global XP, +5% Melee & Archery DMG & +45 Max HP.' }, description: 'Living amber ring carved from the core of Thornmaw.', spriteKey: 'item_ring', spriteFilter: T_FILTERS.adamant, stats: { attackBonus: 8, rangedAttack: 8, maxHpBonus: 45 }, modifiers: { globalXpPct: 6, meleeDamagePct: 5, rangedDamagePct: 5 } },
+  { id: 'uniq_zb_ossian_amulet', name: 'Cryptwarden Phylactery', kind: 'accessory', rarity: 'epic', value: 7800, slot: 'amulet', levelReq: 38, uniqueDropFrom: 'Ossian, Crypt Warden', uniqueEffect: { id: 'soul_lantern', name: 'Soul Lantern', description: '+9% Sorcery DMG, +3% DR & +2.5% Lifesteal.' }, description: 'Spectral glass vessel humming with Ossian’s crypt magic.', spriteKey: 'item_amulet', spriteFilter: T_FILTERS.mithril, stats: { magicAttack: 18, magicDamagePct: 8, defenceBonus: 16, damageReduction: 3, maxHpBonus: 65, hazardResist: 15 }, modifiers: { magicDamagePct: 9, damageReductionPct: 3, lifestealPct: 2.5 } },
   { id: 'uniq_zb_pyraxx_legs', name: 'Cinder Sovereign Greaves', kind: 'armor', rarity: 'epic', value: 18500, slot: 'legs', levelReq: 62, skillReq: 'defence', uniqueDropFrom: 'Pyraxx, Cinder Sovereign', uniqueEffect: { id: 'molten_grip', name: 'Molten Grip', description: '+10% Melee DMG, +6% Crit Chance & +8% Masterwork.' }, description: 'Obsidian war-greaves cracked with molten orange veins.', spriteKey: 'item_legs', spriteFilter: T_FILTERS.dragonite, stats: { attackBonus: 22, strengthBonus: 28, defenceBonus: 42, damageReduction: 5, maxHpBonus: 85, hazardResist: 20 }, modifiers: { meleeDamagePct: 10, critChancePct: 6, masterworkPct: 8 } },
-  { id: 'uniq_zb_valkyrion_legs', name: 'Frostwyrm Scale Striders', kind: 'armor', rarity: 'legendary', value: 32000, slot: 'legs', levelReq: 80, skillReq: 'ranged', uniqueDropFrom: 'Valkyrion, Frostwyrm Matriarch', uniqueEffect: { id: 'glacial_stride', name: 'Glacial Stride', description: '+11% Ranged DMG, +9% Attack Speed & +12% Evasion.' }, description: 'Translucent sapphire scale leggings forged from frostwyrm talons.', spriteKey: 'item_legs', spriteFilter: T_FILTERS.mithril, stats: { rangedAttack: 34, rangedStrength: 24, defenceBonus: 58, damageReduction: 7, maxHpBonus: 115, hazardResist: 28 }, modifiers: { rangedDamagePct: 11, attackSpeedPct: 9, evasionPct: 12 } },
-  { id: 'uniq_zb_xylar_cape', name: 'Rift Devourer Mantle', kind: 'cape', rarity: 'mythic', value: 52000, slot: 'cape', levelReq: 92, uniqueDropFrom: 'Xylar, Rift Devourer', uniqueEffect: { id: 'rift_siphon', name: 'Rift Siphon', description: '+14% Magic DMG, +12% Drop Rate & +10% Double Loot.' }, description: 'Void-stitched mantle shimmering with fractured magenta starlight.', spriteKey: 'item_cape', spriteFilter: T_FILTERS.void, stats: { magicAttack: 42, magicDamagePct: 16, defenceBonus: 72, damageReduction: 9, maxHpBonus: 165, hazardResist: 42 }, modifiers: { magicDamagePct: 14, dropRatePct: 12, doublingPct: 10 } },
+  { id: 'uniq_zb_valkyrion_legs', name: 'Frostwyrm Scale Striders', kind: 'armor', rarity: 'legendary', value: 32000, slot: 'legs', levelReq: 80, skillReq: 'ranged', uniqueDropFrom: 'Valkyrion, Frostwyrm Matriarch', uniqueEffect: { id: 'glacial_stride', name: 'Glacial Stride', description: '+11% Archery DMG, +9% Attack Speed & +12% Evasion.' }, description: 'Translucent sapphire scale leggings forged from frostwyrm talons.', spriteKey: 'item_legs', spriteFilter: T_FILTERS.mithril, stats: { rangedAttack: 34, rangedStrength: 24, defenceBonus: 58, damageReduction: 7, maxHpBonus: 115, hazardResist: 28 }, modifiers: { rangedDamagePct: 11, attackSpeedPct: 9, evasionPct: 12 } },
+  { id: 'uniq_zb_xylar_cape', name: 'Rift Devourer Mantle', kind: 'cape', rarity: 'mythic', value: 52000, slot: 'cape', levelReq: 92, uniqueDropFrom: 'Xylar, Rift Devourer', uniqueEffect: { id: 'rift_siphon', name: 'Rift Siphon', description: '+14% Sorcery DMG, +12% Drop Rate & +10% Double Loot.' }, description: 'Void-stitched mantle shimmering with fractured magenta starlight.', spriteKey: 'item_cape', spriteFilter: T_FILTERS.void, stats: { magicAttack: 42, magicDamagePct: 16, defenceBonus: 72, damageReduction: 9, maxHpBonus: 165, hazardResist: 42 }, modifiers: { magicDamagePct: 14, dropRatePct: 12, doublingPct: 10 } },
   { id: 'uniq_zb_seraphiel_helm', name: 'Judicator’s Radiant Crown', kind: 'armor', rarity: 'mythic', value: 66000, slot: 'helm', levelReq: 98, uniqueDropFrom: 'Seraphiel, Astral Judicator', uniqueEffect: { id: 'solar_verdict', name: 'Solar Verdict', description: '+16% All DMG, +8% Crit Chance & +6% DR.' }, description: 'Halo-forged ivory and gold crown worn by the Astral Judicator.', spriteKey: 'item_circlet', spriteFilter: T_FILTERS.celestial, stats: { attackBonus: 40, rangedAttack: 40, magicAttack: 40, defenceBonus: 118, damageReduction: 13, maxHpBonus: 175, hazardResist: 45 }, modifiers: { damagePct: 16, critChancePct: 8, damageReductionPct: 6 } },
   { id: 'uniq_zb_korrath_body', name: 'Sundered Regent Cuirass', kind: 'armor', rarity: 'mythic', value: 94000, slot: 'body', levelReq: 100, skillReq: 'defence', uniqueDropFrom: 'Korrath, Sundered Regent', uniqueEffect: { id: 'regent_aegis', name: 'Regent Aegis', description: '+14% Melee DMG, +12% DR & +12% Bounty Marks.' }, description: 'Blackened royal breastplate stitched with fractured golden seams.', spriteKey: 'item_plate', spriteFilter: T_FILTERS.obsidian, stats: { attackBonus: 58, strengthBonus: 66, defenceBonus: 228, damageReduction: 21, maxHpBonus: 330, hazardResist: 62 }, modifiers: { meleeDamagePct: 14, damageReductionPct: 12, slayerCoinsPct: 12 } },
   { id: 'uniq_zb_malgrath_ring', name: 'Crucible Overlord Band', kind: 'accessory', rarity: 'mythic', value: 142000, slot: 'ring', levelReq: 100, uniqueDropFrom: 'Malgrath, Crucible Overlord', uniqueEffect: { id: 'overlord_crucible', name: 'Overlord Crucible', description: '+20% All DMG, +18% Crit DMG, +10% Boss DMG & +4% Lifesteal.' }, description: 'Abyssal demon-lord signet burning with violet crucible flame.', spriteKey: 'item_ring', spriteFilter: T_FILTERS.dragonite, stats: { attackBonus: 52, rangedAttack: 52, magicAttack: 52, maxHpBonus: 205 }, modifiers: { damagePct: 20, critDamagePct: 18, bossDamagePct: 10, lifestealPct: 4 } },
-  { id: 'uniq_zb_thornmaw_hood', name: 'Briarwood Ranger Hood', kind: 'armor', rarity: 'rare', value: 2600, slot: 'helm', levelReq: 18, skillReq: 'ranged', uniqueDropFrom: 'Thornmaw, Elder Treant', uniqueEffect: { id: 'briar_aim', name: 'Briar Aim', description: '+6% Ranged DMG & +5% Attack Speed.' }, description: 'Bark-woven hunter hood steeped in living forest sap.', spriteKey: 'item_ranger_hood', spriteFilter: T_FILTERS.adamant, stats: { rangedAttack: 14, rangedStrength: 10, defenceBonus: 18, damageReduction: 3, maxHpBonus: 35 }, modifiers: { rangedDamagePct: 6, attackSpeedPct: 5 } },
-  { id: 'uniq_zb_ossian_quiver', name: 'Bonebound Quiver', kind: 'armor', rarity: 'epic', value: 7800, slot: 'offhand', levelReq: 38, skillReq: 'ranged', uniqueDropFrom: 'Ossian, Crypt Warden', uniqueEffect: { id: 'bone_volley', name: 'Bone Volley', description: '+8% Ranged DMG & +6% Crit Chance.' }, description: 'Runed ribcage quiver housing cold spectral arrows.', spriteKey: 'item_shield', spriteFilter: T_FILTERS.mithril, stats: { rangedAttack: 26, rangedStrength: 18, defenceBonus: 34, damageReduction: 4, maxHpBonus: 55, hazardResist: 15 }, modifiers: { rangedDamagePct: 8, critChancePct: 6 } },
-  { id: 'uniq_zb_pyraxx_ring', name: 'Emberdraw Archer Band', kind: 'accessory', rarity: 'epic', value: 18500, slot: 'ring', levelReq: 62, uniqueDropFrom: 'Pyraxx, Cinder Sovereign', uniqueEffect: { id: 'cinder_draw', name: 'Cinder Draw', description: '+9% Ranged DMG & +10% Crit DMG.' }, description: 'Obsidian thumb-ring that scorches every bowstring release.', spriteKey: 'item_ring', spriteFilter: T_FILTERS.dragonite, stats: { rangedAttack: 24, rangedStrength: 18, maxHpBonus: 70 }, modifiers: { rangedDamagePct: 9, critDamagePct: 10 } },
-  { id: 'uniq_zb_valkyrion_amulet', name: 'Frostfeather Talon Charm', kind: 'accessory', rarity: 'legendary', value: 32000, slot: 'amulet', levelReq: 80, uniqueDropFrom: 'Valkyrion, Frostwyrm Matriarch', uniqueEffect: { id: 'frost_focus_charm', name: 'Glacial Focus', description: '+11% Ranged DMG & +8% Attack Speed.' }, description: 'Chilled wyrm talon pendant guiding windborne arrows.', spriteKey: 'item_amulet', spriteFilter: T_FILTERS.mithril, stats: { rangedAttack: 34, rangedStrength: 24, maxHpBonus: 110, hazardResist: 25 }, modifiers: { rangedDamagePct: 11, attackSpeedPct: 8 } },
-  { id: 'uniq_zb_xylar_staff', name: 'Singularity Rift Spire', kind: 'weapon', rarity: 'mythic', value: 58000, slot: 'weapon', levelReq: 94, skillReq: 'magic', uniqueDropFrom: 'Xylar, Rift Devourer', uniqueEffect: { id: 'rift_spire', name: 'Rift Spire', description: '+16% Magic DMG & +8% Crit Chance.' }, description: 'Floating void-serpent core bound atop an obsidian staff.', spriteKey: 'item_staff', spriteFilter: T_FILTERS.void, stats: { combatStyle: 'magic', magicAttack: 212, magicDamagePct: 54, attackIntervalMs: 2020 }, modifiers: { magicDamagePct: 16, critChancePct: 8 } },
-  { id: 'uniq_zb_seraphiel_quiver', name: 'Starlight Pinion Quiver', kind: 'armor', rarity: 'mythic', value: 72000, slot: 'offhand', levelReq: 98, skillReq: 'ranged', uniqueDropFrom: 'Seraphiel, Astral Judicator', uniqueEffect: { id: 'pinion_barrage', name: 'Pinion Barrage', description: '+15% Ranged DMG & +10% Attack Speed.' }, description: 'Gilded celestial quiver overflowing with solar-tipped shafts.', spriteKey: 'item_shield', spriteFilter: T_FILTERS.celestial, stats: { rangedAttack: 52, rangedStrength: 38, defenceBonus: 122, damageReduction: 12, maxHpBonus: 185, hazardResist: 42 }, modifiers: { rangedDamagePct: 15, attackSpeedPct: 10 } },
-  { id: 'uniq_zb_korrath_hood', name: 'Eclipse Stalker Visor', kind: 'armor', rarity: 'mythic', value: 94000, slot: 'helm', levelReq: 100, skillReq: 'ranged', uniqueDropFrom: 'Korrath, Sundered Regent', uniqueEffect: { id: 'eclipse_sight', name: 'Eclipse Sight', description: '+16% Ranged DMG & +9% Crit Chance.' }, description: 'Fractured obsidian war-hood forged with golden eclipse slits.', spriteKey: 'item_ranger_hood', spriteFilter: T_FILTERS.obsidian, stats: { rangedAttack: 66, rangedStrength: 42, defenceBonus: 138, damageReduction: 13, maxHpBonus: 195, hazardResist: 48 }, modifiers: { rangedDamagePct: 16, critChancePct: 9 } },
-  { id: 'uniq_zb_malgrath_body', name: 'Crucible Voidstalker Shroud', kind: 'armor', rarity: 'mythic', value: 142000, slot: 'body', levelReq: 100, skillReq: 'ranged', uniqueDropFrom: 'Malgrath, Crucible Overlord', uniqueEffect: { id: 'crucible_shroud', name: 'Crucible Shroud', description: '+18% Ranged DMG, +12% ASPD & +10% DR.' }, description: 'Abyssal leather shroud lined with smoldering crucible scales.', spriteKey: 'item_tunic', spriteFilter: T_FILTERS.dragonite, stats: { rangedAttack: 104, rangedStrength: 68, defenceBonus: 204, damageReduction: 18, maxHpBonus: 300, hazardResist: 60 }, modifiers: { rangedDamagePct: 18, attackSpeedPct: 12, damageReductionPct: 10 } },
+  { id: 'uniq_zb_thornmaw_hood', name: 'Briarwood Ranger Hood', kind: 'armor', rarity: 'rare', value: 2600, slot: 'helm', levelReq: 18, skillReq: 'ranged', uniqueDropFrom: 'Thornmaw, Elder Treant', uniqueEffect: { id: 'briar_aim', name: 'Briar Aim', description: '+6% Archery DMG & +5% Attack Speed.' }, description: 'Bark-woven hunter hood steeped in living forest sap.', spriteKey: 'item_ranger_hood', spriteFilter: T_FILTERS.adamant, stats: { rangedAttack: 14, rangedStrength: 10, defenceBonus: 18, damageReduction: 3, maxHpBonus: 35 }, modifiers: { rangedDamagePct: 6, attackSpeedPct: 5 } },
+  { id: 'uniq_zb_ossian_quiver', name: 'Bonebound Quiver', kind: 'armor', rarity: 'epic', value: 7800, slot: 'offhand', levelReq: 38, skillReq: 'ranged', uniqueDropFrom: 'Ossian, Crypt Warden', uniqueEffect: { id: 'bone_volley', name: 'Bone Volley', description: '+8% Archery DMG & +6% Crit Chance.' }, description: 'Runed ribcage quiver housing cold spectral arrows.', spriteKey: 'item_quiver', spriteFilter: T_FILTERS.mithril, stats: { rangedAttack: 26, rangedStrength: 18, defenceBonus: 34, damageReduction: 4, maxHpBonus: 55, hazardResist: 15 }, modifiers: { rangedDamagePct: 8, critChancePct: 6 } },
+  { id: 'uniq_zb_pyraxx_ring', name: 'Emberdraw Archer Band', kind: 'accessory', rarity: 'epic', value: 18500, slot: 'ring', levelReq: 62, uniqueDropFrom: 'Pyraxx, Cinder Sovereign', uniqueEffect: { id: 'cinder_draw', name: 'Cinder Draw', description: '+9% Archery DMG & +10% Crit DMG.' }, description: 'Obsidian thumb-ring that scorches every bowstring release.', spriteKey: 'item_ring', spriteFilter: T_FILTERS.dragonite, stats: { rangedAttack: 24, rangedStrength: 18, maxHpBonus: 70 }, modifiers: { rangedDamagePct: 9, critDamagePct: 10 } },
+  { id: 'uniq_zb_valkyrion_amulet', name: 'Frostfeather Talon Charm', kind: 'accessory', rarity: 'legendary', value: 32000, slot: 'amulet', levelReq: 80, uniqueDropFrom: 'Valkyrion, Frostwyrm Matriarch', uniqueEffect: { id: 'frost_focus_charm', name: 'Glacial Focus', description: '+11% Archery DMG & +8% Attack Speed.' }, description: 'Chilled wyrm talon pendant guiding windborne arrows.', spriteKey: 'item_amulet', spriteFilter: T_FILTERS.mithril, stats: { rangedAttack: 34, rangedStrength: 24, maxHpBonus: 110, hazardResist: 25 }, modifiers: { rangedDamagePct: 11, attackSpeedPct: 8 } },
+  { id: 'uniq_zb_xylar_staff', name: 'Singularity Rift Spire', kind: 'weapon', rarity: 'mythic', value: 58000, slot: 'weapon', twoHanded: true, levelReq: 94, skillReq: 'magic', uniqueDropFrom: 'Xylar, Rift Devourer', uniqueEffect: { id: 'rift_spire', name: 'Rift Spire', description: '+16% Sorcery DMG & +8% Crit Chance.' }, description: 'Floating void-serpent core bound atop an obsidian staff.', spriteKey: 'item_staff', spriteFilter: T_FILTERS.void, stats: { combatStyle: 'magic', magicAttack: 246, magicDamagePct: 63, attackIntervalMs: 2020 }, modifiers: { magicDamagePct: 16, critChancePct: 8 } },
+  { id: 'uniq_zb_seraphiel_quiver', name: 'Starlight Pinion Quiver', kind: 'armor', rarity: 'mythic', value: 72000, slot: 'offhand', levelReq: 98, skillReq: 'ranged', uniqueDropFrom: 'Seraphiel, Astral Judicator', uniqueEffect: { id: 'pinion_barrage', name: 'Pinion Barrage', description: '+15% Archery DMG & +10% Attack Speed.' }, description: 'Gilded celestial quiver overflowing with solar-tipped shafts.', spriteKey: 'item_quiver', spriteFilter: T_FILTERS.celestial, stats: { rangedAttack: 52, rangedStrength: 38, defenceBonus: 122, damageReduction: 12, maxHpBonus: 185, hazardResist: 42 }, modifiers: { rangedDamagePct: 15, attackSpeedPct: 10 } },
+  { id: 'uniq_zb_korrath_hood', name: 'Eclipse Stalker Visor', kind: 'armor', rarity: 'mythic', value: 94000, slot: 'helm', levelReq: 100, skillReq: 'ranged', uniqueDropFrom: 'Korrath, Sundered Regent', uniqueEffect: { id: 'eclipse_sight', name: 'Eclipse Sight', description: '+16% Archery DMG & +9% Crit Chance.' }, description: 'Fractured obsidian war-hood forged with golden eclipse slits.', spriteKey: 'item_ranger_hood', spriteFilter: T_FILTERS.obsidian, stats: { rangedAttack: 66, rangedStrength: 42, defenceBonus: 138, damageReduction: 13, maxHpBonus: 195, hazardResist: 48 }, modifiers: { rangedDamagePct: 16, critChancePct: 9 } },
+  { id: 'uniq_zb_malgrath_body', name: 'Crucible Voidstalker Shroud', kind: 'armor', rarity: 'mythic', value: 142000, slot: 'body', levelReq: 100, skillReq: 'ranged', uniqueDropFrom: 'Malgrath, Crucible Overlord', uniqueEffect: { id: 'crucible_shroud', name: 'Crucible Shroud', description: '+18% Archery DMG, +12% ASPD & +10% DR.' }, description: 'Abyssal leather shroud lined with smoldering crucible scales.', spriteKey: 'item_tunic', spriteFilter: T_FILTERS.dragonite, stats: { rangedAttack: 104, rangedStrength: 68, defenceBonus: 204, damageReduction: 18, maxHpBonus: 300, hazardResist: 60 }, modifiers: { rangedDamagePct: 18, attackSpeedPct: 12, damageReductionPct: 10 } },
 
   // ============ UPGRADABLE TOOLS ============
   { id: 'tool_pick_iron', name: 'Iron Pickaxe', kind: 'tool', rarity: 'common', value: 160, slot: 'toolPickaxe', levelReq: 10, skillReq: 'mining', description: '+12% Mining speed & +5% double ore.', spriteKey: 'item_pickaxe', stats: { toolSkill: 'mining', toolSpeedPct: 12, toolYieldPct: 5 } },
@@ -1256,12 +1529,12 @@ const ITEM_LIST: ItemDef[] = [
   { id: 'tool_axe_void', name: 'Void Hatchet', kind: 'tool', rarity: 'legendary', value: 14000, slot: 'toolHatchet', levelReq: 85, skillReq: 'woodcutting', description: '+40% Logging speed & +28% double logs.', spriteKey: 'item_hatchet', spriteFilter: T_FILTERS.void, stats: { toolSkill: 'woodcutting', toolSpeedPct: 40, toolYieldPct: 28 } },
   { id: 'tool_axe_celestial', name: 'Celestial Hatchet', kind: 'tool', rarity: 'mythic', value: 32000, slot: 'toolHatchet', levelReq: 95, skillReq: 'woodcutting', description: '+48% Logging speed & +36% double logs.', spriteKey: 'item_hatchet', spriteFilter: T_FILTERS.celestial, stats: { toolSkill: 'woodcutting', toolSpeedPct: 48, toolYieldPct: 36 } },
 
-  { id: 'tool_rod_iron', name: 'Reinforced Rod', kind: 'tool', rarity: 'common', value: 160, slot: 'toolRod', levelReq: 10, skillReq: 'fishing', description: '+12% Fishing speed & +5% double catch.', spriteKey: 'item_rod', stats: { toolSkill: 'fishing', toolSpeedPct: 12, toolYieldPct: 5 } },
-  { id: 'tool_rod_steel', name: 'Silverite Rod', kind: 'tool', rarity: 'common', value: 420, slot: 'toolRod', levelReq: 20, skillReq: 'fishing', description: '+18% Fishing speed & +9% double catch.', spriteKey: 'item_rod', spriteFilter: T_FILTERS.steel, stats: { toolSkill: 'fishing', toolSpeedPct: 18, toolYieldPct: 9 } },
-  { id: 'tool_rod_emerald', name: 'Emerald Rod', kind: 'tool', rarity: 'rare', value: 1600, slot: 'toolRod', levelReq: 45, skillReq: 'fishing', description: '+25% Fishing speed & +15% double catch.', spriteKey: 'item_rod', spriteFilter: T_FILTERS.emerald, stats: { toolSkill: 'fishing', toolSpeedPct: 25, toolYieldPct: 15 } },
-  { id: 'tool_rod_runite', name: 'Aetherite Rod', kind: 'tool', rarity: 'rare', value: 4200, slot: 'toolRod', levelReq: 60, skillReq: 'fishing', description: '+32% Fishing speed & +20% double catch.', spriteKey: 'item_rod', spriteFilter: T_FILTERS.runite, stats: { toolSkill: 'fishing', toolSpeedPct: 32, toolYieldPct: 20 } },
-  { id: 'tool_rod_void', name: 'Void Angler Rod', kind: 'tool', rarity: 'legendary', value: 14000, slot: 'toolRod', levelReq: 85, skillReq: 'fishing', description: '+40% Fishing speed & +28% double catch.', spriteKey: 'item_rod', spriteFilter: T_FILTERS.void, stats: { toolSkill: 'fishing', toolSpeedPct: 40, toolYieldPct: 28 } },
-  { id: 'tool_rod_celestial', name: 'Celestial Rod', kind: 'tool', rarity: 'mythic', value: 32000, slot: 'toolRod', levelReq: 95, skillReq: 'fishing', description: '+48% Fishing speed & +36% double catch.', spriteKey: 'item_rod', spriteFilter: T_FILTERS.celestial, stats: { toolSkill: 'fishing', toolSpeedPct: 48, toolYieldPct: 36 } },
+  { id: 'tool_rod_iron', name: 'Reinforced Rod', kind: 'tool', rarity: 'common', value: 160, slot: 'toolRod', levelReq: 10, skillReq: 'fishing', description: '+12% Angling speed & +5% double catch.', spriteKey: 'item_rod', stats: { toolSkill: 'fishing', toolSpeedPct: 12, toolYieldPct: 5 } },
+  { id: 'tool_rod_steel', name: 'Silverite Rod', kind: 'tool', rarity: 'common', value: 420, slot: 'toolRod', levelReq: 20, skillReq: 'fishing', description: '+18% Angling speed & +9% double catch.', spriteKey: 'item_rod', spriteFilter: T_FILTERS.steel, stats: { toolSkill: 'fishing', toolSpeedPct: 18, toolYieldPct: 9 } },
+  { id: 'tool_rod_emerald', name: 'Emerald Rod', kind: 'tool', rarity: 'rare', value: 1600, slot: 'toolRod', levelReq: 45, skillReq: 'fishing', description: '+25% Angling speed & +15% double catch.', spriteKey: 'item_rod', spriteFilter: T_FILTERS.emerald, stats: { toolSkill: 'fishing', toolSpeedPct: 25, toolYieldPct: 15 } },
+  { id: 'tool_rod_runite', name: 'Aetherite Rod', kind: 'tool', rarity: 'rare', value: 4200, slot: 'toolRod', levelReq: 60, skillReq: 'fishing', description: '+32% Angling speed & +20% double catch.', spriteKey: 'item_rod', spriteFilter: T_FILTERS.runite, stats: { toolSkill: 'fishing', toolSpeedPct: 32, toolYieldPct: 20 } },
+  { id: 'tool_rod_void', name: 'Void Angler Rod', kind: 'tool', rarity: 'legendary', value: 14000, slot: 'toolRod', levelReq: 85, skillReq: 'fishing', description: '+40% Angling speed & +28% double catch.', spriteKey: 'item_rod', spriteFilter: T_FILTERS.void, stats: { toolSkill: 'fishing', toolSpeedPct: 40, toolYieldPct: 28 } },
+  { id: 'tool_rod_celestial', name: 'Celestial Rod', kind: 'tool', rarity: 'mythic', value: 32000, slot: 'toolRod', levelReq: 95, skillReq: 'fishing', description: '+48% Angling speed & +36% double catch.', spriteKey: 'item_rod', spriteFilter: T_FILTERS.celestial, stats: { toolSkill: 'fishing', toolSpeedPct: 48, toolYieldPct: 36 } },
 
   // ============ 7 BALANCED SKILLING OUTFITS (No Combat Damage Stats) ============
   // 1. Nightveil Cutpurse (Heisting)
@@ -1311,7 +1584,7 @@ const ITEM_LIST: ItemDef[] = [
   { id: 'sk_cook_weapon', name: 'Hearthfire Cleaver', kind: 'weapon', rarity: 'rare', value: 900, slot: 'weapon', setId: 'sk_hearthchef', isSkillingGear: true, levelReq: 30, skillReq: 'cooking', description: 'Skilling weapon: +8% Cooking Masterwork, +8% Double Cook & +8% Cooking XP. Counts toward any 4-of-5 Hearthchef bonus.', spriteKey: 'item_sk_cleaver', modifiers: { skillMasterworkPct: { cooking: 8 }, skillDoublingPct: { cooking: 8 }, skillXpPct: { cooking: 8 } } },
   { id: 'sk_farm_weapon', name: 'Verdant Pruning Sickle', kind: 'weapon', rarity: 'rare', value: 950, slot: 'weapon', setId: 'sk_verdant', isSkillingGear: true, levelReq: 30, skillReq: 'cultivating', description: 'Skilling weapon: +12% Harvest Yield, +12% Growth Speed & +8% Farming XP. Counts toward any 4-of-5 Verdant bonus.', spriteKey: 'item_sk_sickle', modifiers: { farmYieldPct: 12, farmSpeedPct: 12, skillXpPct: { cultivating: 8 } } },
   { id: 'sk_mine_weapon', name: 'Runeforge Blacksmith Hammer', kind: 'weapon', rarity: 'rare', value: 1050, slot: 'weapon', setId: 'sk_forgewarden', isSkillingGear: true, levelReq: 35, skillReq: 'smithing', description: 'Skilling weapon: +6% Double Ore, +8% Smith/Salvage Masterwork & -5% Interval. Counts toward any 4-of-5 Forgewarden bonus.', spriteKey: 'item_sk_hammer', modifiers: { skillDoublingPct: { mining: 6 }, skillMasterworkPct: { smithing: 8, salvaging: 8 }, skillIntervalReductionPct: { mining: 5, smithing: 5, salvaging: 5 } } },
-  { id: 'sk_wood_weapon', name: 'Wildwood Carve-Knife', kind: 'weapon', rarity: 'rare', value: 950, slot: 'weapon', setId: 'sk_wildwood', isSkillingGear: true, levelReq: 30, skillReq: 'woodcutting', description: 'Skilling weapon: +8% Double Logs/Fish, -5% Logging/Fishing/Bonfires Interval & +4% Pet Chance. Counts toward any 4-of-5 Wildwood bonus.', spriteKey: 'item_sk_carveknife', modifiers: { skillDoublingPct: { woodcutting: 8, fishing: 8 }, skillIntervalReductionPct: { woodcutting: 5, fishing: 5, firemaking: 5 }, petChancePct: 4 } },
+  { id: 'sk_wood_weapon', name: 'Wildwood Carve-Knife', kind: 'weapon', rarity: 'rare', value: 950, slot: 'weapon', setId: 'sk_wildwood', isSkillingGear: true, levelReq: 30, skillReq: 'woodcutting', description: 'Skilling weapon: +8% Double Logs/Fish, -5% Logging/Angling/Bonfires Interval & +4% Pet Chance. Counts toward any 4-of-5 Wildwood bonus.', spriteKey: 'item_sk_carveknife', modifiers: { skillDoublingPct: { woodcutting: 8, fishing: 8 }, skillIntervalReductionPct: { woodcutting: 5, fishing: 5, firemaking: 5 }, petChancePct: 4 } },
   { id: 'sk_alch_weapon', name: "Alchemist's Transmutation Rod", kind: 'weapon', rarity: 'epic', value: 1350, slot: 'weapon', setId: 'sk_artisan', isSkillingGear: true, levelReq: 35, skillReq: 'alchemy', description: 'Skilling weapon: +8% Artisan Masterwork, +6% Double Brew/Craft & +6% Artisan XP. Counts toward any 4-of-5 Artisan bonus.', spriteKey: 'item_sk_transmute_rod', modifiers: { skillMasterworkPct: { alchemy: 8, crafting: 8, fletching: 8 }, skillDoublingPct: { alchemy: 6, crafting: 6 }, skillXpPct: { alchemy: 6, crafting: 6, fletching: 6 } } },
   { id: 'sk_hunt_weapon', name: 'Trailstrider Hunting Spear', kind: 'weapon', rarity: 'rare', value: 1050, slot: 'weapon', setId: 'sk_strider', isSkillingGear: true, levelReq: 35, skillReq: 'hunting', description: 'Skilling weapon: +8% Trap Dodge, +12% Double Hunting, +12% Gold & -5% Hunting/Acrobatics Interval. Counts toward any 4-of-5 Trailstrider bonus.', spriteKey: 'item_sk_hunt_spear', modifiers: { agilityDodgePct: 8, skillDoublingPct: { hunting: 12 }, goldPct: 12, skillIntervalReductionPct: { hunting: 5, agility: 5 } } },
 
@@ -1340,14 +1613,14 @@ const ITEM_LIST: ItemDef[] = [
   { id: 'lucky_clover_charm', name: 'Clover Ember Charm', kind: 'accessory', rarity: 'legendary', value: 18500, slot: 'amulet', isLuckyRelic: true, description: 'Rare Lucky Table relic. +8% Drop Rate, +10% Gold & +4% Pet Chance.', spriteKey: 'item_amulet', spriteFilter: T_FILTERS.emerald, modifiers: { dropRatePct: 8, goldPct: 10, petChancePct: 4 } },
   { id: 'lucky_fortune_signet', name: "Fortune's Signet", kind: 'accessory', rarity: 'epic', value: 11200, slot: 'ring', isLuckyRelic: true, description: 'Rare Lucky Table relic. +14% Gold, +6% Double Loot & +4% Global XP.', spriteKey: 'item_ring', spriteFilter: T_FILTERS.gold, modifiers: { goldPct: 14, doublingPct: 6, globalXpPct: 4 } },
   { id: 'lucky_wayfarer_cloak', name: 'Cloak of Providence', kind: 'cape', rarity: 'legendary', value: 21000, slot: 'cape', isLuckyRelic: true, description: 'Rare Lucky Table relic. +6% Global XP, -5% Action Interval & +5% Drop Rate.', spriteKey: 'item_cape', spriteFilter: T_FILTERS.gold, modifiers: { globalXpPct: 6, intervalReductionPct: 5, dropRatePct: 5 } },
-  { id: 'lucky_prism_orb', name: 'Prism of Fortune', kind: 'armor', rarity: 'epic', value: 14800, slot: 'offhand', isLuckyRelic: true, description: 'Rare Lucky Table relic. +8% Double Loot, +8% Masterwork & +6% Drop Rate.', spriteKey: 'item_gem', spriteFilter: T_FILTERS.celestial, modifiers: { doublingPct: 8, masterworkPct: 8, dropRatePct: 6 } },
+  { id: 'lucky_prism_orb', name: 'Prism of Fortune', kind: 'armor', rarity: 'epic', value: 14800, slot: 'offhand', isLuckyRelic: true, description: 'Rare Lucky Table relic. +8% Double Loot, +8% Masterwork & +6% Drop Rate.', spriteKey: 'item_orb', spriteFilter: T_FILTERS.celestial, modifiers: { doublingPct: 8, masterworkPct: 8, dropRatePct: 6 } },
 
   // ============ MASTER MANTLES (Lv 100!) & SOVEREIGN MANTLE ============
   { id: 'cape_firemaking', name: 'Bonfires Mantle', kind: 'cape', rarity: 'legendary', value: 25000, slot: 'cape', description: 'Awarded at Lv 100 Bonfires. +8% Global XP.', spriteKey: 'item_cape', spriteFilter: 'hue-rotate(-25deg) saturate(1.5)', stats: { isSkillcape: true, damageReduction: 3 }, modifiers: { globalXpPct: 8 } },
   { id: 'cape_woodcutting', name: 'Logging Mantle', kind: 'cape', rarity: 'legendary', value: 25000, slot: 'cape', description: 'Lv 100 Logging. -12% Logging Interval & +12% Double Logs.', spriteKey: 'item_cape', spriteFilter: T_FILTERS.emerald, stats: { isSkillcape: true, damageReduction: 3 }, modifiers: { skillIntervalReductionPct: { woodcutting: 12 }, skillDoublingPct: { woodcutting: 12 } } },
   { id: 'cape_mining', name: 'Mining Mantle', kind: 'cape', rarity: 'legendary', value: 25000, slot: 'cape', description: 'Lv 100 Mining. +15% Double Ore & -10% Interval.', spriteKey: 'item_cape', spriteFilter: T_FILTERS.steel, stats: { isSkillcape: true, damageReduction: 3 }, modifiers: { skillDoublingPct: { mining: 15 }, skillIntervalReductionPct: { mining: 10 } } },
-  { id: 'cape_fishing', name: 'Fishing Mantle', kind: 'cape', rarity: 'legendary', value: 25000, slot: 'cape', description: 'Lv 100 Fishing. +15% Double Catch.', spriteKey: 'item_cape', spriteFilter: T_FILTERS.mithril, stats: { isSkillcape: true, damageReduction: 3 }, modifiers: { skillDoublingPct: { fishing: 15 } } },
-  { id: 'cape_smithing', name: 'Smithing Mantle', kind: 'cape', rarity: 'legendary', value: 25000, slot: 'cape', description: 'Lv 100 Smithing. +15% Masterwork.', spriteKey: 'item_cape', spriteFilter: T_FILTERS.iron, stats: { isSkillcape: true, damageReduction: 3 }, modifiers: { skillMasterworkPct: { smithing: 15 } } },
+  { id: 'cape_fishing', name: 'Angling Mantle', kind: 'cape', rarity: 'legendary', value: 25000, slot: 'cape', description: 'Lv 100 Angling. +15% Double Catch.', spriteKey: 'item_cape', spriteFilter: T_FILTERS.mithril, stats: { isSkillcape: true, damageReduction: 3 }, modifiers: { skillDoublingPct: { fishing: 15 } } },
+  { id: 'cape_smithing', name: 'Forging Mantle', kind: 'cape', rarity: 'legendary', value: 25000, slot: 'cape', description: 'Lv 100 Forging. +15% Masterwork.', spriteKey: 'item_cape', spriteFilter: T_FILTERS.iron, stats: { isSkillcape: true, damageReduction: 3 }, modifiers: { skillMasterworkPct: { smithing: 15 } } },
   { id: 'cape_salvaging', name: 'Salvaging Mantle', kind: 'cape', rarity: 'legendary', value: 25000, slot: 'cape', description: 'Lv 100 Salvaging. +15% Salvaging XP & -10% Disassembly/Workbench Interval.', spriteKey: 'item_cape', spriteFilter: T_FILTERS.copper, stats: { isSkillcape: true, damageReduction: 3 }, modifiers: { skillXpPct: { salvaging: 15 }, skillIntervalReductionPct: { salvaging: 10 } } },
   { id: 'cape_combat', name: "Warlord's Mantle", kind: 'cape', rarity: 'legendary', value: 25000, slot: 'cape', description: 'Combat mastery cape. +8% All Damage & +5% DR.', spriteKey: 'item_cape', spriteFilter: T_FILTERS.dragon, stats: { isSkillcape: true, damageReduction: 5 }, modifiers: { damagePct: 8 } },
   { id: 'cape_max', name: 'Thornkeep Sovereign Mantle', kind: 'cape', rarity: 'mythic', value: 250000, slot: 'cape', description: 'Forged by achieving Lv 100 in all 22 skills. Radiates supreme mastery.', spriteKey: 'item_cape', spriteFilter: T_FILTERS.void, stats: { isMaxCape: true, damageReduction: 10, maxHpBonus: 200 }, modifiers: { globalXpPct: 15, damagePct: 15, masterworkPct: 10, doublingPct: 10, goldPct: 20 } },
@@ -1357,8 +1630,8 @@ const ITEM_LIST: ItemDef[] = [
 const EXTRA_CAPE_SKILLS: Array<{ id: string; name: string; filter: string; mods: ItemDef['modifiers'] }> = [
   { id: 'attack', name: 'Melee Mantle', filter: T_FILTERS.dragon, mods: { meleeDamagePct: 12, accuracyPct: 10, critDamagePct: 10 } },
   { id: 'defence', name: 'Defense Mantle', filter: T_FILTERS.mithril, mods: { damageReductionPct: 7, evasionPct: 12 } },
-  { id: 'ranged', name: 'Ranged Mantle', filter: T_FILTERS.emerald, mods: { rangedDamagePct: 12, attackSpeedPct: 6 } },
-  { id: 'magic', name: 'Magic Mantle', filter: T_FILTERS.void, mods: { magicDamagePct: 14, critChancePct: 6 } },
+  { id: 'ranged', name: 'Archery Mantle', filter: T_FILTERS.emerald, mods: { rangedDamagePct: 12, attackSpeedPct: 6 } },
+  { id: 'magic', name: 'Sorcery Mantle', filter: T_FILTERS.void, mods: { magicDamagePct: 14, critChancePct: 6 } },
   { id: 'hitpoints', name: 'Health Mantle', filter: T_FILTERS.dragon, mods: { maxHpFlat: 250, foodHealingPct: 12 } },
   { id: 'prayer', name: 'Blessings Mantle', filter: T_FILTERS.gold, mods: { prayerCostReductionPct: 20 } },
   { id: 'slayer', name: 'Bounty Mantle', filter: 'hue-rotate(300deg) saturate(1.5)', mods: { slayerCoinsPct: 25, damagePct: 8 } },
@@ -1398,23 +1671,23 @@ const V21_NEW_ITEMS: ItemDef[] = [
   // 6 ❖ PINNACLE ULTRA-UNIQUES (Sub-1% drop chance, permanently carry over Rebirth + Forge rank!)
   { id: 'pinnacle_worldeater_greataxe', name: 'Worldeater Cataclysm Axe', kind: 'weapon', rarity: 'mythic', value: 250000, slot: 'weapon', levelReq: 98, skillReq: 'attack', isPinnacle: true, uniqueDropFrom: 'Malakor, Ashen Worldeater', uniqueEffect: { id: 'worldeater_rend', name: 'Worldeater Rend', description: '❖ Pinnacle: Ignores 20% DR, +12% Boss DMG & keeps Forge rank across Rebirth.' }, description: '❖ Pinnacle Ultra-Unique (<1% drop). Molten obsidian greataxe forged in a dying core. CARRIES OVER REBIRTH.', spriteKey: 'item_axe', spriteFilter: 'sepia(0.6) hue-rotate(-35deg) saturate(3.4) brightness(1.24) drop-shadow(0 0 8px rgba(255,90,50,0.95))', stats: { combatStyle: 'melee', attackBonus: 298, strengthBonus: 350, attackIntervalMs: 1720 }, modifiers: { meleeDamagePct: 16, bossDamagePct: 12, critChancePct: 12, attackSpeedPct: 6, lifestealPct: 3 } },
   { id: 'pinnacle_ashen_heart', name: 'Heart of the Worldeater', kind: 'accessory', rarity: 'mythic', value: 220000, slot: 'amulet', levelReq: 98, isPinnacle: true, uniqueDropFrom: 'Malakor, Ashen Worldeater', uniqueEffect: { id: 'molten_aegis', name: 'Molten Aegis', description: '❖ Pinnacle: +4% Boss DR, +10% Max HP & keeps Forge rank across Rebirth.' }, description: '❖ Pinnacle Ultra-Unique (<1% drop). Still-beating volcanic core of Malakor. CARRIES OVER REBIRTH.', spriteKey: 'item_amulet', spriteFilter: 'sepia(0.6) hue-rotate(-35deg) saturate(3.4) brightness(1.26) drop-shadow(0 0 8px rgba(255,110,60,0.95))', stats: { attackBonus: 42, strengthBonus: 48, defenceBonus: 62, damageReduction: 6, maxHpBonus: 260, hazardResist: 50 }, modifiers: { maxHpPct: 10, damageReductionPct: 4, bossDamagePct: 8 } },
-  { id: 'pinnacle_veil_longbow', name: 'Veilbreaker Eclipse Bow', kind: 'weapon', rarity: 'mythic', value: 250000, slot: 'weapon', levelReq: 98, skillReq: 'ranged', isPinnacle: true, uniqueDropFrom: 'Nyxara, Sovereign of the Veil', uniqueEffect: { id: 'veil_piercer', name: 'Veil Piercer', description: '❖ Pinnacle: +16% Ranged DMG, +8% ASPD & 18% chance for a 45% echo arrow. Rebirth-safe.' }, description: '❖ Pinnacle Ultra-Unique (<1% drop). Ethereal eclipse bow spun from Nyxara’s shadow wings. CARRIES OVER REBIRTH.', spriteKey: 'item_bow', spriteFilter: 'sepia(0.35) hue-rotate(248deg) saturate(3.5) brightness(1.28) drop-shadow(0 0 8px rgba(190,110,255,0.95))', stats: { combatStyle: 'ranged', rangedAttack: 304, rangedStrength: 290, attackIntervalMs: 1720 }, modifiers: { rangedDamagePct: 16, attackSpeedPct: 8, critChancePct: 12, bossDamagePct: 10 } },
+  { id: 'pinnacle_veil_longbow', name: 'Veilbreaker Eclipse Bow', kind: 'weapon', rarity: 'mythic', value: 250000, slot: 'weapon', twoHanded: true, levelReq: 98, skillReq: 'ranged', isPinnacle: true, uniqueDropFrom: 'Nyxara, Sovereign of the Veil', uniqueEffect: { id: 'veil_piercer', name: 'Veil Piercer', description: '❖ Pinnacle: +16% Archery DMG, +8% ASPD & 18% chance for a 45% echo arrow. Rebirth-safe.' }, description: '❖ Pinnacle Ultra-Unique (<1% drop). Ethereal eclipse bow spun from Nyxara’s shadow wings. CARRIES OVER REBIRTH.', spriteKey: 'item_bow', spriteFilter: 'sepia(0.35) hue-rotate(248deg) saturate(3.5) brightness(1.28) drop-shadow(0 0 8px rgba(190,110,255,0.95))', stats: { combatStyle: 'ranged', rangedAttack: 352, rangedStrength: 336, attackIntervalMs: 1720 }, modifiers: { rangedDamagePct: 16, attackSpeedPct: 8, critChancePct: 12, bossDamagePct: 10 } },
   { id: 'pinnacle_eclipse_shroud', name: 'Shroud of the Veil Empress', kind: 'cape', rarity: 'mythic', value: 220000, slot: 'cape', levelReq: 98, isPinnacle: true, uniqueDropFrom: 'Nyxara, Sovereign of the Veil', uniqueEffect: { id: 'veiled_step', name: 'Veiled Step', description: '❖ Pinnacle: +14% Evasion, +8% Drop Rate & +10% Crit DMG. Rebirth-safe.' }, description: '❖ Pinnacle Ultra-Unique (<1% drop). Shimmering shadow mantle woven beyond the eclipse. CARRIES OVER REBIRTH.', spriteKey: 'item_cape', spriteFilter: 'sepia(0.35) hue-rotate(248deg) saturate(3.4) brightness(1.24) drop-shadow(0 0 8px rgba(190,110,255,0.95))', stats: { rangedAttack: 38, magicAttack: 38, attackBonus: 32, defenceBonus: 92, damageReduction: 7, maxHpBonus: 180, hazardResist: 40 }, modifiers: { evasionPct: 14, dropRatePct: 8, critDamagePct: 10, damagePct: 8 } },
-  { id: 'pinnacle_chrono_scepter', name: 'Hourglass of Eternal Aeons', kind: 'weapon', rarity: 'mythic', value: 275000, slot: 'weapon', levelReq: 99, skillReq: 'magic', isPinnacle: true, uniqueDropFrom: 'Aurelion, Eternal Chronomancer', uniqueEffect: { id: 'chronos_haste', name: 'Chronos Haste', description: '❖ Pinnacle: -1.5s Special Cooldown, +18% Magic DMG & +15% Battle Surge gain. Rebirth-safe.' }, description: '❖ Pinnacle Ultra-Unique (<1% drop). Golden astrolabe scepter bending combat time. CARRIES OVER REBIRTH.', spriteKey: 'item_staff', spriteFilter: 'sepia(0.5) hue-rotate(15deg) saturate(3.2) brightness(1.32) drop-shadow(0 0 8px rgba(255,220,110,0.98))', stats: { combatStyle: 'magic', magicAttack: 332, magicDamagePct: 74, attackIntervalMs: 1700 }, modifiers: { magicDamagePct: 18, attackSpeedPct: 8, critChancePct: 12, bossDamagePct: 12 } },
+  { id: 'pinnacle_chrono_scepter', name: 'Hourglass of Eternal Aeons', kind: 'weapon', rarity: 'mythic', value: 275000, slot: 'weapon', twoHanded: true, levelReq: 99, skillReq: 'magic', isPinnacle: true, uniqueDropFrom: 'Aurelion, Eternal Chronomancer', uniqueEffect: { id: 'chronos_haste', name: 'Chronos Haste', description: '❖ Pinnacle: -1.5s Special Cooldown, +18% Sorcery DMG & +15% Battle Surge gain. Rebirth-safe.' }, description: '❖ Pinnacle Ultra-Unique (<1% drop). Golden astrolabe scepter bending combat time. CARRIES OVER REBIRTH.', spriteKey: 'item_staff', spriteFilter: 'sepia(0.5) hue-rotate(15deg) saturate(3.2) brightness(1.32) drop-shadow(0 0 8px rgba(255,220,110,0.98))', stats: { combatStyle: 'magic', magicAttack: 385, magicDamagePct: 86, attackIntervalMs: 1700 }, modifiers: { magicDamagePct: 18, attackSpeedPct: 8, critChancePct: 12, bossDamagePct: 12 } },
   { id: 'pinnacle_crown_of_eternity', name: 'Crown of Eternal Aeons', kind: 'armor', rarity: 'mythic', value: 275000, slot: 'helm', levelReq: 99, isPinnacle: true, uniqueDropFrom: 'Aurelion, Eternal Chronomancer', uniqueEffect: { id: 'aeon_sovereign', name: 'Aeon Sovereign', description: '❖ Pinnacle: +1 Sovereign Seal per Boss Contract, +12% All DMG & +5% Global XP. Rebirth-safe.' }, description: '❖ Pinnacle Ultra-Unique (<1% drop). Radiant astrolabe diadem of Aurelion. CARRIES OVER REBIRTH.', spriteKey: 'item_helm_war', spriteFilter: 'sepia(0.5) hue-rotate(15deg) saturate(3.2) brightness(1.32) drop-shadow(0 0 8px rgba(255,220,110,0.98))', stats: { attackBonus: 56, strengthBonus: 56, rangedAttack: 56, rangedStrength: 44, magicAttack: 56, defenceBonus: 170, damageReduction: 12, maxHpBonus: 280, hazardResist: 55 }, modifiers: { damagePct: 12, globalXpPct: 5, dropRatePct: 8, damageReductionPct: 4 } },
 ];
 
 // 33 New Zone Monster Uniques (v2.4 Expansion — 100 total unique enemies!)
 const V24_NEW_ITEMS: ItemDef[] = [
   // Whispering Woods (+5)
-  { id: 'uniq_bracken_chaps', name: 'Bracken Stalker Chaps', kind: 'armor', rarity: 'common', value: 640, slot: 'legs', levelReq: 8, skillReq: 'ranged', uniqueDropFrom: 'Bracken Stalker', uniqueEffect: { id: 'thorn_stride', name: 'Thorn Stride', description: '+5% Ranged DMG & +3% Crit Chance.' }, description: 'Thorny woodland chaps tailored by a Bracken Stalker.', spriteKey: 'item_legs', spriteFilter: T_FILTERS.emerald, stats: { rangedAttack: 9, rangedStrength: 8, defenceBonus: 14, damageReduction: 2, maxHpBonus: 20 }, modifiers: { rangedDamagePct: 5, critChancePct: 3 } },
+  { id: 'uniq_bracken_chaps', name: 'Bracken Stalker Chaps', kind: 'armor', rarity: 'common', value: 640, slot: 'legs', levelReq: 8, skillReq: 'ranged', uniqueDropFrom: 'Bracken Stalker', uniqueEffect: { id: 'thorn_stride', name: 'Thorn Stride', description: '+5% Archery DMG & +3% Crit Chance.' }, description: 'Thorny woodland chaps tailored by a Bracken Stalker.', spriteKey: 'item_legs', spriteFilter: T_FILTERS.emerald, stats: { rangedAttack: 9, rangedStrength: 8, defenceBonus: 14, damageReduction: 2, maxHpBonus: 20 }, modifiers: { rangedDamagePct: 5, critChancePct: 3 } },
   // Sunken Bone Crypts (+5)
   // Ashen Citadel (+5)
-  { id: 'uniq_witch_orb', name: 'Cinder Witch Focus', kind: 'armor', rarity: 'epic', value: 12800, slot: 'offhand', levelReq: 62, skillReq: 'magic', uniqueDropFrom: 'Cinder Witch', uniqueEffect: { id: 'hearth_flame', name: 'Hearth Flame', description: '+10% Magic DMG & +6% Burn Crit DMG.' }, description: 'Swirling orb of trapped volcanic fire.', spriteKey: 'item_gem', spriteFilter: T_FILTERS.dragon, stats: { magicAttack: 48, magicDamagePct: 16, defenceBonus: 24 }, modifiers: { magicDamagePct: 10, critDamagePct: 6 } },
+  { id: 'uniq_witch_orb', name: 'Cinder Witch Focus', kind: 'armor', rarity: 'epic', value: 12800, slot: 'offhand', levelReq: 62, skillReq: 'magic', uniqueDropFrom: 'Cinder Witch', uniqueEffect: { id: 'hearth_flame', name: 'Hearth Flame', description: '+10% Sorcery DMG & +6% Burn Crit DMG.' }, description: 'Swirling orb of trapped volcanic fire.', spriteKey: 'item_orb', spriteFilter: T_FILTERS.dragon, stats: { magicAttack: 48, magicDamagePct: 16, defenceBonus: 24 }, modifiers: { magicDamagePct: 10, critDamagePct: 6 } },
   // Dreadspire Ridge (+6)
   // Shattered Void (+6)
   // Astral Sanctum (+6)
-  { id: 'uniq_seraph_leggings', name: 'Radiant Seraph Legwraps', kind: 'armor', rarity: 'mythic', value: 65000, slot: 'legs', levelReq: 99, skillReq: 'magic', uniqueDropFrom: 'Radiant Seraph', uniqueEffect: { id: 'halo_stride', name: 'Halo Stride', description: '+14% Magic DMG & +10% Boss DMG.' }, description: 'Six-winged angel’s gilded legwraps glowing with dawnlight.', spriteKey: 'item_legs', spriteFilter: T_FILTERS.gold, stats: { magicAttack: 94, magicDamagePct: 28, defenceBonus: 162, damageReduction: 14, maxHpBonus: 225, hazardResist: 45 }, modifiers: { magicDamagePct: 14, bossDamagePct: 10 } },
+  { id: 'uniq_seraph_leggings', name: 'Radiant Seraph Legwraps', kind: 'armor', rarity: 'mythic', value: 65000, slot: 'legs', levelReq: 99, skillReq: 'magic', uniqueDropFrom: 'Radiant Seraph', uniqueEffect: { id: 'halo_stride', name: 'Halo Stride', description: '+14% Sorcery DMG & +10% Boss DMG.' }, description: 'Six-winged angel’s gilded legwraps glowing with dawnlight.', spriteKey: 'item_legs', spriteFilter: T_FILTERS.gold, stats: { magicAttack: 94, magicDamagePct: 28, defenceBonus: 162, damageReduction: 14, maxHpBonus: 225, hazardResist: 45 }, modifiers: { magicDamagePct: 14, bossDamagePct: 10 } },
 ];
 
 for (const it of V24_NEW_ITEMS) {

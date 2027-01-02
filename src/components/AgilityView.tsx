@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Flame, Heart, Shield, Zap } from 'lucide-react';
+import { BookOpen, Flame, Heart, Shield, Zap } from 'lucide-react';
 import { AGILITY_TRIALS, STANCE_CONFIG } from '../data/agilityTrials';
 import { ITEMS } from '../data/items';
 import { formatDuration, formatNumber } from '../data/xp';
@@ -24,6 +24,8 @@ export const AgilityView: React.FC = () => {
     toggleAutoEat,
     equipFood,
     manualEat,
+    openWikiTarget,
+    updateSettings,
   } = useGameStore(
     useShallow((s) => ({
       state: s.state,
@@ -36,8 +38,12 @@ export const AgilityView: React.FC = () => {
       toggleAutoEat: s.toggleAutoEat,
       equipFood: s.equipFood,
       manualEat: s.manualEat,
+      openWikiTarget: s.openWikiTarget,
+      updateSettings: s.updateSettings,
     })),
   );
+  const sortByXpHr = state.settings.skillSortMode === 'xp_hr';
+  const hideLocked = Boolean(state.settings.skillHideLocked);
 
   const mods = getCachedUiModifiers(state);
   const s = state.skills.agility;
@@ -77,12 +83,21 @@ export const AgilityView: React.FC = () => {
             <p className="page-subtitle">
               Pick a risk/reward stance, chain Combo streaks (+5% XP &amp; Gold each, up to +50%), and trigger free passive Shadowstep bonus laps at Combo 5 &amp; 10!
             </p>
-            <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap', alignItems: 'center' }}>
               <span className="badge badge-gold tabular">Lv {s.level}/100</span>
               <span className="badge badge-safe tabular">Combo: {state.agilityCombo ?? 0}/10 (Best {state.agilityBestCombo ?? 0})</span>
               <span className="badge badge-violet tabular">
                 Laps: {formatNumber(state.agilityTrialsCompleted ?? 0)}
               </span>
+              <button
+                type="button"
+                className="btn btn-sm"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                onClick={() => openWikiTarget({ tab: 'skills', skillId: 'agility' })}
+                title="Open Acrobatics in the main Wiki"
+              >
+                <BookOpen size={13} color="var(--gold-bright)" /> Wiki
+              </button>
             </div>
           </div>
         </div>
@@ -344,64 +359,118 @@ export const AgilityView: React.FC = () => {
       </div>
 
       {/* 6 Trial Courses */}
-      <div className="grid-actions">
-        {AGILITY_TRIALS.map((tr) => {
+      {(() => {
+        const agilityXpMult = mods.skillXpMult('agility');
+        const agilityIntMult = mods.intervalMult('agility');
+        const rows = AGILITY_TRIALS.map((tr) => {
           const unlocked = s.level >= tr.levelReq;
           const selected = activeTrialId === tr.id;
+          const trIntMs = Math.max(700, Math.floor(tr.baseIntervalMs * agilityIntMult));
           const trBreakdown = getAgilitySuccessBreakdown(state, tr.levelReq, stance, mods.agilityDodgeBonus ?? 0);
-          return (
-            <div key={tr.id} className={`card ${selected ? 'active-card' : ''}`} style={{ opacity: unlocked ? 1 : 0.55 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <Sprite spriteKey={tr.spriteKey} size={42} />
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
-                    <span style={{ fontWeight: 700, fontSize: 13 }}>{tr.name}</span>
-                    <span className="tabular" style={{ fontSize: 13, color: unlocked ? 'var(--gold)' : 'var(--crimson)' }}>
-                      Lv {tr.levelReq}
-                    </span>
-                  </div>
-                  <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>{tr.description}</div>
-                </div>
-              </div>
-              <div className="tabular" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12.5, color: 'var(--text-dim)', marginTop: 9, gap: 4, flexWrap: 'wrap' }}>
-                <span>+{Math.floor(tr.xpReward * stCfg.rewardMult)} XP</span>
-                <span>{formatNumber(Math.floor(tr.goldMin * stCfg.rewardMult))}–{formatNumber(Math.floor(tr.goldMax * stCfg.rewardMult))}g</span>
-                <Tooltip
-                  title={`${tr.name} (${stCfg.label}): ${Math.round(trBreakdown.final * 100)}%`}
-                  accent={trBreakdown.final >= 0.8 ? '#5ce09d' : '#ffbe66'}
-                  lines={[
-                    `Stance Base: ${Math.round(trBreakdown.base * 100)}%`,
-                    `Trial Difficulty (Lv ${tr.levelReq}): -${(trBreakdown.tierPenalty * 100).toFixed(1)}%`,
-                    `Over-leveling (Lv ${s.level} vs ${tr.levelReq}): +${(trBreakdown.overLevelBonus * 100).toFixed(1)}%`,
-                    `Gear / Sets / Boots / Perks: +${(trBreakdown.gearAndPerkBonus * 100).toFixed(1)}%`,
-                    `Cap: ${Math.round(trBreakdown.minCap * 100)}%–${Math.round(trBreakdown.maxCap * 100)}%`,
-                  ]}
+          const effXp = Math.floor(tr.xpReward * stCfg.rewardMult * agilityXpMult);
+          const expectedXpHr = Math.round((effXp * trBreakdown.final * 3_600_000) / trIntMs);
+          return { tr, unlocked, selected, trBreakdown, expectedXpHr };
+        });
+        let bestUnlockedXpHrId = '';
+        let bestRate = 0;
+        for (const r of rows) {
+          if (r.unlocked && r.expectedXpHr > bestRate) {
+            bestRate = r.expectedXpHr;
+            bestUnlockedXpHrId = r.tr.id;
+          }
+        }
+        const visibleRows = rows
+          .filter((r) => !hideLocked || r.unlocked || r.selected)
+          .sort((a, b) => (sortByXpHr ? b.expectedXpHr - a.expectedXpHr : a.tr.levelReq - b.tr.levelReq));
+        return (
+          <>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <span style={{ fontSize: 12.5, color: 'var(--text-dim)' }}>
+                Showing {visibleRows.length} / {rows.length} Shadow Trials (XP/hr accounts for {stCfg.label} stance &amp; success chance)
+              </span>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${sortByXpHr ? 'btn-gold' : ''}`}
+                  onClick={() => updateSettings({ skillSortMode: sortByXpHr ? 'level' : 'xp_hr' })}
+                  title="Sort trials by expected XP/hr (persisted across skills)"
                 >
-                  <span
-                    className={`badge tabular ${trBreakdown.final >= 0.8 ? 'badge-safe' : 'badge-risky'}`}
-                    style={{ fontSize: 11, padding: '1px 6px', cursor: 'help' }}
-                  >
-                    {Math.round(trBreakdown.final * 100)}% Success
-                  </span>
-                </Tooltip>
-                <span>{(getEffectiveChestDropChance(tr.chestChance, mods.dropRateMult, { extraMult: stCfg.lootMult, isSkilling: true }) * 100).toFixed(1)}% chest</span>
+                  <Zap size={12} /> Best XP/hr
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${hideLocked ? 'btn-gold' : ''}`}
+                  onClick={() => updateSettings({ skillHideLocked: !hideLocked })}
+                  title="Hide locked trials above your Acrobatics level (persisted across skills)"
+                >
+                  Hide Locked: {hideLocked ? 'ON' : 'OFF'}
+                </button>
               </div>
-              <button
-                type="button"
-                className={`btn btn-sm ${selected ? 'btn-emerald' : 'btn-gold'}`}
-                style={{ width: '100%', marginTop: 9 }}
-                disabled={!unlocked}
-                onClick={() => {
-                  setAgilityTrial(tr.id);
-                  startSkillAction('agility', tr.id);
-                }}
-              >
-                {selected && isRunning ? 'Running ✓' : unlocked ? 'Select & Run' : `Requires Lv ${tr.levelReq}`}
-              </button>
             </div>
-          );
-        })}
-      </div>
+            <div className="grid-actions">
+              {visibleRows.map(({ tr, unlocked, selected, trBreakdown, expectedXpHr }) => (
+                <div key={tr.id} className={`card ${selected ? 'active-card' : ''}`} style={{ opacity: unlocked ? 1 : 0.55 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <Sprite spriteKey={tr.spriteKey} size={42} />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+                        <span style={{ fontWeight: 700, fontSize: 13 }}>{tr.name}</span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                          {tr.id === bestUnlockedXpHrId && (
+                            <span className="badge badge-gold" style={{ fontSize: 10 }}>
+                              <Zap size={10} /> BEST
+                            </span>
+                          )}
+                          <span className="tabular" style={{ fontSize: 13, color: unlocked ? 'var(--gold)' : 'var(--crimson)' }}>
+                            Lv {tr.levelReq}
+                          </span>
+                        </div>
+                      </div>
+                      <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>{tr.description}</div>
+                    </div>
+                  </div>
+                  <div className="tabular" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12.5, color: 'var(--text-dim)', marginTop: 9, gap: 4, flexWrap: 'wrap' }}>
+                    <span>+{Math.floor(tr.xpReward * stCfg.rewardMult)} XP</span>
+                    <span style={{ color: '#7cc2f5' }}>{formatNumber(expectedXpHr)} XP/hr</span>
+                    <span>{formatNumber(Math.floor(tr.goldMin * stCfg.rewardMult))}–{formatNumber(Math.floor(tr.goldMax * stCfg.rewardMult))}g</span>
+                    <Tooltip
+                      title={`${tr.name} (${stCfg.label}): ${Math.round(trBreakdown.final * 100)}%`}
+                      accent={trBreakdown.final >= 0.8 ? '#5ce09d' : '#ffbe66'}
+                      lines={[
+                        `Stance Base: ${Math.round(trBreakdown.base * 100)}%`,
+                        `Trial Difficulty (Lv ${tr.levelReq}): -${(trBreakdown.tierPenalty * 100).toFixed(1)}%`,
+                        `Over-leveling (Lv ${s.level} vs ${tr.levelReq}): +${(trBreakdown.overLevelBonus * 100).toFixed(1)}%`,
+                        `Gear / Sets / Boots / Perks: +${(trBreakdown.gearAndPerkBonus * 100).toFixed(1)}%`,
+                        `Cap: ${Math.round(trBreakdown.minCap * 100)}%–${Math.round(trBreakdown.maxCap * 100)}%`,
+                      ]}
+                    >
+                      <span
+                        className={`badge tabular ${trBreakdown.final >= 0.8 ? 'badge-safe' : 'badge-risky'}`}
+                        style={{ fontSize: 11, padding: '1px 6px', cursor: 'help' }}
+                      >
+                        {Math.round(trBreakdown.final * 100)}% Success
+                      </span>
+                    </Tooltip>
+                    <span>{(getEffectiveChestDropChance(tr.chestChance, mods.dropRateMult, { extraMult: stCfg.lootMult, isSkilling: true }) * 100).toFixed(1)}% chest</span>
+                  </div>
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${selected ? 'btn-emerald' : 'btn-gold'}`}
+                    style={{ width: '100%', marginTop: 9 }}
+                    disabled={!unlocked}
+                    onClick={() => {
+                      setAgilityTrial(tr.id);
+                      startSkillAction('agility', tr.id);
+                    }}
+                  >
+                    {selected && isRunning ? 'Running ✓' : unlocked ? 'Select & Run' : `Requires Lv ${tr.levelReq}`}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </>
+        );
+      })()}
     </div>
   );
 };

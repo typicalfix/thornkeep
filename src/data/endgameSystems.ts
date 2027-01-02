@@ -72,8 +72,8 @@ export function rollEliteAffixes(zoneIndex: number, rng: () => number): EliteAff
 }
 
 export function getEliteBountyMarks(zoneIndex: number, affixCount: number, rng: () => number): number {
-  const base = 4 + Math.max(0, zoneIndex) + (affixCount >= 2 ? 2 : 0);
-  return Math.min(12, base + Math.floor(rng() * 3));
+  const base = 6 + Math.round(Math.max(0, zoneIndex) * 1.5) + (affixCount >= 2 ? 3 : 0);
+  return Math.round(Math.min(18, base + Math.floor(rng() * 4)) * 1.2);
 }
 
 // ============ COMBAT STYLE PERKS (Mini Talent Row per Style — Rebirth-Safe!) ============
@@ -150,7 +150,7 @@ export const COMBAT_STYLE_PERKS: CombatStylePerkDef[] = [
     color: '#6ceaa3',
     icon: '🏹',
     shortTag: '20% ×2 Hit',
-    description: '20% chance on Ranged attacks to loose a 2nd arrow dealing 65% damage.',
+    description: '20% chance on Archery attacks to loose a 2nd arrow dealing 65% damage.',
   },
   {
     id: 'ranged_hawkeye',
@@ -164,7 +164,7 @@ export const COMBAT_STYLE_PERKS: CombatStylePerkDef[] = [
     color: '#8df5b5',
     icon: '🎯',
     shortTag: '+10% Crit',
-    description: 'Gain +10% Crit Chance and +20% Critical Damage while fighting with Ranged.',
+    description: 'Gain +10% Crit Chance and +20% Critical Damage while fighting with Archery.',
   },
   {
     id: 'ranged_piercing',
@@ -178,7 +178,7 @@ export const COMBAT_STYLE_PERKS: CombatStylePerkDef[] = [
     color: '#4de0c5',
     icon: '📌',
     shortTag: 'Ignore 15% DR',
-    description: 'Ranged shots pierce straight through 15% of the target’s Damage Reduction.',
+    description: 'Archery shots pierce straight through 15% of the target’s Damage Reduction.',
   },
 
   // Magic (3)
@@ -194,7 +194,7 @@ export const COMBAT_STYLE_PERKS: CombatStylePerkDef[] = [
     color: '#7cf6ff',
     icon: '❄️',
     shortTag: '24% Slow',
-    description: '24% chance on Magic hits to chill the enemy, slowing their next attack by 20%.',
+    description: '24% chance on Sorcery hits to chill the enemy, slowing their next attack by 20%.',
   },
   {
     id: 'magic_chain_arc',
@@ -208,7 +208,7 @@ export const COMBAT_STYLE_PERKS: CombatStylePerkDef[] = [
     color: '#c29eff',
     icon: '⚡',
     shortTag: 'Every 4th Cast',
-    description: 'Every 4th Magic cast unleashes a crackling Chain Arc for +60% armor-piercing damage.',
+    description: 'Every 4th Sorcery cast unleashes a crackling Chain Arc for +60% armor-piercing damage.',
   },
   {
     id: 'magic_astral_siphon',
@@ -222,7 +222,7 @@ export const COMBAT_STYLE_PERKS: CombatStylePerkDef[] = [
     color: '#ffe29a',
     icon: '✨',
     shortTag: 'Crit Heal+Surge',
-    description: 'Magic crits restore 2.5% Max HP and grant +25% bonus Battle Surge charge.',
+    description: 'Sorcery crits restore 2.5% Max HP and grant +25% bonus Battle Surge charge.',
   },
 ];
 
@@ -244,7 +244,7 @@ export function canUnlockStylePerk(
   if (skillLv < perk.levelReq) {
     return {
       ok: false,
-      reason: `Requires ${perk.levelSkill === 'attack' ? 'Attack' : perk.levelSkill === 'ranged' ? 'Ranged' : 'Magic'} Lv ${perk.levelReq}`,
+      reason: `Requires ${perk.levelSkill === 'attack' ? 'Melee' : perk.levelSkill === 'ranged' ? 'Archery' : 'Sorcery'} Lv ${perk.levelReq}`,
       ownedDust,
     };
   }
@@ -270,10 +270,29 @@ export interface BossRushTierDef {
 }
 
 export const BOSS_RUSH_TIERS: Record<BossRushTier, BossRushTierDef> = {
+  zone_gauntlet: {
+    id: 'zone_gauntlet',
+    name: 'Zone Boss Gauntlet',
+    subtitle: 'All 8 Zone Bosses · Single Food Run',
+    rebirthReq: 0,
+    bossIds: [
+      'zb_thornmaw',
+      'zb_ossian',
+      'zb_ignis_warden',
+      'zb_glacius',
+      'zb_nullarch',
+      'zb_seraphiel',
+      'zb_eclipse_regent',
+      'zb_crucible_tyrant',
+    ],
+    waveSeals: [1, 1, 1, 2, 2, 2, 3, 4],
+    clearBonusSeals: 6,
+    color: '#6ceaa3',
+  },
   standard: {
     id: 'standard',
     name: 'Standard Rush',
-    subtitle: 'Bosses 1–6 · Open Pre-Rebirth',
+    subtitle: 'World Bosses 1–6 · Open Pre-Rebirth',
     rebirthReq: 0,
     bossIds: ['wb_kaelith', 'wb_vorgath', 'wb_morvane', 'wb_serath', 'wb_azhurak', 'wb_solarys'],
     waveSeals: [1, 1, 2, 2, 3, 3],
@@ -283,7 +302,7 @@ export const BOSS_RUSH_TIERS: Record<BossRushTier, BossRushTierDef> = {
   apex: {
     id: 'apex',
     name: 'Full Apex Rush',
-    subtitle: 'All 12 World Bosses · R1+ Sovereign Trial',
+    subtitle: 'All 12 World Bosses · Sovereign Time-Trial',
     rebirthReq: 1,
     bossIds: [
       'wb_kaelith',

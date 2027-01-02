@@ -19,7 +19,7 @@ export const RACE_LIST: RaceDef[] = [
     icon: '⚒️',
     accent: '#d98c4a',
     lore: 'Stout stone-delvers tempered in subterranean forges. Resilient in plate and peerless at the anvil.',
-    bonusLabel: '+10% Mining & Smithing Speed · +5% Masterwork · +3% DR & +5% Max HP',
+    bonusLabel: '+10% Mining & Forging Speed · +5% Masterwork · +3% DR & +5% Max HP',
     modifiers: {
       skillIntervalReductionPct: { mining: 10, smithing: 10 },
       masterworkPct: 5,
@@ -34,7 +34,7 @@ export const RACE_LIST: RaceDef[] = [
     icon: '🏹',
     accent: '#6fd98e',
     lore: 'Keen-eyed wardens of the Whispering Woods who draw bows with effortless grace.',
-    bonusLabel: '+6% Ranged DMG · +6% Attack Speed · +8% Woodcutting & Fletching Speed',
+    bonusLabel: '+6% Archery DMG · +6% Attack Speed · +8% Logging & Bowcraft Speed',
     modifiers: {
       rangedDamagePct: 6,
       attackSpeedPct: 6,
@@ -61,8 +61,8 @@ export const RACE_LIST: RaceDef[] = [
     title: 'Rift Scholar',
     icon: '✦',
     accent: '#b784ff',
-    lore: 'Touched by the shattered starlight of the eclipse. Drawn to forbidden magic and forgotten relics.',
-    bonusLabel: '+6% Magic DMG · +8% Drop Rate · +10% Salvaging Essence',
+    lore: 'Touched by the shattered starlight of the eclipse. Drawn to forbidden sorcery and forgotten relics.',
+    bonusLabel: '+6% Sorcery DMG · +8% Drop Rate · +10% Salvaging Essence',
     modifiers: {
       magicDamagePct: 6,
       dropRatePct: 8,
@@ -76,7 +76,7 @@ export const RACE_LIST: RaceDef[] = [
     icon: '🐾',
     accent: '#5fd4c2',
     lore: 'Kin of fang and claw who walk silently beside wild companions across marsh and peak.',
-    bonusLabel: '+10% Pet Bond XP · +8% Pet Chance · +10% Hunting, Fishing & Beastcraft Speed',
+    bonusLabel: '+10% Pet Bond XP · +8% Pet Chance · +10% Hunting, Angling & Beastcraft Speed',
     modifiers: {
       petBondXpPct: 10,
       petChancePct: 8,

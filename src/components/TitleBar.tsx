@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Award, BarChart3, BookOpen, Compass, Download, ExternalLink, HelpCircle, Minus, Music, Palette, Plus, RefreshCw, Save, Settings, ShieldCheck, SkipForward, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Award, BarChart3, BookOpen, Compass, Download, ExternalLink, HelpCircle, Library, Minus, Music, Palette, Plus, RefreshCw, Save, Settings, ShieldCheck, SkipForward, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import { ALL_ITEMS, ITEMS } from '../data/items';
 import { getPinnedBadges } from '../data/badges';
 import { getEquippedTitle, getUnlockedPublicTitles, PUBLIC_HERO_TITLES } from '../data/titles';
 import { getActiveWorldEvent, SHOP_UPGRADES, upgradeCost, WORLD_EVENTS } from '../data/realmSystems';
+import { getWorldEventSlotInfo, isWorldEventChallengeReady } from '../data/worldEventChallenges';
 import { getMerchantWindow } from '../data/tavernSystems';
 import { THEMES, THEMES_BY_ID } from '../data/themes';
 import { APP_VERSION } from '../data/version';
@@ -75,13 +77,79 @@ export const TitleBar: React.FC = React.memo(() => {
   const pinnedBadges = useMemo(() => getPinnedBadges(gameState), [gameState]);
   const [showMusicPicker, setShowMusicPicker] = useState(false);
   const [showUpdatePopover, setShowUpdatePopover] = useState(false);
+  const [showEventPopover, setShowEventPopover] = useState(false);
+  const [updatePopoverPos, setUpdatePopoverPos] = useState<{ top: number; left: number } | null>(null);
+  const [musicPopoverPos, setMusicPopoverPos] = useState<{ top: number; left: number } | null>(null);
+  const [eventPopoverPos, setEventPopoverPos] = useState<{ top: number; left: number } | null>(null);
   const musicPickerRef = useRef<HTMLDivElement | null>(null);
+  const musicPortalRef = useRef<HTMLDivElement | null>(null);
   const updatePopoverRef = useRef<HTMLDivElement | null>(null);
+  const updatePortalRef = useRef<HTMLDivElement | null>(null);
+  const eventPopoverRef = useRef<HTMLButtonElement | null>(null);
+  const eventPortalRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!showUpdatePopover) return;
+    if (!showEventPopover) {
+      setEventPopoverPos(null);
+      return;
+    }
+    const updatePos = () => {
+      const el = eventPopoverRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      setEventPopoverPos({
+        top: Math.round(rect.bottom + 8),
+        left: Math.max(8, Math.min(Math.round(rect.left), window.innerWidth - 324)),
+      });
+    };
+    updatePos();
     const onDown = (e: MouseEvent) => {
-      if (updatePopoverRef.current && !updatePopoverRef.current.contains(e.target as Node)) {
+      const t = e.target as Node;
+      if (
+        eventPopoverRef.current &&
+        !eventPopoverRef.current.contains(t) &&
+        (!eventPortalRef.current || !eventPortalRef.current.contains(t))
+      ) {
+        setShowEventPopover(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowEventPopover(false);
+    };
+    window.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('resize', updatePos);
+    window.addEventListener('scroll', updatePos, true);
+    return () => {
+      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', updatePos);
+      window.removeEventListener('scroll', updatePos, true);
+    };
+  }, [showEventPopover]);
+
+  useEffect(() => {
+    if (!showUpdatePopover) {
+      setUpdatePopoverPos(null);
+      return;
+    }
+    const updatePos = () => {
+      const el = updatePopoverRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      setUpdatePopoverPos({
+        top: Math.round(rect.bottom + 8),
+        left: Math.max(8, Math.min(Math.round(rect.left), window.innerWidth - 312)),
+      });
+    };
+    updatePos();
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (
+        updatePopoverRef.current &&
+        !updatePopoverRef.current.contains(t) &&
+        (!updatePortalRef.current || !updatePortalRef.current.contains(t))
+      ) {
         setShowUpdatePopover(false);
       }
     };
@@ -90,16 +158,38 @@ export const TitleBar: React.FC = React.memo(() => {
     };
     window.addEventListener('mousedown', onDown);
     window.addEventListener('keydown', onKey);
+    window.addEventListener('resize', updatePos);
+    window.addEventListener('scroll', updatePos, true);
     return () => {
       window.removeEventListener('mousedown', onDown);
       window.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', updatePos);
+      window.removeEventListener('scroll', updatePos, true);
     };
   }, [showUpdatePopover]);
 
   useEffect(() => {
-    if (!showMusicPicker) return;
+    if (!showMusicPicker) {
+      setMusicPopoverPos(null);
+      return;
+    }
+    const updatePos = () => {
+      const el = musicPickerRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      setMusicPopoverPos({
+        top: Math.round(rect.bottom + 6),
+        left: Math.max(8, Math.min(Math.round(rect.right - 280), window.innerWidth - 288)),
+      });
+    };
+    updatePos();
     const onDown = (e: MouseEvent) => {
-      if (musicPickerRef.current && !musicPickerRef.current.contains(e.target as Node)) {
+      const t = e.target as Node;
+      if (
+        musicPickerRef.current &&
+        !musicPickerRef.current.contains(t) &&
+        (!musicPortalRef.current || !musicPortalRef.current.contains(t))
+      ) {
         setShowMusicPicker(false);
       }
     };
@@ -108,9 +198,13 @@ export const TitleBar: React.FC = React.memo(() => {
     };
     window.addEventListener('mousedown', onDown);
     window.addEventListener('keydown', onKey);
+    window.addEventListener('resize', updatePos);
+    window.addEventListener('scroll', updatePos, true);
     return () => {
       window.removeEventListener('mousedown', onDown);
       window.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', updatePos);
+      window.removeEventListener('scroll', updatePos, true);
     };
   }, [showMusicPicker]);
   const unlockedTitlesCount = useMemo(
@@ -156,6 +250,7 @@ export const TitleBar: React.FC = React.memo(() => {
   }, [gameState.settings.shopWishlist, gameState.qolUpgrades, gameState.huntingUpgrades, gameState.slayerUpgrades.autoSwitchLoadout, gameState.gold, gameState.huntingTrophies]);
   const activeRandomEvent = useGameStore((s) => s.state.activeRandomEvent);
   const claimRandomEvent = useGameStore((s) => s.claimRandomEvent);
+  const claimWorldEventChallenge = useGameStore((s) => s.claimWorldEventChallenge);
   const [now, setNow] = useState(() => Date.now());
   const [viewport, setViewport] = useState<{ width: number; height: number }>(() => readUnzoomedViewportSize());
 
@@ -202,7 +297,7 @@ export const TitleBar: React.FC = React.memo(() => {
       <div className="titlebar-left">
         <div className="titlebar-brand">
           <Sprite spriteKey="app_icon" size={28} alt="Thornkeep" />
-          <span>THORNKEEP: Age of Embers</span>
+          <span>THORNKEEP<span className="titlebar-subtitle">: Age of Embers</span></span>
           <button
             type="button"
             onClick={() => setShowChangelogModal(true)}
@@ -297,14 +392,14 @@ export const TitleBar: React.FC = React.memo(() => {
                 />
               )}
             </button>
-            {showUpdatePopover && (
+            {showUpdatePopover && updatePopoverPos && createPortal(
               <div
+                ref={updatePortalRef}
+                className="titlebar-portal-popover"
                 style={{
-                  position: 'absolute',
-                  top: 'calc(100% + 8px)',
-                  left: 0,
+                  top: updatePopoverPos.top,
+                  left: updatePopoverPos.left,
                   width: 300,
-                  zIndex: 950,
                   background: 'var(--bg-panel, #141822)',
                   border: '1px solid var(--border-gold)',
                   borderRadius: 10,
@@ -312,7 +407,6 @@ export const TitleBar: React.FC = React.memo(() => {
                   display: 'flex',
                   flexDirection: 'column',
                   gap: 8,
-                  boxShadow: '0 14px 38px rgba(0,0,0,0.72)',
                 }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
@@ -393,29 +487,124 @@ export const TitleBar: React.FC = React.memo(() => {
                     </button>
                   )}
                 </div>
-              </div>
+              </div>,
+              document.body,
             )}
           </div>
         </div>
-        <Tooltip
-          title={`World Event: ${event.name}`}
-          subtitle={`Active for ${formatDuration(remainingMs)} more`}
-          accent={event.color}
-          lines={[event.description, ...formatEventEffects(event.modifiers as Record<string, number | undefined>)]}
-          footer="World events rotate automatically every 15 minutes across the entire realm."
-        >
-          <div
-            className="event-pill"
-            tabIndex={0}
-            style={{ borderColor: event.color, color: event.color, cursor: 'help' }}
-          >
-            <Sparkles size={12} />
-            <span>{attuned ? `✦ ${event.name}` : event.name}</span>
-            <span className="tabular" style={{ color: 'var(--text-dim)' }}>
-              {attuned ? 'R4 +25%' : formatDuration(remainingMs)}
-            </span>
-          </div>
-        </Tooltip>
+        {(() => {
+          const slotInfo = getWorldEventSlotInfo(now, worldEventSeedOffset, attunedWorldEventId, rebirthCount);
+          const chDef = slotInfo.challengeDef;
+          const saved = gameState.worldEventChallenge;
+          const chActive = saved && saved.slotKey === slotInfo.slotKey ? saved : null;
+          const prog = chActive?.progress ?? 0;
+          const claimed = Boolean(chActive?.claimed);
+          const ready = isWorldEventChallengeReady(gameState, now);
+          return (
+            <>
+              <button
+                ref={eventPopoverRef}
+                type="button"
+                className="event-pill"
+                onClick={() => setShowEventPopover((v) => !v)}
+                style={{
+                  borderColor: ready ? '#5ce09d' : event.color,
+                  color: event.color,
+                  cursor: 'pointer',
+                  boxShadow: ready ? '0 0 12px rgba(92,224,157,0.45)' : undefined,
+                }}
+                title="Click for World Event details & 15-min Event Challenge"
+              >
+                <Sparkles size={12} />
+                <span>{attuned ? `✦ ${event.name}` : event.name}</span>
+                <span className="tabular" style={{ color: 'var(--text-dim)' }}>
+                  {attuned ? 'R4 +25%' : formatDuration(remainingMs)}
+                </span>
+                {ready && (
+                  <span
+                    aria-label="Event challenge reward ready"
+                    style={{
+                      width: 7,
+                      height: 7,
+                      borderRadius: '50%',
+                      background: '#5ce09d',
+                      boxShadow: '0 0 8px #5ce09d',
+                      display: 'inline-block',
+                    }}
+                  />
+                )}
+              </button>
+              {showEventPopover && eventPopoverPos && createPortal(
+                <div
+                  ref={eventPortalRef}
+                  className="panel titlebar-portal-popover"
+                  style={{
+                    top: eventPopoverPos.top,
+                    left: eventPopoverPos.left,
+                    width: 312,
+                    padding: 12,
+                    borderColor: event.color,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 8,
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                    <strong style={{ fontSize: 13, color: event.color }}>
+                      <Sparkles size={12} style={{ verticalAlign: -1, marginRight: 4 }} />
+                      {event.name}
+                    </strong>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <span className="badge tabular" style={{ fontSize: 10.5 }}>{formatDuration(remainingMs)}</span>
+                      <button type="button" className="btn btn-sm" style={{ padding: '1px 6px', fontSize: 10.5 }} onClick={() => setShowEventPopover(false)}>✕</button>
+                    </div>
+                  </div>
+                  <div style={{ fontSize: 11.5, color: 'var(--text-dim)', lineHeight: 1.4 }}>
+                    {event.description}
+                    <div style={{ marginTop: 4, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                      {formatEventEffects(event.modifiers as Record<string, number | undefined>).map((ln) => (
+                        <span key={ln} style={{ color: 'var(--text-main)' }}>• {ln}</span>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="card" style={{ padding: '8px 10px', borderColor: ready ? '#5ce09d' : 'var(--border-subtle)', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                      <strong style={{ fontSize: 12, color: ready ? '#7ef0b5' : 'var(--gold-bright)' }}>
+                        15m Challenge: {chDef.title}
+                      </strong>
+                      <span className="tabular" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                        {Math.min(prog, chDef.target)} / {chDef.target}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>{chDef.objective}</div>
+                    <div className="bar-track" style={{ height: 6 }}>
+                      <div
+                        className="bar-fill"
+                        style={{
+                          width: `${Math.min(100, (prog / Math.max(1, chDef.target)) * 100)}%`,
+                          background: claimed ? '#5ce09d' : `linear-gradient(90deg, ${event.color}, #ffe484)`,
+                        }}
+                      />
+                    </div>
+                    <div style={{ fontSize: 11, color: '#ffe484' }}>Reward: {chDef.rewardSummary}</div>
+                    {claimed ? (
+                      <div style={{ fontSize: 11, color: '#5ce09d', fontWeight: 700 }}>✓ Claimed this rotation</div>
+                    ) : ready ? (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-emerald"
+                        onClick={() => claimWorldEventChallenge()}
+                      >
+                        Claim Event Reward!
+                      </button>
+                    ) : null}
+                  </div>
+                </div>,
+                document.body,
+              )}
+            </>
+          );
+        })()}
         {activeRandomEvent && activeRandomEvent.expiresAtMs > now && (
           <button
             type="button"
@@ -584,6 +773,28 @@ export const TitleBar: React.FC = React.memo(() => {
           >
             <Compass size={14} />
             <span>Guide</span>
+          </button>
+        </Tooltip>
+        <Tooltip
+          title="Game Wiki (W)"
+          subtitle="Searchable live database & encyclopedia"
+          accent="#c4a4fa"
+          lines={['Search every item, drop source, monster, boss, skill recipe, pet, gem jewel, race, and mechanic.']}
+        >
+          <button
+            type="button"
+            className="titlebar-btn"
+            onClick={() => setView('wiki')}
+            style={{
+              borderColor: view === 'wiki' ? 'var(--gold-bright)' : 'rgba(196,164,250,0.42)',
+              background: view === 'wiki' ? 'rgba(196,164,250,0.24)' : 'rgba(196,164,250,0.1)',
+              color: view === 'wiki' ? 'var(--gold-bright)' : '#dbc8ff',
+              fontWeight: 600,
+            }}
+            aria-label="Open Game Wiki"
+          >
+            <Library size={14} />
+            <span>Wiki</span>
           </button>
         </Tooltip>
         <Tooltip
@@ -801,21 +1012,18 @@ export const TitleBar: React.FC = React.memo(() => {
           >
             <SkipForward size={13} />
           </button>
-          {showMusicPicker && (
+          {showMusicPicker && musicPopoverPos && createPortal(
             <div
-              className="panel"
+              ref={musicPortalRef}
+              className="panel titlebar-portal-popover"
               style={{
-                position: 'absolute',
-                right: 0,
-                top: '100%',
-                marginTop: 6,
-                zIndex: 220,
+                top: musicPopoverPos.top,
+                left: musicPopoverPos.left,
                 width: 280,
                 padding: '10px',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 8,
-                boxShadow: '0 14px 38px rgba(0,0,0,0.72)',
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
@@ -885,7 +1093,8 @@ export const TitleBar: React.FC = React.memo(() => {
                   );
                 })}
               </div>
-            </div>
+            </div>,
+            document.body,
           )}
         </div>
         <button

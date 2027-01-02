@@ -22,6 +22,7 @@ function parseArgs(argv) {
 const args = parseArgs(process.argv.slice(2));
 const distHtml = path.join(process.cwd(), 'dist', 'index.html');
 const preloadPath = path.join(process.cwd(), 'dist-electron', 'preload.js');
+const pkgVersion = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8')).version;
 
 if (!fs.existsSync(distHtml) || !fs.existsSync(preloadPath)) {
   console.error('[verify-visual] Missing dist/index.html or dist-electron/preload.js. Run `npm run build` first.');
@@ -120,7 +121,7 @@ function makeSave({
       enableRandomEvents: false, enableAdventureLog: true, soundEnabled: false, soundVolume: 0, musicEnabled: false,
       musicVolume: 0, minimizeToTray: false, nativeNotifications: false, autoSaveIntervalSec: 300,
       syncToolsAcrossLoadouts: true, compactMode: false, combatArenaMode: '3d', combatHeroDisplay: 'fighter',
-      oledBlack: false, feedHiddenCategories: [], adventureFeedHeightPx: 190,
+      oledBlack: false, feedHiddenCategories: [], adventureFeedHeightPx: 190, lastSeenChangelogVersion: pkgVersion,
     },
   });
 }

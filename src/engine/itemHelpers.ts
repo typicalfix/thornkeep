@@ -1,6 +1,6 @@
 import { ACTIONS, getActionsForSkill } from '../data/actions';
 import { ALL_MONSTERS, COMBAT_ZONES, getWorldTierDef, WORLD_BOSSES } from '../data/combat';
-import { ALL_ITEMS, ARMOR_SETS, getEquippedSetCounts, getEquipmentStyleTag, getRefinedToolStats, ITEMS, SKILLING_SET_BY_SKILL } from '../data/items';
+import { ALL_ITEMS, ARMOR_SETS, getArmorStylePenalties, getEquippedSetCounts, getEquipmentStyleTag, getRefinedToolStats, ITEMS, SKILLING_SET_BY_SKILL } from '../data/items';
 import { getChestLuckyTriggerChance, LUCKY_DROP_TABLE } from '../data/luckyDropTable';
 import { SKILLS } from '../data/skills';
 import { EMPOWERABLE_SLOTS, getMaxSlotEmpowerRank, getMaxTotalSlotEmpowerRanks } from '../data/slotEmpower';
@@ -16,7 +16,7 @@ import {
   EMBERFORGED_LENS_PER_RANK,
   ETERNAL_RATIO_OF_SHINY,
 } from './modifiers';
-import { calculateCombatSafety, computePlayerMaxHit, EQUIPMENT_SET_META, getCombatTriangle, getLoadoutCombatStyle, isItemAllowedInSet } from './combatEngine';
+import { calculateCombatSafety, computePlayerMaxHit, EQUIPMENT_SET_META, getCombatTriangle, getLoadoutCombatStyle, isItemAllowedInSet, isItemStyleMatchForSet } from './combatEngine';
 import type {
   ArmorSetId,
   CombatStyle,
@@ -132,6 +132,18 @@ export function scoreItemPower(
         (s.magicAttack ?? 0) + (s.magicDamagePct ?? 0) * 2.5,
       ) * 1.2;
   }
+  if (preferredStyle === 'melee' || preferredStyle === 'ranged' || preferredStyle === 'magic') {
+    const pen = getArmorStylePenalties(it, refinement);
+    if (pen) {
+      const stylePen =
+        preferredStyle === 'melee'
+          ? pen.meleeAttackPenalty
+          : preferredStyle === 'ranged'
+            ? pen.rangedAttackPenalty
+            : pen.magicAttackPenalty;
+      offense += stylePen * 2.5;
+    }
+  }
 
   const defense =
     (s.defenceBonus ?? 0) * 0.45 +
@@ -143,6 +155,7 @@ export function scoreItemPower(
     (m.bossDamagePct ?? 0) * 3.5 +
     (m.critChancePct ?? 0) * 4.5 +
     (m.critDamagePct ?? 0) * 2 +
+    (m.armorPenPct ?? 0) * 1.8 +
     (m.attackSpeedPct ?? 0) * 5.5;
   const defMods =
     (m.lifestealPct ?? 0) * 5 +
@@ -535,12 +548,14 @@ function scoreTotalCombatLoadout(
   activeSkillId?: SkillId,
 ): number {
   let sum = 0;
+  const twoHanded = Boolean(eq.weapon && ITEMS[eq.weapon]?.twoHanded);
   for (const slot of COMBAT_EQUIP_SLOTS) {
+    if (slot === 'offhand' && twoHanded) continue;
     const id = eq[slot];
     if (!id) continue;
     sum += scoreItemPower(id, style, state.itemRefinement[id] ?? 0, priority, activeSkillId);
   }
-  return sum + scoreArmorSetBonuses(getEquippedSetCounts(eq), style, priority);
+  return sum + scoreArmorSetBonuses(getEquippedSetCounts(twoHanded ? { ...eq, offhand: null } : eq), style, priority);
 }
 
 function inferBestOwnedSkillingSkill(
@@ -620,10 +635,14 @@ export function evaluateSlotPickerCandidate(
   );
   const isProtectedBlocked = Boolean(
     state.settings.protectEternalPinnacle !== false &&
-      (curItem?.isEternal || curItem?.isPinnacle) &&
       it &&
       !it.isEternal &&
-      !it.isPinnacle,
+      !it.isPinnacle &&
+      ((curItem?.isEternal || curItem?.isPinnacle) ||
+        (slot === 'weapon' &&
+          it.twoHanded &&
+          eq.offhand &&
+          (ITEMS[eq.offhand]?.isEternal || ITEMS[eq.offhand]?.isPinnacle))),
   );
 
   let currentPower = 0;
@@ -638,8 +657,11 @@ export function evaluateSlotPickerCandidate(
     );
     candidatePower = itemPower;
   } else {
+    const nextEq: EquipmentLoadout = { ...eq, [slot]: itemId };
+    if (slot === 'weapon' && it?.twoHanded) nextEq.offhand = null;
+    if (slot === 'offhand' && eq.weapon && ITEMS[eq.weapon]?.twoHanded) nextEq.weapon = null;
     currentPower = scoreTotalCombatLoadout(state, eq, style, priority, activeSkillId);
-    candidatePower = scoreTotalCombatLoadout(state, { ...eq, [slot]: itemId }, style, priority, activeSkillId);
+    candidatePower = scoreTotalCombatLoadout(state, nextEq, style, priority, activeSkillId);
   }
 
   const powerDelta = candidatePower - currentPower;
@@ -709,6 +731,7 @@ export function getLoadoutUpgrades(
     forcedSetId?: ArmorSetId,
     skipSetWeaponBonus = false,
     ignoreProtection = false,
+    handFilter?: '1h' | '2h',
   ): string | null => {
     const curId = baseEq[slot];
     const curItem = curId ? ITEMS[curId] : null;
@@ -716,15 +739,17 @@ export function getLoadoutUpgrades(
       !ignoreProtection &&
       protectEternalPinnacle &&
       Boolean(curItem?.isEternal || curItem?.isPinnacle);
-    const curScore = scoreItemPower(
-      curId,
-      slotStyle,
-      curId ? state.itemRefinement[curId] ?? 0 : 0,
-      priority,
-      activeSkillId,
-    );
+    const curScore = handFilter
+      ? -1
+      : scoreItemPower(
+          curId,
+          slotStyle,
+          curId ? state.itemRefinement[curId] ?? 0 : 0,
+          priority,
+          activeSkillId,
+        );
     let bestId: string | null = null;
-    let bestScore = forcedSetId ? -1 : curScore;
+    let bestScore = forcedSetId || handFilter ? -1 : curScore;
 
     for (const id of pool) {
       const it = ITEMS[id];
@@ -732,13 +757,15 @@ export function getLoadoutUpgrades(
       const slotMatch = it.slot === slot || (slot === 'ring2' && it.slot === 'ring');
       if (!slotMatch) continue;
       if (it.kind === 'potion') continue;
+      if (slot === 'weapon' && handFilter === '1h' && it.twoHanded) continue;
+      if (slot === 'weapon' && handFilter === '2h' && !it.twoHanded) continue;
       if (forcedSetId && it.setId !== forcedSetId) continue;
       if (curIsProtected && !it.isEternal && !it.isPinnacle) continue;
-      if (!forcedSetId && id === curId) continue;
+      if (!forcedSetId && !handFilter && id === curId) continue;
       if (slot === 'ring2' && id === baseEq.ring && ownedQtyFor(baseEq, id) < 2) continue;
       if (slot === 'ring' && id === baseEq.ring2 && ownedQtyFor(baseEq, id) < 2) continue;
       if (!canWearItem(state, it)) continue;
-      if (!isItemAllowedInSet(it, setIdx)) continue;
+      if (!isItemStyleMatchForSet(it, setIdx)) continue;
       let sc = scoreItemPower(id, slotStyle, state.itemRefinement[id] ?? 0, priority, activeSkillId);
       if (skipSetWeaponBonus && slot === 'weapon' && slotStyle === 'skilling' && it.setId && activeSkillId) {
         const targetSkSet = SKILLING_SET_BY_SKILL[activeSkillId as NonCombatSkillId];
@@ -828,16 +855,47 @@ export function getLoadoutUpgrades(
       }
     }
   } else {
-    // Combat holistic evaluation: compares raw best, owned 2+/3+/4+ sets, keep-current-set + upgrades, and greedy ascent!
+    // Combat holistic evaluation: compares raw best, 1H+Offhand vs 2H, owned 2+/3+/4+ sets, keep-current-set + upgrades, and greedy ascent!
+    const sanitize2H = (l: EquipmentLoadout): EquipmentLoadout =>
+      l.weapon && ITEMS[l.weapon]?.twoHanded ? { ...l, offhand: null } : l;
+    const offhandLockedOrProtected =
+      excluded.has('offhand') ||
+      (protectEternalPinnacle &&
+        Boolean(eq.offhand && (ITEMS[eq.offhand]?.isEternal || ITEMS[eq.offhand]?.isPinnacle)));
+
     const baseTotal = scoreTotalCombatLoadout(state, eq, style, priority, activeSkillId);
     const rawCand: EquipmentLoadout = { ...eq };
     for (const slot of COMBAT_EQUIP_SLOTS) {
       if (excluded.has(slot)) continue;
+      if (slot === 'offhand' && rawCand.weapon && ITEMS[rawCand.weapon]?.twoHanded) continue;
       const cand = pickBestForSlot(slot, rawCand, style);
-      if (cand) rawCand[slot] = cand;
+      if (cand) {
+        rawCand[slot] = cand;
+        if (slot === 'weapon' && ITEMS[cand]?.twoHanded) rawCand.offhand = null;
+      }
     }
 
-    const candidates: EquipmentLoadout[] = [rawCand];
+    const candidates: EquipmentLoadout[] = [sanitize2H(rawCand)];
+
+    // Explicit 1H + Off-Hand vs 2H comparison so Equip Best picks whichever setup truly wins!
+    if (!excluded.has('weapon')) {
+      const baseNonWep: EquipmentLoadout = { ...rawCand, weapon: eq.weapon, offhand: eq.offhand };
+      const best1H = pickBestForSlot('weapon', baseNonWep, style, undefined, false, false, '1h');
+      if (best1H) {
+        const cand1H: EquipmentLoadout = { ...baseNonWep, weapon: best1H };
+        if (!excluded.has('offhand')) {
+          const bestOff = pickBestForSlot('offhand', cand1H, style);
+          if (bestOff) cand1H.offhand = bestOff;
+        }
+        candidates.push(cand1H);
+      }
+      if (!offhandLockedOrProtected) {
+        const best2H = pickBestForSlot('weapon', baseNonWep, style, undefined, false, false, '2h');
+        if (best2H) {
+          candidates.push({ ...baseNonWep, weapon: best2H, offhand: null });
+        }
+      }
+    }
 
     // Preserve any currently worn 2+/3+/4+ combat set while freely upgrading non-set slots (weapon, cape, rings, amulet)
     const curSetCounts = getEquippedSetCounts(eq);
@@ -846,6 +904,7 @@ export function getLoadoutUpgrades(
       const keepEq: EquipmentLoadout = { ...eq };
       for (const slot of COMBAT_EQUIP_SLOTS) {
         if (excluded.has(slot)) continue;
+        if (slot === 'offhand' && keepEq.weapon && ITEMS[keepEq.weapon]?.twoHanded) continue;
         const curId = keepEq[slot];
         const curItem = curId ? ITEMS[curId] : null;
         if (protectEternalPinnacle && (curItem?.isEternal || curItem?.isPinnacle)) continue;
@@ -856,11 +915,14 @@ export function getLoadoutUpgrades(
           const better = pickBestForSlot(slot, keepEq, style);
           if (better) keepEq[slot] = better;
         }
+        if (slot === 'weapon' && keepEq.weapon && ITEMS[keepEq.weapon]?.twoHanded) {
+          keepEq.offhand = null;
+        }
       }
       if (keepEq.ring && keepEq.ring === keepEq.ring2 && ownedQtyFor(eq, keepEq.ring) < 2) {
         keepEq.ring2 = eq.ring2 !== keepEq.ring ? eq.ring2 : null;
       }
-      candidates.push(keepEq);
+      candidates.push(sanitize2H(keepEq));
     }
 
     // Collect owned combat sets with >= 2 wearable slots in pool
@@ -869,7 +931,7 @@ export function getLoadoutUpgrades(
       const it = ITEMS[id];
       if (!it || !it.slot || !it.setId || !ARMOR_SETS[it.setId] || isSkillingArmorSetId(it.setId)) continue;
       if (!COMBAT_EQUIP_SLOTS.includes(it.slot)) continue;
-      if (!canWearItem(state, it) || !isItemAllowedInSet(it, setIdx)) continue;
+      if (!canWearItem(state, it) || !isItemStyleMatchForSet(it, setIdx)) continue;
       if (!setSlotsOwned.has(it.setId)) setSlotsOwned.set(it.setId, new Set());
       setSlotsOwned.get(it.setId)!.add(it.slot);
     }
@@ -878,17 +940,21 @@ export function getLoadoutUpgrades(
       const setEq: EquipmentLoadout = { ...rawCand };
       for (const slot of slots) {
         if (excluded.has(slot)) continue;
+        if (slot === 'offhand' && setEq.weapon && ITEMS[setEq.weapon]?.twoHanded) continue;
         const curId = setEq[slot];
         const curItem = curId ? ITEMS[curId] : null;
         if (protectEternalPinnacle && (curItem?.isEternal || curItem?.isPinnacle)) continue;
         const bestSetPiece = pickBestForSlot(slot, setEq, style, sid);
-        if (bestSetPiece) setEq[slot] = bestSetPiece;
+        if (bestSetPiece) {
+          setEq[slot] = bestSetPiece;
+          if (slot === 'weapon' && ITEMS[bestSetPiece]?.twoHanded) setEq.offhand = null;
+        }
       }
       // Re-check jewelry/weapon ring duplicate safety
       if (setEq.ring && setEq.ring === setEq.ring2 && ownedQtyFor(eq, setEq.ring) < 2) {
         setEq.ring2 = eq.ring2 !== setEq.ring ? eq.ring2 : null;
       }
-      candidates.push(setEq);
+      candidates.push(sanitize2H(setEq));
     }
 
     // Greedy single-slot refinement over eq (protects current set when swapping 1 marginal piece)
@@ -896,6 +962,7 @@ export function getLoadoutUpgrades(
     let greedyTotal = baseTotal;
     for (const slot of COMBAT_EQUIP_SLOTS) {
       if (excluded.has(slot)) continue;
+      if (slot === 'offhand' && greedy.weapon && ITEMS[greedy.weapon]?.twoHanded) continue;
       const curId = greedy[slot];
       const curItem = curId ? ITEMS[curId] : null;
       if (protectEternalPinnacle && (curItem?.isEternal || curItem?.isPinnacle)) continue;
@@ -907,10 +974,13 @@ export function getLoadoutUpgrades(
         if (!it || !it.slot) continue;
         const slotMatch = it.slot === slot || (slot === 'ring2' && it.slot === 'ring');
         if (!slotMatch || it.kind === 'potion' || id === curId) continue;
+        if (slot === 'weapon' && it.twoHanded && offhandLockedOrProtected) continue;
         if (slot === 'ring2' && id === greedy.ring && ownedQtyFor(greedy, id) < 2) continue;
         if (slot === 'ring' && id === greedy.ring2 && ownedQtyFor(greedy, id) < 2) continue;
-        if (!canWearItem(state, it) || !isItemAllowedInSet(it, setIdx)) continue;
-        const nextTotal = scoreTotalCombatLoadout(state, { ...greedy, [slot]: id }, style, priority, activeSkillId);
+        if (!canWearItem(state, it) || !isItemStyleMatchForSet(it, setIdx)) continue;
+        const trialEq: EquipmentLoadout = { ...greedy, [slot]: id };
+        if (slot === 'weapon' && it.twoHanded) trialEq.offhand = null;
+        const nextTotal = scoreTotalCombatLoadout(state, trialEq, style, priority, activeSkillId);
         if (nextTotal > bestTotal + minDelta && nextTotal > bestTotal) {
           bestTotal = nextTotal;
           bestItem = id;
@@ -918,14 +988,16 @@ export function getLoadoutUpgrades(
       }
       if (bestItem) {
         greedy[slot] = bestItem;
+        if (slot === 'weapon' && ITEMS[bestItem]?.twoHanded) greedy.offhand = null;
         greedyTotal = bestTotal;
       }
     }
-    candidates.push(greedy);
+    candidates.push(sanitize2H(greedy));
 
     let winner: EquipmentLoadout = eq;
     let bestTotal = baseTotal;
-    for (const cand of candidates) {
+    for (const candRaw of candidates) {
+      const cand = sanitize2H(candRaw);
       const changedSlots = COMBAT_EQUIP_SLOTS.filter((s) => cand[s] !== eq[s]);
       if (changedSlots.length === 0) continue;
       const candTotal = scoreTotalCombatLoadout(state, cand, style, priority, activeSkillId);
@@ -993,7 +1065,13 @@ export function applyBestGearToLoadout(
     if (slot === 'ring' && eq.ring2 === bestId && getTrueOwnedQty(state, eq, bestId) < 2) {
       continue;
     }
+    if (slot === 'offhand' && eq.weapon && ITEMS[eq.weapon]?.twoHanded) {
+      continue;
+    }
     eq[slot] = bestId;
+    if (slot === 'weapon' && nextItem.twoHanded) {
+      eq.offhand = null;
+    }
     if (slot.startsWith('tool') && state.settings.syncToolsAcrossLoadouts !== false) {
       for (const s of state.equipmentSets) s[slot] = bestId;
     }
@@ -1164,8 +1242,8 @@ export function buildItemComparisonLines(
     }
   }
   const styleTag = getEquipmentStyleTag(it);
-  if (styleTag && !isItemAllowedInSet(it, idx)) {
-    lines.push({ text: `⚠ Not usable in Set #${idx + 1} (${EQUIPMENT_SET_META[idx].label})`, color: '#f0b86c' });
+  if (styleTag && !isItemStyleMatchForSet(it, idx)) {
+    lines.push({ text: `⚠ Off-style for Set #${idx + 1} (${EQUIPMENT_SET_META[idx].label}) — armor penalties apply`, color: '#f0b86c' });
   }
   return lines;
 }

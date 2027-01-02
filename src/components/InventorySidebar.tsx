@@ -111,6 +111,7 @@ export const InventorySidebar: React.FC = React.memo(() => {
   const equipItem = useGameStore((s) => s.equipItem);
   const equipFood = useGameStore((s) => s.equipFood);
   const openChest = useGameStore((s) => s.openChest);
+  const startTreasureMap = useGameStore((s) => s.startTreasureMap);
   const toggleAutoOpenChests = useGameStore((s) => s.toggleAutoOpenChests);
   const toggleAutoBuryBones = useGameStore((s) => s.toggleAutoBuryBones);
   const toggleAutoBankSkilling = useGameStore((s) => s.toggleAutoBankSkilling);
@@ -159,7 +160,7 @@ export const InventorySidebar: React.FC = React.memo(() => {
   }, [collapsed]);
 
   const qolToggleCount =
-    ((state.qolUpgrades.qol_auto_open_chests ?? 0) >= 1 ? 1 : 0) +
+    ((state.rebirthCount ?? 0) >= 1 && (state.qolUpgrades.qol_auto_open_chests ?? 0) >= 1 ? 1 : 0) +
     ((state.qolUpgrades.qol_auto_bury ?? 0) >= 1 ? 1 : 0) +
     ((state.qolUpgrades.qol_auto_bank_skill ?? 0) >= 1 ? 1 : 0) +
     (((state.qolUpgrades.qol_auto_sell ?? 0) >= 1 || (state.qolUpgrades.qol_auto_salvage ?? 0) >= 1) ? 1 : 0);
@@ -502,7 +503,7 @@ export const InventorySidebar: React.FC = React.memo(() => {
           const primaryTag = getPrimaryItemTag(item);
           const matChip = getMaterialChipMeta(item);
           const isProtected = Boolean(state.lockedItems?.[id]);
-          const baseLines = buildItemTooltipLines(item, qty, state.itemRefinement[id] ?? 0, eq);
+          const baseLines = buildItemTooltipLines(item, qty, state.itemRefinement[id] ?? 0, eq, state.itemSockets?.[id]);
           const extraLines = [
             ...(item.slot && !canWear && item.skillReq && item.levelReq
               ? [{ text: `🔴 Cannot equip yet: Requires ${SKILLS[item.skillReq].name} Lv ${item.levelReq}`, color: '#ff7c8a' }]
@@ -698,6 +699,17 @@ export const InventorySidebar: React.FC = React.memo(() => {
                 Equip Food
               </button>
             )}
+            {selItem.isTreasureMap && selItem.treasureMapTier && (
+              <button
+                type="button"
+                className="btn btn-sm btn-gold"
+                style={{ flex: 1, fontSize: 12, padding: '3px 6px' }}
+                disabled={Boolean(state.activeTreasureTrail)}
+                onClick={() => startTreasureMap(selItem.treasureMapTier!)}
+              >
+                {state.activeTreasureTrail ? 'Trail Active' : '🗺 Start Trail'}
+              </button>
+            )}
             {selItem.kind === 'chest' && (
               <>
                 <button
@@ -823,7 +835,7 @@ export const InventorySidebar: React.FC = React.memo(() => {
       <div className="inv-footer">
         {qolToggleCount > 0 && (
           <div className="inv-qol-grid">
-            {(state.qolUpgrades.qol_auto_open_chests ?? 0) >= 1 && (
+            {(state.rebirthCount ?? 0) >= 1 && (state.qolUpgrades.qol_auto_open_chests ?? 0) >= 1 && (
               <Tooltip
                 title="Skeleton Key — Auto-Open Chests"
                 accent="#c4a4fa"
@@ -895,12 +907,7 @@ export const InventorySidebar: React.FC = React.memo(() => {
             )}
           </div>
         )}
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--text-muted)' }}>
-          <span>
-            ✨ <strong className="tabular" style={{ color: '#f6d37f' }}>{state.shinyFound ?? 0}</strong>
-            {' · '}
-            ∞ <strong className="tabular" style={{ color: '#7cf6ff' }}>{state.eternalFound ?? 0}</strong>
-          </span>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', fontSize: 12, color: 'var(--text-muted)' }}>
           <span>Right-click: Menu</span>
         </div>
       </div>

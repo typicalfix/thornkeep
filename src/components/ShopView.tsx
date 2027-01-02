@@ -27,8 +27,7 @@ export function sortAndFilterShopUpgrades(
 
   const isMaxed = (u: ShopUpgradeDef): boolean => {
     const cur = (u.store === 'qol' ? state.qolUpgrades : state.huntingUpgrades)[u.id] ?? 0;
-    const unlockedViaBounty = u.id === 'qol_auto_switch_loadout' && (state.slayerUpgrades.autoSwitchLoadout ?? 0) >= 1;
-    return cur >= u.maxLevel || unlockedViaBounty;
+    return cur >= u.maxLevel;
   };
 
   const getCost = (u: ShopUpgradeDef): number => {
@@ -121,7 +120,11 @@ export const ShopView: React.FC = () => {
     updateSettings({ shopWishlist: next });
   };
 
-  const qol = SHOP_UPGRADES.filter((u) => u.store === 'qol');
+  const qol = SHOP_UPGRADES.filter(
+    (u) =>
+      u.store === 'qol' &&
+      (u.id !== 'qol_auto_open_chests' || (state.rebirthCount ?? 0) >= 1 || Boolean(state.settings?.showAllLockedContent)),
+  );
   const hunting: typeof SHOP_UPGRADES = [];
   const [qolCat, setQolCat] = useState<'all' | 'automation' | 'crafting' | 'combat' | 'luck' | 'capacity'>('all');
   const [showLockedUpgrades, setShowLockedUpgrades] = useState(false);

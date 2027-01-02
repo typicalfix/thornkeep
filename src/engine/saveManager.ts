@@ -1,3 +1,5 @@
+import { normalizeThemeId } from '../data/themes';
+import { JEWELS_BY_ID } from '../data/socketJewels';
 import { ITEMS, LEGACY_UNIQUE_ITEM_REMAP } from '../data/items';
 import { isValidRaceId } from '../data/races';
 import { createDefaultBeastExpeditions } from '../data/beastcraft';
@@ -14,6 +16,7 @@ import { computeCombatLevel, levelForXp, MAX_SKILL_LEVEL, xpForLevel } from '../
 import { SHOP_UPGRADES_BY_ID, upgradeCost } from '../data/realmSystems';
 import { createDefaultCombatXpTargets, getLoadoutCombatStyle, sanitizeCombatXpTargets } from './combatEngine';
 import { BONFIRE_MAX_DURATION_MS } from './modifiers';
+import { BATTLEFIELD_AURAS_BY_ID } from '../data/battlefieldAuras';
 import { createDefaultAutoLootRules } from './salvageEngine';
 import type { CharacterAppearance, EquipmentLoadout, GameModeId, GameState, ModularPortraitConfig, PersonalRecords, RaceId, ViewId, WorldTier } from '../types/game';
 
@@ -32,6 +35,8 @@ export function createDefaultPersonalRecords(): PersonalRecords {
     rarestDropChancePct: null,
     bossRushStandardBestMs: null,
     bossRushApexBestMs: null,
+    bossRushZoneBestMs: null,
+    weeklyTrialBestMs: null,
     bossRushBestWave: 0,
     elitesSlain: 0,
     tavernBountiesCompleted: 0,
@@ -181,9 +186,21 @@ export function createInitialState(slot = 1, characterName = 'Wanderer', gameMod
     lastSavedAt: now,
     totalPlaytimeMs: 0,
     activeOpenPlaytimeMs: 0,
+    visitedBank: false,
+    pendingAmbush: null,
+    lastAmbushAtMs: 0,
+    activeBattlefieldAura: 'none',
+    worldEventChallenge: null,
+    tavernRelicDraft: null,
+    ambushesDefeated: 0,
+    activeTreasureTrail: null,
+    treasureMapsCompleted: 0,
+    ownedJewels: {},
+    itemSockets: {},
 
     gold: 250,
     slayerCoins: 0,
+    bountyStreak: 0,
     sovereignSeals: 0,
     sovereignUpgrades: {},
     attunedBossId: null,
@@ -370,6 +387,7 @@ export function createInitialState(slot = 1, characterName = 'Wanderer', gameMod
       shopHideMaxed: false,
       calmNotifications: true,
       rareDropBanners: true,
+      celebrationPopupsMode: 'all',
       calmVisuals: false,
       winterSnowMode: 'auto',
       dungeonBoonFocus: 'offense',
@@ -402,11 +420,13 @@ export function createInitialState(slot = 1, characterName = 'Wanderer', gameMod
       skillSortMode: 'level',
       skillHideLocked: false,
       skillCraftableOnly: false,
+      autoEngageAmbush: false,
       lastSeenChangelogVersion: APP_VERSION,
       pickerHideSupersededNormal: true,
       pickerHideSupersededShiny: false,
       pickerHideUnusable: false,
       pickerUpgradesOnly: false,
+      pickerMatchStyle: false,
       pickerSortMode: 'level',
       combatArenaMode: '3d',
       combatHeroDisplay: 'fighter',
@@ -450,7 +470,7 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
       else if (tSkill === 'woodcutting' && !toolHatchet) toolHatchet = legacyTool;
       else if (tSkill === 'fishing' && !toolRod) toolRod = legacyTool;
     }
-    return {
+    const out: EquipmentLoadout = {
       weapon: raw?.weapon ?? null,
       offhand: raw?.offhand ?? null,
       helm: raw?.helm ?? null,
@@ -465,6 +485,10 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
       toolRod,
       potion: raw?.potion ?? null,
     };
+    if (out.weapon && ITEMS[out.weapon]?.twoHanded) {
+      out.offhand = null;
+    }
+    return out;
   };
 
   const merged: GameState = {
@@ -584,6 +608,65 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
       Number(parsed.activeOpenPlaytimeMs) || 0,
     ),
     activeOpenPlaytimeMs: Math.max(0, Number(parsed.activeOpenPlaytimeMs) || 0),
+    visitedBank: Boolean(parsed.visitedBank),
+    pendingAmbush: (() => {
+      const raw = parsed.pendingAmbush;
+      if (!raw || typeof raw !== 'object') return null;
+      if (raw.kind !== 'cinder_smuggler' && raw.kind !== 'rival_champion') return null;
+      if (typeof raw.id !== 'string' || typeof raw.zoneId !== 'string' || typeof raw.returnMonsterId !== 'string') return null;
+      const expiresAtMs = Number(raw.expiresAtMs) || 0;
+      if (expiresAtMs <= 0) return null;
+      return {
+        ...raw,
+        combatLevel: Math.max(1, Math.floor(Number(raw.combatLevel) || 5)),
+        expiresAtMs,
+      };
+    })(),
+    lastAmbushAtMs: Math.max(0, Number(parsed.lastAmbushAtMs) || 0),
+    ambushesDefeated: Math.max(0, Math.floor(Number(parsed.ambushesDefeated) || 0)),
+    activeTreasureTrail: (() => {
+      const raw = parsed.activeTreasureTrail;
+      if (!raw || typeof raw !== 'object') return null;
+      if (raw.tier !== 'weathered' && raw.tier !== 'gilded' && raw.tier !== 'abyssal') return null;
+      if (!Array.isArray(raw.steps) || raw.steps.length !== 3) return null;
+      const steps = raw.steps.map((st) => ({
+        kind: st.kind,
+        label: String(st.label ?? st.kind),
+        targetView: st.targetView,
+        target: Math.max(1, Math.floor(Number(st.target) || 1)),
+        progress: Math.max(0, Math.floor(Number(st.progress) || 0)),
+      }));
+      return {
+        tier: raw.tier,
+        steps,
+        currentStepIndex: Math.max(0, Math.min(3, Math.floor(Number(raw.currentStepIndex) || 0))),
+        startedAtMs: Math.max(0, Number(raw.startedAtMs) || 0),
+      };
+    })(),
+    treasureMapsCompleted: Math.max(0, Math.floor(Number(parsed.treasureMapsCompleted) || 0)),
+    ownedJewels: (() => {
+      const out: Record<string, number> = {};
+      const raw = parsed.ownedJewels;
+      if (raw && typeof raw === 'object') {
+        for (const [jid, qty] of Object.entries(raw)) {
+          const n = Math.floor(Number(qty) || 0);
+          if (JEWELS_BY_ID[jid] && n > 0) out[jid] = n;
+        }
+      }
+      return out;
+    })(),
+    itemSockets: (() => {
+      const out: Record<string, Array<string | null>> = {};
+      const raw = parsed.itemSockets;
+      if (raw && typeof raw === 'object') {
+        for (const [itemId, arr] of Object.entries(raw)) {
+          if (!Array.isArray(arr)) continue;
+          const clean = arr.slice(0, 2).map((jid) => (typeof jid === 'string' && JEWELS_BY_ID[jid] ? jid : null));
+          if (clean.some(Boolean)) out[itemId] = clean;
+        }
+      }
+      return out;
+    })(),
     emberforgedPityCounter: Math.max(0, Number(parsed.emberforgedPityCounter) || 0),
     phoenixWardCooldownMs: Math.max(0, Number(parsed.phoenixWardCooldownMs) || 0),
     lastSaleUndo: null,
@@ -624,6 +707,7 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
       ...(parsed.settings ?? {}),
       uiScale: Math.max(0.85, Math.min(1.8, Number(parsed.settings?.uiScale) || 1)),
       autoFitUi: parsed.settings?.autoFitUi !== false,
+      theme: normalizeThemeId(parsed.settings?.theme),
       shopSortMode:
         parsed.settings?.shopSortMode === 'price_asc' ||
         parsed.settings?.shopSortMode === 'price_desc' ||
@@ -634,6 +718,11 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
       shopHideMaxed: Boolean(parsed.settings?.shopHideMaxed),
       calmNotifications: parsed.settings?.calmNotifications !== false,
       rareDropBanners: parsed.settings?.rareDropBanners !== false,
+      celebrationPopupsMode:
+        parsed.settings?.celebrationPopupsMode === 'rare_only' ||
+        parsed.settings?.celebrationPopupsMode === 'off'
+          ? parsed.settings.celebrationPopupsMode
+          : 'all',
       calmVisuals: Boolean(parsed.settings?.calmVisuals),
       winterSnowMode:
         parsed.settings?.winterSnowMode === 'on' || parsed.settings?.winterSnowMode === 'off'
@@ -655,10 +744,12 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
       pickerHideSupersededShiny: parsed.settings?.pickerHideSupersededShiny ?? false,
       pickerHideUnusable: parsed.settings?.pickerHideUnusable ?? false,
       pickerUpgradesOnly: Boolean(parsed.settings?.pickerUpgradesOnly),
+      pickerMatchStyle: Boolean(parsed.settings?.pickerMatchStyle),
       pickerSortMode:
         parsed.settings?.pickerSortMode === 'power' ||
         parsed.settings?.pickerSortMode === 'rarity' ||
-        parsed.settings?.pickerSortMode === 'upgrade'
+        parsed.settings?.pickerSortMode === 'upgrade' ||
+        parsed.settings?.pickerSortMode === 'style'
           ? parsed.settings.pickerSortMode
           : 'level',
       syncToolsAcrossLoadouts: parsed.settings?.syncToolsAcrossLoadouts ?? true,
@@ -742,6 +833,7 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
         : 'level',
       skillHideLocked: Boolean(parsed.settings?.skillHideLocked),
       skillCraftableOnly: Boolean(parsed.settings?.skillCraftableOnly),
+      autoEngageAmbush: Boolean(parsed.settings?.autoEngageAmbush),
       itemTooltipMode: parsed.settings?.itemTooltipMode === 'tile' ? 'tile' : 'icon',
       lastSeenChangelogVersion:
         typeof parsed.settings?.lastSeenChangelogVersion === 'string'
@@ -805,6 +897,8 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
         rarestDropChancePct: typeof pr?.rarestDropChancePct === 'number' && Number.isFinite(pr.rarestDropChancePct) ? pr.rarestDropChancePct : null,
         bossRushStandardBestMs: typeof pr?.bossRushStandardBestMs === 'number' && Number.isFinite(pr.bossRushStandardBestMs) ? pr.bossRushStandardBestMs : null,
         bossRushApexBestMs: typeof pr?.bossRushApexBestMs === 'number' && Number.isFinite(pr.bossRushApexBestMs) ? pr.bossRushApexBestMs : null,
+        bossRushZoneBestMs: typeof pr?.bossRushZoneBestMs === 'number' && Number.isFinite(pr.bossRushZoneBestMs) ? pr.bossRushZoneBestMs : null,
+        weeklyTrialBestMs: typeof pr?.weeklyTrialBestMs === 'number' && Number.isFinite(pr.weeklyTrialBestMs) ? pr.weeklyTrialBestMs : null,
         bossRushBestWave: Math.max(0, Number(pr?.bossRushBestWave) || 0),
         elitesSlain: Math.max(0, Number(pr?.elitesSlain) || 0),
         tavernBountiesCompleted: Math.max(0, Number(pr?.tavernBountiesCompleted) || 0),
@@ -814,6 +908,90 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
     lootCategoryRoutingEnabled: Boolean(parsed.lootCategoryRoutingEnabled),
     unlockedStylePerks: Array.isArray(parsed.unlockedStylePerks) ? [...new Set(parsed.unlockedStylePerks)] : [],
     bossRushMilestonesClaimed: Array.isArray(parsed.bossRushMilestonesClaimed) ? [...new Set(parsed.bossRushMilestonesClaimed)] : [],
+    activeBattlefieldAura:
+      typeof parsed.activeBattlefieldAura === 'string' && parsed.activeBattlefieldAura in BATTLEFIELD_AURAS_BY_ID
+        ? parsed.activeBattlefieldAura
+        : 'none',
+    worldEventChallenge: (() => {
+      const wec = parsed.worldEventChallenge;
+      if (!wec || typeof wec !== 'object' || typeof wec.slotKey !== 'string' || typeof wec.eventId !== 'string') return null;
+      return {
+        slotKey: wec.slotKey,
+        eventId: wec.eventId,
+        progress: Math.max(0, Math.floor(Number(wec.progress) || 0)),
+        target: Math.max(1, Math.floor(Number(wec.target) || 1)),
+        claimed: Boolean(wec.claimed),
+      };
+    })(),
+    tavernRelicDraft: (() => {
+      const trd = parsed.tavernRelicDraft;
+      if (!trd || typeof trd !== 'object') return null;
+      const cycleId = Number(trd.cycleId);
+      if (!Number.isFinite(cycleId) || cycleId < 0) return null;
+      const rawPicked = trd.pickedIndex;
+      const pickedIndex =
+        rawPicked === null || rawPicked === undefined
+          ? null
+          : rawPicked === 0 || rawPicked === 1 || rawPicked === 2
+            ? rawPicked
+            : null;
+      if (!Array.isArray(trd.cards) || trd.cards.length !== 3) return null;
+      const validTiers = new Set(['solid', 'rare', 'jackpot']);
+      const cards = trd.cards.map((c) => {
+        if (!c || typeof c !== 'object') return null;
+        if (typeof c.id !== 'string' || typeof c.title !== 'string' || typeof c.spriteKey !== 'string') return null;
+        if (!validTiers.has(String(c.tier))) return null;
+        return {
+          id: c.id,
+          tier: c.tier,
+          title: c.title,
+          subtitle: typeof c.subtitle === 'string' ? c.subtitle : '',
+          spriteKey: c.spriteKey,
+          ...(typeof c.spriteFilter === 'string' ? { spriteFilter: c.spriteFilter } : {}),
+          ...(Array.isArray(c.items)
+            ? {
+                items: c.items
+                  .filter((it) => it && typeof it.itemId === 'string' && Number(it.qty) > 0)
+                  .map((it) => ({ itemId: it.itemId, qty: Math.max(1, Math.floor(Number(it.qty))) })),
+              }
+            : {}),
+          ...(typeof c.jewelId === 'string' ? { jewelId: c.jewelId } : {}),
+          ...(typeof c.jewelQty === 'number' && Number(c.jewelQty) > 0
+            ? { jewelQty: Math.max(1, Math.floor(c.jewelQty)) }
+            : {}),
+          ...(typeof c.gold === 'number' && Number(c.gold) > 0 ? { gold: Math.floor(c.gold) } : {}),
+          ...(typeof c.bountyMarks === 'number' && Number(c.bountyMarks) > 0
+            ? { bountyMarks: Math.floor(c.bountyMarks) }
+            : {}),
+          ...(typeof c.surgeCharge === 'number' && Number(c.surgeCharge) > 0
+            ? { surgeCharge: Math.floor(c.surgeCharge) }
+            : {}),
+        };
+      });
+      if (cards.some((c) => c === null)) return null;
+      return {
+        cycleId: Math.floor(cycleId),
+        pickedIndex,
+        cards: cards as NonNullable<typeof cards[number]>[],
+      };
+    })(),
+    weeklyTrial: (() => {
+      const wt = parsed.weeklyTrial;
+      if (!wt || typeof wt !== 'object' || typeof wt.weekKey !== 'string') return undefined;
+      const validTiers = new Set(['bronze', 'silver', 'gold']);
+      return {
+        weekKey: wt.weekKey,
+        claimedTiers: Array.isArray(wt.claimedTiers)
+          ? [...new Set(wt.claimedTiers.filter((t): t is 'bronze' | 'silver' | 'gold' => validTiers.has(String(t))))]
+          : [],
+        bestWaveThisWeek: Math.max(0, Math.min(3, Math.floor(Number(wt.bestWaveThisWeek) || 0))),
+        bestTimeMsThisWeek:
+          typeof wt.bestTimeMsThisWeek === 'number' && Number.isFinite(wt.bestTimeMsThisWeek)
+            ? Math.max(100, wt.bestTimeMsThisWeek)
+            : null,
+        totalGoldClears: Math.max(0, Math.floor(Number(wt.totalGoldClears) || 0)),
+      };
+    })(),
     wantedContractRemainingMs: Math.max(0, Number(parsed.wantedContractRemainingMs) || 0),
     tavernBoard: parsed.tavernBoard,
     merchantPurchases: parsed.merchantPurchases && typeof parsed.merchantPurchases === 'object' ? { ...parsed.merchantPurchases } : {},
@@ -888,6 +1066,41 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
   if (merged.qolUpgrades && 'qol_auto_quick_dash' in merged.qolUpgrades) {
     delete merged.qolUpgrades.qol_auto_quick_dash;
   }
+  // Skeleton Key (Auto-Open Chests) is now gated to Rebirth 1+ — refund R0 saves that previously bought it
+  if ((merged.rebirthCount ?? 0) < 1 && (merged.qolUpgrades?.qol_auto_open_chests ?? 0) >= 1) {
+    const def = SHOP_UPGRADES_BY_ID.qol_auto_open_chests;
+    const refund = def ? upgradeCost(def, 0) : 11_600;
+    merged.gold = (merged.gold ?? 0) + refund;
+    delete merged.qolUpgrades.qol_auto_open_chests;
+    merged.autoOpenChestsEnabled = false;
+  }
+  // Migrate combat relics moved from Gold Shop -> Bounty Shop so existing saves keep every purchased rank
+  if (merged.qolUpgrades && typeof merged.qolUpgrades === 'object') {
+    if (!merged.slayerUpgrades || typeof merged.slayerUpgrades !== 'object') merged.slayerUpgrades = {};
+    if ((merged.qolUpgrades.qol_auto_switch_loadout ?? 0) >= 1) {
+      merged.slayerUpgrades.sl_auto_loadout = Math.max(merged.slayerUpgrades.sl_auto_loadout ?? 0, 1);
+      merged.slayerUpgrades.autoSwitchLoadout = Math.max(merged.slayerUpgrades.autoSwitchLoadout ?? 0, 1);
+      delete merged.qolUpgrades.qol_auto_switch_loadout;
+    }
+    if ((merged.qolUpgrades.qol_blessing_slot ?? 0) >= 1) {
+      merged.slayerUpgrades.sl_blessing_slot = Math.max(merged.slayerUpgrades.sl_blessing_slot ?? 0, 1);
+      merged.slayerUpgrades.slayerBlessingSlot = Math.max(merged.slayerUpgrades.slayerBlessingSlot ?? 0, 1);
+      delete merged.qolUpgrades.qol_blessing_slot;
+    }
+    const oldPhoenix = Math.min(2, Math.floor(Number(merged.qolUpgrades.qol_phoenix_ward) || 0));
+    if (oldPhoenix > 0) {
+      merged.slayerUpgrades.sl_phoenix_ward = Math.min(2, Math.max(merged.slayerUpgrades.sl_phoenix_ward ?? 0, oldPhoenix));
+      merged.slayerUpgrades.slayerPhoenixWard = Math.min(2, Math.max(merged.slayerUpgrades.slayerPhoenixWard ?? 0, oldPhoenix));
+      delete merged.qolUpgrades.qol_phoenix_ward;
+    }
+    const oldIncense = Math.floor(Number(merged.qolUpgrades.qol_blessing_eff) || 0);
+    if (oldIncense > 0) {
+      const nextPrayer = Math.min(4, Math.max(merged.slayerUpgrades.slayerPrayer ?? 0, 0) + oldIncense);
+      merged.slayerUpgrades.sl_prayer_chalice = Math.min(4, Math.max(merged.slayerUpgrades.sl_prayer_chalice ?? 0, nextPrayer));
+      merged.slayerUpgrades.slayerPrayer = nextPrayer;
+      delete merged.qolUpgrades.qol_blessing_eff;
+    }
+  }
   // Migrate retired Hunting Trophies -> Gold and preserved 4 relics -> Gold Shop (qolUpgrades)
   if ((merged.huntingTrophies ?? 0) > 0) {
     merged.gold = (merged.gold ?? 0) + Math.min(25_000_000, Math.floor(merged.huntingTrophies * 150));
@@ -914,7 +1127,10 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
     merged.huntingUpgrades = {};
   }
   if (Array.isArray(merged.settings?.shopWishlist)) {
-    merged.settings.shopWishlist = merged.settings.shopWishlist.filter((id) => !RETIRED_HUNTING_IDS.has(id) && id !== 'qol_auto_quick_dash');
+    const movedShopIds = new Set(['qol_auto_switch_loadout', 'qol_phoenix_ward', 'qol_blessing_slot', 'qol_blessing_eff']);
+    merged.settings.shopWishlist = merged.settings.shopWishlist.filter(
+      (id) => !RETIRED_HUNTING_IDS.has(id) && id !== 'qol_auto_quick_dash' && !movedShopIds.has(id),
+    );
   }
   // Remove redundant legacy left-sidebar 'log' view and merged 'strength' view from pinned views
   if (Array.isArray(merged.pinnedViews)) {
@@ -1150,6 +1366,7 @@ function hydrateState(parsed: Partial<GameState>, slot: number): GameState {
   merged.gold = safeNum(merged.gold, 0, 0);
   merged.totalGoldEarned = safeNum(merged.totalGoldEarned, 0, 0);
   merged.slayerCoins = safeNum(merged.slayerCoins, 0, 0);
+  merged.bountyStreak = safeNum(merged.bountyStreak, 0, 0);
   merged.sovereignSeals = safeNum(merged.sovereignSeals, 0, 0);
   merged.rebirthShards = safeNum(merged.rebirthShards, 0, 0);
   merged.rebirthCount = safeInt(merged.rebirthCount, 0, 0);

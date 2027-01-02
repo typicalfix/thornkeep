@@ -96,6 +96,20 @@ export const PORTRAIT_FRAMES: PortraitFrameDef[] = [
     unlockHint: 'Defeat Solarys, Crowned Seraph',
     bossId: 'wb_solarys',
   },
+  {
+    id: 'gauntlet_warden',
+    label: 'Warden Crest',
+    accent: '#6ceaa3',
+    unlockHint: 'Clear the 8-Boss Zone Boss Gauntlet',
+    badgeId: 'badge_zone_gauntlet',
+  },
+  {
+    id: 'gauntlet_sovereign',
+    label: 'Sovereign Stopwatch',
+    accent: '#ffd066',
+    unlockHint: 'Complete any Boss Rush Gauntlet',
+    badgeId: 'badge_boss_rush',
+  },
   // Exclusive Secret-Code Prestige Portrait Frames (hidden until unlocked)
   {
     id: 'architect_ember',
@@ -180,7 +194,12 @@ function hasAnyPinnacleKill(state: GameState): boolean {
 
 function hasBossRushClear(state: GameState): boolean {
   const pr = state.personalRecords;
-  return Boolean(pr?.bossRushStandardBestMs) || Boolean(pr?.bossRushApexBestMs) || (pr?.bossRushBestWave ?? 0) >= 12;
+  return (
+    Boolean(pr?.bossRushZoneBestMs) ||
+    Boolean(pr?.bossRushStandardBestMs) ||
+    Boolean(pr?.bossRushApexBestMs) ||
+    (pr?.bossRushBestWave ?? 0) >= 12
+  );
 }
 
 function bestDungeonFloor(state: GameState): number {
@@ -400,7 +419,29 @@ export const HERO_BADGES: HeroBadgeDef[] = [
     category: 'combat',
     color: '#ffd066',
     requirement: 'Complete a Boss Rush Gauntlet run',
+    unlockFrameId: 'gauntlet_sovereign',
     check: (s) => hasBossRushClear(s),
+  },
+  {
+    id: 'badge_zone_gauntlet',
+    label: 'Zone Gauntlet Victor',
+    shortLabel: 'ZB8',
+    icon: '👑',
+    category: 'combat',
+    color: '#6ceaa3',
+    requirement: 'Clear all 8 Zone Bosses in the Zone Boss Gauntlet',
+    unlockFrameId: 'gauntlet_warden',
+    check: (s) => Boolean(s.personalRecords?.bossRushZoneBestMs),
+  },
+  {
+    id: 'badge_tower_gold',
+    label: 'Tower Champion',
+    shortLabel: 'TwrG',
+    icon: '🏛️',
+    category: 'combat',
+    color: '#7cf6ff',
+    requirement: 'Achieve a Gold clear in the Weekly Tower of Trials',
+    check: (s) => (s.weeklyTrial?.totalGoldClears ?? 0) >= 1,
   },
   {
     id: 'badge_dungeon_50',

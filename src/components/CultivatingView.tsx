@@ -1,5 +1,5 @@
 import React from 'react';
-import { Award, Check, Lock, Sprout } from 'lucide-react';
+import { Award, BookOpen, Check, Lock, Sprout, Zap } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { ALL_ITEMS, ITEMS } from '../data/items';
 import { getSkillPassiveSummary } from '../data/skillPassives';
@@ -28,6 +28,8 @@ export const CultivatingView: React.FC = () => {
     toggleAutoCompost,
     setFarmPreferredSeed,
     equipSkillingSetForSkill,
+    openWikiTarget,
+    updateSettings,
   } = useGameStore(
     useShallow((s) => ({
       state: s.state,
@@ -41,10 +43,14 @@ export const CultivatingView: React.FC = () => {
       toggleAutoCompost: s.toggleAutoCompost,
       setFarmPreferredSeed: s.setFarmPreferredSeed,
       equipSkillingSetForSkill: s.equipSkillingSetForSkill,
+      openWikiTarget: s.openWikiTarget,
+      updateSettings: s.updateSettings,
     })),
   );
   const mods = getCachedUiModifiers(state);
   const s = state.skills.cultivating;
+  const sortByXpHr = state.settings.skillSortMode === 'xp_hr';
+  const hideLocked = Boolean(state.settings.skillHideLocked);
   const seeds = ALL_ITEMS.filter((i) => i.kind === 'seed');
   const anyReady = state.cultivatingPlots.some((p) => p.ready);
   const sprinklerRank = state.qolUpgrades.qol_auto_replant ?? 0;
@@ -73,7 +79,16 @@ export const CultivatingView: React.FC = () => {
             </div>
           </div>
         </div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <button
+            type="button"
+            className="btn btn-sm"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+            onClick={() => openWikiTarget({ tab: 'skills', skillId: 'cultivating' })}
+            title="Open Farming in the main Wiki"
+          >
+            <BookOpen size={13} color="var(--gold-bright)" /> Wiki
+          </button>
           {1 + (state.qolUpgrades.qol_equip_sets ?? 0) >= 4 && (
             <button
               type="button"
@@ -233,12 +248,45 @@ export const CultivatingView: React.FC = () => {
         );
       })()}
 
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+        <span style={{ fontSize: 12.5, color: 'var(--text-dim)' }}>
+          Seed sorting &amp; visibility applies across empty plots (persisted across skills).
+        </span>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className={`btn btn-sm ${sortByXpHr ? 'btn-gold' : ''}`}
+            onClick={() => updateSettings({ skillSortMode: sortByXpHr ? 'level' : 'xp_hr' })}
+            title="Sort seeds by XP/hr (persisted across skills)"
+          >
+            <Zap size={12} /> Best XP/hr
+          </button>
+          <button
+            type="button"
+            className={`btn btn-sm ${hideLocked ? 'btn-gold' : ''}`}
+            onClick={() => updateSettings({ skillHideLocked: !hideLocked })}
+            title="Hide locked seeds above your Farming level (persisted across skills)"
+          >
+            Hide Locked Seeds: {hideLocked ? 'ON' : 'OFF'}
+          </button>
+        </div>
+      </div>
+
       <div className="grid-3">
         {state.cultivatingPlots.map((plot) => {
           const seed = plot.seedId ? ITEMS[plot.seedId] : null;
           const pct = plot.seedId ? Math.min(100, (plot.elapsedMs / Math.max(1, plot.growTimeMs)) * 100) : 0;
           const remainingMs = plot.seedId ? Math.max(0, (plot.growTimeMs - plot.elapsedMs) / mods.farmSpeedMult) : 0;
-          const matchingSeeds = seeds.filter((sd) => sd.cropType === plot.plotType);
+          const farmXpMult = mods.skillXpMult('cultivating');
+          const matchingSeeds = seeds
+            .filter((sd) => sd.cropType === plot.plotType && (!hideLocked || s.level >= (sd.levelReq ?? 1)))
+            .map((sd) => {
+              const effGrowMs = Math.max(1000, Math.round((sd.growTimeMs ?? 60_000) / Math.max(0.1, mods.farmSpeedMult)));
+              const effXp = Math.floor((sd.farmXp ?? 0) * farmXpMult);
+              const xpPerHr = Math.round((effXp * 3_600_000) / effGrowMs);
+              return { sd, effGrowMs, effXp, xpPerHr };
+            })
+            .sort((a, b) => (sortByXpHr ? b.xpPerHr - a.xpPerHr : (a.sd.levelReq ?? 1) - (b.sd.levelReq ?? 1)));
 
           return (
             <div key={plot.id} className={`card ${plot.ready ? 'active-card' : ''}`} style={{ minWidth: 0, overflow: 'hidden' }}>
@@ -298,7 +346,7 @@ export const CultivatingView: React.FC = () => {
                 </div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {matchingSeeds.map((sd) => {
+                  {matchingSeeds.map(({ sd, effGrowMs, effXp, xpPerHr }) => {
                     const qty = (state.bank[sd.id] ?? 0) + (state.inventory?.[sd.id] ?? 0);
                     const reqLv = sd.levelReq ?? 1;
                     const lvUnlocked = s.level >= reqLv;
@@ -331,7 +379,7 @@ export const CultivatingView: React.FC = () => {
                               </span>
                             </div>
                             <div className="tabular" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                              Own {formatNumber(qty)} · {formatDuration(Math.round((sd.growTimeMs ?? 60_000) / Math.max(0.1, mods.farmSpeedMult)))} · +{Math.floor((sd.farmXp ?? 0) * mods.skillXpMult('cultivating'))} XP
+                              Own {formatNumber(qty)} · {formatDuration(effGrowMs)} · +{formatNumber(effXp)} XP · <span style={{ color: '#7cc2f5' }}>{formatNumber(xpPerHr)} XP/hr</span>
                             </div>
                           </div>
                         </div>

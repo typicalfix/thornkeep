@@ -28,7 +28,6 @@ import { useGameStore } from '../engine/gameStore';
 import { getCachedUiModifiers } from '../engine/modifiers';
 import { getEffectivePetChance, getExpeditionPetBaseChance, getOwnedQty } from '../engine/skillEngine';
 import type { BeastExpeditionId } from '../types/game';
-import { SkillWikiModal } from './SkillWikiModal';
 import { Sprite } from './Sprite';
 
 type TabId = 'taming' | 'expeditions' | 'treats';
@@ -48,6 +47,8 @@ export const BeastcraftView: React.FC = () => {
     feedPetTreat,
     assembleEggFromShards,
     assembleAllEggShards,
+    openWikiTarget,
+    updateSettings,
   } = useGameStore(
     useShallow((s) => ({
       state: s.state,
@@ -63,11 +64,12 @@ export const BeastcraftView: React.FC = () => {
       feedPetTreat: s.feedPetTreat,
       assembleEggFromShards: s.assembleEggFromShards,
       assembleAllEggShards: s.assembleAllEggShards,
+      openWikiTarget: s.openWikiTarget,
+      updateSettings: s.updateSettings,
     })),
   );
 
   const [tab, setTab] = useState<TabId>('taming');
-  const [showWiki, setShowWiki] = useState(false);
   const [selectedMission, setSelectedMission] = useState<Record<number, BeastExpeditionId>>({});
   const [selectedPet, setSelectedPet] = useState<Record<number, string>>({});
   const [feedTargetPet, setFeedTargetPet] = useState<string>('');
@@ -83,6 +85,8 @@ export const BeastcraftView: React.FC = () => {
   const actions = useMemo(() => getActionsForSkill('beastcraft'), []);
   const xpMult = mods.skillXpMult('beastcraft');
   const intMult = mods.intervalMult('beastcraft');
+  const sortByXpHr = state.settings.skillSortMode === 'xp_hr';
+  const hideLocked = Boolean(state.settings.skillHideLocked);
 
   const bestXpHrId = useMemo(() => {
     let bestId = '';
@@ -155,10 +159,11 @@ export const BeastcraftView: React.FC = () => {
               <button
                 type="button"
                 className="btn btn-sm"
-                onClick={() => setShowWiki(true)}
-                title="Open Beastcraft guide"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                onClick={() => openWikiTarget({ tab: 'skills', skillId: 'beastcraft' })}
+                title="Open Beastcraft in the main Wiki"
               >
-                <BookOpen size={13} /> Guide
+                <BookOpen size={13} color="var(--gold-bright)" /> Wiki
               </button>
             </div>
             <p className="page-subtitle" style={{ marginTop: 4 }}>{def.description}</p>
@@ -224,26 +229,50 @@ export const BeastcraftView: React.FC = () => {
             <div style={{ fontSize: 12.5, color: 'var(--text-dim)' }}>
               Base taming needs <strong>no mandatory materials</strong>. Toggle Optional Bait to spend surplus Fish, Pelts, Bones, or Crops for <strong>+50% XP</strong>, <strong>+50% Bond XP</strong>, and <strong>2× Egg Shard / Treat odds</strong>.
             </div>
-            <button
-              type="button"
-              className={`btn btn-sm ${useBait ? 'btn-emerald' : ''}`}
-              onClick={toggleBeastcraftBait}
-            >
-              Optional Bait: {useBait ? 'ON' : 'OFF'}
-            </button>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+              <button
+                type="button"
+                className={`btn btn-sm ${sortByXpHr ? 'btn-gold' : ''}`}
+                onClick={() => updateSettings({ skillSortMode: sortByXpHr ? 'level' : 'xp_hr' })}
+                title="Sort taming actions by XP/hr (persisted across skills)"
+              >
+                <Zap size={12} /> Best XP/hr
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${hideLocked ? 'btn-gold' : ''}`}
+                onClick={() => updateSettings({ skillHideLocked: !hideLocked })}
+                title="Hide locked actions above your Beastcraft level (persisted across skills)"
+              >
+                Hide Locked: {hideLocked ? 'ON' : 'OFF'}
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${useBait ? 'btn-emerald' : ''}`}
+                onClick={toggleBeastcraftBait}
+              >
+                Optional Bait: {useBait ? 'ON' : 'OFF'}
+              </button>
+            </div>
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: 10 }}>
-            {actions.map((act) => {
-              const locked = sk.level < act.levelReq;
-              const isRunning = state.activeTask?.skillId === 'beastcraft' && state.activeTask.actionId === act.id;
-              const effInt = Math.max(700, Math.floor(act.baseIntervalMs * intMult));
-              const bait = BEAST_BAIT_BY_ACTION[act.id];
-              const baitOwned = bait ? getOwnedQty(state, bait.itemId) : 0;
-              const willBait = useBait && baitOwned > 0;
-              const effXp = Math.floor(act.xp * xpMult * (willBait ? 1.5 : 1));
-              const xpHr = Math.round((effXp * 3_600_000) / effInt);
-              const progressPct = isRunning && state.activeTask ? Math.min(100, (state.activeTask.progressMs / effInt) * 100) : 0;
+            {actions
+              .map((act) => {
+                const locked = sk.level < act.levelReq;
+                const isRunning = state.activeTask?.skillId === 'beastcraft' && state.activeTask.actionId === act.id;
+                const effInt = Math.max(700, Math.floor(act.baseIntervalMs * intMult));
+                const bait = BEAST_BAIT_BY_ACTION[act.id];
+                const baitOwned = bait ? getOwnedQty(state, bait.itemId) : 0;
+                const willBait = useBait && baitOwned > 0;
+                const effXp = Math.floor(act.xp * xpMult * (willBait ? 1.5 : 1));
+                const xpHr = Math.round((effXp * 3_600_000) / effInt);
+                const progressPct = isRunning && state.activeTask ? Math.min(100, (state.activeTask.progressMs / effInt) * 100) : 0;
+                return { act, locked, isRunning, effInt, bait, baitOwned, willBait, effXp, xpHr, progressPct };
+              })
+              .filter((row) => !hideLocked || !row.locked || row.isRunning)
+              .sort((a, b) => (sortByXpHr ? b.xpHr - a.xpHr : a.act.levelReq - b.act.levelReq))
+              .map(({ act, locked, isRunning, effInt, bait, baitOwned, willBait, effXp, xpHr, progressPct }) => {
 
               return (
                 <div
@@ -720,8 +749,6 @@ export const BeastcraftView: React.FC = () => {
           </div>
         </div>
       )}
-
-      {showWiki && <SkillWikiModal skillId="beastcraft" onClose={() => setShowWiki(false)} />}
     </div>
   );
 };

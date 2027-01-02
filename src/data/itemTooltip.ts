@@ -1,4 +1,5 @@
-import { ARMOR_SETS, EQUIPMENT_TAG_META, getEquippedSetCounts, getEquipmentStyleTag, getItemSellValue, getItemTags, getRefinedToolStats, ITEM_TAG_META } from './items';
+import { ARMOR_SETS, EQUIPMENT_TAG_META, getArmorStylePenalties, getEquippedSetCounts, getEquipmentStyleTag, getItemSellValue, getItemTags, getRefinedToolStats, ITEM_TAG_META } from './items';
+import { getGearSocketCount, JEWELS_BY_ID } from './socketJewels';
 import { SKILLS } from './skills';
 import { formatNumber } from './xp';
 import type { EquipmentLoadout, ItemDef } from '../types/game';
@@ -45,10 +46,11 @@ export function buildItemModifierBadges(item: ItemDef): string[] {
   const badges: string[] = [];
   if (m.damagePct) badges.push(`+${m.damagePct}% All DMG`);
   if (m.meleeDamagePct) badges.push(`+${m.meleeDamagePct}% Melee DMG`);
-  if (m.rangedDamagePct) badges.push(`+${m.rangedDamagePct}% Ranged DMG`);
-  if (m.magicDamagePct) badges.push(`+${m.magicDamagePct}% Magic DMG`);
+  if (m.rangedDamagePct) badges.push(`+${m.rangedDamagePct}% Archery DMG`);
+  if (m.magicDamagePct) badges.push(`+${m.magicDamagePct}% Sorcery DMG`);
   if (m.critChancePct) badges.push(`+${m.critChancePct}% Crit Chance`);
   if (m.critDamagePct) badges.push(`+${m.critDamagePct}% Crit DMG`);
+  if (m.armorPenPct) badges.push(`+${m.armorPenPct}% Armor Pen`);
   if (m.attackSpeedPct) badges.push(`+${m.attackSpeedPct}% Atk Speed`);
   if (m.accuracyPct) badges.push(`+${m.accuracyPct}% Accuracy`);
   if (m.evasionPct) badges.push(`+${m.evasionPct}% Evasion`);
@@ -96,11 +98,26 @@ export function buildItemModifierBadges(item: ItemDef): string[] {
   return badges;
 }
 
+export function buildItemPenaltyBadges(item: ItemDef, refineLevel = 0): string[] {
+  const pen = getArmorStylePenalties(item, refineLevel);
+  if (!pen) return [];
+  const badges: string[] = [];
+  if (pen.meleeAttackPenalty) badges.push(`${pen.meleeAttackPenalty} Melee ATK`);
+  if (pen.rangedAttackPenalty) badges.push(`${pen.rangedAttackPenalty} Archery ATK`);
+  if (pen.magicAttackPenalty) badges.push(`${pen.magicAttackPenalty} Sorcery ATK`);
+  if (pen.vsStyleDrDelta) {
+    const label = pen.vsStyle === 'melee' ? 'Melee' : pen.vsStyle === 'ranged' ? 'Archery' : 'Sorcery';
+    badges.push(`${pen.vsStyleDrDelta}% DR vs ${label}`);
+  }
+  return badges;
+}
+
 export function buildItemTooltipLines(
   item: ItemDef,
   qty?: number,
   refineLevel = 0,
   equippedLoadout?: EquipmentLoadout,
+  socketedJewels?: Array<string | null>,
 ): Array<string | { text: string; color?: string }> {
   const lines: Array<string | { text: string; color?: string }> = [];
   const styleTag = getEquipmentStyleTag(item);
@@ -116,6 +133,12 @@ export function buildItemTooltipLines(
   }
   if (item.isSkillingGear && item.slot === 'weapon') {
     lines.push({ text: '⚒ Skilling Weapon · Equips in Loadout #4 (Skilling)', color: '#6ee7b7' });
+  } else if (item.kind === 'weapon' && item.slot === 'weapon') {
+    lines.push(
+      item.twoHanded
+        ? { text: '⚔ 2H Weapon · Occupies Off-Hand slot', color: '#f6d37f' }
+        : { text: '⚔ 1H Weapon · Pairs with Off-Hand', color: '#94c5f8' },
+    );
   }
   if (item.description) lines.push(item.description);
 
@@ -124,6 +147,11 @@ export function buildItemTooltipLines(
 
   const modBadges = buildItemModifierBadges(item);
   if (modBadges.length > 0) lines.push(`Bonuses: ${modBadges.join(' · ')}`);
+
+  const penBadges = buildItemPenaltyBadges(item, refineLevel);
+  if (penBadges.length > 0) {
+    lines.push({ text: `Off-Style Penalties: ${penBadges.join(' · ')}`, color: '#ff8594' });
+  }
 
   if (item.healAmount) lines.push(`Restores ${item.healAmount} HP when eaten.`);
   if (item.prayerRestore) {
@@ -166,6 +194,21 @@ export function buildItemTooltipLines(
           ? `Refined: +${refineLevel} (+${refineLevel * 2}% Skilling Modifiers)`
           : `Refined: +${refineLevel} (+${(refineLevel * 2.5).toFixed(1)}% Off · +${refineLevel * 4}% Def/HP · +${(refineLevel * 0.12).toFixed(2)}% DR)`,
     );
+  }
+  const socketCount = getGearSocketCount(item, refineLevel);
+  if (socketCount > 0) {
+    for (let i = 0; i < socketCount; i++) {
+      const jid = socketedJewels?.[i];
+      const jewel = jid ? JEWELS_BY_ID[jid] : undefined;
+      if (jewel) {
+        lines.push({ text: `💎 Socket ${i + 1}: ${jewel.name} (${jewel.summary})`, color: jewel.color });
+      } else {
+        lines.push({ text: `◇ Socket ${i + 1}: Empty (Forge → Gem Jewels)`, color: '#8fa3b8' });
+      }
+    }
+    if (refineLevel < 10) {
+      lines.push({ text: '🔒 Socket 2 unlocks at +10 Refinement', color: '#8c98ad' });
+    }
   }
   lines.push(
     `Value: ${formatNumber(getItemSellValue(item))}g each${qty && qty > 1 ? ` (${formatNumber(getItemSellValue(item) * qty)}g stack)` : ''}`,

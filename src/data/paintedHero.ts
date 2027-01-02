@@ -195,14 +195,14 @@ export const UNIFIED_FIGHTER_STYLES: Array<{
   desc: string;
 }> = [
   { style: 'melee', outfitId: 'plate', label: 'Melee Plate', desc: 'Heavy armor & racial warhelm' },
-  { style: 'ranged', outfitId: 'leather', label: 'Ranged Leather', desc: 'Scout leather & racial hood' },
-  { style: 'magic', outfitId: 'robes', label: 'Arcane Robes', desc: 'Battle-mage robes & wizard hat' },
+  { style: 'ranged', outfitId: 'leather', label: 'Archery Leather', desc: 'Scout leather & racial hood' },
+  { style: 'magic', outfitId: 'robes', label: 'Sorcery Robes', desc: 'Battle-mage robes & wizard hat' },
 ];
 
 export const PAINTED_OUTFITS: PaintedOutfitMeta[] = [
   { id: 'plate', label: 'Melee Plate', desc: 'Heavy armor & racial warhelm' },
-  { id: 'leather', label: 'Ranged Leather', desc: 'Scout leather & racial hood' },
-  { id: 'robes', label: 'Arcane Robes', desc: 'Battle-mage robes & wizard hat' },
+  { id: 'leather', label: 'Archery Leather', desc: 'Scout leather & racial hood' },
+  { id: 'robes', label: 'Sorcery Robes', desc: 'Battle-mage robes & wizard hat' },
 ];
 
 export const PAINTED_BODIES: PaintedBodyDef[] = [
@@ -615,7 +615,11 @@ export function resolvePaintedHero(
     } else if (gearStyle) {
       effectiveOutfitId = outfitForCombatStyle(gearStyle);
     }
-    if (!rawConfig.hideHelm && gearTints?.autoHeadId) {
+    const allowHeadOverride =
+      target === 'portrait'
+        ? Boolean(rawConfig.showGearHelmOnPortrait) && !rawConfig.hideHelm
+        : !rawConfig.hideHelm;
+    if (allowHeadOverride && gearTints?.autoHeadId) {
       effectiveHeadId = gearTints.autoHeadId;
     }
   }

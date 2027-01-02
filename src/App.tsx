@@ -6,6 +6,7 @@ import { ModalsAndToasts } from './components/Modals';
 import { NextGoalBar } from './components/NextGoalBar';
 import { PinnedBar } from './components/PinnedBar';
 import { RandomEventBanner } from './components/RandomEventBanner';
+import { LevelUpBurstOverlay } from './components/LevelUpBurstOverlay';
 import { RareDropBanner } from './components/RareDropBanner';
 import { Sidebar } from './components/Sidebar';
 import { SnowfallOverlay } from './components/SnowfallOverlay';
@@ -33,6 +34,7 @@ const CultivatingView = lazy(() => import('./components/CultivatingView').then((
 const FactionsView = lazy(() => import('./components/FactionsView').then((m) => ({ default: m.FactionsView })));
 const ForgeView = lazy(() => import('./components/ForgeView').then((m) => ({ default: m.ForgeView })));
 const GuideView = lazy(() => import('./components/GuideView').then((m) => ({ default: m.GuideView })));
+const WikiView = lazy(() => import('./components/WikiView').then((m) => ({ default: m.WikiView })));
 const PetsView = lazy(() => import('./components/PetsView').then((m) => ({ default: m.PetsView })));
 const QuestsCodexView = lazy(() => import('./components/QuestsCodexView').then((m) => ({ default: m.QuestsCodexView })));
 const RebirthView = lazy(() => import('./components/RebirthView').then((m) => ({ default: m.RebirthView })));
@@ -267,6 +269,7 @@ export const App: React.FC = () => {
       switch (e.key.toLowerCase()) {
         case 'h': setView('home'); break;
         case 'g': setView('guide'); break;
+        case 'w': setView('wiki'); break;
         case 'l': setView('collection'); break;
         case 'c': setView('combat'); break;
         case 'b': setView('bank'); break;
@@ -310,6 +313,7 @@ export const App: React.FC = () => {
     switch (view) {
       case 'home': return <HomeView />;
       case 'guide': return <GuideView />;
+      case 'wiki': return <WikiView />;
       case 'combat': return <CombatView key="combat" initialTab="zones" />;
       case 'dungeons': return <CombatView key="dungeons" initialTab="dungeons" />;
       case 'bosses': return <CombatView key="bosses" initialTab="bosses" />;
@@ -354,6 +358,7 @@ export const App: React.FC = () => {
         className="workspace"
         data-sidebar-collapsed={sidebarCollapsed ? 'true' : 'false'}
         data-inv-collapsed={inventoryCollapsed ? 'true' : 'false'}
+        data-narrow-window={viewport.width < 940 ? 'true' : 'false'}
       >
         <Sidebar />
         <div className="content-col">
@@ -373,6 +378,7 @@ export const App: React.FC = () => {
           </main>
           <RandomEventBanner />
           <RareDropBanner />
+          <LevelUpBurstOverlay />
         </div>
         <InventorySidebar />
       </div>

@@ -1,7 +1,8 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
+import { BATTLEFIELD_AURAS_BY_ID } from '../data/battlefieldAuras';
 import { shouldFlipEnemySprite, shouldFlipPetSprite, SPRITE_PATHS } from '../data/spriteMap';
-import type { CombatStyle, StylePerkFxKind } from '../types/game';
+import type { BattlefieldAuraId, CombatStyle, StylePerkFxKind } from '../types/game';
 
 export interface BattleArena3DProps {
   zoneId: string;
@@ -22,15 +23,22 @@ export interface BattleArena3DProps {
     spriteFilter?: string;
     style: CombatStyle;
     isBoss: boolean;
+    isZoneBoss?: boolean;
     isShiny: boolean;
     isElite?: boolean;
     phase: 1 | 2;
     hpPct: number;
   } | null;
+  enemyTelegraph?: string | null;
+  calmVisuals?: boolean;
+  dropBeamSeq?: number;
+  dropBeamTier?: 'chest' | 'unique' | 'emberforged' | 'pet' | 'eternal' | 'pinnacle';
   respawning: boolean;
   overdriveActive: boolean;
   frenzyActive: boolean;
   weatherEnabled?: boolean;
+  worldEventId?: string;
+  heroBattlefieldAura?: BattlefieldAuraId;
   lastHitSeq: number;
   lastSpecialSeq: number;
   lastHitCrit: boolean;
@@ -358,6 +366,71 @@ function createSlashArcTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+function createBeamTexture(): THREE.CanvasTexture {
+  const w = 128;
+  const h = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.clearRect(0, 0, w, h);
+    const hGrad = ctx.createLinearGradient(0, 0, w, 0);
+    hGrad.addColorStop(0.0, 'rgba(255,255,255,0)');
+    hGrad.addColorStop(0.28, 'rgba(255,255,255,0.34)');
+    hGrad.addColorStop(0.5, 'rgba(255,255,255,1)');
+    hGrad.addColorStop(0.72, 'rgba(255,255,255,0.34)');
+    hGrad.addColorStop(1.0, 'rgba(255,255,255,0)');
+    ctx.fillStyle = hGrad;
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.globalCompositeOperation = 'destination-in';
+    const vGrad = ctx.createLinearGradient(0, h, 0, 0);
+    vGrad.addColorStop(0.0, 'rgba(255,255,255,0.0)');
+    vGrad.addColorStop(0.07, 'rgba(255,255,255,1.0)');
+    vGrad.addColorStop(0.42, 'rgba(255,255,255,0.78)');
+    vGrad.addColorStop(0.82, 'rgba(255,255,255,0.22)');
+    vGrad.addColorStop(1.0, 'rgba(255,255,255,0.0)');
+    ctx.fillStyle = vGrad;
+    ctx.fillRect(0, 0, w, h);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createStreakTexture(): THREE.CanvasTexture {
+  const w = 192;
+  const h = 48;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.clearRect(0, 0, w, h);
+    const hGrad = ctx.createLinearGradient(0, 0, w, 0);
+    hGrad.addColorStop(0.0, 'rgba(255,255,255,0)');
+    hGrad.addColorStop(0.55, 'rgba(255,255,255,0.45)');
+    hGrad.addColorStop(0.92, 'rgba(255,255,255,1)');
+    hGrad.addColorStop(1.0, 'rgba(255,255,255,0)');
+    ctx.fillStyle = hGrad;
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.globalCompositeOperation = 'destination-in';
+    const vGrad = ctx.createLinearGradient(0, 0, 0, h);
+    vGrad.addColorStop(0.0, 'rgba(255,255,255,0)');
+    vGrad.addColorStop(0.5, 'rgba(255,255,255,1)');
+    vGrad.addColorStop(1.0, 'rgba(255,255,255,0)');
+    ctx.fillStyle = vGrad;
+    ctx.fillRect(0, 0, w, h);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 interface BurstParticle {
   mesh: THREE.Sprite;
   vx: number;
@@ -401,6 +474,26 @@ interface RingFx {
   endScale: number;
   spin: number;
 }
+
+interface LootBeamFx {
+  group: THREE.Group;
+  age: number;
+  duration: number;
+  baseWidth: number;
+  mats: THREE.MeshBasicMaterial[];
+}
+
+const LOOT_BEAM_SPECS: Record<
+  NonNullable<BattleArena3DProps['dropBeamTier']>,
+  { color: number; coreColor?: number; duration: number; width: number }
+> = {
+  chest: { color: 0xffd966, duration: 2.0, width: 0.85 },
+  unique: { color: 0xffa93a, duration: 2.6, width: 1.05 },
+  emberforged: { color: 0xc88cff, coreColor: 0xffe484, duration: 2.7, width: 1.05 },
+  pet: { color: 0x5ce09d, duration: 3.0, width: 1.15 },
+  eternal: { color: 0x7cf6ff, coreColor: 0xffffff, duration: 3.3, width: 1.25 },
+  pinnacle: { color: 0xff7ae0, coreColor: 0xffe484, duration: 3.8, width: 1.45 },
+};
 
 export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -535,7 +628,9 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
     const dotTex = createSoftDotTexture();
     const mistTex = createMistTexture();
     const slashTex = createSlashArcTexture();
-    ownedTextures.push(glazeTex, shadowTex, runeTex, dotTex, mistTex, slashTex);
+    const beamTex = createBeamTexture();
+    const streakTex = createStreakTexture();
+    ownedTextures.push(glazeTex, shadowTex, runeTex, dotTex, mistTex, slashTex, beamTex, streakTex);
     const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 
     // Lighting
@@ -708,6 +803,33 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
     emberbornPoints.visible = false;
     scene.add(emberbornPoints);
 
+    // Interactive World Event 3D Weather Overlay (28 lightweight particles)
+    const EVENT_WX_COUNT = 28;
+    const evWxPositions = new Float32Array(EVENT_WX_COUNT * 3);
+    const evWxSpeeds = new Float32Array(EVENT_WX_COUNT);
+    const evWxPhases = new Float32Array(EVENT_WX_COUNT);
+    for (let i = 0; i < EVENT_WX_COUNT; i++) {
+      evWxPositions[i * 3] = (Math.random() - 0.5) * 16;
+      evWxPositions[i * 3 + 1] = Math.random() * 5.2;
+      evWxPositions[i * 3 + 2] = -2.2 + Math.random() * 4.4;
+      evWxSpeeds[i] = 0.45 + Math.random() * 0.7;
+      evWxPhases[i] = Math.random() * Math.PI * 2;
+    }
+    const eventWeatherGeo = new THREE.BufferGeometry();
+    eventWeatherGeo.setAttribute('position', new THREE.BufferAttribute(evWxPositions, 3));
+    const eventWeatherMat = new THREE.PointsMaterial({
+      map: dotTex,
+      color: 0xffd56b,
+      size: 0.24,
+      transparent: true,
+      opacity: 0.65,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const eventWeatherPoints = new THREE.Points(eventWeatherGeo, eventWeatherMat);
+    eventWeatherPoints.visible = false;
+    scene.add(eventWeatherPoints);
+
     // Pre-allocated scratch colors for zero-GC per-frame lighting & weather blending
     const tmpColorA = new THREE.Color();
     const tmpColorB = new THREE.Color();
@@ -787,6 +909,46 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
     heroFloorRune.position.set(HERO_HOME.x, 0.03, HERO_HOME.z);
     scene.add(heroFloorRune);
 
+    // Achievement-Unlocked Hero 3D Battlefield Aura (ground rune + 2 orbiting motes)
+    const bfAuraRingGeo = new THREE.PlaneGeometry(2.9, 2.9);
+    const bfAuraRingMat = new THREE.MeshBasicMaterial({
+      map: runeTex,
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const bfAuraRing = new THREE.Mesh(bfAuraRingGeo, bfAuraRingMat);
+    bfAuraRing.rotation.x = -Math.PI / 2;
+    bfAuraRing.visible = false;
+    scene.add(bfAuraRing);
+
+    const bfAuraOrbGeo = new THREE.SpriteMaterial({
+      map: dotTex,
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const bfAuraOrbMatB = new THREE.SpriteMaterial({
+      map: dotTex,
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const bfAuraOrbA = new THREE.Sprite(bfAuraOrbGeo);
+    const bfAuraOrbB = new THREE.Sprite(bfAuraOrbMatB);
+    bfAuraOrbA.scale.set(0.46, 0.46, 1);
+    bfAuraOrbB.scale.set(0.38, 0.38, 1);
+    bfAuraOrbA.visible = false;
+    bfAuraOrbB.visible = false;
+    scene.add(bfAuraOrbA);
+    scene.add(bfAuraOrbB);
+
     const weaponPivot = new THREE.Group();
     weaponPivot.position.set(0.84, -0.08, 0.18);
     heroGroup.add(weaponPivot);
@@ -859,13 +1021,48 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
     enemyFloorHalo.position.set(ENEMY_HOME.x, 0.032, ENEMY_HOME.z);
     scene.add(enemyFloorHalo);
 
+    // Boss Telegraph Danger Runes (counter-rotating warning rings on the floor)
+    const telegraphGroup = new THREE.Group();
+    telegraphGroup.position.set(ENEMY_HOME.x, 0.045, ENEMY_HOME.z);
+    telegraphGroup.visible = false;
+    scene.add(telegraphGroup);
+
+    const telegraphOuterGeo = new THREE.PlaneGeometry(4.1, 4.1);
+    const telegraphOuterMat = new THREE.MeshBasicMaterial({
+      map: runeTex,
+      color: 0xff3858,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const telegraphFloorMesh = new THREE.Mesh(telegraphOuterGeo, telegraphOuterMat);
+    telegraphFloorMesh.rotation.x = -Math.PI / 2;
+    telegraphGroup.add(telegraphFloorMesh);
+
+    const telegraphInnerGeo = new THREE.PlaneGeometry(2.8, 2.8);
+    const telegraphInnerMat = new THREE.MeshBasicMaterial({
+      map: runeTex,
+      color: 0xff8b3d,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const telegraphWarningRing = new THREE.Mesh(telegraphInnerGeo, telegraphInnerMat);
+    telegraphWarningRing.rotation.x = -Math.PI / 2;
+    telegraphWarningRing.position.y = 0.008;
+    telegraphGroup.add(telegraphWarningRing);
+
     // Dynamic VFX lists
     const particles: BurstParticle[] = [];
     const projectiles: ProjectileFx[] = [];
     const slashes: SlashFx[] = [];
     const rings: RingFx[] = [];
+    const lootBeams: LootBeamFx[] = [];
     const slashGeo = new THREE.PlaneGeometry(2.2, 2.2);
     const ringGeo = new THREE.PlaneGeometry(2.4, 2.4);
+    const beamGeo = new THREE.PlaneGeometry(1.15, 7.6);
     const orbGeo = new THREE.SphereGeometry(0.18, 12, 12);
     const arrowGeo = new THREE.ConeGeometry(0.085, 0.72, 6);
     arrowGeo.rotateZ(-Math.PI / 2);
@@ -989,6 +1186,21 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
       const glow = new THREE.Sprite(glowMat);
       glow.scale.set(opts.isArrow ? 0.9 : 0.95, opts.isArrow ? 0.48 : 0.95, 1);
       group.add(glow);
+
+      const dirSign = opts.endX >= opts.startX ? 1 : -1;
+      const trailMat = new THREE.SpriteMaterial({
+        map: streakTex,
+        color: opts.color,
+        transparent: true,
+        opacity: opts.isArrow ? 0.82 : 0.78,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const trail = new THREE.Sprite(trailMat);
+      trail.position.set(dirSign * (opts.isArrow ? -0.78 : -0.62), 0, -0.02);
+      trail.scale.set(opts.isArrow ? 1.75 * dirSign : 1.45 * dirSign, opts.isArrow ? 0.24 : 0.44, 1);
+      group.add(trail);
+
       group.position.set(opts.startX, opts.startY, opts.startZ);
       scene.add(group);
       projectiles.push({
@@ -1005,6 +1217,58 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
         color: opts.color,
         onImpact: opts.onImpact,
       });
+    }
+
+    function spawnLootBeam(tier: NonNullable<BattleArena3DProps['dropBeamTier']>, calm: boolean) {
+      const spec = LOOT_BEAM_SPECS[tier] ?? LOOT_BEAM_SPECS.chest;
+      const group = new THREE.Group();
+      group.position.set(ENEMY_HOME.x, 3.6, ENEMY_HOME.z + 0.1);
+      const mats: THREE.MeshBasicMaterial[] = [];
+
+      const matA = new THREE.MeshBasicMaterial({
+        map: beamTex,
+        color: spec.color,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+      });
+      const matB = matA.clone();
+      mats.push(matA, matB);
+      const planeA = new THREE.Mesh(beamGeo, matA);
+      const planeB = new THREE.Mesh(beamGeo, matB);
+      planeB.rotation.y = Math.PI / 2;
+      group.add(planeA, planeB);
+
+      if (spec.coreColor !== undefined) {
+        const coreMat = new THREE.MeshBasicMaterial({
+          map: beamTex,
+          color: spec.coreColor,
+          transparent: true,
+          opacity: 0,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+        });
+        mats.push(coreMat);
+        const corePlane = new THREE.Mesh(beamGeo, coreMat);
+        corePlane.scale.set(0.42, 1.0, 1);
+        corePlane.position.z = 0.04;
+        group.add(corePlane);
+      }
+
+      group.scale.set(spec.width, 1, spec.width);
+      scene.add(group);
+      lootBeams.push({ group, age: 0, duration: spec.duration, baseWidth: spec.width, mats });
+
+      spawnRing(ENEMY_HOME.x, 0.05, ENEMY_HOME.z, spec.color, 0.38, tier === 'pinnacle' ? 3.9 : 2.9, 0.65, true, 2.2);
+      const sparkCount = calm ? 8 : tier === 'pinnacle' ? 28 : tier === 'eternal' ? 22 : 14;
+      spawnBurst(ENEMY_HOME.x, 0.55, ENEMY_HOME.z + 0.2, spec.color, sparkCount, 2.2, -1.2, 0.26);
+      if (!calm && (tier === 'eternal' || tier === 'pinnacle')) {
+        spawnRing(ENEMY_HOME.x, 0.07, ENEMY_HOME.z, spec.coreColor ?? 0xffffff, 0.25, tier === 'pinnacle' ? 4.4 : 3.4, 0.85, true, -2.8);
+        anim.fovPunch = Math.max(anim.fovPunch, tier === 'pinnacle' ? 2.2 : 1.6);
+      }
     }
 
     // Track loaded asset keys so we only swap textures when props actually change
@@ -1029,6 +1293,7 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
     let prevPerkSeq = propsRef.current.lastStylePerkSeq ?? 0;
     let prevSetProcSeq = propsRef.current.lastSetProcSeq ?? 0;
     let prevCounterSeq = propsRef.current.lastCounterSeq ?? 0;
+    let prevDropBeamSeq = propsRef.current.dropBeamSeq ?? 0;
     let prevKills = propsRef.current.killsThisSession;
 
     // Animation state
@@ -1055,8 +1320,11 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
       petDartKind: 'strike',
       shakeMag: 0,
       fovPunch: 0,
+      hitStopTimer: 0,
       magicCastTimer: 0,
       phase2Blend: 0,
+      telegraphBlend: 0,
+      telegraphSparkTimer: 0,
     };
 
     function applyPalette(zoneId: string) {
@@ -1235,7 +1503,7 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
         if (eKey !== curEnemyKey) {
           curEnemyKey = eKey;
           const src = SPRITE_PATHS[p.enemy.spriteKey];
-          const sizeBase = p.enemy.isBoss ? 2.95 : 2.32;
+          const sizeBase = p.enemy.isBoss ? 2.95 : p.enemy.isZoneBoss ? 2.62 : 2.32;
           const enemySpriteKey = p.enemy.spriteKey;
           const flipSign = shouldFlipEnemySprite(enemySpriteKey) ? -1 : 1;
           const expectedKey = eKey;
@@ -1250,7 +1518,7 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
                 safeAspect >= 1 ? sizeBase / (2.35 * safeAspect) : sizeBase / 2.35,
                 1,
               );
-              const sScale = p.enemy?.isBoss ? 2.95 : 2.25;
+              const sScale = p.enemy?.isBoss ? 2.95 : p.enemy?.isZoneBoss ? 2.6 : 2.25;
               enemyShadow.scale.set(sScale, sScale * 0.42, 1);
             });
           }
@@ -1263,10 +1531,13 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
           spawnRing(ENEMY_HOME.x, 0.04, ENEMY_HOME.z, p.enemy.isShiny ? 0xffd966 : 0xb584ff, 0.4, 2.2, 0.42);
         } else if (p.enemy.phase === 2 && curEnemyPhase === 1) {
           curEnemyPhase = 2;
-          anim.shakeMag = Math.max(anim.shakeMag, 0.34);
-          anim.fovPunch = Math.max(anim.fovPunch, 2.6);
+          const calm = Boolean(p.calmVisuals);
+          if (!calm) {
+            anim.shakeMag = Math.max(anim.shakeMag, 0.34);
+            anim.fovPunch = Math.max(anim.fovPunch, 2.6);
+          }
           spawnRing(ENEMY_HOME.x, 0.05, ENEMY_HOME.z, 0xff2e55, 0.6, 3.8, 0.55);
-          spawnBurst(ENEMY_HOME.x, 1.4, ENEMY_HOME.z, 0xff3b64, 26, 4.2, 1.5, 0.36);
+          spawnBurst(ENEMY_HOME.x, 1.4, ENEMY_HOME.z, 0xff3b64, calm ? 12 : 26, 4.2, 1.5, 0.36);
         }
       }
     }
@@ -1279,6 +1550,7 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
       anim.heroAtkTimer = anim.heroAtkDur;
       anim.weaponSwingTimer = 0.34;
 
+      const calm = Boolean(p.calmVisuals);
       if (p.combatStyle === 'melee') {
         const hitColor = isSpecial ? 0xffdf7a : isCrit ? 0xffb347 : 0xeef2ff;
         setTimeout(() => {
@@ -1290,11 +1562,16 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
           spawnSlash(ENEMY_HOME.x - 0.35, 1.32, 0.4, hitColor, isSpecial ? 1.45 : isCrit ? 1.22 : 0.95);
           if (isSpecial) {
             spawnSlash(ENEMY_HOME.x - 0.2, 1.38, 0.45, 0xff9b3d, 1.25, 0.32, true);
+          } else if (isCrit) {
+            spawnSlash(ENEMY_HOME.x - 0.22, 1.34, 0.42, 0xffe484, 1.05, 0.24, true);
+            spawnRing(ENEMY_HOME.x - 0.1, 1.32, 0.35, 0xffb347, 0.3, 1.9, 0.28, false, 3.6);
           }
-          spawnBurst(ENEMY_HOME.x - 0.1, 1.3, 0.35, hitColor, isSpecial ? 22 : isCrit ? 14 : 8, isSpecial ? 4.0 : 2.8);
+          const rawCnt = isSpecial ? 22 : isCrit ? 14 : 8;
+          spawnBurst(ENEMY_HOME.x - 0.1, 1.3, 0.35, hitColor, calm ? Math.max(4, Math.round(rawCnt * 0.5)) : rawCnt, isSpecial ? 4.0 : 2.8);
           anim.enemyRecoilTimer = 0.26;
           anim.enemyFlashTimer = 0.14;
-          if (isSpecial || isCrit) {
+          if (!calm && (isSpecial || isCrit)) {
+            anim.hitStopTimer = 0.045;
             anim.shakeMag = Math.max(anim.shakeMag, isSpecial ? 0.28 : 0.16);
             anim.fovPunch = Math.max(anim.fovPunch, isSpecial ? 2.4 : 1.3);
           }
@@ -1321,10 +1598,15 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
                 anim.enemyDodgeTimer = 0.25;
                 return;
               }
-              spawnBurst(ENEMY_HOME.x - 0.1, 1.3 + yOff, 0.3, color, isSpecial ? 10 : isCrit ? 12 : 7, 2.8);
+              const rawCnt = isSpecial ? 10 : isCrit ? 12 : 7;
+              spawnBurst(ENEMY_HOME.x - 0.1, 1.3 + yOff, 0.3, color, calm ? Math.max(3, Math.round(rawCnt * 0.5)) : rawCnt, 2.8);
+              if (i === 0 && (isSpecial || isCrit)) {
+                spawnRing(ENEMY_HOME.x - 0.08, 1.3 + yOff, 0.32, color, 0.26, isSpecial ? 2.1 : 1.65, 0.3, false, 3.2);
+              }
               anim.enemyRecoilTimer = 0.22;
               anim.enemyFlashTimer = 0.12;
-              if (isSpecial || isCrit) {
+              if (!calm && (isSpecial || isCrit)) {
+                anim.hitStopTimer = 0.045;
                 anim.shakeMag = Math.max(anim.shakeMag, isSpecial ? 0.22 : 0.14);
                 anim.fovPunch = Math.max(anim.fovPunch, isSpecial ? 1.8 : 1.0);
               }
@@ -1352,13 +1634,18 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
               return;
             }
             spawnRing(ENEMY_HOME.x, 1.32, 0.35, color, 0.35, isSpecial ? 3.2 : 1.8, 0.38, false, 4.0);
+            if (isCrit && !isSpecial) {
+              spawnRing(ENEMY_HOME.x, 1.32, 0.38, 0x7cf6ff, 0.18, 1.35, 0.26, false, -5.0);
+            }
             if (isSpecial) {
               spawnRing(ENEMY_HOME.x, 0.06, ENEMY_HOME.z, 0xffe484, 0.5, 3.6, 0.5, true, -2.5);
             }
-            spawnBurst(ENEMY_HOME.x, 1.35, 0.35, color, isSpecial ? 24 : isCrit ? 15 : 10, isSpecial ? 4.2 : 3.0, 1.4, 0.34);
+            const rawCnt = isSpecial ? 24 : isCrit ? 15 : 10;
+            spawnBurst(ENEMY_HOME.x, 1.35, 0.35, color, calm ? Math.max(5, Math.round(rawCnt * 0.5)) : rawCnt, isSpecial ? 4.2 : 3.0, 1.4, 0.34);
             anim.enemyRecoilTimer = 0.26;
             anim.enemyFlashTimer = 0.15;
-            if (isSpecial || isCrit) {
+            if (!calm && (isSpecial || isCrit)) {
+              anim.hitStopTimer = 0.045;
               anim.shakeMag = Math.max(anim.shakeMag, isSpecial ? 0.3 : 0.16);
               anim.fovPunch = Math.max(anim.fovPunch, isSpecial ? 2.6 : 1.3);
             }
@@ -1382,10 +1669,10 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
             return;
           }
           spawnSlash(HERO_HOME.x + 0.35, 1.25, 0.4, color, p.enemy?.isBoss ? 1.25 : 0.9, 0.24, true);
-          spawnBurst(HERO_HOME.x + 0.1, 1.2, 0.35, color, 9, 2.5);
+          spawnBurst(HERO_HOME.x + 0.1, 1.2, 0.35, color, p.calmVisuals ? 5 : 9, 2.5);
           anim.heroRecoilTimer = 0.24;
           anim.heroFlashTimer = 0.13;
-          if (p.enemy?.isBoss) anim.shakeMag = Math.max(anim.shakeMag, 0.18);
+          if (!p.calmVisuals && (p.enemy?.isBoss || p.enemy?.isZoneBoss)) anim.shakeMag = Math.max(anim.shakeMag, 0.18);
         }, 120);
       } else {
         spawnProjectile({
@@ -1404,10 +1691,10 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
               anim.heroDodgeTimer = 0.25;
               return;
             }
-            spawnBurst(HERO_HOME.x + 0.1, 1.24, 0.35, color, 10, 2.5);
+            spawnBurst(HERO_HOME.x + 0.1, 1.24, 0.35, color, p.calmVisuals ? 5 : 10, 2.5);
             anim.heroRecoilTimer = 0.24;
             anim.heroFlashTimer = 0.13;
-            if (p.enemy?.isBoss) anim.shakeMag = Math.max(anim.shakeMag, 0.18);
+            if (!p.calmVisuals && (p.enemy?.isBoss || p.enemy?.isZoneBoss)) anim.shakeMag = Math.max(anim.shakeMag, 0.18);
           },
         });
       }
@@ -1516,6 +1803,7 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
       if ((p.lastStylePerkSeq ?? 0) < prevPerkSeq) prevPerkSeq = 0;
       if ((p.lastSetProcSeq ?? 0) < prevSetProcSeq) prevSetProcSeq = 0;
       if ((p.lastCounterSeq ?? 0) < prevCounterSeq) prevCounterSeq = 0;
+      if ((p.dropBeamSeq ?? 0) < prevDropBeamSeq) prevDropBeamSeq = 0;
       if (p.killsThisSession < prevKills) prevKills = 0;
 
       // Detect combat events from sequence counters
@@ -1602,12 +1890,22 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
         spawnBurst(ENEMY_HOME.x, 1.35, 0.4, 0xffd766, 20, 4.1, 1.4, 0.32);
         anim.shakeMag = Math.max(anim.shakeMag, 0.2);
       }
+      if ((p.dropBeamSeq ?? 0) > prevDropBeamSeq) {
+        prevDropBeamSeq = p.dropBeamSeq ?? 0;
+        spawnLootBeam(p.dropBeamTier ?? 'chest', Boolean(p.calmVisuals));
+      }
       if (p.killsThisSession > prevKills) {
         prevKills = p.killsThisSession;
         anim.enemyDeathTimer = 0.48;
-        spawnBurst(ENEMY_HOME.x, 1.3, 0.25, p.enemy?.isShiny ? 0xffe484 : 0xd0a2ff, 26, 3.6, -0.6, 0.32);
-        spawnBurst(ENEMY_HOME.x, 1.0, 0.25, 0xffc857, 14, 2.6, 2.8, 0.22);
+        spawnBurst(ENEMY_HOME.x, 1.3, 0.25, p.enemy?.isShiny ? 0xffe484 : 0xd0a2ff, p.calmVisuals ? 12 : 26, 3.6, -0.6, 0.32);
+        spawnBurst(ENEMY_HOME.x, 1.0, 0.25, 0xffc857, p.calmVisuals ? 7 : 14, 2.6, 2.8, 0.22);
       }
+
+      const inHitStop = anim.hitStopTimer > 0;
+      if (inHitStop) {
+        anim.hitStopTimer = Math.max(0, anim.hitStopTimer - dt);
+      }
+      const motionDt = inHitStop ? dt * 0.12 : dt;
 
       // ---- Hero Transform & Aura ----
       let hx = HERO_HOME.x;
@@ -1626,7 +1924,7 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
       let hRotZ = 0;
 
       if (anim.heroAtkTimer > 0) {
-        anim.heroAtkTimer = Math.max(0, anim.heroAtkTimer - dt);
+        anim.heroAtkTimer = Math.max(0, anim.heroAtkTimer - motionDt);
         const prog = 1 - anim.heroAtkTimer / anim.heroAtkDur;
         if (anim.heroAtkStyle === 'melee') {
           const dash = Math.sin(prog * Math.PI);
@@ -1660,8 +1958,9 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
       // Flash tint on hero
       if (anim.heroFlashTimer > 0) {
         anim.heroFlashTimer = Math.max(0, anim.heroFlashTimer - dt);
-        heroMat.color.setHex(0xff8e9e);
-        heroFighterMat.color.setHex(0xff8e9e);
+        const heroFlashHex = p.calmVisuals ? 0xffc4cd : 0xff8e9e;
+        heroMat.color.setHex(heroFlashHex);
+        heroFighterMat.color.setHex(heroFlashHex);
       } else {
         heroMat.color.setHex(0xffffff);
         heroFighterMat.color.setHex(0xffffff);
@@ -1685,6 +1984,39 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
         heroFloorRune.rotation.z += dt * 0.5;
       }
       heroFloorRune.position.set(hx, 0.03, hz);
+
+      // Achievement-Unlocked Hero 3D Battlefield Aura
+      const auraDef =
+        p.heroBattlefieldAura && p.heroBattlefieldAura !== 'none'
+          ? BATTLEFIELD_AURAS_BY_ID[p.heroBattlefieldAura]
+          : undefined;
+      if (auraDef) {
+        bfAuraRing.visible = true;
+        bfAuraRingMat.color.setHex(auraDef.ringHex);
+        bfAuraRingMat.opacity = p.calmVisuals ? 0.2 : 0.34 + Math.sin(t * 2.8) * 0.09;
+        bfAuraRing.position.set(hx, 0.045, hz);
+        bfAuraRing.rotation.z = t * (auraDef.id === 'void_crackles' ? -1.4 : 0.8);
+        if (p.calmVisuals) {
+          bfAuraOrbA.visible = false;
+          bfAuraOrbB.visible = false;
+        } else {
+          bfAuraOrbA.visible = true;
+          bfAuraOrbB.visible = true;
+          bfAuraOrbGeo.color.setHex(auraDef.orbHexA);
+          bfAuraOrbMatB.color.setHex(auraDef.orbHexB);
+          const orbitSpeed = auraDef.id === 'astral_orbit' ? 2.4 : auraDef.id === 'void_crackles' ? 3.2 : 1.7;
+          const orbitR = auraDef.id === 'astral_orbit' ? 1.15 : 0.92;
+          const liftBase = auraDef.id === 'solar_crown' ? 1.85 : auraDef.id === 'ember_halo' ? 1.45 : 0.95;
+          const a1 = t * orbitSpeed;
+          const a2 = a1 + Math.PI;
+          bfAuraOrbA.position.set(hx + Math.cos(a1) * orbitR, hy + liftBase - 1.0 + Math.sin(t * 2.6) * 0.22, hz + Math.sin(a1) * 0.55);
+          bfAuraOrbB.position.set(hx + Math.cos(a2) * orbitR, hy + liftBase - 1.0 + Math.cos(t * 2.2) * 0.22, hz + Math.sin(a2) * 0.55);
+        }
+      } else {
+        bfAuraRing.visible = false;
+        bfAuraOrbA.visible = false;
+        bfAuraOrbB.visible = false;
+      }
 
       // Weapon bob, draw recoil & swing
       const baseOffhandY = heroFighterMesh.visible ? -0.04 : -0.1;
@@ -1743,15 +2075,18 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
 
       // ---- Enemy Transform & Auras ----
       if (p.enemy) {
-        const eHomeY = p.enemy.isBoss ? 1.56 : 1.28;
+        const isBossOrZoneBoss = Boolean(p.enemy.isBoss || p.enemy.isZoneBoss);
+        const eHomeY = p.enemy.isBoss ? 1.56 : p.enemy.isZoneBoss ? 1.44 : 1.28;
         let ex = ENEMY_HOME.x;
         let ey = eHomeY + Math.sin(t * (p.enemy.style === 'magic' ? 2.6 : 1.9) + 1.0) * (p.enemy.style === 'magic' ? 0.11 : 0.055);
         let ez = ENEMY_HOME.z;
         let eRotZ = 0;
         let eScale = 1;
+        let eSquashX = 1;
+        let eSquashY = 1;
 
         if (anim.enemyAtkTimer > 0) {
-          anim.enemyAtkTimer = Math.max(0, anim.enemyAtkTimer - dt);
+          anim.enemyAtkTimer = Math.max(0, anim.enemyAtkTimer - motionDt);
           const prog = 1 - anim.enemyAtkTimer / anim.enemyAtkDur;
           const dash = Math.sin(prog * Math.PI);
           if (anim.enemyAtkStyle === 'melee') {
@@ -1764,13 +2099,17 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
           }
         }
         if (anim.enemyRecoilTimer > 0) {
-          anim.enemyRecoilTimer = Math.max(0, anim.enemyRecoilTimer - dt);
+          anim.enemyRecoilTimer = Math.max(0, anim.enemyRecoilTimer - motionDt);
           const r = Math.sin((anim.enemyRecoilTimer / 0.26) * Math.PI);
           ex += r * 0.42;
           eRotZ -= r * 0.12;
+          if (!p.calmVisuals) {
+            eSquashX = 1 + r * 0.1;
+            eSquashY = 1 - r * 0.08;
+          }
         }
         if (anim.enemyDodgeTimer > 0) {
-          anim.enemyDodgeTimer = Math.max(0, anim.enemyDodgeTimer - dt);
+          anim.enemyDodgeTimer = Math.max(0, anim.enemyDodgeTimer - motionDt);
           ez -= Math.sin((anim.enemyDodgeTimer / 0.25) * Math.PI) * 0.55;
         }
         if (anim.enemyDeathTimer > 0) {
@@ -1795,15 +2134,15 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
 
         enemyGroup.position.set(ex, ey, ez);
         enemyGroup.rotation.z = eRotZ;
-        enemyGroup.scale.setScalar(eScale);
+        enemyGroup.scale.set(eScale * eSquashX, eScale * eSquashY, eScale);
         enemyShadow.position.set(ex, 0.02, ez);
         const eLift = Math.max(0.45, 1 - (ey - eHomeY) * 0.32) * eScale;
-        const sBase = p.enemy.isBoss ? 2.95 : 2.25;
+        const sBase = p.enemy.isBoss ? 2.95 : p.enemy.isZoneBoss ? 2.6 : 2.25;
         enemyShadow.scale.set(sBase * eLift, sBase * 0.42 * eLift, 1);
 
         if (anim.enemyFlashTimer > 0) {
           anim.enemyFlashTimer = Math.max(0, anim.enemyFlashTimer - dt);
-          enemyMat.color.setHex(0xfff0b8);
+          enemyMat.color.setHex(p.calmVisuals ? 0xfff7dc : 0xfff0b8);
         } else {
           enemyMat.color.setHex(0xffffff);
         }
@@ -1811,7 +2150,7 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
         const isEnraged = p.enemy.phase === 2;
         const isShiny = p.enemy.isShiny;
         const isElite = Boolean(p.enemy.isElite);
-        enemyFloorHalo.visible = isShiny || isElite || isEnraged || p.enemy.isBoss;
+        enemyFloorHalo.visible = isShiny || isElite || isEnraged || isBossOrZoneBoss;
         enemyFloorHalo.position.set(ex, 0.032, ez);
         enemyFloorHalo.rotation.z += dt * (isEnraged ? 2.4 : isElite ? 2.0 : isShiny ? 1.5 : 0.6);
         enemyHaloMat.color.setHex(isEnraged ? 0xff2e55 : isElite ? 0xff5e4d : isShiny ? 0xffd966 : 0xa064f0);
@@ -1821,9 +2160,59 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
         enemyLight.position.set(ex, ey + 0.9, ez + 1.0);
       }
 
+      // ---- Boss Telegraph Danger Runes ----
+      const telegraphActive = Boolean(p.enemyTelegraph && p.enemy && !p.respawning);
+      anim.telegraphBlend = THREE.MathUtils.lerp(anim.telegraphBlend, telegraphActive ? 1 : 0, Math.min(1, dt * 8));
+      const tb = anim.telegraphBlend;
+      telegraphGroup.visible = tb > 0.02;
+      if (tb > 0.02) {
+        const pulse = p.calmVisuals ? 1 : 1 + Math.sin(t * 11) * 0.07;
+        telegraphGroup.position.set(enemyGroup.position.x, 0.045, enemyGroup.position.z);
+        telegraphFloorMesh.rotation.z += dt * 1.9;
+        telegraphWarningRing.rotation.z -= dt * 3.1;
+        telegraphFloorMesh.scale.setScalar(pulse);
+        telegraphWarningRing.scale.setScalar(p.calmVisuals ? 1 : 0.92 + Math.cos(t * 9) * 0.09);
+        telegraphOuterMat.opacity = tb * (p.calmVisuals ? 0.6 : 0.72 + Math.sin(t * 10) * 0.2);
+        telegraphInnerMat.opacity = tb * (p.calmVisuals ? 0.55 : 0.68 + Math.cos(t * 12) * 0.22);
+        enemyLight.color.setHex(0xff2e4a);
+        enemyLight.intensity = Math.max(enemyLight.intensity, 3.0 + tb * 1.3);
+        if (telegraphActive && !p.calmVisuals) {
+          anim.telegraphSparkTimer -= dt;
+          if (anim.telegraphSparkTimer <= 0) {
+            anim.telegraphSparkTimer = 0.14;
+            const ang = Math.random() * Math.PI * 2;
+            const rad = 1.65 + Math.random() * 0.5;
+            const mat = new THREE.SpriteMaterial({
+              map: dotTex,
+              color: Math.random() > 0.4 ? 0xff475c : 0xffb84d,
+              transparent: true,
+              opacity: 0.95,
+              depthWrite: false,
+              blending: THREE.AdditiveBlending,
+            });
+            const sp = new THREE.Sprite(mat);
+            const sx0 = enemyGroup.position.x + Math.cos(ang) * rad;
+            const sz0 = enemyGroup.position.z + Math.sin(ang) * rad * 0.5;
+            sp.position.set(sx0, 0.18 + Math.random() * 0.4, sz0);
+            sp.scale.set(0.24, 0.24, 1);
+            scene.add(sp);
+            particles.push({
+              mesh: sp,
+              vx: -Math.cos(ang) * 3.1,
+              vy: 1.45,
+              vz: -Math.sin(ang) * 1.55,
+              life: 0,
+              maxLife: 0.45,
+              gravity: 0.2,
+              baseScale: 0.24,
+            });
+          }
+        }
+      }
+
       // ---- Smooth Boss Phase 2 Lighting & Atmosphere Shift ----
       const pal = ZONE_PALETTES[p.zoneId] ?? ZONE_PALETTES.zone_woods;
-      const targetPhase2 = p.enemy?.isBoss && p.enemy.phase === 2 && !p.respawning ? 1 : 0;
+      const targetPhase2 = (p.enemy?.isBoss || p.enemy?.isZoneBoss) && p.enemy.phase === 2 && !p.respawning ? 1 : 0;
       anim.phase2Blend = THREE.MathUtils.lerp(anim.phase2Blend, targetPhase2, Math.min(1, dt * 2.2));
       const p2 = anim.phase2Blend;
 
@@ -1849,6 +2238,66 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
       tmpColorA.setHex(pal.runeColor).lerp(enrageRune, p2 * 0.85);
       centerRuneMat.color.copy(tmpColorA);
       centerRuneMat.opacity = 0.28 + p2 * 0.18 + Math.sin(t * 2.6) * (0.03 + p2 * 0.05);
+
+      // Subtle World Event 3D Lighting Tint & Weather Motes
+      const evId = p.worldEventId;
+      if (evId === 'ev_blood_moon') {
+        rimLight.color.lerp(tmpColorB.setHex(0xff3852), 0.35);
+        eventWeatherMat.color.setHex(0xff5268);
+        eventWeatherMat.size = 0.24;
+        eventWeatherMat.opacity = 0.7;
+      } else if (evId === 'ev_solar_flare') {
+        keyLight.color.lerp(tmpColorB.setHex(0xffd27a), 0.35);
+        rimLight.color.lerp(tmpColorB.setHex(0xff9a3c), 0.3);
+        eventWeatherMat.color.setHex(0xffe084);
+        eventWeatherMat.size = 0.26;
+        eventWeatherMat.opacity = 0.68;
+      } else if (evId === 'ev_starfall') {
+        rimLight.color.lerp(tmpColorB.setHex(0xa87aff), 0.35);
+        eventWeatherMat.color.setHex(0xb8d4ff);
+        eventWeatherMat.size = 0.25;
+        eventWeatherMat.opacity = 0.78;
+      } else if (evId === 'ev_gilded_tide') {
+        keyLight.color.lerp(tmpColorB.setHex(0xffe59e), 0.25);
+        eventWeatherMat.color.setHex(0xf5cc62);
+        eventWeatherMat.size = 0.21;
+        eventWeatherMat.opacity = 0.6;
+      }
+      const showEvWx = Boolean(evId) && p.weatherEnabled !== false && !p.calmVisuals;
+      eventWeatherPoints.visible = showEvWx;
+      if (showEvWx) {
+        const ewAttr = eventWeatherGeo.getAttribute('position') as THREE.BufferAttribute;
+        for (let i = 0; i < EVENT_WX_COUNT; i++) {
+          let ex = ewAttr.getX(i);
+          let ey = ewAttr.getY(i);
+          const ez = ewAttr.getZ(i);
+          const spd = evWxSpeeds[i];
+          if (evId === 'ev_starfall') {
+            ex -= dt * (spd * 1.4);
+            ey -= dt * (spd * 1.15);
+            if (ey < 0.05 || ex < -9) {
+              ex = (Math.random() - 0.15) * 14;
+              ey = 4.5 + Math.random() * 1.2;
+            }
+          } else if (evId === 'ev_solar_flare' || evId === 'ev_gilded_tide') {
+            ex += Math.sin(t * 0.9 + evWxPhases[i]) * dt * 0.35;
+            ey += dt * (spd * 0.65);
+            if (ey > 5.4) {
+              ex = (Math.random() - 0.5) * 15;
+              ey = 0.1;
+            }
+          } else {
+            ex += Math.cos(t * 0.7 + evWxPhases[i]) * dt * 0.45;
+            ey -= dt * (spd * 0.55);
+            if (ey < 0.05) {
+              ex = (Math.random() - 0.5) * 15;
+              ey = 4.8 + Math.random() * 0.7;
+            }
+          }
+          ewAttr.setXYZ(i, ex, ey, ez);
+        }
+        ewAttr.needsUpdate = true;
+      }
 
       // ---- Bespoke Zone Weather & Atmosphere ----
       const weatherOn = p.weatherEnabled !== false;
@@ -2060,6 +2509,29 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
         }
       }
 
+      // ---- Update Loot Beams ----
+      for (let i = lootBeams.length - 1; i >= 0; i--) {
+        const b = lootBeams[i];
+        b.age += dt;
+        const frac = Math.min(1, b.age / b.duration);
+        const fadeIn = Math.min(1, frac / 0.1);
+        const fadeOut = frac > 0.7 ? Math.max(0, 1 - (frac - 0.7) / 0.3) : 1;
+        const shimmer = p.calmVisuals ? 1 : 0.88 + Math.sin(t * 9 + i) * 0.12;
+        const op = fadeIn * fadeOut * shimmer;
+        const wPulse = b.baseWidth * (0.65 + fadeIn * 0.35) * (1 + (frac > 0.7 ? (frac - 0.7) * 0.8 : 0));
+        b.group.scale.set(wPulse, 1, wPulse);
+        b.group.rotation.y += dt * 0.55;
+        b.group.position.x = ENEMY_HOME.x;
+        b.mats.forEach((m, idx) => {
+          m.opacity = op * (idx >= 2 ? 0.9 : 0.72);
+        });
+        if (frac >= 1) {
+          scene.remove(b.group);
+          for (const m of b.mats) m.dispose();
+          lootBeams.splice(i, 1);
+        }
+      }
+
       // ---- Update Burst Particles ----
       for (let i = particles.length - 1; i >= 0; i--) {
         const pt = particles[i];
@@ -2129,6 +2601,10 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
       }
       for (const fx of slashes) (fx.mesh.material as THREE.Material).dispose();
       for (const fx of rings) (fx.mesh.material as THREE.Material).dispose();
+      for (const fx of lootBeams) {
+        scene.remove(fx.group);
+        for (const m of fx.mats) m.dispose();
+      }
       backdropGeo.dispose();
       backdropMat.dispose();
       floorGeo.dispose();
@@ -2141,6 +2617,12 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
       for (const m of mistSprites) m.sprite.material.dispose();
       emberbornGeo.dispose();
       emberbornMat.dispose();
+      eventWeatherGeo.dispose();
+      eventWeatherMat.dispose();
+      bfAuraRingGeo.dispose();
+      bfAuraRingMat.dispose();
+      bfAuraOrbGeo.dispose();
+      bfAuraOrbMatB.dispose();
       heroAura.geometry.dispose();
       heroAuraMat.dispose();
       heroFrame.geometry.dispose();
@@ -2163,8 +2645,13 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
       enemyMat.dispose();
       enemyFloorHalo.geometry.dispose();
       enemyHaloMat.dispose();
+      telegraphOuterGeo.dispose();
+      telegraphOuterMat.dispose();
+      telegraphInnerGeo.dispose();
+      telegraphInnerMat.dispose();
       slashGeo.dispose();
       ringGeo.dispose();
+      beamGeo.dispose();
       orbGeo.dispose();
       arrowGeo.dispose();
       for (const tex of ownedTextures) tex.dispose();

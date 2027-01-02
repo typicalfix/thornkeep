@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { BookOpen, CheckCircle2, Search, Sparkles, Swords, Trophy } from 'lucide-react';
 import { ALL_MONSTERS, COMBAT_ZONES, WORLD_BOSSES } from '../data/combat';
-import { getBestiaryBonuses } from '../data/progressionSystems';
+import { getBestiaryBonuses, getMonsterBestiaryLore } from '../data/progressionSystems';
 import {
   COLLECTION_MILESTONES,
   getCollectionLogScore,
@@ -289,12 +289,24 @@ export const CollectionLogView: React.FC = () => {
             <div className="tabular" style={{ fontSize: 13, color: 'var(--text-dim)' }}>
               Chests Opened: <strong style={{ color: 'var(--text-main)' }}>{formatNumber(state.totalChestsOpened)}</strong>
             </div>
-            <div className="tabular" style={{ fontSize: 13, color: 'var(--text-dim)' }}>
-              Emberforged Drops Rolled: <strong style={{ color: '#f6d37f' }}>{formatNumber(state.shinyFound ?? 0)}</strong>
-            </div>
-            <div className="tabular" style={{ fontSize: 13, color: 'var(--text-dim)' }}>
-              ∞ Eternal Artifacts: <strong style={{ color: '#7cf6ff' }}>{formatNumber(state.eternalFound ?? 0)}</strong>
-            </div>
+            <Tooltip
+              title="✨ Emberforged Variants"
+              accent="#f6d37f"
+              lines={['Emberforged gear rolls with +20% stats, 2.5× gold value, and full set-bonus compatibility.']}
+            >
+              <div className="tabular" style={{ fontSize: 13, color: 'var(--text-dim)', cursor: 'help' }}>
+                Emberforged Drops Rolled: <strong style={{ color: '#f6d37f' }}>{formatNumber(state.shinyFound ?? 0)}</strong>
+              </div>
+            </Tooltip>
+            <Tooltip
+              title="∞ Eternal Artifacts"
+              accent="#7cf6ff"
+              lines={['Unlocks at Rebirth 1+. Rolls with +40% stats, faster weapons, 6× value, and permanently carries over Rebirth with its Forge refinement.']}
+            >
+              <div className="tabular" style={{ fontSize: 13, color: 'var(--text-dim)', cursor: 'help' }}>
+                ∞ Eternal Artifacts: <strong style={{ color: '#7cf6ff' }}>{formatNumber(state.eternalFound ?? 0)}</strong>
+              </div>
+            </Tooltip>
             <div className="tabular" style={{ fontSize: 13, color: 'var(--text-dim)' }}>
               Lucky Finds: <strong style={{ color: 'var(--emerald)' }}>{formatNumber(state.luckyFinds ?? 0)}</strong>
             </div>
@@ -346,8 +358,19 @@ export const CollectionLogView: React.FC = () => {
                 {(() => {
                   const best = getBestiaryBonuses(state, m.id, false);
                   return (
-                    <div style={{ fontSize: 12, color: best.tier > 0 ? 'var(--gold-bright)' : 'var(--text-muted)', marginTop: 6 }}>
-                      Bestiary {best.tier}/3 · {best.summaryLabel}
+                    <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 3 }}>
+                      <div style={{ fontSize: 12, color: best.tier > 0 ? 'var(--gold-bright)' : 'var(--text-muted)' }}>
+                        Bestiary {best.tier}/3 · {best.summaryLabel}
+                      </div>
+                      {best.loreUnlocked ? (
+                        <div style={{ fontSize: 11.5, color: 'var(--text-dim)', fontStyle: 'italic', lineHeight: 1.35 }}>
+                          &ldquo;{getMonsterBestiaryLore(m.id, m.zoneId, false)}&rdquo;
+                        </div>
+                      ) : (
+                        <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                          Slay {best.thresholds[0].toLocaleString()} to unlock Lore ({formatNumber(best.kills)}/{best.thresholds[0]})
+                        </div>
+                      )}
                     </div>
                   );
                 })()}
@@ -386,6 +409,25 @@ export const CollectionLogView: React.FC = () => {
                   </div>
                 </div>
                 <p style={{ fontSize: 13, color: 'var(--text-dim)', margin: '8px 0' }}>{b.description}</p>
+                {(() => {
+                  const best = getBestiaryBonuses(state, b.monsterId, true, b.id);
+                  return (
+                    <div style={{ marginBottom: 8, display: 'flex', flexDirection: 'column', gap: 3 }}>
+                      <div style={{ fontSize: 11.5, color: best.tier > 0 ? 'var(--gold-bright)' : 'var(--text-muted)' }}>
+                        Bestiary {best.tier}/3 · {best.summaryLabel}
+                      </div>
+                      {best.loreUnlocked ? (
+                        <div style={{ fontSize: 11.5, color: 'var(--text-dim)', fontStyle: 'italic', lineHeight: 1.35 }}>
+                          &ldquo;{getMonsterBestiaryLore(b.id, undefined, true)}&rdquo;
+                        </div>
+                      ) : (
+                        <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                          Slay {best.thresholds[0]} to unlock Boss Lore ({formatNumber(best.kills)}/{best.thresholds[0]})
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
                 {uniq && (
                   <Tooltip
                     title={`★ ${uniq.name}`}

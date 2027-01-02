@@ -1,4 +1,22 @@
 import {
+  AMBUSH_COOLDOWN_MS,
+  AMBUSH_PROC_CHANCE,
+  AMBUSH_RIVAL_FLEE_MS,
+  AMBUSH_SMUGGLER_FLEE_MS,
+  buildAmbushMonster,
+  getAmbushChestIdForLevel,
+  getAmbushMapIdForLevel,
+  rollAmbushOffer,
+} from '../data/ambushEvents';
+import { getTreasureMapIdForLevel, recordTreasureClueProgress } from '../data/treasureMaps';
+import { recordWorldEventChallengeProgress } from '../data/worldEventChallenges';
+import { JEWELS_BY_ID } from '../data/socketJewels';
+import {
+  buildWeeklyTrialEnemy,
+  WEEKLY_TRIAL_REWARDS,
+  WEEKLY_TRIALS_BY_ID,
+} from '../data/weeklyTrials';
+import {
   buildScaledDungeonEnemy,
   COMBAT_ZONES,
   DUNGEONS_BY_ID,
@@ -28,7 +46,7 @@ import { getEquipmentStyleTag, isPinnacleItemId, ITEMS } from '../data/items';
 import { getMonsterLuckyTriggerChance, rollLuckyDropTable } from '../data/luckyDropTable';
 import { getBestiaryBonuses, getCompanionSkillPower, getDungeonFloorAffix, getPetBondInfo } from '../data/progressionSystems';
 import { grantSwornFactionRep, PETS_BY_ID } from '../data/realmSystems';
-import { getBossContractSealRange, getMaxActivePrayers, PRAYERS_BY_ID, SLAYER_TIERS } from '../data/supportSystems';
+import { getBossContractSealRange, getBountyStreakBonusPct, getMaxActivePrayers, PRAYERS_BY_ID, SLAYER_TIERS } from '../data/supportSystems';
 import type {
   CombatStyle,
   CombatXpSkill,
@@ -190,6 +208,16 @@ export function grantCombatStyleXp(
   return totalMainXp;
 }
 
+export const COMBAT_STYLE_LABEL: Record<CombatStyle, string> = {
+  melee: 'Melee',
+  ranged: 'Archery',
+  magic: 'Sorcery',
+};
+
+export function formatCombatStyleLabel(style: CombatStyle): string {
+  return COMBAT_STYLE_LABEL[style];
+}
+
 export const EQUIPMENT_SET_META: Array<{
   idx: EquipmentSetIndex;
   label: string;
@@ -199,8 +227,8 @@ export const EQUIPMENT_SET_META: Array<{
   color: string;
 }> = [
   { idx: 0, label: 'Melee', shortLabel: 'Melee', fixedStyle: 'melee', color: '#f0746a' },
-  { idx: 1, label: 'Ranged', shortLabel: 'Ranged', fixedStyle: 'ranged', color: '#58d68d' },
-  { idx: 2, label: 'Magic', shortLabel: 'Magic', fixedStyle: 'magic', color: '#a882ff' },
+  { idx: 1, label: 'Archery', shortLabel: 'Archery', fixedStyle: 'ranged', color: '#58d68d' },
+  { idx: 2, label: 'Sorcery', shortLabel: 'Sorcery', fixedStyle: 'magic', color: '#a882ff' },
   { idx: 3, label: 'Skilling', shortLabel: 'Skilling', fixedStyle: null, isSkillingSet: true, color: '#5ce09d' },
 ];
 
@@ -208,7 +236,23 @@ export function hasAutoSwitchLoadout(state: GameState): boolean {
   return (state.slayerUpgrades.autoSwitchLoadout ?? 0) >= 1 || (state.qolUpgrades.qol_auto_switch_loadout ?? 0) >= 1;
 }
 
-export function isItemAllowedInSet(item: ItemDef | null | undefined, setIdx: EquipmentSetIndex): boolean {
+export function getRebirth0EnemyHpMult(
+  monster: Pick<MonsterDef, 'isBoss' | 'isZoneBoss'>,
+  rebirthCount?: number,
+): number {
+  if ((rebirthCount ?? 0) >= 1) return 1;
+  // World Bosses (isBoss && !isZoneBoss): -15% HP at R0; Regular monsters, Zone Bosses, and Dungeons: -25% HP at R0
+  return monster.isBoss && !monster.isZoneBoss ? 0.85 : 0.75;
+}
+
+export function getEffectiveMonsterMaxHp(
+  monster: Pick<MonsterDef, 'maxHp' | 'isBoss' | 'isZoneBoss'>,
+  state: Pick<GameState, 'rebirthCount'>,
+): number {
+  return Math.max(1, Math.round(monster.maxHp * getRebirth0EnemyHpMult(monster, state.rebirthCount)));
+}
+
+export function isItemStyleMatchForSet(item: ItemDef | null | undefined, setIdx: EquipmentSetIndex): boolean {
   if (!item || !item.slot) return false;
   if (item.isLuckyRelic) return true; // Lucky-Exclusive Relics work in all 4 sets!
   // Set #4 (Skilling) accepts skilling outfits, tools, potions, capes, and utility accessories
@@ -228,14 +272,26 @@ export function isItemAllowedInSet(item: ItemDef | null | undefined, setIdx: Equ
   return tag === fixed;
 }
 
-export function getLoadoutCombatStyle(loadout: EquipmentLoadout, setIdx?: EquipmentSetIndex): CombatStyle {
-  if (setIdx !== undefined) {
-    const fixed = EQUIPMENT_SET_META[setIdx]?.fixedStyle;
-    if (fixed) return fixed;
+export function isItemAllowedInSet(item: ItemDef | null | undefined, setIdx: EquipmentSetIndex): boolean {
+  if (!item || !item.slot) return false;
+  if (item.isLuckyRelic) return true; // Lucky-Exclusive Relics work in all 4 sets!
+  // Set #4 (Skilling) keeps strict skilling/utility rules
+  if (setIdx === 3) {
+    return isItemStyleMatchForSet(item, 3);
   }
+  // Combat Sets #1–#3 allow ANY non-skilling combat item (off-style armor still incurs style penalties)
+  if (item.isSkillingGear) return false;
+  return true;
+}
+
+export function getLoadoutCombatStyle(loadout: EquipmentLoadout, setIdx?: EquipmentSetIndex): CombatStyle {
   if (loadout.weapon) {
     const w = ITEMS[loadout.weapon];
     if (w?.stats?.combatStyle) return w.stats.combatStyle;
+  }
+  if (setIdx !== undefined) {
+    const fixed = EQUIPMENT_SET_META[setIdx]?.fixedStyle;
+    if (fixed) return fixed;
   }
   const counts: Record<CombatStyle, number> = { melee: 0, ranged: 0, magic: 0 };
   for (const slot of ['body', 'helm', 'legs', 'offhand'] as const) {
@@ -381,8 +437,8 @@ export function autoSwitchEquipmentSetForEnemy(
     const petName = autoEquipMatchingPet(state, { combatStyle: desired });
     ev?.logEntries.push({
       category: 'combat',
-      title: `Auto-Switched to Set #${targetIdx + 1} (${desired.toUpperCase()})`,
-      body: `Countering ${enemyStyle.toUpperCase()} foe weakness${petName ? ` · Pet: ${petName}` : ''}`,
+      title: `Auto-Switched to Set #${targetIdx + 1} (${formatCombatStyleLabel(desired).toUpperCase()})`,
+      body: `Countering ${formatCombatStyleLabel(enemyStyle).toUpperCase()} foe weakness${petName ? ` · Pet: ${petName}` : ''}`,
       tone: 'info',
       spriteKey: 'skill_slayer',
     });
@@ -457,19 +513,39 @@ export function getCombatTriangle(playerStyle: CombatStyle, enemyStyle: CombatSt
     (playerStyle === 'ranged' && enemyStyle === 'magic') ||
     (playerStyle === 'magic' && enemyStyle === 'melee');
   if (win) {
-    return { label: 'Advantage', accuracyMult: 1.15, damageMult: 1.2, drDelta: 8 };
+    return { label: 'Advantage', accuracyMult: 1.25, damageMult: 1.35, drDelta: 12 };
   }
-  return { label: 'Disadvantage', accuracyMult: 0.82, damageMult: 0.85, drDelta: -8 };
+  return { label: 'Disadvantage', accuracyMult: 0.75, damageMult: 0.75, drDelta: -12 };
+}
+
+export function resolveBossRushMonster(id: string): { monster: MonsterDef; worldBossId?: string } | null {
+  const wb = WORLD_BOSSES_BY_ID[id];
+  if (wb) {
+    const mon = MONSTERS[wb.monsterId];
+    return mon ? { monster: mon, worldBossId: wb.id } : null;
+  }
+  const zm = MONSTERS[id];
+  return zm ? { monster: zm, worldBossId: undefined } : null;
 }
 
 export function getActiveMonsterDef(state: GameState): MonsterDef | null {
   const c = state.activeCombat;
   if (!c) return null;
+  if (c.mode === 'ambush') {
+    return buildAmbushMonster(
+      c.ambushKind ?? 'cinder_smuggler',
+      c.ambushLevel ?? Math.max(5, state.metaCombatLevel || 10),
+      c.zoneId ?? c.ambushReturnZoneId ?? 'zone_woods',
+    );
+  }
   if (c.mode === 'boss_rush' && c.bossRushTier) {
     const tierDef = BOSS_RUSH_TIERS[c.bossRushTier];
     const bid = tierDef?.bossIds[c.bossRushIndex ?? 0];
-    const boss = bid ? WORLD_BOSSES_BY_ID[bid] : undefined;
-    return boss ? MONSTERS[boss.monsterId] ?? null : null;
+    return bid ? resolveBossRushMonster(bid)?.monster ?? null : null;
+  }
+  if (c.mode === 'weekly_trial' && c.weeklyTrialId) {
+    const wtDef = WEEKLY_TRIALS_BY_ID[c.weeklyTrialId];
+    return wtDef ? buildWeeklyTrialEnemy(wtDef, c.weeklyTrialWave ?? 0) : null;
   }
   if (c.mode === 'dungeon' && c.dungeonId && c.dungeonFloor) {
     const dg = DUNGEONS_BY_ID[c.dungeonId];
@@ -540,7 +616,8 @@ export function calculateCombatSafety(state: GameState, enemy: MonsterDef, mods:
   const bossDrBonus = enemy.isBoss ? (mods.bossDrBonus ?? 0) + (mods.uniqueEffects.has('molten_aegis') ? 4 : 0) : 0;
   const bossBreakerDr = enemy.isBoss && mods.activeEchoes?.has('echo_boss_breaker') ? 10 : 0;
   const bossDrCap = enemy.isBoss ? Math.min(74, 70 + bossDrBonus) : 70;
-  const effectiveDr = Math.max(0, Math.min(bossDrCap, mods.damageReduction + tri.drDelta + bossBreakerDr + bossDrBonus));
+  const armorStyleDr = mods.styleDrAdjust?.[enemy.style] ?? 0;
+  const effectiveDr = Math.max(-15, Math.min(bossDrCap, mods.damageReduction + tri.drDelta + armorStyleDr + bossBreakerDr + bossDrBonus));
   const enrageMult = enemy.isBoss ? enemy.phaseTwoEnrageMult ?? 1.25 : 1;
   const specMult = enemy.special ? enemy.special.damageMultiplier : 1;
   const specBypass = enemy.special?.bypassDrPct ?? 0;
@@ -577,7 +654,7 @@ export function calculateCombatSafety(state: GameState, enemy: MonsterDef, mods:
   const eliteHpMult = isLiveElite ? 1.85 : 1;
   const awkHpMult = state.activeCombat?.mode === 'boss' && (state.awakenedBossCharges ?? 0) > 0 ? 1.5 : 1;
 
-  const drAfterBypass = Math.max(0, effectiveDr - specBypass);
+  const drAfterBypass = Math.max(-15, effectiveDr - specBypass);
   const afterDr = Math.max(1, Math.floor(rawMax * eliteVoltaicMult * (1 - drAfterBypass / 100)));
   const normalAfterDr = Math.max(1, Math.floor(normalRawMax * (1 - effectiveDr / 100)));
 
@@ -610,14 +687,15 @@ export function calculateCombatSafety(state: GameState, enemy: MonsterDef, mods:
 
   const pHitChance = calculateHitChance(computePlayerAccuracy(state, mods) * tri.accuracyMult, enemy.defence);
   const pMax = Math.floor(computePlayerMaxHit(state, mods) * tri.damageMult);
-  const avgPlayerDmg = Math.max(1, 0.675 * pMax * (1 - Math.min(80, enemy.damageReduction + wt.enemyDrBonus) / 100));
+  const effSafetyDr = Math.max(0, Math.min(80, enemy.damageReduction + wt.enemyDrBonus) - (mods.armorPenPct ?? 0));
+  const avgPlayerDmg = Math.max(1, 0.675 * pMax * (1 - effSafetyDr / 100));
   const playerDps = Math.round(((avgPlayerDmg * pHitChance) / Math.max(0.5, mods.attackIntervalMs / 1000)) * 10) / 10;
   const variantHpMult = isActiveEnemy
     ? getMonsterVariantStats(state.activeCombat!.enemyVariant).hpMult
     : 1;
   const scaledEnemyHp = Math.max(
     1,
-    Math.round(enemy.maxHp * variantHpMult * eliteHpMult * awkHpMult * (mods.trialEnemyHpMult ?? 1) * wt.enemyHpMult),
+    Math.round(getEffectiveMonsterMaxHp(enemy, state) * variantHpMult * eliteHpMult * awkHpMult * (mods.trialEnemyHpMult ?? 1) * wt.enemyHpMult),
   );
   const estKillTimeSec = Math.round((scaledEnemyHp / Math.max(0.1, playerDps)) * 10) / 10;
   const perHitLsCap = Math.max(1, Math.floor(mods.maxHp * (enemy.isBoss ? 0.02 : 0.04)));
@@ -811,6 +889,7 @@ function grantSlayerProgress(
   if (!state.slayerTasksByTier) state.slayerTasksByTier = {};
   state.slayerTasksByTier[task.tier] = task;
   if (task.progress >= task.required) {
+    state.bountyStreak = (state.bountyStreak ?? 0) + 1;
     if (task.isBossContract) {
       const wt = getWorldTierDef(state.worldTier, state.rebirthCount);
       const titheBonus = state.sovereignUpgrades?.sovSealTithe ?? 0;
@@ -828,13 +907,16 @@ function grantSlayerProgress(
         spriteKey: 'skill_slayer',
       });
     } else {
-      const coins = Math.floor(task.rewardCoins * mods.slayerCoinsMult);
+      const streakPct = getBountyStreakBonusPct(state.bountyStreak);
+      const coins = Math.floor(task.rewardCoins * mods.slayerCoinsMult * (1 + streakPct / 100));
       state.slayerCoins += coins;
       ev.slayerCoinsGained += coins;
       addSkillXp(state, 'slayer', Math.floor(coins * 9.5 * mods.skillXpMult('slayer')), ev);
       ev.notifications.push({
         title: 'Bounty Contract Complete!',
-        body: `Earned ${coins} Bounty Marks.`,
+        body: streakPct > 0
+          ? `Earned ${coins} Bounty Marks (🔥 ${state.bountyStreak} streak · +${streakPct}%).`
+          : `Earned ${coins} Bounty Marks.`,
         tone: 'gold',
         spriteKey: 'skill_slayer',
       });
@@ -864,7 +946,7 @@ function grantSlayerProgress(
           state.activeCombat.sunderStacks = 0;
           state.activeCombat.momentumStacks = 0;
           state.activeCombat.enemyChilledHits = 0;
-          state.activeCombat.enemyMaxHp = Math.round(nextMon.maxHp * vStats.hpMult * (mods.trialEnemyHpMult ?? 1) * getWorldTierDef(state.worldTier, state.rebirthCount).enemyHpMult);
+          state.activeCombat.enemyMaxHp = Math.round(getEffectiveMonsterMaxHp(nextMon, state) * vStats.hpMult * (mods.trialEnemyHpMult ?? 1) * getWorldTierDef(state.worldTier, state.rebirthCount).enemyHpMult);
           state.activeCombat.enemyHp = state.activeCombat.enemyMaxHp;
           state.activeCombat.enemyPhase = 1;
           state.activeCombat.enemyAttackCount = 0;
@@ -963,12 +1045,53 @@ function recordRarestDrop(state: GameState, label: string, chance: number): void
   }
 }
 
+function resumeFromAmbush(
+  state: GameState,
+  mods: ComputedModifiers,
+  ev: TickEvents,
+): void {
+  const c = state.activeCombat;
+  if (!c) return;
+  const retZoneId = c.ambushReturnZoneId ?? c.zoneId;
+  const retMonId = c.ambushReturnMonsterId;
+  const retMon = retMonId ? MONSTERS[retMonId] : undefined;
+  if (retZoneId && retMon) {
+    const wt = getWorldTierDef(state.worldTier, state.rebirthCount);
+    const maxHp = Math.round(getEffectiveMonsterMaxHp(retMon, state) * (mods.trialEnemyHpMult ?? 1) * wt.enemyHpMult);
+    c.mode = 'zone';
+    c.zoneId = retZoneId;
+    c.monsterId = retMon.id;
+    c.enemyVariant = 'normal';
+    c.isEliteWanted = false;
+    c.eliteAffixes = [];
+    c.ambushKind = undefined;
+    c.ambushLevel = undefined;
+    c.ambushExpiresAtMs = undefined;
+    c.ambushReturnZoneId = undefined;
+    c.ambushReturnMonsterId = undefined;
+    c.enemyMaxHp = maxHp;
+    c.enemyHp = maxHp;
+    c.enemyPhase = 1;
+    c.enemyAttackCount = 0;
+    c.enemyTelegraph = null;
+    c.fightElapsedMs = 0;
+    c.respawnTimerMs = 800;
+    autoSwitchEquipmentSetForEnemy(state, retMon.style, ev);
+    pushLog(state, `Returning to fight ${retMon.name}.`);
+    return;
+  }
+  ev.combatClearedCleanly = true;
+  state.activeCombat = null;
+  syncBountyHelmForCombat(state, null, ev);
+}
+
 function handleEnemyDefeat(
   state: GameState,
   enemy: MonsterDef,
   mods: ComputedModifiers,
   ev: TickEvents,
   rng: () => number,
+  allowAmbush = false,
 ): void {
   const c = state.activeCombat;
   if (!c) return;
@@ -987,8 +1110,21 @@ function handleEnemyDefeat(
   state.killStreak = (state.killStreak ?? 0) + 1;
   if (state.killStreak > (state.bestKillStreak ?? 0)) state.bestKillStreak = state.killStreak;
   const recStreak = ensureRecords(state);
-  if (state.bestKillStreak > recStreak.longestKillStreak) recStreak.longestKillStreak = state.bestKillStreak;
+  const prevBestStreak = recStreak.longestKillStreak ?? 0;
+  if (state.bestKillStreak > prevBestStreak) {
+    recStreak.longestKillStreak = state.bestKillStreak;
+    if (state.bestKillStreak >= 25 && Math.floor(state.bestKillStreak / 25) > Math.floor(prevBestStreak / 25)) {
+      ev.recordsBroken.push({
+        kind: 'kill_streak',
+        title: `Longest Kill Streak: ${state.bestKillStreak}!`,
+        detail: prevBestStreak > 0 ? `Previous best: ${prevBestStreak}` : 'First 25+ streak!',
+        spriteKey: enemy.spriteKey,
+      });
+    }
+  }
   recordTavernProgress(state, 'kill', 1);
+  recordTreasureClueProgress(state, 'slay_monsters', 1, ev);
+  recordWorldEventChallengeProgress(state, 'combat_kill', 1);
   const isEliteKill = Boolean(c.mode === 'zone' && c.isEliteWanted);
   const zoneIdx = Math.max(0, COMBAT_ZONES.findIndex((z) => z.id === (c.zoneId ?? enemy.zoneId)));
   // Passive Sworn-Oath House Reputation on kills
@@ -1205,7 +1341,7 @@ function handleEnemyDefeat(
       });
       const pinLuck = isPin ? mods.pinnacleLuckMult * (isAttunedBoss ? 1 : 0.85) : 1;
       const chance = isPin
-        ? Math.min(0.0095, drop.chance * pinLuck)
+        ? Math.min(0.0075, drop.chance * pinLuck)
         : isChest
           ? getEffectiveChestDropChance(drop.chance, mods.dropRateMult, {
               extraMult: dropBoost * effectiveDropBoost,
@@ -1347,6 +1483,62 @@ function handleEnemyDefeat(
     spriteKey: enemy.spriteKey,
   });
 
+  if (c.mode === 'ambush') {
+    const kind = c.ambushKind ?? 'cinder_smuggler';
+    const lv = c.ambushLevel ?? enemy.combatLevel;
+    state.ambushesDefeated = (state.ambushesDefeated ?? 0) + 1;
+    const isSmuggler = kind === 'cinder_smuggler';
+    const bonusGold = Math.round((isSmuggler ? 420 + lv * 55 : 260 + lv * 35) * mods.goldMult);
+    state.gold += bonusGold;
+    state.totalGoldEarned += bonusGold;
+    ev.goldGained += bonusGold;
+    const stones = isSmuggler ? 2 + Math.floor(rng() * 4) : 2 + Math.floor(rng() * 3);
+    addItemToBank(state, 'mat_refine_stone', stones, ev);
+    const chestId = getAmbushChestIdForLevel(lv);
+    addItemToBank(state, chestId, 1, ev);
+    const rivalMarks = !isSmuggler ? Math.round((15 + Math.floor(lv * 0.35)) * 1.5) : 0;
+    if (!isSmuggler) {
+      state.slayerCoins += rivalMarks;
+      ev.slayerCoinsGained += rivalMarks;
+      if (lv >= 65) addItemToBank(state, 'mat_void_crystal', 1, ev);
+    }
+    const mapDropped = rng() < (isSmuggler ? 0.35 : 0.3);
+    const mapId = getAmbushMapIdForLevel(lv);
+    if (mapDropped) {
+      addItemToBank(state, mapId, 1, ev);
+    }
+    ev.sounds.push('rare_drop');
+    ev.notifications.push({
+      title: isSmuggler ? '🔥 Cinder Smuggler Defeated!' : '⚔ Rival Champion Defeated!',
+      body: `+${bonusGold.toLocaleString()}g, ${stones}× Refine Stones, 1× ${ITEMS[chestId]?.name ?? chestId}${!isSmuggler ? ` & +${rivalMarks} Marks` : ''}${mapDropped ? ` + 🗺 ${ITEMS[mapId]?.name ?? mapId}!` : ''}`,
+      tone: 'gold',
+      spriteKey: enemy.spriteKey,
+    });
+    ev.logEntries.push({
+      category: 'event',
+      title: isSmuggler ? '🔥 Cinder Smuggler Looted!' : '⚔ Rival Champion Won!',
+      body: `+${bonusGold.toLocaleString()}g · ${stones}× Refine Stones · 1× ${ITEMS[chestId]?.name ?? chestId}${mapDropped ? ` · 1× ${ITEMS[mapId]?.name ?? mapId}` : ''}`,
+      tone: 'gold',
+      spriteKey: enemy.spriteKey,
+    });
+    resumeFromAmbush(state, mods, ev);
+    return;
+  }
+
+  // Passive Treasure Map drop roll on regular, dungeon, Zone Boss & World Boss kills
+  const mapDropChance = c.mode === 'boss' || c.mode === 'boss_rush' ? 0.04 : enemy.isZoneBoss ? 0.025 : 0.006;
+  if (rng() < mapDropChance) {
+    const mapId = getTreasureMapIdForLevel(enemy.combatLevel);
+    addItemToBank(state, mapId, 1, ev);
+    ev.logEntries.push({
+      category: 'drop',
+      title: `🗺 Found ${ITEMS[mapId]?.name ?? mapId}!`,
+      body: 'Start its 3-step Clue Trail in Quests → Treasure Maps or Bank!',
+      tone: 'gold',
+      spriteKey: 'item_rune',
+    });
+  }
+
   if (c.mode === 'zone' || (c.mode === 'boss' && state.slayerTask?.isBossContract)) {
     grantSlayerProgress(state, enemy, variant === 'shiny', mods, ev, rng);
   }
@@ -1440,7 +1632,18 @@ function handleEnemyDefeat(
 
     const nextFloor = clearedFloor + 1;
     const recFloor = ensureRecords(state);
-    if (clearedFloor > recFloor.highestDungeonFloor) recFloor.highestDungeonFloor = clearedFloor;
+    const prevFloor = recFloor.highestDungeonFloor ?? 0;
+    if (clearedFloor > prevFloor) {
+      recFloor.highestDungeonFloor = clearedFloor;
+      if (clearedFloor >= 5 && Math.floor(clearedFloor / 5) > Math.floor(prevFloor / 5)) {
+        ev.recordsBroken.push({
+          kind: 'dungeon_floor',
+          title: `Deepest Dungeon: Floor ${clearedFloor}!`,
+          detail: prevFloor > 0 ? `Previous best: Floor ${prevFloor}` : 'New delve record!',
+          spriteKey: enemy.spriteKey,
+        });
+      }
+    }
     if (clearedFloor % 10 === 0) {
       if (c.pendingDungeonBoonOffer && c.pendingDungeonBoonOffer.length > 0) {
         const prevFocus = state.settings.dungeonBoonFocus ?? 'offense';
@@ -1465,7 +1668,7 @@ function handleEnemyDefeat(
     c.dungeonFloor = nextFloor;
     c.monsterId = nextEnemy.id;
     c.enemyVariant = nextVariant;
-    c.enemyMaxHp = Math.round(nextEnemy.maxHp * nv.hpMult * wt.enemyHpMult * (mods.trialEnemyHpMult ?? 1) * (nextAffix?.enemyHpMult ?? 1));
+    c.enemyMaxHp = Math.round(getEffectiveMonsterMaxHp(nextEnemy, state) * nv.hpMult * wt.enemyHpMult * (mods.trialEnemyHpMult ?? 1) * (nextAffix?.enemyHpMult ?? 1));
     c.enemyHp = c.enemyMaxHp;
     c.enemyPhase = 1;
     c.enemyAttackCount = 0;
@@ -1497,25 +1700,33 @@ function handleEnemyDefeat(
     ev.sovereignSealsGained += waveSeals;
     c.bossRushSealsEarned = (c.bossRushSealsEarned ?? 0) + waveSeals;
     if (bid) {
-      state.bossKills[bid] = (state.bossKills[bid] ?? 0) + 1;
+      if (WORLD_BOSSES_BY_ID[bid]) {
+        state.bossKills[bid] = (state.bossKills[bid] ?? 0) + 1;
+      } else {
+        state.monsterKills[bid] = (state.monsterKills[bid] ?? 0) + 1;
+      }
     }
     const recBr = ensureRecords(state);
-    if (waveNum > (recBr.bossRushBestWave ?? 0)) recBr.bossRushBestWave = waveNum;
+    if (c.bossRushTier !== 'zone_gauntlet' && waveNum > (recBr.bossRushBestWave ?? 0)) {
+      recBr.bossRushBestWave = waveNum;
+    }
 
-    // One-time Boss Rush Milestones (waves 3 / 6 / 9 / 12)
-    if (!Array.isArray(state.bossRushMilestonesClaimed)) state.bossRushMilestonesClaimed = [];
-    for (const ms of BOSS_RUSH_MILESTONES) {
-      if (waveNum >= ms.wave && !state.bossRushMilestonesClaimed.includes(ms.wave)) {
-        state.bossRushMilestonesClaimed.push(ms.wave);
-        state.sovereignSeals = (state.sovereignSeals ?? 0) + ms.seals;
-        ev.sovereignSealsGained += ms.seals;
-        for (const reward of ms.items) addItemToBank(state, reward.itemId, reward.qty, ev);
-        ev.notifications.push({
-          title: `🏆 Boss Rush Milestone W${ms.wave}!`,
-          body: ms.rewardLabel,
-          tone: 'gold',
-          spriteKey: 'skill_slayer',
-        });
+    // One-time Boss Rush Milestones (waves 3 / 6 / 9 / 12 — World Boss tiers only)
+    if (c.bossRushTier !== 'zone_gauntlet') {
+      if (!Array.isArray(state.bossRushMilestonesClaimed)) state.bossRushMilestonesClaimed = [];
+      for (const ms of BOSS_RUSH_MILESTONES) {
+        if (waveNum >= ms.wave && !state.bossRushMilestonesClaimed.includes(ms.wave)) {
+          state.bossRushMilestonesClaimed.push(ms.wave);
+          state.sovereignSeals = (state.sovereignSeals ?? 0) + ms.seals;
+          ev.sovereignSealsGained += ms.seals;
+          for (const reward of ms.items) addItemToBank(state, reward.itemId, reward.qty, ev);
+          ev.notifications.push({
+            title: `🏆 Boss Rush Milestone W${ms.wave}!`,
+            body: ms.rewardLabel,
+            tone: 'gold',
+            spriteKey: 'skill_slayer',
+          });
+        }
       }
     }
 
@@ -1527,24 +1738,38 @@ function handleEnemyDefeat(
       ev.sovereignSealsGained += clearBonus;
       c.bossRushSealsEarned += clearBonus;
       const runMs = Math.max(100, Math.round(Date.now() - (c.bossRushRunStartMs ?? Date.now())));
-      if (c.bossRushTier === 'standard') {
-        if (!recBr.bossRushStandardBestMs || runMs < recBr.bossRushStandardBestMs) recBr.bossRushStandardBestMs = runMs;
-      } else {
-        if (!recBr.bossRushApexBestMs || runMs < recBr.bossRushApexBestMs) recBr.bossRushApexBestMs = runMs;
+      const prevPb =
+        c.bossRushTier === 'zone_gauntlet'
+          ? recBr.bossRushZoneBestMs
+          : c.bossRushTier === 'standard'
+            ? recBr.bossRushStandardBestMs
+            : recBr.bossRushApexBestMs;
+      if (!prevPb || runMs < prevPb) {
+        if (c.bossRushTier === 'zone_gauntlet') recBr.bossRushZoneBestMs = runMs;
+        else if (c.bossRushTier === 'standard') recBr.bossRushStandardBestMs = runMs;
+        else recBr.bossRushApexBestMs = runMs;
+        if (!prevPb || runMs <= prevPb - 500) {
+          ev.recordsBroken.push({
+            kind: 'gauntlet_pb',
+            title: `${tierDef.name} PB!`,
+            detail: `${(runMs / 1000).toFixed(1)}s${prevPb ? ` (was ${(prevPb / 1000).toFixed(1)}s)` : ''}`,
+            spriteKey: c.bossRushTier === 'zone_gauntlet' ? 'zb_crucible_tyrant' : 'boss_aurelion',
+          });
+        }
       }
       ev.sounds.push('rebirth');
       ev.notifications.push({
         title: `👑 ${tierDef.name} CLEARED!`,
         body: `All ${tierDef.bossIds.length} bosses defeated in ${(runMs / 1000).toFixed(1)}s! Earned ${c.bossRushSealsEarned} Sovereign Seals total.`,
         tone: 'gold',
-        spriteKey: 'boss_aurelion',
+        spriteKey: c.bossRushTier === 'zone_gauntlet' ? 'zb_crucible_tyrant' : 'boss_aurelion',
       });
       ev.logEntries.push({
         category: 'event',
         title: `👑 ${tierDef.name} Cleared (${(runMs / 1000).toFixed(1)}s)`,
         body: `Earned ${c.bossRushSealsEarned} Sovereign Seals (+${clearBonus} clear bonus)!`,
         tone: 'gold',
-        spriteKey: 'boss_aurelion',
+        spriteKey: c.bossRushTier === 'zone_gauntlet' ? 'zb_crucible_tyrant' : 'boss_aurelion',
       });
       ev.combatClearedCleanly = true;
       state.activeCombat = null;
@@ -1553,20 +1778,20 @@ function handleEnemyDefeat(
     }
 
     const nextBossId = tierDef.bossIds[nextIdx];
-    const nextBoss = WORLD_BOSSES_BY_ID[nextBossId];
-    const nextMon = nextBoss ? MONSTERS[nextBoss.monsterId] : null;
+    const resolvedNext = resolveBossRushMonster(nextBossId);
+    const nextMon = resolvedNext?.monster ?? null;
     if (!nextMon) {
       state.activeCombat = null;
       syncBountyHelmForCombat(state, null, ev);
       return;
     }
     c.bossRushIndex = nextIdx;
-    c.bossId = nextBossId;
+    c.bossId = resolvedNext?.worldBossId;
     c.monsterId = nextMon.id;
     c.enemyVariant = 'normal';
     c.isEliteWanted = false;
     c.eliteAffixes = [];
-    c.enemyMaxHp = Math.round(nextMon.maxHp * (mods.trialEnemyHpMult ?? 1) * wt.enemyHpMult);
+    c.enemyMaxHp = Math.round(getEffectiveMonsterMaxHp(nextMon, state) * (mods.trialEnemyHpMult ?? 1) * wt.enemyHpMult);
     c.enemyHp = c.enemyMaxHp;
     c.enemyPhase = 1;
     c.enemyAttackCount = 0;
@@ -1582,6 +1807,88 @@ function handleEnemyDefeat(
     c.respawnTimerMs = 1300;
     autoSwitchEquipmentSetForEnemy(state, nextMon.style, ev);
     pushLog(state, `👑 Wave ${waveNum} cleared (+${waveSeals} Seals)! Next: Wave ${nextIdx + 1}/${tierDef.bossIds.length} — ${nextMon.name}.`);
+  } else if (c.mode === 'weekly_trial' && c.weeklyTrialId) {
+    const wtDef = WEEKLY_TRIALS_BY_ID[c.weeklyTrialId];
+    const waveIdx = c.weeklyTrialWave ?? 0;
+    const reward = WEEKLY_TRIAL_REWARDS[waveIdx];
+    const weekKey = c.weeklyTrialWeekKey ?? 'current';
+    if (!state.weeklyTrial || state.weeklyTrial.weekKey !== weekKey) {
+      state.weeklyTrial = {
+        weekKey,
+        claimedTiers: [],
+        bestWaveThisWeek: 0,
+        bestTimeMsThisWeek: null,
+        totalGoldClears: state.weeklyTrial?.totalGoldClears ?? 0,
+      };
+    }
+    if (waveIdx + 1 > state.weeklyTrial.bestWaveThisWeek) {
+      state.weeklyTrial.bestWaveThisWeek = waveIdx + 1;
+    }
+    if (reward && !state.weeklyTrial.claimedTiers.includes(reward.tier)) {
+      state.weeklyTrial.claimedTiers.push(reward.tier);
+      state.sovereignSeals = (state.sovereignSeals ?? 0) + reward.seals;
+      ev.sovereignSealsGained += reward.seals;
+      for (const item of reward.items) {
+        if (JEWELS_BY_ID[item.itemId]) {
+          if (!state.ownedJewels) state.ownedJewels = {};
+          state.ownedJewels[item.itemId] = (state.ownedJewels[item.itemId] ?? 0) + item.qty;
+        } else {
+          addItemToBank(state, item.itemId, item.qty, ev);
+        }
+      }
+      if (reward.tier === 'gold') {
+        state.weeklyTrial.totalGoldClears = (state.weeklyTrial.totalGoldClears ?? 0) + 1;
+      }
+      ev.notifications.push({
+        title: `🏛️ Tower ${reward.label} Cleared!`,
+        body: reward.summary,
+        tone: 'gold',
+        spriteKey: enemy.spriteKey,
+      });
+    }
+    const nextWave = waveIdx + 1;
+    if (nextWave >= WEEKLY_TRIAL_REWARDS.length || !wtDef) {
+      const runMs = Math.max(100, Math.round(Date.now() - (c.weeklyTrialStartMs ?? Date.now())));
+      const recWt = ensureRecords(state);
+      const prevBest = recWt.weeklyTrialBestMs;
+      if (!state.weeklyTrial.bestTimeMsThisWeek || runMs < state.weeklyTrial.bestTimeMsThisWeek) {
+        state.weeklyTrial.bestTimeMsThisWeek = runMs;
+      }
+      if (!prevBest || runMs < prevBest) {
+        recWt.weeklyTrialBestMs = runMs;
+        if (!prevBest || runMs <= prevBest - 500) {
+          ev.recordsBroken.push({
+            kind: 'gauntlet_pb',
+            title: 'Tower of Trials Gold PB!',
+            detail: `${(runMs / 1000).toFixed(1)}s${prevBest ? ` (was ${(prevBest / 1000).toFixed(1)}s)` : ''}`,
+            spriteKey: 'zb_seraphiel',
+          });
+        }
+      }
+      ev.sounds.push('rebirth');
+      ev.logEntries.push({
+        category: 'event',
+        title: `🏛️ ${wtDef?.name ?? 'Tower of Trials'} Gold Clear (${(runMs / 1000).toFixed(1)}s)`,
+        body: 'All 3 weekly waves conquered!',
+        tone: 'gold',
+        spriteKey: 'zb_seraphiel',
+      });
+      ev.combatClearedCleanly = true;
+      state.activeCombat = null;
+      syncBountyHelmForCombat(state, null, ev);
+      return;
+    }
+    const nextEnemy = buildWeeklyTrialEnemy(wtDef, nextWave);
+    c.weeklyTrialWave = nextWave;
+    c.monsterId = nextEnemy.id;
+    c.enemyMaxHp = nextEnemy.maxHp;
+    c.enemyHp = nextEnemy.maxHp;
+    c.enemyPhase = 1;
+    c.enemyAttackCount = 0;
+    c.enemyTelegraph = null;
+    c.fightElapsedMs = 0;
+    c.respawnTimerMs = 1100;
+    pushLog(state, `🏛️ ${reward?.label ?? 'Wave'} cleared! Advancing to ${nextEnemy.name}.`);
   } else if (c.mode === 'boss' && c.bossId) {
     const boss = WORLD_BOSSES_BY_ID[c.bossId];
     const prevMsBoss = getUnlockedCollectionMilestones(state).length;
@@ -1591,7 +1898,17 @@ function handleEnemyDefeat(
       const recBoss = ensureRecords(state);
       const prevBest = recBoss.fastestBossKillMs[c.bossId];
       const elapsed = Math.max(100, Math.round(c.fightElapsedMs ?? 0));
-      if (!prevBest || elapsed < prevBest) recBoss.fastestBossKillMs[c.bossId] = elapsed;
+      if (!prevBest || elapsed < prevBest) {
+        recBoss.fastestBossKillMs[c.bossId] = elapsed;
+        if (prevBest && elapsed <= prevBest - 500) {
+          ev.recordsBroken.push({
+            kind: 'fastest_boss',
+            title: `Fastest ${enemy.name}`,
+            detail: `${(elapsed / 1000).toFixed(1)}s (was ${(prevBest / 1000).toFixed(1)}s)`,
+            spriteKey: enemy.spriteKey,
+          });
+        }
+      }
     }
     if (firstBossKill) {
       ev.logEntries.push({
@@ -1630,7 +1947,7 @@ function handleEnemyDefeat(
     const nv = getMonsterVariantStats(nextVariant);
     const awkMult = (state.awakenedBossCharges ?? 0) > 0 ? 1.5 : 1;
     c.enemyVariant = nextVariant;
-    c.enemyMaxHp = Math.round(enemy.maxHp * nv.hpMult * (mods.trialEnemyHpMult ?? 1) * wt.enemyHpMult * awkMult);
+    c.enemyMaxHp = Math.round(getEffectiveMonsterMaxHp(enemy, state) * nv.hpMult * (mods.trialEnemyHpMult ?? 1) * wt.enemyHpMult * awkMult);
     c.enemyHp = c.enemyMaxHp;
     c.enemyPhase = 1;
     c.enemyAttackCount = 0;
@@ -1679,7 +1996,7 @@ function handleEnemyDefeat(
     c.sunderStacks = 0;
     c.momentumStacks = 0;
     c.enemyChilledHits = 0;
-    c.enemyMaxHp = Math.round(respawnEnemy.maxHp * nv.hpMult * eliteHpMult * (mods.trialEnemyHpMult ?? 1) * wt.enemyHpMult);
+    c.enemyMaxHp = Math.round(getEffectiveMonsterMaxHp(respawnEnemy, state) * nv.hpMult * eliteHpMult * (mods.trialEnemyHpMult ?? 1) * wt.enemyHpMult);
     c.enemyHp = c.enemyMaxHp;
     c.enemyPhase = 1;
     c.enemyAttackCount = 0;
@@ -1708,6 +2025,57 @@ function handleEnemyDefeat(
         tone: 'gold',
         spriteKey: respawnEnemy.spriteKey,
       });
+    }
+
+    // Wandering Ambush Event roll (online zone combat only; skips Zone Bosses)
+    const nowMs = Date.now();
+    if (
+      allowAmbush &&
+      c.mode === 'zone' &&
+      !enemy.isZoneBoss &&
+      !state.pendingAmbush &&
+      nowMs - (state.lastAmbushAtMs ?? 0) >= AMBUSH_COOLDOWN_MS &&
+      rng() < AMBUSH_PROC_CHANCE
+    ) {
+      const retZoneId = c.zoneId ?? enemy.zoneId;
+      const offer = rollAmbushOffer(state, retZoneId, enemy.id, nowMs, rng);
+      state.lastAmbushAtMs = nowMs;
+      if (state.settings.autoEngageAmbush) {
+        const ambushMon = buildAmbushMonster(offer.kind, offer.combatLevel, retZoneId);
+        c.mode = 'ambush';
+        c.zoneId = retZoneId;
+        c.monsterId = ambushMon.id;
+        c.ambushKind = offer.kind;
+        c.ambushLevel = offer.combatLevel;
+        c.ambushExpiresAtMs = nowMs + (offer.kind === 'cinder_smuggler' ? AMBUSH_SMUGGLER_FLEE_MS : AMBUSH_RIVAL_FLEE_MS);
+        c.ambushReturnZoneId = retZoneId;
+        c.ambushReturnMonsterId = enemy.id;
+        c.enemyVariant = 'normal';
+        c.isEliteWanted = false;
+        c.eliteAffixes = [];
+        c.enemyMaxHp = ambushMon.maxHp;
+        c.enemyHp = ambushMon.maxHp;
+        c.enemyPhase = 1;
+        c.enemyAttackCount = 0;
+        c.enemyTelegraph = null;
+        c.respawnTimerMs = 400;
+        ev.sounds.push('pet');
+        ev.notifications.push({
+          title: `Auto-Engaged: ${offer.title}`,
+          body: `Non-lethal encounter — returning to ${enemy.name} afterward!`,
+          tone: 'gold',
+          spriteKey: offer.spriteKey,
+        });
+      } else {
+        state.pendingAmbush = offer;
+        ev.sounds.push('pet');
+        ev.notifications.push({
+          title: offer.title,
+          body: 'Click Engage Now on the ambush banner before it escapes!',
+          tone: 'gold',
+          spriteKey: offer.spriteKey,
+        });
+      }
     }
   }
 }
@@ -1782,7 +2150,10 @@ export function triggerCombatSpecial(
 
   const wtSpec = getWorldTierDef(state.worldTier, state.rebirthCount);
   const specAffix = c.mode === 'dungeon' ? getDungeonFloorAffix(c.dungeonId, c.dungeonFloor) : null;
-  const specEnemyDr = enemy.damageReduction + wtSpec.enemyDrBonus + (specAffix?.enemyDrBonus ?? 0);
+  const specEnemyDr = Math.max(
+    0,
+    enemy.damageReduction + wtSpec.enemyDrBonus + (specAffix?.enemyDrBonus ?? 0) - (mods.armorPenPct ?? 0),
+  );
   let dmg = 0;
   let label = '';
   if (state.combatStyle === 'melee') {
@@ -1863,9 +2234,25 @@ export function tickCombat(
   mods: ComputedModifiers,
   ev: TickEvents,
   rng: () => number,
+  allowAmbush = false,
 ): boolean {
   const c = state.activeCombat;
   if (!c) return false;
+  if (c.mode === 'ambush' && c.ambushExpiresAtMs && Date.now() >= c.ambushExpiresAtMs) {
+    ev.notifications.push({
+      title: '💨 Ambush Escaped!',
+      body: 'The wandering foe slipped away before you finished them — returning to your zone.',
+      tone: 'crimson',
+    });
+    ev.logEntries.push({
+      category: 'event',
+      title: '💨 Ambush Escaped',
+      body: 'Foe fled after the timer expired — resumed prior target.',
+      tone: 'crimson',
+    });
+    resumeFromAmbush(state, mods, ev);
+    return false;
+  }
   const enemy = getActiveMonsterDef(state);
   if (!enemy) {
     state.activeCombat = null;
@@ -1949,6 +2336,7 @@ export function tickCombat(
       const activeAffix = c.mode === 'dungeon' ? getDungeonFloorAffix(c.dungeonId, c.dungeonFloor) : null;
       const isArmoredElite = Boolean(c.isEliteWanted && c.eliteAffixes?.includes('armored'));
       let effEnemyDr = Math.min(75, enemy.damageReduction + wt.enemyDrBonus + (activeAffix?.enemyDrBonus ?? 0) + (isArmoredElite ? 18 : 0));
+      if (mods.armorPenPct) effEnemyDr = Math.max(0, effEnemyDr - mods.armorPenPct);
       if (fx.has('armor_shatter')) effEnemyDr = Math.max(0, effEnemyDr - 15);
       if (fx.has('magma_shatter')) effEnemyDr = Math.max(0, effEnemyDr - 20);
       if (fx.has('rift_pierce')) effEnemyDr = Math.max(0, effEnemyDr - 25);
@@ -2121,9 +2509,18 @@ export function tickCombat(
       c.lastHitSpecial = false;
       c.lastHitSeq += 1;
       const recHit = ensureRecords(state);
-      if (dmg > recHit.biggestHit) {
+      const prevHit = recHit.biggestHit ?? 0;
+      if (dmg > prevHit) {
         recHit.biggestHit = dmg;
         recHit.biggestHitTarget = enemy.name;
+        if (dmg >= 50 && (prevHit === 0 || dmg >= Math.max(prevHit + 50, Math.floor(prevHit * 1.1)))) {
+          ev.recordsBroken.push({
+            kind: 'biggest_hit',
+            title: `New Max Hit: ${dmg.toLocaleString()}!`,
+            detail: `vs ${enemy.name}${prevHit > 0 ? ` (was ${prevHit.toLocaleString()})` : ''}`,
+            spriteKey: state.combatStyle === 'ranged' ? 'skill_ranged' : state.combatStyle === 'magic' ? 'skill_magic' : 'skill_attack',
+          });
+        }
       }
       const hitSfx = state.combatStyle === 'ranged' ? 'hit_ranged' : state.combatStyle === 'magic' ? 'hit_magic' : 'hit_melee';
       ev.sounds.push(isCrit ? 'crit' : hitSfx);
@@ -2163,7 +2560,7 @@ export function tickCombat(
       }
 
       if (c.enemyHp <= 0) {
-        handleEnemyDefeat(state, enemy, mods, ev, rng);
+        handleEnemyDefeat(state, enemy, mods, ev, rng, allowAmbush);
         return false;
       }
     } else {
@@ -2231,7 +2628,11 @@ export function tickCombat(
   // 3. Enemy Attack Timer (respects Hasted Elite affix & Magic Frost Chill!)
   const isHastedElite = Boolean(c.isEliteWanted && c.eliteAffixes?.includes('hasted'));
   const chillMult = (c.enemyChilledHits ?? 0) > 0 ? 1.2 : 1;
-  const effEnemyIntervalMs = Math.max(600, Math.round(enemy.attackIntervalMs * (isHastedElite ? 0.75 : 1) * chillMult));
+  const weeklySpdMult =
+    c.mode === 'weekly_trial' && c.weeklyTrialId
+      ? WEEKLY_TRIALS_BY_ID[c.weeklyTrialId]?.enemyIntervalMult ?? 1
+      : 1;
+  const effEnemyIntervalMs = Math.max(600, Math.round(enemy.attackIntervalMs * (isHastedElite ? 0.75 : 1) * chillMult * weeklySpdMult));
   c.enemyAttackProgressMs += dtMs;
   let enemySwings = 0;
   while (c.enemyAttackProgressMs >= effEnemyIntervalMs && enemySwings < 8) {
@@ -2264,12 +2665,13 @@ export function tickCombat(
       const bossBreakerDr = enemy.isBoss && mods.activeEchoes?.has('echo_boss_breaker') ? 10 : 0;
       const bossSovDr = enemy.isBoss ? (mods.bossDrBonus ?? 0) + (fx.has('molten_aegis') ? 4 : 0) : 0;
       const drCap = enemy.isBoss ? Math.min(74, 70 + bossSovDr) : 70;
-      const effectiveDr = Math.max(0, Math.min(drCap, mods.damageReduction + tri.drDelta + bossBreakerDr + bossSovDr));
+      const armorStyleDr = mods.styleDrAdjust?.[enemy.style] ?? 0;
+      const effectiveDr = Math.max(-15, Math.min(drCap, mods.damageReduction + tri.drDelta + armorStyleDr + bossBreakerDr + bossSovDr));
       const wtHit = getWorldTierDef(state.worldTier, state.rebirthCount).enemyHitMult;
       const awkHit = c.mode === 'boss' && (state.awakenedBossCharges ?? 0) > 0 ? 1.2 : 1;
       const specMult = isSpecial && enemy.special ? enemy.special.damageMultiplier : 1;
       const specBypass = isSpecial && enemy.special?.bypassDrPct ? enemy.special.bypassDrPct : 0;
-      const drAfterBypass = Math.max(0, effectiveDr - specBypass);
+      const drAfterBypass = Math.max(-15, effectiveDr - specBypass);
       const variantHitMult = getMonsterVariantStats(c.enemyVariant).hitMult;
       const activeAffixHit = c.mode === 'dungeon' ? getDungeonFloorAffix(c.dungeonId, c.dungeonFloor) : null;
       let raw =
@@ -2386,12 +2788,15 @@ export function tickCombat(
         state.currentHp = Math.min(mods.maxHp, state.currentHp + Math.floor(mods.maxHp * 0.02));
       }
       if (c.enemyHp <= 0 && state.currentHp > 0) {
-        handleEnemyDefeat(state, enemy, mods, ev, rng);
+        handleEnemyDefeat(state, enemy, mods, ev, rng, allowAmbush);
         return false;
       }
 
-      // Phoenix Ward (Shop): survives a lethal hit at 40% HP (180s / 90s CD)
-      const phoenixRank = state.qolUpgrades.qol_phoenix_ward ?? 0;
+      // Phoenix Ward (Bounty Shop, with legacy Gold Shop fallback): survives a lethal hit at 40% HP (180s / 90s CD)
+      const phoenixRank = Math.max(
+        state.slayerUpgrades?.slayerPhoenixWard ?? 0,
+        state.qolUpgrades?.qol_phoenix_ward ?? 0,
+      );
       if (state.currentHp <= 0 && phoenixRank >= 1 && (state.phoenixWardCooldownMs ?? 0) <= 0) {
         state.phoenixWardCooldownMs = phoenixRank >= 2 ? 90_000 : 180_000;
         state.currentHp = Math.max(1, Math.floor(mods.maxHp * 0.4));
@@ -2425,13 +2830,40 @@ export function tickCombat(
 
       // Resolve kill from thorns / revive burn ONLY after player survives (prevents 0-HP soft-lock!)
       if (c.enemyHp <= 0 && state.currentHp > 0) {
-        handleEnemyDefeat(state, enemy, mods, ev, rng);
+        handleEnemyDefeat(state, enemy, mods, ev, rng, allowAmbush);
         return false;
       }
 
       tryAutoEat(state, mods, ev);
 
       if (state.currentHp <= 0) {
+        if (c.mode === 'weekly_trial') {
+          state.currentHp = Math.max(1, Math.floor(mods.maxHp * 0.4));
+          ev.logEntries.push({
+            category: 'event',
+            title: '🏛️ Tower of Trials Ended (Non-Lethal)',
+            body: `Fell to ${enemy.name}. Any earned Bronze/Silver rewards are safely banked!`,
+            tone: 'gold',
+            spriteKey: enemy.spriteKey,
+          });
+          ev.combatClearedCleanly = true;
+          state.activeCombat = null;
+          syncBountyHelmForCombat(state, null, ev);
+          return false;
+        }
+        if (c.mode === 'ambush') {
+          // Ambushes are strictly non-lethal — never mark Hardcore fallen or increment deaths!
+          state.currentHp = Math.max(1, Math.floor(mods.maxHp * 0.35));
+          ev.logEntries.push({
+            category: 'event',
+            title: '⚔ Ambush Ended Safely',
+            body: `${enemy.name} withdrew as you caught your breath (non-lethal). Returning to your zone.`,
+            tone: 'gold',
+            spriteKey: enemy.spriteKey,
+          });
+          resumeFromAmbush(state, mods, ev);
+          return false;
+        }
         state.totalDeaths += 1;
         state.killStreak = 0;
         if (state.gameMode === 'hardcore' && !state.hardcoreFallen) {
@@ -2464,7 +2896,7 @@ export function tickCombat(
             c.dungeonFloor = cp;
             c.monsterId = enemyNext.id;
             c.enemyVariant = 'normal';
-            c.enemyMaxHp = Math.round(enemyNext.maxHp * wtCp.enemyHpMult * (mods.trialEnemyHpMult ?? 1) * (affixCp?.enemyHpMult ?? 1));
+            c.enemyMaxHp = Math.round(getEffectiveMonsterMaxHp(enemyNext, state) * wtCp.enemyHpMult * (mods.trialEnemyHpMult ?? 1) * (affixCp?.enemyHpMult ?? 1));
             c.enemyHp = c.enemyMaxHp;
             c.enemyPhase = 1;
             c.enemyAttackCount = 0;

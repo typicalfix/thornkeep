@@ -644,7 +644,7 @@ export const HomeView: React.FC = () => {
         <span><kbd className="kbd-chip">B</kbd> Bank</span>
         <span><kbd className="kbd-chip">F</kbd> Forge</span>
         <span><kbd className="kbd-chip">M</kbd> Mining</span>
-        <span><kbd className="kbd-chip">S</kbd> Smithing</span>
+        <span><kbd className="kbd-chip">S</kbd> Forging</span>
       </div>
     </div>
   );

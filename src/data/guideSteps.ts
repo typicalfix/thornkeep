@@ -52,10 +52,10 @@ export const EARLY_GAME_STEPS: GuideStep[] = [
     id: 'step_smith',
     phase: 1,
     title: '4. Smelt Bars & Forge Gear',
-    tip: 'Open Smithing → Smelting to turn Copper Ore into bars, then forge armor & weapons.',
+    tip: 'Open Forging → Smelting to turn Copper Ore into bars, then forge armor & weapons.',
     sprite: 'skill_smithing',
     targetView: 'smithing',
-    actionLabel: 'Smithing',
+    actionLabel: 'Forging',
     done: (s) => s.skills.smithing.level >= 2 || s.discoveredItems.includes('bar_bronze'),
   },
   {
@@ -65,7 +65,7 @@ export const EARLY_GAME_STEPS: GuideStep[] = [
     tip: 'Reel in raw Minnows or Trout to stock up for Cooking and combat healing.',
     sprite: 'skill_fishing',
     targetView: 'fishing',
-    actionLabel: 'Fishing',
+    actionLabel: 'Angling',
     done: (s) =>
       s.skills.fishing.level >= 2 ||
       s.discoveredItems.includes('fish_raw_shrimp') ||
@@ -84,12 +84,14 @@ export const EARLY_GAME_STEPS: GuideStep[] = [
   {
     id: 'step_equip',
     phase: 1,
-    title: '7. Equip Gear in Your Bank',
-    tip: 'Click any slot in the Bank to browse & compare gear. Editing inactive sets in Bank never disrupts your active combat loadout!',
+    title: '7. Open Bank & Loadouts',
+    tip: 'Open your Bank to browse stored gear, compare stats, and preview Loadouts. Editing inactive sets in Bank never disrupts your active combat loadout!',
     sprite: 'sys_chest',
     targetView: 'bank',
-    actionLabel: 'Open Bank & Gear',
+    actionLabel: 'Open Bank & Loadouts',
     done: (s) =>
+      Boolean(s.visitedBank) ||
+      s.totalKills >= 1 ||
       s.equipmentSets.some((set) => {
         const entries = Object.entries(set).filter(([, id]) => Boolean(id));
         if (entries.length >= 2) return true;

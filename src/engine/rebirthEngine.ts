@@ -1,6 +1,7 @@
 import { isRebirthKeptItemId, ITEMS } from '../data/items';
 import { createDefaultBeastExpeditions } from '../data/beastcraft';
 import { getRebirthHeadstartLevel, REBIRTH_TRIALS_BY_ID } from '../data/rebirthMechanics';
+import { isSlayerShopItemRebirthSafe } from '../data/supportSystems';
 import { isShopUpgradeRebirthSafe, isQuestAvailableForRebirth, QUESTS } from '../data/realmSystems';
 import { ALL_SKILL_IDS } from '../data/skills';
 import { MAX_SKILL_LEVEL, xpForLevel } from '../data/xp';
@@ -175,9 +176,21 @@ export function executeRebirth(state: GameState): {
   state.huntingUpgrades = {};
   state.huntingTrophies = 0;
   state.slayerCoins = 0;
-  state.slayerUpgrades = {};
+  const keptSlayerUpgrades: Record<string, number> = {};
+  for (const [k, rank] of Object.entries(state.slayerUpgrades ?? {})) {
+    if (rank > 0 && isSlayerShopItemRebirthSafe(k)) {
+      keptSlayerUpgrades[k] = rank;
+    }
+  }
+  state.slayerUpgrades = keptSlayerUpgrades;
+  state.bountyStreak = 0;
   state.activeTask = null;
   state.activeCombat = null;
+  state.pendingAmbush = null;
+  state.lastAmbushAtMs = 0;
+  state.activeTreasureTrail = null;
+  state.worldEventChallenge = null;
+  state.tavernRelicDraft = null;
   state.slayerTask = null;
   state.slayerTasksByTier = {};
   state.bountyHelmSavedBySet = {};
@@ -219,6 +232,20 @@ export function executeRebirth(state: GameState): {
   state.activePotionCharges = {};
   state.bankPlaceholders = [];
   state.itemRefinement = keptRefinements;
+  const keptSockets: Record<string, Array<string | null>> = {};
+  if (!state.ownedJewels) state.ownedJewels = {};
+  for (const [itemId, slots] of Object.entries(state.itemSockets ?? {})) {
+    if (!Array.isArray(slots)) continue;
+    if (keptEternals[itemId]) {
+      const clean = slots.slice(0, 2).map((j) => (j ? j : null));
+      if (clean.some(Boolean)) keptSockets[itemId] = clean;
+    } else {
+      for (const jid of slots) {
+        if (jid) state.ownedJewels[jid] = (state.ownedJewels[jid] ?? 0) + 1;
+      }
+    }
+  }
+  state.itemSockets = keptSockets;
   state.lockedItems = {};
   state.bank = {
     bronze_sword: 1,

@@ -1,8 +1,10 @@
+import { getGearSocketCount, JEWELS_BY_ID } from '../data/socketJewels';
+import { WEEKLY_TRIALS_BY_ID } from '../data/weeklyTrials';
 import { getUnlockedCollectionMilestones } from '../data/collectionMilestones';
 import { MONSTERS } from '../data/combat';
 import { RACES_BY_ID } from '../data/races';
 import { DUNGEON_BOONS_BY_ID } from '../data/dungeonBoons';
-import { ARMOR_SETS, getBaseItemId, getEquippedSetCounts, getRefinedToolStats, ITEMS } from '../data/items';
+import { ARMOR_SETS, getArmorStylePenalties, getBaseItemId, getEquippedSetCounts, getRefinedToolStats, ITEMS } from '../data/items';
 import { getUnlockedBadges } from '../data/badges';
 import { getEquippedTitle, getUnlockedTitleMilestones } from '../data/titles';
 
@@ -21,10 +23,10 @@ export const ACTION_MIN_INTERVAL_MS = 350;
 export const BONFIRE_MAX_DURATION_MS = 4 * 3600_000; // 4h max bonfire stack
 export const PASSIVE_DR_CAP_PCT = 25;
 
-// Chest drop dampening: 35% of bonus Drop Rate scales chests, capped at 16% on non-boss monsters & 3.5% on skilling
+// Chest drop dampening: 35% of bonus Drop Rate scales chests, capped at 6.4% on non-boss monsters & 2.8% on skilling
 export const CHEST_DROP_RATE_DAMPENING = 0.35;
-export const NON_BOSS_CHEST_CAP = 0.16;
-export const SKILLING_CHEST_CAP = 0.035;
+export const NON_BOSS_CHEST_CAP = 0.064;
+export const SKILLING_CHEST_CAP = 0.028;
 
 export const BASE_OFFLINE_EFFICIENCY = 0.8;
 export const MAX_OFFLINE_EFFICIENCY = 1.0;
@@ -48,7 +50,7 @@ export const DIRECT_GOLD_DROP_MULT = 0.65;
 // Emberforged & ∞ Eternal gear variant roll constants (single source of truth!)
 export const EMBERFORGED_BASE_MONSTER = 0.008;
 export const EMBERFORGED_BASE_BOSS = 0.012;
-export const EMBERFORGED_BASE_CHEST = 0.0125;
+export const EMBERFORGED_BASE_CHEST = 0.0225;
 export const EMBERFORGED_BASE_CRAFT = 0.008;
 export const EMBERFORGED_CRAFT_MW_SCALING = 0.6;
 export const EMBERFORGED_CRAFT_MW_PROC_MULT = 1.25;
@@ -91,14 +93,14 @@ export function getUniqueDropCap(
   opts?: { isBoss?: boolean; isZoneBoss?: boolean },
 ): number {
   if (!item) return 1;
-  if (item.isPinnacle) return 0.0095;
+  if (item.isPinnacle) return 0.0075;
   if (!item.uniqueDropFrom) return 1;
-  if (opts?.isZoneBoss) return 0.065; // Dedicated Zone Bosses (25-kill unlock + 3–5× HP)
-  if (opts?.isBoss) return 0.04;      // World Boss ★ Uniques (long TTK)
+  if (opts?.isZoneBoss) return 0.045; // Dedicated Zone Bosses (all zone monsters defeated unlock + 3–5× HP)
+  if (opts?.isBoss) return 0.028;     // World Boss ★ Uniques (long TTK)
   const lv = item.levelReq ?? 1;
-  if (lv <= 65) return 0.018;         // Apex Early/Mid zone mobs (Woods, Crypts, Citadel)
-  if (lv < 90) return 0.015;          // Apex Late-mid zone mobs (Dreadspire Ridge)
-  return 0.0125;                      // Apex Endgame zone mobs (Void–Crucible)
+  if (lv <= 65) return 0.012;         // Apex Early/Mid zone mobs (Woods, Crypts, Citadel)
+  if (lv < 90) return 0.010;          // Apex Late-mid zone mobs (Dreadspire Ridge)
+  return 0.0085;                      // Apex Endgame zone mobs (Void–Crucible)
 }
 
 export function getDoublingCapForSkill(skillId: SkillId): number {
@@ -179,6 +181,7 @@ interface Acc {
   attackSpeedPct: number;
   critChancePct: number;
   critDamagePct: number;
+  armorPenPct: number;
   lifestealPct: number;
   prayerCostReductionPct: number;
   foodHealingPct: number;
@@ -221,6 +224,7 @@ function emptyAcc(): Acc {
     attackSpeedPct: 0,
     critChancePct: 0,
     critDamagePct: 0,
+    armorPenPct: 0,
     lifestealPct: 0,
     prayerCostReductionPct: 0,
     foodHealingPct: 0,
@@ -260,6 +264,7 @@ function merge(acc: Acc, mods?: ModifierBundle, mult = 1): void {
   if (mods.attackSpeedPct) acc.attackSpeedPct += mods.attackSpeedPct * mult;
   if (mods.critChancePct) acc.critChancePct += mods.critChancePct * mult;
   if (mods.critDamagePct) acc.critDamagePct += mods.critDamagePct * mult;
+  if (mods.armorPenPct) acc.armorPenPct += mods.armorPenPct * mult;
   if (mods.lifestealPct) acc.lifestealPct += mods.lifestealPct * mult;
   if (mods.prayerCostReductionPct) acc.prayerCostReductionPct += mods.prayerCostReductionPct * mult;
   if (mods.foodHealingPct) acc.foodHealingPct += mods.foodHealingPct * mult;
@@ -312,18 +317,21 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
   const toolSpeed: Partial<Record<SkillId, number>> = {};
   const toolYield: Partial<Record<SkillId, number>> = {};
   const protectStyles = new Set<CombatStyle>();
+  const styleDrAdjust: Record<CombatStyle, number> = { melee: 0, ranged: 0, magic: 0 };
 
   // 1. Equipped items + Refinement (+0..+20 => +5% stats per refine level)
   const eq = state.equipmentSets[state.activeEquipmentSet];
   const uniqueEffects = new Set<string>();
 
   const maxRefinementRank = getMaxRefinementForRebirth(state.rebirthCount);
+  const weaponIsTwoHanded = Boolean(eq.weapon && ITEMS[eq.weapon]?.twoHanded);
   let bountyTaskDamagePct = 0;
   let bountyTaskAccuracyPct = 0;
   let bountyTaskDropPct = 0;
 
   for (const [slot, itemId] of Object.entries(eq)) {
     if (!itemId) continue;
+    if (slot === 'offhand' && weaponIsTwoHanded) continue;
     const item = ITEMS[itemId];
     if (!item) continue;
 
@@ -380,8 +388,29 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
       }
     }
 
+    const armorPen = getArmorStylePenalties(item, totalRefine);
+    if (armorPen) {
+      attackBonus += armorPen.meleeAttackPenalty;
+      rangedAttack += armorPen.rangedAttackPenalty;
+      magicAttack += armorPen.magicAttackPenalty;
+      styleDrAdjust[armorPen.vsStyle] = Math.max(
+        -15,
+        Math.round((styleDrAdjust[armorPen.vsStyle] + armorPen.vsStyleDrDelta) * 10) / 10,
+      );
+    }
+
     const skillingRefineMult = item.isSkillingGear && baseRefine > 0 ? 1 + baseRefine * 0.02 : 1;
     merge(acc, item.modifiers, skillingRefineMult);
+
+    const maxSockets = getGearSocketCount(item, baseRefine);
+    if (maxSockets > 0) {
+      const slots = state.itemSockets?.[itemId] ?? [];
+      for (let i = 0; i < maxSockets; i++) {
+        const jid = slots[i];
+        const jewel = jid ? JEWELS_BY_ID[jid] : undefined;
+        if (jewel) merge(acc, jewel.modifiers, 1);
+      }
+    }
   }
 
   // 2. Armor Set Bonuses (2-pc / 3-pc / 4-pc — Emberforged & Eternal share setId; Crown of Concord Echo reduces req by 1, min 2!)
@@ -464,6 +493,17 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
       if (def.shinyMonsterMult) trialShinyMonsterMult *= def.shinyMonsterMult;
       if (def.shinyGearMult) trialShinyGearMult *= def.shinyGearMult;
     }
+  }
+
+  // Weekly Modifier Arena ("Tower of Trials" — active only during mode === 'weekly_trial')
+  const activeWeeklyTrial =
+    state.activeCombat?.mode === 'weekly_trial' && state.activeCombat.weeklyTrialId
+      ? WEEKLY_TRIALS_BY_ID[state.activeCombat.weeklyTrialId]
+      : undefined;
+  if (activeWeeklyTrial) {
+    merge(acc, activeWeeklyTrial.playerMods, 1);
+    if (activeWeeklyTrial.disableCombatFood) disableCombatFood = true;
+    if (activeWeeklyTrial.enemyHitMult) trialEnemyHitMult *= activeWeeklyTrial.enemyHitMult;
   }
 
   // Battle Overdrive (Combat Frenzy! Firmly rebalanced in v2.1.0-beta)
@@ -694,7 +734,7 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
   }
   const slPr = state.slayerUpgrades.slayerPrayer ?? 0;
   if (slPr > 0) {
-    acc.prayerCostReductionPct += slPr * 10;
+    acc.prayerCostReductionPct += slPr * 15;
     prayerBonus += slPr * 15;
   }
   const slCrit = state.slayerUpgrades.slayerCritDmg ?? 0;
@@ -827,7 +867,8 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
   const drRawPct = Math.round((gearAndActiveDrPct + passiveDrRawPct) * 10) / 10;
   const totalDr = Math.max(0, Math.min(70, Math.round((gearAndActiveDrPct + passiveDrEffectivePct) * 10) / 10));
   const lifestealRawPct = Math.max(0, Math.round(acc.lifestealPct * 10) / 10);
-  const lifestealEffPct = Math.max(0, Math.min(12, lifestealRawPct));
+  const lifestealCap = activeWeeklyTrial?.lifestealCapOverride ?? 12;
+  const lifestealEffPct = Math.max(0, Math.min(lifestealCap, lifestealRawPct));
   const bossMaxHpBonusPct = state.activeCombat?.mode === 'boss' ? (sov.sovBossResilience ?? 0) * 4 : 0;
   const rawHp = 100 + (state.skills.hitpoints.level - 1) * 8 + maxHpItem + acc.maxHpFlat;
   const maxHp = Math.max(50, Math.floor(rawHp * (1 + Math.min(85 + bossMaxHpBonusPct, acc.maxHpPct + bossMaxHpBonusPct) / 100)));
@@ -842,13 +883,16 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     (activeEchoes.has('echo_chrono_surge') ? 1.35 : 1) *
     (uniqueEffects.has('chronos_haste') ? 1.15 : 1);
   const overdriveDurationMs = 14_000 + (state.slayerUpgrades.slayerOverdriveDur ?? 0) * 3_000;
-  const specialCooldownMs = Math.max(
+  const baseSpecialCd = Math.max(
     4_000,
     12_000 -
       (state.slayerUpgrades.slayerSpecCd ?? 0) * 1_250 -
       (activeEchoes.has('echo_chrono_surge') ? 1_500 : 0) -
       (uniqueEffects.has('chronos_haste') ? 1_500 : 0),
   );
+  const specialCooldownMs = activeWeeklyTrial?.specialCooldownMult
+    ? Math.max(3_000, Math.round(baseSpecialCd * activeWeeklyTrial.specialCooldownMult))
+    : baseSpecialCd;
   const slLure = state.slayerUpgrades.slayerVariantLure ?? 0;
   const shinyMonsterChance = Math.min(0.32, (0.05 + slLure * 0.015) * trialShinyMonsterMult);
   const shinyGearChanceMult =
@@ -910,11 +954,16 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
       if (style === 'melee') extra += acc.meleeDamagePct;
       if (style === 'ranged') extra += acc.rangedDamagePct;
       if (style === 'magic') extra += acc.magicDamagePct + Math.floor(magicDamagePct * 0.22);
-      return softCapDmg(extra);
+      const rawMult = softCapDmg(extra);
+      if (activeWeeklyTrial?.requiredStyle && style !== activeWeeklyTrial.requiredStyle) {
+        return rawMult * 0.2;
+      }
+      return rawMult;
     },
     accuracyMult: Math.max(0.5, 1 + acc.accuracyPct / 100),
     evasionMult: Math.max(0.5, 1 + acc.evasionPct / 100),
     damageReduction: totalDr,
+    styleDrAdjust,
     maxHp,
     maxPrayer,
     attackIntervalMs: (() => {
@@ -926,6 +975,7 @@ export function computeModifiers(state: GameState, nowMs = Date.now()): Computed
     })(),
     critChance: Math.max(0.02, Math.min(0.60, 0.05 + acc.critChancePct / 100)),
     critDamageMult: 1.4 + Math.min(0.85, acc.critDamagePct / 140),
+    armorPenPct: Math.min(50, acc.armorPenPct),
     lifestealPct: lifestealEffPct,
     prayerCostMult: Math.max(0.25, 1 - acc.prayerCostReductionPct / 100),
     autoEatTier,
@@ -1086,6 +1136,15 @@ export function computeStatBreakdown(state: GameState, nowMs = Date.now()): Stat
       if (item.slot === 'weapon' && item.stats.attackIntervalMs) weaponIntervalMs = item.stats.attackIntervalMs;
     }
     addBundleToRow(rEquip, item.modifiers, 1);
+    const maxSocketsBd = getGearSocketCount(item, ref);
+    if (maxSocketsBd > 0) {
+      const slotsBd = state.itemSockets?.[itemId] ?? [];
+      for (let i = 0; i < maxSocketsBd; i++) {
+        const jid = slotsBd[i];
+        const jewel = jid ? JEWELS_BY_ID[jid] : undefined;
+        if (jewel) addBundleToRow(rEquip, jewel.modifiers, 1);
+      }
+    }
   }
 
   const echoCapForBd = getUnlockedEchoSlots(state.rebirthCount);

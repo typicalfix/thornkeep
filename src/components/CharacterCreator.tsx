@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Dices, Image as ImageIcon, Layers, Lock, Shuffle, Trash2, Upload, X } from 'lucide-react';
 import { getVisiblePortraitFrames, isPortraitFrameUnlocked } from '../data/badges';
+import { BATTLEFIELD_AURAS, isBattlefieldAuraUnlocked } from '../data/battlefieldAuras';
 import {
   getBossBackdropUnlockHint,
   getBossTintUnlockHint,
@@ -164,6 +165,7 @@ function randomizeLookKeepingRaceAndBuild(
       matchHelmArmorTint: true,
       autoOutfitMode: current.paintedHero?.autoOutfitMode ?? 'both',
       hideHelm: current.paintedHero?.hideHelm,
+      showGearHelmOnPortrait: current.paintedHero?.showGearHelmOnPortrait,
       bgStyle,
       bgColor,
       portraitFrame,
@@ -265,6 +267,7 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
 }) => {
   const gameState = useGameStore((s) => s.state);
   const chooseRaceOnce = useGameStore((s) => s.chooseRaceOnce);
+  const setBattlefieldAura = useGameStore((s) => s.setBattlefieldAura);
   const frameUnlockSource = mode === 'edit' ? gameState : null;
 
   const [name, setName] = useState(initialName);
@@ -612,10 +615,10 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11.5, color: 'var(--text-dim)', cursor: 'pointer' }}>
             <input
               type="checkbox"
-              checked={Boolean(cfg.hideHelm)}
-              onChange={(e) => patchCfg({ hideHelm: e.target.checked })}
+              checked={Boolean(cfg.showGearHelmOnPortrait)}
+              onChange={(e) => patchCfg({ showGearHelmOnPortrait: e.target.checked, hideHelm: false })}
             />
-            <span>Hide Helm (Show Face in Combat)</span>
+            <span>Show Equipped Helm on Portrait</span>
           </label>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(94px, 1fr))', gap: 8 }}>
@@ -713,7 +716,7 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
           Auto-Outfit by Equipped Gear
         </div>
         <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>
-          Melee → <strong>Plate</strong> · Ranged → <strong>Leather</strong> · Magic → <strong>Robes</strong> (matches equipped gear tint &amp; helm automatically).
+          Melee → <strong>Plate</strong> · Archery → <strong>Leather</strong> · Sorcery → <strong>Robes</strong> (matches equipped gear tint &amp; helm automatically).
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 2 }}>
           {([
@@ -738,8 +741,8 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
             </span>
             {([
               ['melee', 'Melee'],
-              ['ranged', 'Ranged'],
-              ['magic', 'Magic'],
+              ['ranged', 'Archery'],
+              ['magic', 'Sorcery'],
             ] as const).map(([stKey, stLabel]) => (
               <button
                 key={stKey}
@@ -920,6 +923,36 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
           })}
         </div>
       </div>
+
+      {mode === 'edit' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--gold)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+            3D Battlefield Aura (Achievement Unlocks)
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            {BATTLEFIELD_AURAS.map((au) => {
+              const unlocked = isBattlefieldAuraUnlocked(gameState, au.id);
+              const active = (gameState.activeBattlefieldAura ?? 'none') === au.id;
+              return (
+                <button
+                  key={au.id}
+                  type="button"
+                  disabled={!unlocked}
+                  title={unlocked ? au.label : `Locked: ${au.requirement}`}
+                  className={`btn btn-sm ${active ? 'btn-gold' : ''}`}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6, opacity: unlocked ? 1 : 0.48 }}
+                  onClick={() => setBattlefieldAura(au.id)}
+                >
+                  {au.id !== 'none' && (
+                    <span style={{ width: 9, height: 9, borderRadius: '50%', background: au.color, boxShadow: `0 0 6px ${au.color}` }} />
+                  )}
+                  {!unlocked ? '🔒 ' : ''}{au.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--gold)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
@@ -1456,6 +1489,7 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
                         </div>
                         <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
                           Auto-Outfit: {autoOutfitMode === 'off' ? 'Manual' : autoOutfitMode === 'fighter_only' ? 'Fighter Only' : 'Portrait + Fighter'}
+                          {cfg.showGearHelmOnPortrait ? ' · Gear Helm on Portrait' : ' · Face on Portrait'}
                           {cfg.hideHelm ? ' · Helm Hidden' : ''}
                         </div>
                       </div>

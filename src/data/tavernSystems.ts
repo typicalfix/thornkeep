@@ -1,6 +1,14 @@
 import { ITEMS } from './items';
 import { SKILLING_PIECE_IDS } from './luckyDropTable';
-import type { GameState, TavernBoardState, TavernBountyRewards, TavernBountyState, TavernTaskKind } from '../types/game';
+import { JEWELS_BY_ID } from './socketJewels';
+import type {
+  GameState,
+  TavernBoardState,
+  TavernBountyRewards,
+  TavernBountyState,
+  TavernRelicDraftCard,
+  TavernTaskKind,
+} from '../types/game';
 
 export const MERCHANT_CYCLE_MS = 150 * 60 * 1000; // Every 2.5 hours
 export const MERCHANT_VISIT_MS = 60 * 60 * 1000; // Stays 60 minutes
@@ -340,7 +348,7 @@ const BOUNTY_TEMPLATES: BountyTemplate[] = [
     label: (t) => `Defeat ${t} Combat Foes`,
     dailyRange: [40, 85],
     weeklyRange: [1120, 2080],
-    dailyReward: (s, r) => ({ gold: Math.round(3600 * s), bountyMarks: Math.round(45 * s), itemId: r >= 1 ? 'chest_void' : 'chest_ashen', itemQty: 1 }),
+    dailyReward: (s, r) => ({ gold: Math.round(3600 * s), bountyMarks: Math.round(68 * s), itemId: r >= 1 ? 'chest_void' : 'chest_ashen', itemQty: 1 }),
     weeklyReward: (s, r) => ({ gold: Math.round(18200 * s), seals: r >= 1 ? 5 : 3, threads: 3, itemId: 'chest_void', itemQty: 3 }),
   },
   {
@@ -348,7 +356,7 @@ const BOUNTY_TEMPLATES: BountyTemplate[] = [
     label: (t) => `Hunt ${t} Wanted Elite Mini-Boss${t === 1 ? '' : 'es'}`,
     dailyRange: [2, 3],
     weeklyRange: [32, 56],
-    dailyReward: (s) => ({ gold: Math.round(4900 * s), bountyMarks: Math.round(75 * s), seals: 1, itemId: 'chest_ashen', itemQty: 1 }),
+    dailyReward: (s) => ({ gold: Math.round(4900 * s), bountyMarks: Math.round(113 * s), seals: 1, itemId: 'chest_ashen', itemQty: 1 }),
     weeklyReward: (s, r) => ({ gold: Math.round(22800 * s), seals: r >= 1 ? 6 : 5, threads: 3, itemId: 'egg_ember', itemQty: 2 }),
   },
   {
@@ -396,7 +404,7 @@ const BOUNTY_TEMPLATES: BountyTemplate[] = [
     label: (t) => `Open ${t} Treasure Chests`,
     dailyRange: [4, 8],
     weeklyRange: [80, 140],
-    dailyReward: (s) => ({ gold: Math.round(3400 * s), bountyMarks: Math.round(50 * s), threads: 1 }),
+    dailyReward: (s) => ({ gold: Math.round(3400 * s), bountyMarks: Math.round(75 * s), threads: 1 }),
     weeklyReward: (s, r) => ({ gold: Math.round(16900 * s), seals: r >= 1 ? 6 : 5, threads: 5, itemId: 'chest_void', itemQty: 3 }),
   },
 ];
@@ -502,4 +510,171 @@ export function countClaimableTavernBounties(state: Pick<GameState, 'tavernBoard
   for (const x of b.weeklies) if (!x.claimed && x.progress >= x.target) count += 1;
   if (!b.weeklyBonusClaimed && b.weeklies.length > 0 && b.weeklies.every((x) => x.claimed)) count += 1;
   return count;
+}
+
+// ============ TAVERN RELIC DRAFT (Cozy 3-Card Mystery Draw per Caravan Cycle) ============
+export function getTavernRelicDraftCost(state: Pick<GameState, 'rebirthCount'>): { gold: number; marks: number } {
+  const r = Math.max(0, state.rebirthCount ?? 0);
+  return { gold: 1500 + r * 2500, marks: 25 };
+}
+
+export function isTavernRelicDraftAvailable(
+  state: Pick<GameState, 'tavernRelicDraft'>,
+  now = Date.now(),
+): boolean {
+  const cycleId = getMerchantWindow(now).cycleId;
+  return !(
+    state.tavernRelicDraft &&
+    state.tavernRelicDraft.cycleId === cycleId &&
+    state.tavernRelicDraft.pickedIndex !== null
+  );
+}
+
+export function generateTavernRelicDraftCards(
+  cycleId: number,
+  rebirthCount = 0,
+  metaTotalLevel = 0,
+): TavernRelicDraftCard[] {
+  const rng = seededRand(cycleId * 13337 + 911);
+  const r = Math.max(0, rebirthCount);
+
+  const solidPool: TavernRelicDraftCard[] = (() => {
+    const treatId = r >= 1 ? 'treat_feast' : 'treat_herb';
+    const treatQty = r >= 1 ? 3 : 4;
+    const shardId = r >= 1 ? 'shard_ember' : 'shard_verdant';
+    const shardQty = r >= 1 ? 4 : 5;
+    return [
+      {
+        id: 'draft_solid_treats',
+        tier: 'solid',
+        title: "Hearthkeeper's Satchel",
+        subtitle: 'Pet treats & forging stones.',
+        spriteKey: ITEMS[treatId]?.spriteKey ?? 'sys_chest',
+        items: [
+          { itemId: treatId, qty: treatQty },
+          { itemId: 'mat_refine_stone', qty: 2 },
+        ],
+      },
+      {
+        id: 'draft_solid_shards',
+        tier: 'solid',
+        title: 'Warm Egg Parcel',
+        subtitle: 'Egg shards & a Surge boost.',
+        spriteKey: ITEMS[shardId]?.spriteKey ?? 'sys_chest',
+        items: [{ itemId: shardId, qty: shardQty }],
+        surgeCharge: 25,
+      },
+      {
+        id: 'draft_solid_forge',
+        tier: 'solid',
+        title: 'Smithy Supply Crate',
+        subtitle: 'Refinement stones & Ember Dust.',
+        spriteKey: ITEMS.mat_refine_stone?.spriteKey ?? 'sys_chest',
+        items: [
+          { itemId: 'mat_refine_stone', qty: 4 },
+          { itemId: 'ess_ember_dust', qty: 120 },
+        ],
+      },
+    ];
+  })();
+
+  const rarePool: TavernRelicDraftCard[] = (() => {
+    const mapId = r >= 1 || metaTotalLevel >= 300 ? 'map_gilded' : 'map_weathered';
+    const jewelBase = ['jewel_ruby', 'jewel_emerald', 'jewel_aegis'][Math.floor(rng() * 3)];
+    const jewelId = `${jewelBase}${r >= 1 ? '_2' : '_1'}`;
+    const jewelDef = JEWELS_BY_ID[jewelId];
+    const shardId = r >= 1 ? 'shard_astral' : 'shard_ember';
+    const shardQty = r >= 1 ? 4 : 6;
+    return [
+      {
+        id: 'draft_rare_map',
+        tier: 'rare',
+        title: 'Cartographer’s Scroll',
+        subtitle: 'A treasure trail & Bounty Marks.',
+        spriteKey: ITEMS[mapId]?.spriteKey ?? 'sys_chest',
+        items: [{ itemId: mapId, qty: 1 }],
+        bountyMarks: 35,
+      },
+      {
+        id: `draft_rare_${jewelId}`,
+        tier: 'rare',
+        title: jewelDef?.name ?? 'Cut Socket Jewel',
+        subtitle: 'Socketable gem & refinement stones.',
+        spriteKey: jewelDef?.spriteKey ?? 'item_gem',
+        spriteFilter: jewelDef?.spriteFilter,
+        jewelId,
+        jewelQty: 1,
+        items: [{ itemId: 'mat_refine_stone', qty: 3 }],
+      },
+      {
+        id: 'draft_rare_beast',
+        tier: 'rare',
+        title: 'Tamer’s Bounty',
+        subtitle: 'Rare egg shards & feast treats.',
+        spriteKey: ITEMS[shardId]?.spriteKey ?? 'sys_chest',
+        items: [
+          { itemId: shardId, qty: shardQty },
+          { itemId: 'treat_feast', qty: 3 },
+        ],
+      },
+    ];
+  })();
+
+  const jackpotPool: TavernRelicDraftCard[] = (() => {
+    const chestId = r >= 1 ? 'chest_void' : 'chest_ashen';
+    const chestQty = r >= 1 ? 1 : 2;
+    const voidJewelId = r >= 1 ? 'jewel_void_2' : 'jewel_void_1';
+    const mapId = r >= 1 ? 'map_abyssal' : 'map_gilded';
+    const shardId = r >= 1 ? 'shard_astral' : 'shard_ember';
+    const shardQty = r >= 1 ? 6 : 10;
+    return [
+      {
+        id: 'draft_jackpot_cache',
+        tier: 'jackpot',
+        title: 'Caravan Strongbox',
+        subtitle: 'Warchest & Sovereign Jewel!',
+        spriteKey: ITEMS[chestId]?.spriteKey ?? 'sys_chest',
+        items: [{ itemId: chestId, qty: chestQty }],
+        jewelId: voidJewelId,
+        jewelQty: 1,
+      },
+      {
+        id: 'draft_jackpot_map',
+        tier: 'jackpot',
+        title: 'Grand Horizon Map',
+        subtitle: 'High-tier map, astral treats & Marks.',
+        spriteKey: ITEMS[mapId]?.spriteKey ?? 'sys_chest',
+        items: [
+          { itemId: mapId, qty: 1 },
+          { itemId: 'treat_astral', qty: 2 },
+        ],
+        bountyMarks: 60,
+      },
+      {
+        id: 'draft_jackpot_vault',
+        tier: 'jackpot',
+        title: 'Astral Relic Vault',
+        subtitle: 'Shards, Void Crystals & bonus Gold.',
+        spriteKey: ITEMS.mat_void_crystal?.spriteKey ?? 'sys_chest',
+        items: [
+          { itemId: shardId, qty: shardQty },
+          { itemId: 'mat_void_crystal', qty: 2 },
+        ],
+        gold: 5000 + r * 8000,
+      },
+    ];
+  })();
+
+  const deck: TavernRelicDraftCard[] = [
+    solidPool[Math.floor(rng() * solidPool.length)],
+    rarePool[Math.floor(rng() * rarePool.length)],
+    jackpotPool[Math.floor(rng() * jackpotPool.length)],
+  ];
+
+  // Deterministic Fisher-Yates shuffle
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [deck[i], deck[j]] = [deck[j], deck[i]];
+  }
+  return deck;
 }

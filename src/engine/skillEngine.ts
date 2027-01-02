@@ -1,5 +1,8 @@
 import { ACTIONS_BY_ID, findSourceSkillForItem } from '../data/actions';
 import { AGILITY_TRIALS_BY_ID, STANCE_CONFIG } from '../data/agilityTrials';
+import { JEWELS_BY_ID, SOCKET_JEWELS } from '../data/socketJewels';
+import { getTreasureMapIdForLevel, recordTreasureClueProgress } from '../data/treasureMaps';
+import { recordWorldEventChallengeProgress } from '../data/worldEventChallenges';
 import { getUnlockedCollectionMilestones } from '../data/collectionMilestones';
 import { recordTavernProgress } from '../data/tavernSystems';
 import { canBeShiny, getItemSellValue, ITEMS, MAX_INVENTORY_SLOTS, MAX_LOOT_BOX_SLOTS, toEternalId, toShinyId } from '../data/items';
@@ -8,7 +11,7 @@ import { canDropSkillingItemForState, getChestLuckyTriggerChance, rollLuckyDropT
 import { getPetBondInfo } from '../data/progressionSystems';
 import type { SfxKind } from './soundEngine';
 import { grantSwornFactionRep, PETS } from '../data/realmSystems';
-import { SKILLS } from '../data/skills';
+import { ALL_SKILL_IDS, SKILLS } from '../data/skills';
 import { computeCombatLevel, levelForXp, MAX_SKILL_LEVEL } from '../data/xp';
 import {
   AUTO_DISASSEMBLE_SPARE_ACTION_ID,
@@ -57,6 +60,7 @@ import type {
   ActionDef,
   ActivityStoppedAlert,
   AdventureLogEntry,
+  ChestBonusHighlights,
   AgilityStance,
   CombatStyle,
   ComputedModifiers,
@@ -67,6 +71,13 @@ import type {
   PetDef,
   SkillId,
 } from '../types/game';
+
+export interface RecordBreakEvent {
+  kind: 'biggest_hit' | 'fastest_boss' | 'kill_streak' | 'dungeon_floor' | 'gauntlet_pb';
+  title: string;
+  detail: string;
+  spriteKey: string;
+}
 
 export interface TickEvents {
   xpGained: Partial<Record<SkillId, number>>;
@@ -81,6 +92,7 @@ export interface TickEvents {
   autoSalvagedCount: number;
   rareHighlights: string[];
   petsFound: string[];
+  recordsBroken: RecordBreakEvent[];
   masterworkProcs?: Partial<Record<SkillId, number>>;
   shadowstepTriggered?: boolean;
   farmHarvests: number;
@@ -106,6 +118,7 @@ export function createEmptyTickEvents(): TickEvents {
     autoSalvagedCount: 0,
     rareHighlights: [],
     petsFound: [],
+    recordsBroken: [],
     farmHarvests: 0,
     eggsReady: 0,
     notifications: [],
@@ -448,6 +461,24 @@ export function salvageItemInState(
   return { count, items: res.items, gold: res.gold, xpGained: salvXp, threadsGained };
 }
 
+function getChestRewardTier(chestId: string): { tier: 1 | 2 | 3 | 4; isHoard: boolean } {
+  switch (chestId) {
+    case 'chest_wood': return { tier: 1, isHoard: false };
+    case 'hoard_weathered': return { tier: 1, isHoard: true };
+    case 'chest_crypt': return { tier: 2, isHoard: false };
+    case 'chest_ashen': return { tier: 3, isHoard: false };
+    case 'hoard_gilded': return { tier: 3, isHoard: true };
+    case 'chest_void': return { tier: 4, isHoard: false };
+    case 'hoard_abyssal': return { tier: 4, isHoard: true };
+    default: return { tier: 1, isHoard: false };
+  }
+}
+
+function pickRandomJewelByTier(tier: 1 | 2 | 3, rng: () => number): string {
+  const pool = SOCKET_JEWELS.filter((j) => j.tier === tier);
+  return pool[Math.floor(rng() * pool.length) % pool.length].id;
+}
+
 export function rollChestLoot(
   state: GameState,
   chestId: string,
@@ -457,13 +488,24 @@ export function rollChestLoot(
   ev?: TickEvents,
   dest: 'bank' | 'inventory' | 'loot_box' = 'bank',
   depth = 0,
-): { gold: number; items: Record<string, number> } {
+): { gold: number; items: Record<string, number>; bonuses: ChestBonusHighlights } {
   const chest = ITEMS[chestId];
   const itemsOut: Record<string, number> = {};
+  const bonuses: ChestBonusHighlights = {
+    jackpotCount: 0,
+    surgeChargeGained: 0,
+    jewelsFound: {},
+    mapsFound: {},
+    emberbornLures: 0,
+    awakenedCharges: 0,
+    sovereignSeals: 0,
+    insightTomeXp: 0,
+    insightTomeSkillId: null,
+  };
   let chestGold = 0;
   let autoGold = 0;
   if (!chest || chest.kind !== 'chest' || !chest.chestTable || count <= 0) {
-    return { gold: 0, items: itemsOut };
+    return { gold: 0, items: itemsOut, bonuses };
   }
 
   const routeLoot = (id: string, q: number) => {
@@ -482,17 +524,144 @@ export function rollChestLoot(
     return Boolean(it && ((it.slot && it.kind !== 'potion') || it.id === 'mat_refine_stone' || it.id === 'mat_void_crystal'));
   });
   const highValueWeight = highValueEntries.reduce((s, r) => s + r.weight, 0);
-  const autoChain = state.autoOpenChestsEnabled && (state.qolUpgrades.qol_auto_open_chests ?? 0) >= 1 && depth < 6;
+  const autoChain = (state.rebirthCount ?? 0) >= 1 && state.autoOpenChestsEnabled && (state.qolUpgrades.qol_auto_open_chests ?? 0) >= 1 && depth < 6;
   const extraRollChance = 0.06 + (state.qolUpgrades.qol_chest_bonus_roll ?? 0) * 0.1;
+  const { tier: chestTier, isHoard } = getChestRewardTier(chestId);
+  const jackpotChance = isHoard ? 0.12 : 0.07;
+  const jewelChance = isHoard
+    ? chestTier === 1 ? 0.14 : chestTier === 3 ? 0.2 : 0.28
+    : chestTier === 1 ? 0.04 : chestTier === 2 ? 0.06 : chestTier === 3 ? 0.08 : 0.1;
+  const mapChance = isHoard
+    ? 0.04
+    : chestTier === 1 ? 0.05 : chestTier === 2 ? 0.07 : chestTier === 3 ? 0.09 : 0.11;
+  const lureChance = isHoard ? 0.06 : 0.03;
+  const awakenedChance = chestTier >= 3 ? (isHoard ? 0.07 : chestTier === 4 ? 0.05 : 0.03) : 0;
+  const tomeChance = isHoard ? 0.09 : 0.05;
+  const sealChance = chestTier === 4 ? (isHoard ? 0.06 : 0.025) : 0;
 
   for (let i = 0; i < count; i++) {
+    let thisGold = 0;
     if (chest.chestGold) {
-      chestGold += Math.floor(
+      thisGold = Math.floor(
         (chest.chestGold.min + rng() * (chest.chestGold.max - chest.chestGold.min)) *
           DIRECT_GOLD_DROP_MULT *
           mods.goldMult *
           (1 + mods.chestLuckPct / 100),
       );
+    }
+
+    // ★ Critical Jackpot Chest Proc (7% standard / 12% Buried Hoards)
+    if (rng() < jackpotChance) {
+      bonuses.jackpotCount += 1;
+      thisGold *= 2;
+      const bonusStones = chestTier === 1 ? 2 : chestTier === 2 ? 3 : chestTier === 3 ? 5 : 8;
+      itemsOut.mat_refine_stone = (itemsOut.mat_refine_stone ?? 0) + bonusStones;
+      routeLoot('mat_refine_stone', bonusStones);
+      if (chestTier >= 3) {
+        itemsOut.mat_void_crystal = (itemsOut.mat_void_crystal ?? 0) + 1;
+        routeLoot('mat_void_crystal', 1);
+      }
+      bonuses.surgeChargeGained += 15;
+      if (!mods.disableFrenzy && state.frenzyRemainingMs <= 0) {
+        state.surgeCharge = Math.min(100, (state.surgeCharge ?? 0) + 15);
+        if (state.surgeCharge >= 100) {
+          state.surgeCharge = 0;
+          state.frenzyRemainingMs = mods.frenzyDurationMs;
+          ev?.notifications.push({
+            title: '⚡ EMBER SURGE!',
+            body: `${Math.round(mods.frenzyDurationMs / 1000)}s: ${formatFrenzySummary()}`,
+            tone: 'gold',
+            spriteKey: 'skill_firemaking',
+          });
+        }
+      }
+      ev?.logEntries.push({
+        category: 'drop',
+        title: `★ JACKPOT ${chest.name}!`,
+        body: `2× Gold · +${bonusStones} Refine Stones${chestTier >= 3 ? ' · +1 Void Crystal' : ''} · +15% Surge!`,
+        tone: 'gold',
+        spriteKey: 'item_chest',
+      });
+    }
+    chestGold += thisGold;
+
+    // 💎 Pre-Cut Socketable Gem Jewel Chase Drop (Rebirth-safe Jewel Pouch!)
+    if (rng() < jewelChance) {
+      const rJ = rng();
+      const jTier: 1 | 2 | 3 =
+        chestTier === 1 ? 1
+        : chestTier === 2 ? (rJ < 0.75 ? 1 : 2)
+        : chestTier === 3 ? (rJ < 0.3 ? 1 : rJ < 0.9 ? 2 : 3)
+        : (rJ < 0.6 ? 2 : 3);
+      const jid = pickRandomJewelByTier(jTier, rng);
+      if (!state.ownedJewels) state.ownedJewels = {};
+      state.ownedJewels[jid] = (state.ownedJewels[jid] ?? 0) + 1;
+      bonuses.jewelsFound[jid] = (bonuses.jewelsFound[jid] ?? 0) + 1;
+      ev?.logEntries.push({
+        category: 'drop',
+        title: `💎 Found ${JEWELS_BY_ID[jid]?.name ?? jid}!`,
+        body: `From ${chest.name} → stored safely in Forge → Gem Jewels.`,
+        tone: jTier === 3 ? 'violet' : 'emerald',
+        spriteKey: 'item_gem',
+      });
+    }
+
+    // 🗺 Treasure Map Chase Drop
+    if (rng() < mapChance) {
+      const rM = rng();
+      const mapId =
+        chestTier === 1 ? 'map_weathered'
+        : chestTier === 2 ? (rM < 0.5 ? 'map_weathered' : 'map_gilded')
+        : chestTier === 3 ? (rM < 0.75 ? 'map_gilded' : 'map_abyssal')
+        : 'map_abyssal';
+      itemsOut[mapId] = (itemsOut[mapId] ?? 0) + 1;
+      bonuses.mapsFound[mapId] = (bonuses.mapsFound[mapId] ?? 0) + 1;
+      routeLoot(mapId, 1);
+      ev?.logEntries.push({
+        category: 'drop',
+        title: `🗺 Found ${ITEMS[mapId]?.name ?? mapId}!`,
+        body: `Inside ${chest.name} — start its 3-step Clue Trail in Quests!`,
+        tone: 'gold',
+        spriteKey: 'item_rune',
+      });
+    }
+
+    // ✦ Emberborn Lure Charge
+    if (rng() < lureChance) {
+      state.emberbornLureCharges = (state.emberbornLureCharges ?? 0) + 1;
+      bonuses.emberbornLures += 1;
+    }
+
+    // 🔥 Awakened Boss Charge (T3–T4)
+    if (awakenedChance > 0 && rng() < awakenedChance) {
+      state.awakenedBossCharges = (state.awakenedBossCharges ?? 0) + 1;
+      bonuses.awakenedCharges += 1;
+    }
+
+    // 📖 Tome of Insight (instant XP to lowest skill < 100)
+    if (rng() < tomeChance) {
+      let lowSkill: SkillId | null = null;
+      let lowLv = 100;
+      for (const sid of ALL_SKILL_IDS) {
+        const lv = state.skills[sid]?.level ?? 1;
+        if (lv < 100 && lv < lowLv) {
+          lowLv = lv;
+          lowSkill = sid;
+        }
+      }
+      if (lowSkill) {
+        const baseXp = chestTier === 1 ? 450 : chestTier === 2 ? 1800 : chestTier === 3 ? 6500 : 18000;
+        const gain = Math.floor(baseXp * mods.skillXpMult(lowSkill));
+        addSkillXp(state, lowSkill, gain, ev);
+        bonuses.insightTomeXp += gain;
+        bonuses.insightTomeSkillId = lowSkill;
+      }
+    }
+
+    // 👑 Sovereign Seal (Void Sovereign Cache & Abyssal Hoard)
+    if (sealChance > 0 && rng() < sealChance) {
+      state.sovereignSeals = (state.sovereignSeals ?? 0) + 1;
+      bonuses.sovereignSeals += 1;
     }
     const bonusRoll = rng() < extraRollChance ? 1 : 0;
     const rolls = (chest.chestRolls ?? 3) + bonusRoll;
@@ -597,7 +766,7 @@ export function rollChestLoot(
     }
   }
 
-  return { gold: totalGold, items: itemsOut };
+  return { gold: totalGold, items: itemsOut, bonuses };
 }
 
 export function addItemOrAutoOpenChest(
@@ -635,6 +804,7 @@ export function addItemOrAutoOpenChest(
   }
   const autoOpen = Boolean(
     item?.kind === 'chest' &&
+      (state.rebirthCount ?? 0) >= 1 &&
       state.autoOpenChestsEnabled &&
       (state.qolUpgrades.qol_auto_open_chests ?? 0) >= 1,
   );
@@ -1625,6 +1795,7 @@ export function harvestPlotInternal(
   const xp = Math.floor((seed.farmXp ?? 50) * mods.skillXpMult('cultivating') * (plot.compostApplied ? 1.4 : 1));
   addSkillXp(state, 'cultivating', xp, ev);
   state.totalFarmHarvests += 1;
+  recordTreasureClueProgress(state, 'harvest_farm', 1, ev);
   state.totalActionsCompleted += 1;
   if (!state.skillActionCounts) state.skillActionCounts = {};
   state.skillActionCounts.cultivating = (state.skillActionCounts.cultivating ?? 0) + 1;
@@ -2059,6 +2230,27 @@ function runSingleStandardAction(
   if (skillId === 'mining' || skillId === 'woodcutting' || skillId === 'fishing' || skillId === 'beastcraft') {
     recordTavernProgress(state, 'gather', 1);
   }
+  if (skillId === 'woodcutting') recordTreasureClueProgress(state, 'gather_logs', 1, ev);
+  else if (skillId === 'mining') recordTreasureClueProgress(state, 'mine_ore', 1, ev);
+  else if (skillId === 'fishing') recordTreasureClueProgress(state, 'catch_fish', 1, ev);
+  else if (skillId === 'cooking') recordTreasureClueProgress(state, 'cook_food', 1, ev);
+  else if (skillId === 'smithing' || skillId === 'fletching' || skillId === 'crafting' || skillId === 'alchemy') {
+    recordTreasureClueProgress(state, 'smith_bar', 1, ev);
+  }
+  recordWorldEventChallengeProgress(state, 'skill_action', 1);
+
+  // Passive Treasure Map drop roll on skilling completions
+  if (rng() < 0.0035) {
+    const mapId = getTreasureMapIdForLevel(state.skills[skillId]?.level ?? 1);
+    addItemOrAutoOpenChest(state, mapId, 1, mods, rng, ev, skillDest);
+    ev.logEntries.push({
+      category: 'drop',
+      title: `🗺 Found ${ITEMS[mapId]?.name ?? mapId}!`,
+      body: 'Start its 3-step Clue Trail in Quests → Treasure Maps or Bank!',
+      tone: 'gold',
+      spriteKey: 'item_rune',
+    });
+  }
 
   // Golden Frenzy Surge Meter (time-anchored recharge >= 1.3× Frenzy duration; disabled in Ascetic Rush!)
   if (!mods.disableFrenzy && state.frenzyRemainingMs <= 0) {
@@ -2296,6 +2488,7 @@ function tickSkillTaskBody(
       if (state.activeTask) state.activeTask.xpGainedSession += xpGain;
       state.totalItemsSalvaged = (state.totalItemsSalvaged ?? 0) + 1;
       recordTavernProgress(state, 'salvage', 1);
+      recordTreasureClueProgress(state, 'salvage_gear', 1, ev);
       state.totalActionsCompleted += 1;
       state.totalCrafts += 1;
       if (!state.skillActionCounts) state.skillActionCounts = {};
@@ -2477,6 +2670,7 @@ export function resolveAgilityTrialRun(
       state.agilityCombo = Math.min(10, prevCombo + 1);
       if (state.agilityCombo > (state.agilityBestCombo ?? 0)) state.agilityBestCombo = state.agilityCombo;
       state.agilityTrialsCompleted = (state.agilityTrialsCompleted ?? 0) + 1;
+      recordTreasureClueProgress(state, 'run_agility', 1, ev);
       if (!state.skillActionCounts) state.skillActionCounts = {};
       state.skillActionCounts.agility = (state.skillActionCounts.agility ?? 0) + 1;
       grantSwornFactionRep(state, Math.max(1, Math.min(4, Math.round((trial.baseIntervalMs / 1000) * 0.55))));

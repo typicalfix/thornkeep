@@ -244,8 +244,8 @@ function createMainWindow(): void {
   mainWindow = new BrowserWindow({
     width: 1440,
     height: 900,
-    minWidth: 1024,
-    minHeight: 680,
+    minWidth: 820,
+    minHeight: 560,
     show: !isSmokeTest,
     backgroundColor: '#0b0e14',
     title: `Thornkeep: Age of Embers (v${app.getVersion()})`,

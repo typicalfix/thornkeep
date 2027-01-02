@@ -427,6 +427,8 @@ function paintPortraitFrame(ctx: CanvasRenderingContext2D, size: number, frameId
     magma_core: { outer: '#591e0e', inner: '#ff783c', corner: '#ffd485', glow: 'rgba(255,120,60,0.56)', width: 8 },
     abyssal_tide: { outer: '#0e3654', inner: '#5cd4ff', corner: '#d9f6ff', glow: 'rgba(92,212,255,0.54)', width: 8 },
     solar_seraph: { outer: '#694914', inner: '#ffe07d', corner: '#fff7d6', glow: 'rgba(255,224,125,0.62)', width: 9 },
+    gauntlet_warden: { outer: '#144d38', inner: '#6ceaa3', corner: '#e6ffef', glow: 'rgba(108,234,163,0.58)', width: 8 },
+    gauntlet_sovereign: { outer: '#6b4d14', inner: '#ffd066', corner: '#fff5cc', glow: 'rgba(255,208,102,0.62)', width: 9 },
     architect_ember: { outer: '#6e4e14', inner: '#ffd76b', corner: '#fff4c9', glow: 'rgba(255,215,107,0.62)', width: 9 },
     nethic_crown: { outer: '#3c1561', inner: '#d28cff', corner: '#ffe18a', glow: 'rgba(210,140,255,0.62)', width: 9 },
     vanguard_crest: { outer: '#692418', inner: '#ff8b6b', corner: '#ffd9b0', glow: 'rgba(255,139,107,0.58)', width: 9 },
@@ -475,6 +477,8 @@ function paintPortraitFrame(ctx: CanvasRenderingContext2D, size: number, frameId
       frameId === 'magma_core' ||
       frameId === 'abyssal_tide' ||
       frameId === 'solar_seraph' ||
+      frameId === 'gauntlet_warden' ||
+      frameId === 'gauntlet_sovereign' ||
       frameId === 'architect_ember' ||
       frameId === 'nethic_crown' ||
       frameId === 'vanguard_crest' ||

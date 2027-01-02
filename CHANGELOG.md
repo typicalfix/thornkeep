@@ -4,6 +4,54 @@ All notable changes to **Thornkeep: Age of Embers** are documented here. Release
 
 ---
 
+## [2.17.0-beta] — 2027-01-02
+
+> **2H/1H Weapons & 6 New HD-2.5D Icons, Searchable Game Wiki, Socketable Gem Jewels, Boss Time-Trial Gauntlets, Tower of Trials, Hero Battlefield Auras, World Event Challenges, Tavern Relic Draft, Bestiary Lore & Combat VFX:** Expands combat gear with 33 new weapons and off-hands plus dedicated 2H vs 1H+Off-Hand mechanics, launches a unified searchable Wiki, introduces Socketable Jewels, 3-Tier Treasure Maps, Wandering Ambushes, Zone/World Boss Gauntlets, the rotating Tower of Trials, 3D Arena Weather, 6 unlockable Hero Auras, and the cozy Tavern Relic Draft, while streamlining combat, themes, and early-game pacing.
+
+### Highlights
+- **2H & 1H Weapon Overhaul (33 New Items + 6 Custom Icons):** Converted Bows and Staffs to 2-Handed weapons with stronger stats, added 6 craftable 2H Melee weapons (+Crit DMG), 6 1H armor-piercing Crossbows, 5 craftable Quivers, 6 fast 1H Wands, 6 Sorcery Tomes/Orbs, 4 new World Boss mythic uniques (52 total), and 6 brand-new hand-painted HD-2.5D item icons — *gives every combat style distinct slow-burst vs fast/defensive off-hand choices.*
+- **Smart 2H vs 1H+Off-Hand Equip Rules:** Equipping a 2H weapon automatically frees the Off-Hand slot, the Bank shows a ghosted `Occupied by 2H` slot indicator, tooltips display `2H`/`1H` and Armor Pen badges, and Equip Best compares `2H` against `1H + Off-Hand` — *keeps gear swaps effortless and prevents wasted off-hands.*
+- **Unified Searchable Game Wiki:** Added a main top-bar **Wiki** indexing all items, reverse drop/recipe/shop sources, monsters, weaknesses, and mechanics with spoiler filtering, and linked every skill view's Wiki button directly to the right section — *removes scattered per-skill wikis so answers are always one click away.*
+- **Socketable Gem Jewels:** Craft and socket Ruby, Emerald, Aegis, and Void jewels into eligible gear with safe unsocketing and automatic jewel return on sell/salvage — *adds customizable mid- and late-game gear progression.*
+- **3-Tier Treasure Maps & Wandering Ambushes:** Added Weathered, Gilded, and Abyssal treasure trails with 3-step clues and celebratory reward pop-ups, plus Hardcore-safe Rival & Smuggler ambushes — *creates fun surprise moments during long idle sessions.*
+- **Zone Boss & World Boss Time-Trial Gauntlets:** Chain all 8 Zone Bosses or all 12 World Bosses back-to-back with shared supplies, a live stopwatch, personal-best pop-ups, new Titles, and new Portrait Frames — *gives endgame builds an exciting speedrun challenge.*
+- **Weekly Modifier Arena (Tower of Trials):** Added 6 rotating weekly rules (Glass Cannon, Galewind Marksman, Astral Conclave, Iron Vanguard, Crimson Thirst, Chrono Blitz) with 3 Bronze/Silver/Gold waves, one-time weekly rewards, and Hardcore-safe KO protection — *adds fresh weekly combat variety with zero death risk.*
+- **Interactive World Event Challenges & 3D Arena Weather:** Clicking the top-bar World Event pill opens a challenge popover with bonus rewards, while active World Events now shift 3D arena weather particles and lighting — *turns passive world events into lively mini-goals.*
+- **6 Unlockable Hero 3D Battlefield Auras:** Earn *Ember Halo*, *Frost Mist*, *Void Crackles*, *Solar Crown*, *Astral Orbit*, and *Bloodmoon Veil* from milestones and equip them in Character Appearance or Titles/Badges — *rewards big achievements visually right inside the battle arena.*
+- **Tavern Relic Draft (Cozy Side-Activity):** Pick 1 of 3 mystery relic cards each Caravan cycle using Gold or Bounty Marks for guaranteed fair value (Pet Treats, Egg Shards, Maps, Jewels, or Jackpot Caches) with a full 3-card reveal — *adds a low-stress, rewarding tavern ritual without adding sidebar clutter.*
+- **Bestiary Kill Milestones & Live Personal-Best Pop-ups:** Reaching `100 / 500 / 2,500` kills unlocks monster lore plus creature-specific damage, drop, and gold perks, while new Max Hits, Fastest Boss Kills, Kill Streaks, and Dungeon Floors trigger celebration pop-ups — *makes every grind feel measurably rewarding.*
+- **3D Combat VFX, Forge Sparks & Curated 9 Themes:** Added 3D drop beams, boss telegraph glows, Forge sparks, Level-Up rune bursts, foil sheen on rare items, and a streamlined 9-theme roster (5 new atmospheric themes, 8 older themes trimmed with automatic migration) — *gives big drops and level-ups immediate visual punch while keeping menus clean.*
+
+### Balance
+- **Rebirth 0 Monster HP Reduction:** Lowered enemy HP by **-25%** on regular monsters, Zone Bosses, and Dungeons (**-15%** on World Bosses) **on Rebirth 0 only** (Rebirth 1+ stays 100%) — *makes the first run feel brisk and rewarding while preserving full endgame challenge.*
+- **Bounty Marks Economy Boost:** Raised Bounty Contract and Elite Mini-Boss Mark rewards by **+20%** and lowered all 33 Bounty Shop costs by **-20%** — *helps players earn Bounty gear and combat upgrades at a healthier pace.*
+- **Non-Hybrid Armor Style Penalties:** Helm, Body, Legs, and Off-Hand armor now penalizes off-style attack and weakness DR (Hybrid, weapons, and accessories remain penalty-free) — *reinforces clear Melee / Archery / Sorcery gear identity.*
+- **Stronger Combat Triangle & Rebalanced Chests:** Amplified Combat Triangle strengths/weaknesses, nerfed base monster chest and unique rates slightly while adding richer jackpot rewards (Jewels, Maps, Lures, Tomes, Seals) inside chests — *makes opening rare chests genuinely exciting.*
+- **Auto-Open Chests Gated Until Rebirth 1:** Hid the Skeleton Key upgrade from Shop and Settings before Rebirth 1 (with automatic R0 save refund safeguard) — *encourages new players to experience opening chests manually during their first run.*
+- **Skill XP, Gold & Naming Polish:** Reduced Smelting XP while boosting armor Forging XP, halved Acrobatics gold, renamed *Magic → Sorcery*, *Ranged → Archery*, *Fishing → Angling*, and *Smithing → Forging* in the UI (internal save IDs unchanged), and kept Farming/Mining/Crafting/Defense/Cooking unchanged — *improves Artisan pacing and aligns skill naming cleanly.*
+- **Zone Boss Unlock Requirement:** Zone Bosses now unlock after defeating every monster in that zone — *rewards exploring the full zone before challenging its ruler.*
+- **Doomblade Sovereign 1H Alignment:** Kept Doomblade Sovereign Blade as a 1H sword (renamed from Greatsword) so the 5-piece set still pairs cleanly with Doomblade Bulwark — *avoids breaking the existing mythic set bonus.*
+
+### UI & QoL
+- **Unlocked Combat Loadouts + Style Filter/Sort:** Combat Sets `#1–#3` now allow manually equipping any non-skilling combat item, paired with a persisted **Match Style** checkbox and **Sort: Combat Style** option (while Equip Best stays style-aligned and Set `#4` stays Skilling-only) — *removes frustrating loadout locks while keeping smart automation.*
+- **Decluttered Combat View & Active Loadout Label:** Attached the combat action bar cleanly, grouped secondary info into collapsible drawers, slimmed the Loot Box, and displayed your active loadout name — *reduces clutter and makes fighting easier to read at a glance.*
+- **Queued Celebrations & Random Event Fix:** Unified rare drops, pets, Emberforged finds, treasure map rewards, and personal bests into a clean queued celebration banner, and added a **Go** button to jump straight to the lowest skill in the All-Lv milestone card — *keeps exciting pop-ups readable instead of overlapping.*
+- **Synced Skill Sorting & Filter Memory:** Persisted **Hide Locked** and **Best XP/hr** sorting across all non-combat skill views — *eliminates repetitive re-sorting when switching tabs.*
+- **Bounty Shop Rebirth-Safe Clarity:** Marked permanent combat/automation unlocks as Rebirth-safe and reorganized key combat relics into the Bounty Shop — *makes spending Bounty Marks clearer and more predictable.*
+
+### Fixes
+- **Top-Bar Popovers Always Visible:** Rendered the Updates, Music Picker, and World Event popovers via top-level portals above all panels — *fixes popovers being clipped or hidden behind UI layers.*
+- **Random Event Countdown Bar Fixed:** Fixed the countdown bar starting halfway instead of full width on spawn.
+- **Loadout Portrait Mismatch Fixed:** Synced the loadout card portrait accurately with the selected hero appearance and gear.
+- **Patch Notes & Narrow Window Scaling:** Fixed patch notes failing to show on startup and resolved clipped panels on smaller window sizes.
+- **Legacy 2H Save Cleanup:** Automatically removes any conflicting off-hand from older saves carrying a now-2H Bow or Staff without losing items.
+- **Unlabeled Inventory Footer Removed & Collection Log Tooltips:** Cleaned up the unlabeled counter in the Inventory sidebar and added clearer tooltips on Collection Log badges.
+
+### Verification
+- `209/209` unit & regression tests passing, `0` TypeScript errors, clean Vite + Electron build, 6 new `128×128` transparent WebP item sprites inspected cleanly, and Windows Portable `.exe` + Linux `x86_64 AppImage` releases.
+
+---
+
 ## [2.16.0-beta] — 2027-01-01
 
 > **Playable Races, 8 Zone Bosses, 36 Unified Full-Body Fighters, 39 New Racial Portraits & Headgear, 4-Step Character Creator, Unique Drop Overhaul & Economy Tuning:** Adds 6 permanent playable races with bespoke art, 8 Zone Bosses with permanent mastery, replaces paper-doll hero stitching with 36 unified full-body fighters so heads never misalign again, curates uniques from 122 down to 48 impactful drops, rebalances Emberforged odds and the gold economy, renames Turbo → Blaze and Attack → Melee, and fixes the top-bar Updates button on Windows.
